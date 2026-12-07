@@ -80,6 +80,9 @@ type Handle struct {
 	// StateCb, when set, is told what the library is doing and is asked
 	// its questions; see setCbState.
 	StateCb func(StateCbData) int
+	// UnpackCb, when set, is told of every file unpacked from a
+	// binary package.
+	UnpackCb func(UnpackCbData)
 
 	Rootdir    string
 	Confdir    string
@@ -108,6 +111,10 @@ type Handle struct {
 	lockFile     *os.File
 
 	rpool []*Repo
+
+	// transd is the transaction being put together and run: see
+	// transaction.go.
+	transd *plist.Dict
 }
 
 // Arch returns the architecture packages are selected for: the target

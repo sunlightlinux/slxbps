@@ -37,11 +37,17 @@ func (h *Handle) RepoSync(uri string) int {
 			"[reposync] failed to create repodir `%s': %s", lrepodir, Strerror(Errno(err)))
 		return -1
 	}
+	// As upstream, the file is fetched into the current directory.
+	if err := os.Chdir(lrepodir); err != nil {
+		h.setCbState(CbStateReposyncFail, int(Errno(err)), "",
+			"[reposync] failed to change dir to repodir `%s': %s", lrepodir, Strerror(Errno(err)))
+		return -1
+	}
 	name := h.Arch() + "-repodata"
 	repodata := uri + "/" + name
 
 	h.setCbState(CbStateReposync, 0, repodata, "")
-	rv, err := h.FetchFileDest(repodata, filepath.Join(lrepodir, name))
+	rv, err := h.FetchFileDest(repodata, name)
 	if rv == FetchFailed {
 		h.setCbState(CbStateReposyncFail, fetchErrCode(err), "",
 			"[reposync] failed to fetch file `%s': %s", repodata, FetchErrorString(err))

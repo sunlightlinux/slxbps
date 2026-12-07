@@ -83,6 +83,7 @@ func TestTrustChainOverHTTP(t *testing.T) {
 	}))
 	defer srv.Close()
 	uri := srv.URL + "/repo"
+	keepCwd(t)
 
 	answer, asked := 1, []string{}
 	h := &Handle{Metadir: t.TempDir(), NativeArch: "x86_64",

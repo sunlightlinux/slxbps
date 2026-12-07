@@ -70,6 +70,23 @@ every run. The exit status and what is written to the database do not
 differ. The container cases for `-a` compare the set of messages, not
 their order.
 
+## `xbps-remove -O` takes the cache's files one by one
+
+The C tool hands the files of the cache directory to several threads,
+and the "Removed ... from cachedir (obsolete)" lines come in an order
+that changes from run to run. slxbps takes the files one after another,
+in the order the directory lists them. The lines and what is removed
+are the same. The container cases for `-O` sort the output.
+
+## Conflicts are reported in the database's order
+
+The C library looks for conflicts between the transaction and the
+installed packages on several threads, each adding to the list that
+`xbps-install` prints. slxbps goes through the package database in
+order, so that the same conflicts are printed in the same order on
+every run. With one conflict, which is what the container cases have,
+there is nothing to tell apart.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

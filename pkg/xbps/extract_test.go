@@ -1,0 +1,284 @@
+package xbps
+
+import (
+	"archive/tar"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+)
+
+func TestCleanMemberPath(t *testing.T) {
+	for _, c := range []struct {
+		in, want string
+		ok       bool
+	}{
+		{"./usr/bin/a", "usr/bin/a", true},
+		{"./usr//bin/./a", "usr/bin/a", true},
+		{"/etc/passwd", "etc/passwd", true},
+		{"./../etc/passwd", "", false},
+		{"./usr/../../etc", "", false},
+		{"..", "", false},
+		{"./", "", false},
+		{".", "", false},
+		{"", "", false},
+		{"./..a/b..", "..a/b..", true},
+	} {
+		got, ok := cleanMemberPath(c.in)
+		if got != c.want || ok != c.ok {
+			t.Errorf("cleanMemberPath(%q) = %q, %v; want %q, %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+// inRoot runs the test in a new "root" directory beside a directory
+// "outside", which nothing extracted may touch.
+func inRoot(t *testing.T) (outside string) {
+	t.Helper()
+	top := t.TempDir()
+	outside = filepath.Join(top, "outside")
+	root := filepath.Join(top, "root")
+	for _, d := range []string{outside, root} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+	return outside
+}
+
+func regular(name, data string) (*tar.Header, *strings.Reader) {
+	return &tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: 0o644, Size: int64(len(data)),
+		ModTime: time.Unix(1700000000, 0)}, strings.NewReader(data)
+}
+
+func empty(t *testing.T, dir string) {
+	t.Helper()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ents) != 0 {
+		t.Errorf("%s was written to: %v", dir, ents)
+	}
+}
+
+func TestExtractRegular(t *testing.T) {
+	inRoot(t)
+	var ids idCache
+	hdr, r := regular("./usr/bin/a", "data\n")
+	hdr.Mode = 0o750
+	if rv := extractEntry(hdr, r, hdr.Name, false, &ids); rv != 0 {
+		t.Fatalf("extractEntry = %v", rv)
+	}
+	st, err := os.Stat("usr/bin/a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o750 || st.ModTime().Unix() != 1700000000 || st.Size() != 5 {
+		t.Errorf("mode %v, mtime %d, size %d", st.Mode(), st.ModTime().Unix(), st.Size())
+	}
+	// The directories made on the way have the umask's permissions.
+	if st, _ := os.Stat("usr/bin"); st.Mode().Perm() != 0o777&^os.FileMode(currentUmask()) {
+		t.Errorf("parent mode %v", st.Mode())
+	}
+	// What was there is replaced, not written through.
+	hdr, r = regular("./usr/bin/a", "new\n")
+	if rv := extractEntry(hdr, r, hdr.Name, false, &ids); rv != 0 {
+		t.Fatalf("second extractEntry = %v", rv)
+	}
+	if b, _ := os.ReadFile("usr/bin/a"); string(b) != "new\n" {
+		t.Errorf("content %q", b)
+	}
+}
+
+func currentUmask() int {
+	m := syscall.Umask(0)
+	syscall.Umask(m)
+	return m
+}
+
+// A member whose path leaves the root directory is refused and writes
+// nothing.
+func TestExtractRefusesDotDot(t *testing.T) {
+	outside := inRoot(t)
+	var ids idCache
+	for _, name := range []string{"./../outside/x", "./a/../../outside/x", "../outside/x"} {
+		hdr, r := regular(name, "x")
+		if rv := extractEntry(hdr, r, name, false, &ids); rv != syscall.EINVAL {
+			t.Errorf("extractEntry(%q) = %v, want EINVAL", name, rv)
+		}
+	}
+	empty(t, outside)
+	empty(t, ".")
+}
+
+// A symlink on the way to a member, or in its place, is replaced: what
+// it points to is not written.
+func TestExtractDoesNotFollowSymlinks(t *testing.T) {
+	outside := inRoot(t)
+	var ids idCache
+	if err := os.Symlink(outside, "dir"); err != nil {
+		t.Fatal(err)
+	}
+	hdr, r := regular("./dir/sub/file", "x")
+	if rv := extractEntry(hdr, r, hdr.Name, false, &ids); rv != 0 {
+		t.Fatalf("extractEntry = %v", rv)
+	}
+	if st, err := os.Lstat("dir"); err != nil || !st.IsDir() {
+		t.Errorf("dir is not a directory now: %v %v", st, err)
+	}
+	target := filepath.Join(outside, "target")
+	os.WriteFile(target, []byte("keep"), 0o644)
+	if err := os.Symlink(target, "link"); err != nil {
+		t.Fatal(err)
+	}
+	hdr, r = regular("./link", "overwritten")
+	if rv := extractEntry(hdr, r, hdr.Name, false, &ids); rv != 0 {
+		t.Fatalf("extractEntry = %v", rv)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "keep" {
+		t.Errorf("the symlink's target was written: %q", b)
+	}
+	if st, _ := os.Lstat("link"); !st.Mode().IsRegular() {
+		t.Errorf("link is %v", st.Mode())
+	}
+	if ents, _ := os.ReadDir(outside); len(ents) != 1 {
+		t.Errorf("outside: %v", ents)
+	}
+}
+
+// A hard link names a file of the root directory, however it is
+// written, and is not made through a symlink.
+func TestExtractHardlink(t *testing.T) {
+	outside := inRoot(t)
+	var ids idCache
+	hdr, r := regular("./a/one", "x")
+	if rv := extractEntry(hdr, r, hdr.Name, false, &ids); rv != 0 {
+		t.Fatal(rv)
+	}
+	link := &tar.Header{Typeflag: tar.TypeLink, Name: "./a/two", Linkname: "./a/one"}
+	if rv := extractEntry(link, strings.NewReader(""), link.Name, false, &ids); rv != 0 {
+		t.Fatalf("hard link: %v", rv)
+	}
+	s1, _ := os.Stat("a/one")
+	s2, _ := os.Stat("a/two")
+	if !os.SameFile(s1, s2) {
+		t.Error("a/two is not a link to a/one")
+	}
+	secret := filepath.Join(outside, "secret")
+	os.WriteFile(secret, []byte("s"), 0o600)
+	for _, target := range []string{"../outside/secret", secret} {
+		link := &tar.Header{Typeflag: tar.TypeLink, Name: "./stolen", Linkname: target}
+		if rv := extractEntry(link, strings.NewReader(""), link.Name, false, &ids); rv == 0 {
+			t.Errorf("hard link to %q was made", target)
+		}
+	}
+	os.Symlink(outside, "out")
+	link = &tar.Header{Typeflag: tar.TypeLink, Name: "./stolen", Linkname: "./out/secret"}
+	if rv := extractEntry(link, strings.NewReader(""), link.Name, false, &ids); rv == 0 {
+		t.Error("hard link through a symlink was made")
+	}
+	if _, err := os.Lstat("stolen"); err == nil {
+		t.Error("stolen exists")
+	}
+}
+
+func TestExtractSymlinkAndSetID(t *testing.T) {
+	inRoot(t)
+	var ids idCache
+	sym := &tar.Header{Typeflag: tar.TypeSymlink, Name: "./l", Linkname: "../anything", ModTime: time.Unix(1700000000, 0)}
+	if rv := extractEntry(sym, strings.NewReader(""), sym.Name, false, &ids); rv != 0 {
+		t.Fatal(rv)
+	}
+	if tgt, _ := os.Readlink("l"); tgt != "../anything" {
+		t.Errorf("target %q", tgt)
+	}
+	if st, _ := os.Lstat("l"); st.ModTime().Unix() != 1700000000 {
+		t.Errorf("mtime of the link itself: %d", st.ModTime().Unix())
+	}
+	if os.Geteuid() == 0 {
+		return
+	}
+	// Set-uid for another user is not what the file gets.
+	hdr, r := regular("./suid", "x")
+	hdr.Mode = 0o4755
+	hdr.Uid, hdr.Uname = 0, "root"
+	if rv := extractEntry(hdr, r, hdr.Name, false, &ids); rv != 0 {
+		t.Fatal(rv)
+	}
+	if st, _ := os.Stat("suid"); st.Mode()&os.ModeSetuid != 0 || st.Mode().Perm() != 0o755 {
+		t.Errorf("mode %v", st.Mode())
+	}
+}
+
+func TestAddMissingReqdep(t *testing.T) {
+	h := &Handle{}
+	h.transactionInit()
+	mdeps := h.transd.GetArray("missing_deps")
+	if rv := h.addMissingReqdep("foo>=1.0"); rv != 0 {
+		t.Fatalf("first = %d", rv)
+	}
+	if got := mdeps.Strings(); len(got) != 1 || got[0] != "MISSING: foo>=1.0" {
+		t.Fatalf("missing_deps = %v", got)
+	}
+}
+
+func TestLibfetchCode(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want int
+	}{
+		{&FetchError{Status: 404}, 16},
+		{&FetchError{Status: 403}, 2},
+		{&FetchError{Status: 500}, 13},
+		{&FetchError{Status: 503}, 14},
+		{&FetchError{Status: 400}, 11},
+		{syscall.ECONNREFUSED, 3},
+		{syscall.ENOENT, 16},
+		{syscall.EIO, 17},
+		{errMalformedURL, 18},
+	} {
+		if got := libfetchCode(c.err); got != c.want {
+			t.Errorf("libfetchCode(%v) = %d, want %d", c.err, got, c.want)
+		}
+	}
+}
+
+func TestTransactionStore(t *testing.T) {
+	h := &Handle{}
+	h.transactionInit()
+	pkgs := h.transd.GetArray("packages")
+	mk := func(pkgver string) *plist.Dict {
+		d := plist.NewDict()
+		name, _ := PkgName(pkgver)
+		d.SetString("pkgver", pkgver)
+		d.SetString("pkgname", name)
+		return d
+	}
+	if !h.transactionStore(pkgs, mk("a-1.0_1"), true) {
+		t.Fatal("store failed")
+	}
+	got, _ := pkgs.Get(0).(*plist.Dict)
+	if auto, _ := got.GetBool("automatic-install"); !auto {
+		t.Error("not automatic")
+	}
+	if r := got.GetArray("replaces").Strings(); len(r) != 1 || r[0] != "a>=0" {
+		t.Errorf("replaces = %v", r)
+	}
+	// An older or equal version changes nothing; a newer one takes
+	// the place.
+	h.transactionStore(pkgs, mk("a-0.9_1"), false)
+	h.transactionStore(pkgs, mk("a-1.0_1"), false)
+	if pkgs.Len() != 1 {
+		t.Fatalf("%d packages", pkgs.Len())
+	}
+	h.transactionStore(pkgs, mk("a-1.1_1"), false)
+	if got, _ := pkgs.Get(0).(*plist.Dict); pkgs.Len() != 1 || got.Str("pkgver") != "a-1.1_1" {
+		t.Errorf("after a newer version: %d packages, %s", pkgs.Len(), got.Str("pkgver"))
+	}
+}

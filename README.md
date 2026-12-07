@@ -12,7 +12,7 @@ files on disk.
 | Project | Details |
 |---|---|
 | **Latest release** | none yet |
-| **Progress** | phases 1 to 3 of 7 done: reading, downloading and verifying, and the package database's write side; phase 4 (transactions: `xbps-install`, `xbps-remove`) is next; 7 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
+| **Progress** | phases 1 to 4 of 7 done: reading, downloading and verifying, the package database's write side, and transactions (`xbps-install`, `xbps-remove`); phase 5 (the builder's tools) is next; 9 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
 | **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
@@ -25,12 +25,13 @@ repositories, its scripts and `xbps-src` should not be able to tell
 which implementation they are talking to. Every ported command is
 compared with the C one, on stdout, stderr and exit status.
 
-**Not there yet:** everything that changes a system. The tools ported so
-far read, and download files; `xbps-install`, `xbps-remove` and the rest are the next
-phases, and no tool verifies repository signatures yet: the library
-does, the tools that install are not ported
-([SECURITY.md](SECURITY.md#known-gap)). Use it next to the C xbps, not
-instead of it.
+**Not there yet:** the tools that build packages and repositories
+(`xbps-create`, `xbps-rindex` and the rest of phase 5) and the two
+chroot helpers. `xbps-install` and `xbps-remove` are ported and compared
+with the C ones on what they print and on every file they leave, but
+they are new and unreleased: try them on a root directory given with
+`-r`, not yet on the system you depend on
+([SECURITY.md](SECURITY.md#what-has-not-been-done)).
 
 **Deliberately out of scope:** features XBPS does not have. A drop-in
 replacement cannot take options the original lacks.
@@ -68,7 +69,9 @@ all three are upstream's files, unmodified.
 | `xbps-pkgdb` | complete: the checks (files, symlinks, dependencies, alternatives, leftovers of a transaction), the modes, `-u`; the first tool that writes the package database |
 | `xbps-alternatives` | complete: listing (installed and `-R`), setting a group's provider, the messages to the system log |
 | `xbps-reconfigure` | complete: one package, its dependencies (`-x`, `--fulldeptree`), or all (`-a`, `-i`); runs the packages' INSTALL scripts, chrooted when the root directory has a shell |
-| `xbps-install`, `xbps-remove`, `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
+| `xbps-install` | complete: install, update (`-u`), reinstall (`-f`), sync (`-S`) with key import, download only (`-D`), unpack only (`-U`), dry run (`-n`), `-I`, `-A`, `--reproducible`, `--staging`; signatures and hashes checked before anything is unpacked |
+| `xbps-remove` | complete: packages, recursively (`-R`), orphans (`-o`), forced (`-f`, `-F`), dry run, cleaning the cache (`-O`) |
+| `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
 
 ## Quick start
 
@@ -101,11 +104,13 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Versions and patterns** | dewey comparison as in `dewey.c`, wrap-around included; `pkg>=1.0<2` ranges and `fnmatch` globs; name, version and revision splitting |
 | **Archives** | gzip, bzip2, xz, lz4 and zstd, detected by content; reading a file out of a binary package, local or over HTTP(S) |
 | **Downloads** | HTTP and HTTPS to a `.part` file renamed when complete, resume with `Range`, conditional refetch by modification time, SHA-256 while writing (`xbps-fetch`) |
-| **Repository sync** | the index of a remote repository cached under the metadata directory, world-readable whatever the umask; one failing repository does not stop the others; in the library, used by `xbps-install -S` when that is ported |
-| **Signatures** | a repository's key is stored only after the user is shown its fingerprint and agrees; a binary package is verified against its `.sig2` with that stored key, failing closed; in the library, not yet called by a tool |
+| **Repository sync** | the index of a remote repository cached under the metadata directory, world-readable whatever the umask; one failing repository does not stop the others (`xbps-install -S`) |
+| **Signatures** | a repository's key is stored only after the user is shown its fingerprint and agrees; a binary package is verified against its `.sig2` with that stored key, failing closed; `xbps-install` verifies every package of a transaction before it unpacks the first |
+| **Transactions** | dependency resolution with virtual packages, `replaces`, `conflicts`, shared-library and reverse-dependency checks, file conflicts between packages, obsolete files, held and repository-locked packages, the self-update of `xbps` first; disk space |
+| **Unpacking** | libarchive's secure extraction rules in Go: no `..`, no absolute paths, a symlink on the way is replaced and never followed; configuration files kept, replaced or installed as `.new-<version>` by the three-way hash rule; `preserve`, `noextract`, `keepconf` |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 
-Not implemented: `ftp://` and the whole write side. [doc/roadmap.md](doc/roadmap.md)
+Not implemented: `ftp://`, the builder's tools and the chroot helpers. [doc/roadmap.md](doc/roadmap.md)
 has the order they come in.
 
 ## Architecture
@@ -152,8 +157,8 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 62 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 612 cases, each run with the C xbps and with slxbps
+go test ./...                             # 71 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 747 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s

@@ -385,6 +385,25 @@ func (h *Handle) RpoolGetRepo(url string) *Repo {
 	return nil
 }
 
+// rpoolReggetRepo is xbps_regget_repo(): the repository url of the
+// pool, opened and put in the pool when the pool is still empty.
+func (h *Handle) rpoolReggetRepo(url string) *Repo {
+	if len(h.rpool) == 0 {
+		for _, uri := range h.Repositories {
+			if uri != url {
+				continue
+			}
+			r, e := h.RepoOpen(uri)
+			if e != 0 {
+				return nil
+			}
+			h.rpool = append(h.rpool, r)
+			Dbgf("[rpool] `%s' registered.\n", uri)
+		}
+	}
+	return h.RpoolGetRepo(url)
+}
+
 // RepoCallback is the callback of RpoolForeach.
 type RepoCallback func(r *Repo, done *bool) int
 

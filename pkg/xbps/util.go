@@ -136,3 +136,11 @@ func Strerror(e syscall.Errno) string {
 	}
 	return s
 }
+
+// dbgAppendf is xbps_dbg_printf_append(): more of a debug line, without
+// the prefix.
+func dbgAppendf(format string, a ...any) {
+	if Debug {
+		fmt.Fprintf(Stderr, format, a...)
+	}
+}

@@ -14,12 +14,13 @@ build_image() {
 
 # Static binaries, so they run in the container whatever its libc.
 build_tools() {
-    (cd "$TOP" && CGO_ENABLED=0 go build -trimpath -o "$BUILD/bin/" ./cmd/...)
+    (cd "$TOP" && CGO_ENABLED=0 go build -trimpath -o "$BUILD/bin/" ./cmd/... &&
+        CGO_ENABLED=0 go build -trimpath -o "$BUILD/aux/" ./tests/container/tools/...)
 }
 
 # compare FILE... — run the case files (paths as seen in the container).
 compare() {
     "$RUNTIME" run --rm -e VERBOSE="${VERBOSE:-}" \
-        -v "$BUILD/bin:/slx:ro,z" -v "$CT_DIR:/ct:ro,z" \
+        -v "$BUILD/bin:/slx:ro,z" -v "$BUILD/aux:/aux:ro,z" -v "$CT_DIR:/ct:ro,z" \
         "$IMAGE" sh /ct/compare.sh "$@"
 }

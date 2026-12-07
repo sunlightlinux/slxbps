@@ -5,6 +5,7 @@ package fetchcb
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -31,6 +32,14 @@ func Fname(url string) (rest, name string, ok bool) {
 type Xferstat struct {
 	start, last time.Time
 	tty         bool
+
+	// Out is where the lines go when standard output is not a
+	// terminal: standard output itself when nil. A tool that buffers
+	// its standard output as C does gives that buffer.
+	Out io.Writer
+	// Flush, when set, is called after the summary line, where
+	// upstream calls fflush(stdout).
+	Flush func()
 }
 
 func (x *Xferstat) eta(d xbps.FetchCbData) string {
@@ -62,6 +71,13 @@ func progress(d xbps.FetchCbData) string {
 	return fmt.Sprintf("[%2d%%]", int(float64(d.FileDloaded)/float64(d.FileSize)*100))
 }
 
+func (x *Xferstat) out() io.Writer {
+	if x.Out != nil {
+		return x.Out
+	}
+	return os.Stdout
+}
+
 // Callback is fetch_file_progress_cb(): one line per second while the
 // transfer runs and a summary at the end; on a terminal the running
 // line is on stderr and overwrites itself.
@@ -86,14 +102,17 @@ func (x *Xferstat) Callback(d xbps.FetchCbData) {
 			fmt.Fprintf(os.Stderr, "%s %s: [%s %d%%] %s ETA: %s\033[K\r",
 				progress(d), d.Name, totsize, percentage, x.bps(d), x.eta(d))
 		} else {
-			fmt.Printf("%s: [%s %d%%] %s ETA: %s\n", d.Name, totsize, percentage, x.bps(d), x.eta(d))
+			fmt.Fprintf(x.out(), "%s: [%s %d%%] %s ETA: %s\n", d.Name, totsize, percentage, x.bps(d), x.eta(d))
 		}
 	case d.End:
 		size := xbps.HumanizeNumber(d.FileDloaded)
 		if x.tty {
 			fmt.Fprintf(os.Stderr, "%s: %s [avg rate: %s]\033[K\n", d.Name, size, x.bps(d))
 		} else {
-			fmt.Printf("%s: %s [avg rate: %s]\n", d.Name, size, x.bps(d))
+			fmt.Fprintf(x.out(), "%s: %s [avg rate: %s]\n", d.Name, size, x.bps(d))
+			if x.Flush != nil {
+				x.Flush()
+			}
 		}
 	}
 }

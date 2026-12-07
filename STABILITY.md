@@ -43,4 +43,6 @@ When upstream changes behaviour, slxbps follows in the release that
 moves its reference version, and the CHANGELOG names the upstream commit.
 Behaviour upstream has only on `master` is not adopted before the Void
 package has it, because the comparison suite runs against the packaged
-binaries.
+binaries. (`xbps-remove -O` keeping the cached packages of installed
+versions is one such change, after 0.60.7: slxbps does what 0.60.7
+does, and upstream's test for the new behaviour fails with both.)

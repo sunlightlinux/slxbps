@@ -17,20 +17,35 @@ import (
 // PkgdbLock is xbps_pkgdb_lock(): take the exclusive lock every tool
 // that modifies the system holds for its whole run.
 func (h *Handle) PkgdbLock() error {
+	if err := syscall.Access(h.Rootdir, 2 /* W_OK */); err != nil && err != syscall.ENOENT {
+		Errorf("failed to check whether the root directory is writable: %s: %s\n", h.Rootdir, Strerror(errno(err)))
+		return errno(err)
+	}
 	path := PathJoin(h.Metadir, "lock")
 	old := syscall.Umask(0o22)
-	err := os.MkdirAll(h.Metadir, 0o755)
-	if err != nil {
-		syscall.Umask(old)
-		Errorf("failed to create metadir: %s: %s\n", h.Metadir, Strerror(errno(err)))
-		return errno(err)
+	if err := syscall.Access(h.Metadir, 5 /* R_OK|X_OK */); err != nil {
+		if err != syscall.ENOENT {
+			syscall.Umask(old)
+			// As upstream, which prints the text of another,
+			// unset, error here.
+			Errorf("failed to check access to metadir: %s: Success\n", h.Metadir)
+			return errno(err)
+		}
+		if err := os.MkdirAll(h.Metadir, 0o755); err != nil {
+			syscall.Umask(old)
+			Errorf("failed to create metadir: %s: %s\n", h.Metadir, Strerror(errno(err)))
+			return errno(err)
+		}
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o664)
-	syscall.Umask(old)
 	if err != nil {
-		Errorf("failed to lock package database: %s\n", Strerror(errno(err)))
+		// Upstream leaves its umask in place on this path too; the
+		// tools exit.
+		syscall.Umask(old)
+		Errorf("failed to create lock file: %s: %s\n", path, Strerror(errno(err)))
 		return errno(err)
 	}
+	syscall.Umask(old)
 	fd := int(f.Fd())
 	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		if err != syscall.EWOULDBLOCK {
@@ -189,19 +204,15 @@ func (h *Handle) PkgdbWrite() syscall.Errno {
 }
 
 // PkgdbFlush is xbps_pkgdb_update(xhp, true, true): write the database
-// if it differs from what is on disk, then reload it.
+// if it differs from what is on disk, then read it back. As upstream,
+// what is read back is the file as it is: the entries do not get the
+// derived "pkgname" property that PkgdbInit gives them, and so a
+// database written after this does not carry it either.
 func (h *Handle) PkgdbFlush() syscall.Errno {
 	if rv := h.PkgdbWrite(); rv != 0 {
 		return rv
 	}
-	if rv := h.pkgdbLoad(); rv != 0 {
-		return rv
-	}
-	if rv := h.pkgdbMapNames(); rv != 0 {
-		return rv
-	}
-	h.pkgdbMapVpkgs()
-	return 0
+	return h.pkgdbLoad()
 }
 
 // PkgCallback is the callback of the foreach helpers. Returning a

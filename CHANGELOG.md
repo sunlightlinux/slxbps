@@ -16,7 +16,7 @@ All notable changes to slxbps are documented here. Format follows
 - `pkg/xbps`: RSA signature verification of binary packages
   (`xbps_verify_signature`, `xbps_verify_file_signature`) against the
   key imported for the repository; fails closed. Checked against a
-  signature made by the Void build servers. No tool calls it yet.
+  signature made by the Void build servers.
 - `pkg/xbps`: downloads (`xbps_fetch_file_dest`, with SHA-256) over HTTP
   and HTTPS: written to `<file>.part` and renamed when complete, resumed
   with `Range`, conditional on the local file's time, progress
@@ -28,7 +28,7 @@ All notable changes to slxbps are documented here. Format follows
 - `pkg/xbps`: repository sync (`xbps_repo_sync`, `xbps_rpool_sync`), the
   state callback, and key import (`xbps_repo_key_import`): a
   repository's key is stored only when the callback is shown its
-  fingerprint and answers yes. No tool calls them yet.
+  fingerprint and answers yes.
 - `xbps-pkgdb`: the checks, the modes (`auto`, `manual`, `hold`,
   `unhold`, `repolock`, `repounlock`) and `-u`. The first tool that
   writes the package database: under the lock, only when something
@@ -44,6 +44,20 @@ All notable changes to slxbps are documented here. Format follows
   packages (`xbps_configure_pkg`, `xbps_configure_packages`).
 - `xbps-reconfigure`: every option. The first tool that runs code that
   came with a package.
+- `pkg/xbps`: transactions (`xbps_transaction_install_pkg`,
+  `_update_pkg`, `_update_packages`, `_remove_pkg`,
+  `_autoremove_pkgs`, `_prepare`, `_commit`): dependency resolution,
+  the checks for replaces, reverse dependencies, conflicts, shared
+  libraries and files, obsolete files, download and verification,
+  unpacking, registering and removing packages.
+- `pkg/xbps`: extraction of package archives with the rules upstream
+  asks of libarchive: a member path with `..` is refused, an absolute
+  one is made relative, a symlink on the way to a member or in its
+  place is removed, never followed; owners by name, set-id bits only
+  when the owner could be set.
+- `xbps-install` and `xbps-remove`: every option. A package is
+  verified, by its signature for a remote repository and by its hash
+  for a local one, before any package of the transaction is unpacked.
 - `file:` URLs and bare absolute paths in downloads (`xbps-fetch`,
   `xbps-uhelper fetch`), with libfetch's rules for them.
 - `tests/upstream`: upstream's 295 shell tests, run in the reference

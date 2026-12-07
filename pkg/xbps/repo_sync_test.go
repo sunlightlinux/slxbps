@@ -116,6 +116,7 @@ func TestKeyImportRefusesIncompleteMeta(t *testing.T) {
 }
 
 func TestRepoSync(t *testing.T) {
+	keepCwd(t)
 	served := []byte("not really repodata, sync does not look inside")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/current/x86_64-repodata" {
@@ -176,6 +177,7 @@ func TestRepoSync(t *testing.T) {
 }
 
 func TestRpoolSync(t *testing.T) {
+	keepCwd(t)
 	var hits []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits = append(hits, r.URL.Path)
@@ -200,4 +202,15 @@ func TestRpoolSync(t *testing.T) {
 	if strings.Join(hits, " ") != "/good/x86_64-repodata" {
 		t.Errorf("requests for one repository: %v", hits)
 	}
+}
+
+// keepCwd brings the test back to its directory: synchronising a
+// repository changes it, as upstream does.
+func keepCwd(t *testing.T) {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(wd) })
 }

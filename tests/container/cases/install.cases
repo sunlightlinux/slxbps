@@ -1,0 +1,122 @@
+# xbps-install. The cases install made-up packages from the repositories
+# of fixtures/txn-repo.sh (see there for what each package is) into an
+# empty root, and print what the tool said, its exit status and, with
+# fixtures/txn-dump.sh, every file, the package database and the files
+# lists it left. fixtures/txn-mask.sh hides what changes between runs.
+xbps-install
+xbps-install -h
+xbps-install --help
+xbps-install -V | cut -d" " -f1-4
+xbps-install -q
+xbps-install -R
+xbps-install -r
+xbps-install -n; echo $?
+# the installed system, without changing it
+xbps-install -n zlib; echo $?
+xbps-install -n -f zlib; echo $?
+xbps-install -n -u zlib; echo $?
+xbps-install -n nosuchpkg; echo $?
+xbps-install -n -u nosuchpkg; echo $?
+xbps-install -n "zlib>=99"; echo $?
+xbps-install -n zlib-1.0_1; echo $?
+xbps-install -n -i zlib; echo $?
+xbps-install -n -i nosuchpkg; echo $?
+xbps-install -r /nonexistent/root -n -i zlib; echo $?
+xbps-install -C /nonexistent -n zlib; echo $?
+# dry run
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -n C; echo $?; xbps-install -r root -R $d/repo -n A B; echo $?; xbps-install -r root -R $d/repo -n nosuch; echo $?; xbps-install -r root -R $d/repo -n A nosuch; echo $?; xbps-install -r root -R $d/repo -n M; echo $?; ls -A root) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; xbps-install -r root -R $d/repo -n A; echo $?; xbps-install -r root -R $d/repo -n -f A; echo $?; xbps-install -r root -R $d/repo -n -u A; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -n -u; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -n -u A; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -n B; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -nf B; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# install: dependencies first, scripts, messages, links, modes
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A B; echo $?; xbps-install -r root -R $d/repo -y A; echo $?; xbps-install -r root -R $d/repo -y A C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -yv C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y E; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -yA A; echo $?; xbps-query -r root -p automatic-install A; xbps-install -r root -R $d/repo -y B; xbps-query -r root -p automatic-install A B) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y --reproducible C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y "A>=1.0" B-1.0_1; echo $?; xbps-install -r root -R $d/repo -y "A>=2"; echo $?; xbps-install -r root -R $d/repo -y A-9_1; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# the question
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (echo n | xbps-install -r root -R $d/repo A; echo $?; echo N | xbps-install -r root -R $d/repo A; echo $?; echo x | xbps-install -r root -R $d/repo A; echo $?; xbps-install -r root -R $d/repo A; echo $?; ls -A root/usr 2>&1; echo y | xbps-install -r root -R $d/repo A; echo $?; printf "\n" | xbps-install -r root -R $d/repo B; echo $?; echo Yes | xbps-install -r root -R $d/repo C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# reinstall: -f keeps what was not modified, -ff writes everything again
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; echo mine > root/usr/bin/a; rm root/usr/share/a/old; echo mine > root/etc/a.conf; chmod 700 root/usr/lib/a/h1; xbps-install -r root -R $d/repo -yfv A; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; echo mine > root/usr/bin/a; rm root/usr/share/a/old; echo mine > root/etc/a.conf; chmod 700 root/usr/lib/a/h1; xbps-install -r root -R $d/repo -yffv A; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; rm root/usr/bin/alink; mkdir root/usr/bin/alink; rm root/usr/bin/a; ln -s /nonexistent root/usr/bin/a; xbps-install -r root -R $d/repo -yf A; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# update: obsolete files, a directory that becomes a file, configuration files
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; xbps-install -r root -R $d/repo2 -R $d/repo -yuv; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; echo changed > root/etc/a.conf; echo mine > root/usr/share/a/old; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; echo "conf 1.1" > root/etc/a.conf; echo theirs > root/etc/a2.conf; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; rm root/etc/a.conf; touch root/usr/share/a/data/extra; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; mkdir -p root/etc/xbps.d; echo keepconf=true > root/etc/xbps.d/k.conf; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y C >/dev/null; xbps-install -r root -R $d/repo2 -R $d/repo -yu A; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu A; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu nosuch; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y C >/dev/null; xbps-install -r root -R $d/repo2 -R $d/repo -yu B; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y C >/dev/null; xbps-install -r root -R $d/repo2 -R $d/repo -y B; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yf C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo2 -R $d/repo -y A; echo $?; xbps-install -r root -R $d/repo -yf A; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# what refuses a transaction
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y M; echo $?; xbps-install -r root -R $d/repo -y A M; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y X A; echo $?; xbps-install -r root -R $d/repo -y A; xbps-install -r root -R $d/repo -y X; echo $?; xbps-install -r root -R $d/repo -y X; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y X >/dev/null; xbps-install -r root -R $d/repo -y A; echo $?; xbps-install -r root -R $d/repo -y C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y S; echo $?; xbps-install -r root -R $d/repo -y LU; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu L; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y F1 F2; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -yI F1 F2; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y F1; xbps-install -r root -R $d/repo -y F2; echo $?; cat root/usr/share/f/file; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y FAIL; echo $?; xbps-query -r root -p state FAIL; xbps-install -r root -R $d/repo -y FAIL; echo $?; xbps-install -r root -R $d/repo -y A; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y PREFAIL; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A PREFAIL; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (rm repo/B-1.0_1.noarch.xbps; xbps-install -r root -R $d/repo -y C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (echo junk >> repo/B-1.0_1.noarch.xbps; xbps-install -r root -R $d/repo -y C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (cp repo/C-1.0_1.noarch.xbps repo/B-1.0_1.noarch.xbps; xbps-install -r root -R $d/repo -y B; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (echo junk > repo/B-1.0_1.noarch.xbps; xbps-install -r root -R $d/repo -y B; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# replaces, virtual packages, alternatives
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A; xbps-install -r root -R $d/repo -y R; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y B; xbps-install -r root -R $d/repo -yv R; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A R; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y D; echo $?; xbps-install -r root -R $d/repo -y V D; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y V; xbps-install -r root -R $d/repo -y D; echo $?; xbps-remove -r root -y V; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y ALT1 ALT2; echo $?; xbps-alternatives -r root -l; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y ALT2; xbps-install -r root -R $d/repo -y ALT1; echo $?; xbps-remove -r root -y ALT2; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# modes of packages: hold, repolock, preserve
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A B >/dev/null; xbps-pkgdb -r root -m hold A; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu A; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -n -u; xbps-install -r root -R $d/repo2 -R $d/repo -yf A; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A B >/dev/null; xbps-pkgdb -r root -m hold A B; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A B >/dev/null; xbps-pkgdb -r root -m repolock A; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -n -u A; echo $?; xbps-pkgdb -r root -m repounlock A; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y P; echo mine > root/usr/share/p/one; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y P; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# configuration: preserve, noextract, ignorepkg
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (mkdir -p root/etc/xbps.d root/usr/share/a; printf 'preserve=/etc/a.conf\npreserve=/usr/share/a/o*\nnoextract=/usr/share/b/*\nignorepkg=missing\n' > root/etc/xbps.d/x.conf; echo mine > root/etc/a.conf; echo mine > root/usr/share/a/old; xbps-install -r root -R $d/repo -y B M; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; xbps-remove -r root -y M B A; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# the package manager itself goes first
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y xbps A B >/dev/null; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -n -u; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu A; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -y C; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu xbps; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -yu; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# unpack only, download only
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -yU C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -yU C >/dev/null; xbps-install -r root -R $d/repo -y C; echo $?; xbps-reconfigure -r root -a; xbps-install -r root -R $d/repo -y C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -yU A >/dev/null; xbps-install -r root -R $d/repo -y B; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -yD C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y C >/dev/null; xbps-install -r root -R $d/repo2 -R $d/repo -yD -u; echo $?; xbps-install -r root -R $d/repo2 -R $d/repo -nD A; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# another root, cache and configuration directory
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (mkdir conf; echo "repository=$d/repo" > conf/r.conf; xbps-install -r root -C $d/conf -c $d/cache -y B; echo $?; ls cache; xbps-install -r root -C $d/conf -i -y C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (mkdir -p root/var/db; echo x > root/var/db/xbps; xbps-install -r root -R $d/repo -y E; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (xbps-install -r root -R $d/repo -y A >/dev/null; chmod 000 root/var/db/xbps/pkgdb-0.38.plist; xbps-install -r root -R $d/repo -y B; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# a remote repository: the index, the key, signatures
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (xbps-install -r root -i -R $U -S; echo $?; echo n | xbps-install -r root -i -R $U -S; echo $?; xbps-install -r root -i -R $U -y B; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S; echo $?; xbps-install -r root -i -R $U -S; echo $?; xbps-install -r root -i -R $U -y C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -Sy C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -Su; echo $?; xbps-install -r root -i -R $U -n C; echo $?; xbps-install -r root -i -R $U -yD C; echo $?; xbps-install -r root -i -R $U -y C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; xbps-install -r root -i -R $U -yM D; echo $?; xbps-install -r root -i -R $U -yv E; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh badsig) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; xbps-install -r root -i -R $U -y B; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh tampered) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; xbps-install -r root -i -R $U -y B; echo $?; xbps-install -r root -i -R $U -y E; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; xbps-install -r root -i -R $U -yD C >/dev/null; echo junk >> root/var/cache/xbps/B-1.0_1.noarch.xbps; xbps-install -r root -i -R $U -y C; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; xbps-install -r root -i -R $U -yD C >/dev/null; rm root/var/cache/xbps/B-1.0_1.noarch.xbps.sig2; rm repo/C-1.0_1.noarch.xbps; xbps-install -r root -i -R $U -y B; echo $?; xbps-install -r root -i -R $U -y C; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; rm repo/A-1.0_1.noarch.xbps.sig2; xbps-install -r root -i -R $U -y B; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; rm root/var/db/xbps/keys/*; xbps-install -r root -i -R $U -y E; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && (xbps-install -r root -i -R $U -y E; echo $?; xbps-install -r root -i -R http://127.0.0.1:1/repo -S; echo $?; xbps-install -r root -i -R http://127.0.0.1:1/repo -y E; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# what is in the way of a file: symlinks are never followed, they are replaced
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (mkdir -p root/usr/share elsewhere; ln -s ../../../elsewhere root/usr/share/a; xbps-install -r root -R $PWD/repo -y A; echo $?; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (mkdir -p root/usr/lib2; ln -s lib2 root/usr/lib; xbps-install -r root -R $PWD/repo -y A; echo $?; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (mkdir -p elsewhere root/usr/bin; ln -s ../../../elsewhere/x root/usr/bin/a; ln -s ../../../elsewhere/y root/etc; xbps-install -r root -R $PWD/repo -y A; echo $?; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (mkdir -p root/usr; echo f > root/usr/share; xbps-install -r root -R $PWD/repo -y A; echo $?; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (mkdir -p root/usr/bin/a root/usr/share/a/old root/usr/lib/a/h2; xbps-install -r root -R $PWD/repo -y A; echo $?; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (mkdir -p root/usr/bin/a/sub root/etc/a.conf; touch root/usr/bin/a/sub/f; xbps-install -r root -R $PWD/repo -y A; echo $?; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+# not as root: no ownership, no set-id bits; removing asks for the files to be one's own
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (chown -R nobody .; setpriv --reuid $(id -u nobody) --regid $(id -g nobody) --clear-groups sh -c 'xbps-install -r root -R $PWD/repo -y C; echo $?; xbps-remove -r root -y C; echo $?'; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (xbps-install -r root -R $PWD/repo -y C >/dev/null; chown -R nobody root/var; chown nobody root/usr/share/b/file root/usr/share/b; setpriv --reuid $(id -u nobody) --regid $(id -g nobody) --clear-groups sh -c 'xbps-remove -r root -y C B; echo $?; xbps-install -r root -R $PWD/repo -y E; echo $?'; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && ((cd repo && mkdir -p p/usr/bin && echo s > p/usr/bin/suid && chmod 6755 p/usr/bin/suid && find p -exec touch -h -d @1700000000 {} + && /ref/xbps-create -q -A noarch -s x -n SU-1.0_1 p && rm -r p && /ref/xbps-rindex -a $PWD/SU*.xbps >/dev/null 2>&1); xbps-install -r root -R $PWD/repo -y SU; echo $?; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && ((cd repo && mkdir -p p/usr/bin && echo s > p/usr/bin/suid && chmod 6755 p/usr/bin/suid && find p -exec touch -h -d @1700000000 {} + && /ref/xbps-create -q -A noarch -s x -n SU-1.0_1 p && rm -r p && /ref/xbps-rindex -a $PWD/SU*.xbps >/dev/null 2>&1); chown -R nobody .; setpriv --reuid $(id -u nobody) --regid $(id -g nobody) --clear-groups sh -c 'xbps-install -r root -R $PWD/repo -y SU; echo $?'; sh /ct/fixtures/txn-dump.sh; find elsewhere 2>/dev/null | sort) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && (setpriv --reuid $(id -u nobody) --regid $(id -g nobody) --clear-groups xbps-install -r root -R $PWD/repo -y A; echo $?; setpriv --reuid $(id -u nobody) --regid $(id -g nobody) --clear-groups xbps-install -r root -R $PWD/repo -n A; echo $?; setpriv --reuid $(id -u nobody) --regid $(id -g nobody) --clear-groups xbps-remove -r root -y A; echo $?) 2>&1 | sh /ct/fixtures/txn-mask.sh

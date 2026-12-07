@@ -37,8 +37,8 @@ Security-relevant areas:
   compression layers, `xbps.d` configuration. Repository data arrives
   over the network; none of it may crash or hang a tool, or make it
   read or write outside the directories it was pointed at.
-- Paths taken from package metadata (file lists, alternatives,
-  `noextract`, `preserve`) once the write side exists.
+- Paths taken from package metadata and archives (file lists, archive
+  members, alternatives, `noextract`, `preserve`).
 - Repository signatures and package hashes.
 
 ### How trust is decided
@@ -74,11 +74,37 @@ the root directory is not `/`, the tool runs as root and that root has
 a `bin/sh`, the script runs chrooted into it; otherwise it runs where
 the tool is, in the root directory, as the C tool does.
 
-### Known gap
+### Installing
 
-**No tool calls this yet.** The tools ported so far install nothing:
-`xbps-query` says what a repository index contains without checking who
-signed it, and `xbps-fetch` is a downloader that trusts TLS and prints a
-SHA-256 for the caller to compare, as the C one. Nothing that installs
-from a repository will be released without going through the checks
-above.
+`xbps-install` does, in this order, what the C tool does:
+
+- Every package of the transaction is checked before the first one is
+  unpacked. From a remote repository: downloaded with its `.sig2` and
+  verified with the stored key, as above; a package already in the
+  cache is verified again, and one that fails is deleted with its
+  signature. From a local repository: its SHA-256 against the index.
+  A failure ends the transaction with nothing unpacked.
+- The package file must be the package the index promised: its
+  `pkgver` is compared, so that a repository cannot serve an older,
+  validly signed package under a newer name.
+- Unpacking never writes outside the root directory. A member whose
+  path has a `..` component is refused; an absolute path is taken
+  relative to the root; a symlink found on the way to a member, or in
+  its place, is removed and replaced, never followed; a hard link's
+  target goes through the same rules. Set-uid and set-gid bits are
+  given only when the file's owner could be set to the one in the
+  archive. `TestExtract*` in `pkg/xbps` and the "what is in the way"
+  cases of `tests/container/cases/install.cases` hold this.
+- INSTALL and REMOVE scripts run as described under Scripts, and are
+  the ones inside the verified package.
+
+A local repository (a directory) is trusted as the file system is:
+whoever can write the directory can write its index and so the hashes.
+
+### What has not been done
+
+`xbps-install` and `xbps-remove` are compared with the C tools on
+made-up packages and with upstream's 295 shell tests, in containers.
+They have not yet installed a real system, and have not been reviewed
+by anybody outside the project. Until a release says otherwise, use
+them on a root directory given with `-r`.
