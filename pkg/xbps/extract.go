@@ -72,6 +72,9 @@ func (c *idCache) gid(name string, id int) int {
 // cleanMemberPath is cleanup_pathname(): the path without "./" and
 // empty components. A ".." component, or nothing left, is refused.
 func cleanMemberPath(name string) (string, bool) {
+	if strings.HasPrefix(name, "/") {
+		return "", false
+	}
 	var parts []string
 	for _, p := range strings.Split(name, "/") {
 		switch p {
@@ -193,8 +196,13 @@ func createObject(hdr *tar.Header, r io.Reader, path string, owner bool, ids *id
 		if !ok {
 			return errExtractMisc
 		}
-		if rv := clearSymlinks(target); rv != 0 {
-			return rv
+		// The directories on the way to it are checked like the
+		// member's own; the target itself may be a symlink, which
+		// is then what gets the second name.
+		if i := strings.LastIndexByte(target, '/'); i > 0 {
+			if rv := clearSymlinks(target[:i]); rv != 0 {
+				return rv
+			}
 		}
 		return syscall.Link(target, path)
 	case tar.TypeSymlink:
@@ -235,20 +243,18 @@ func createObject(hdr *tar.Header, r io.Reader, path string, owner bool, ids *id
 		}
 	}
 	if hdr.Typeflag != tar.TypeSymlink {
-		// The set-id bits are for the owner they were made for.
-		var st syscall.Stat_t
-		if mode&syscall.S_ISGID != 0 {
-			if err := syscall.Lstat(path, &st); err != nil || int(st.Gid) != gid {
-				mode &^= syscall.S_ISGID
-				if owner {
-					return syscall.EPERM
+		// The set-id bits are for the owner they were made for:
+		// kept when the owner was set, else only if the file came
+		// out with that owner anyway.
+		if !owner {
+			var st syscall.Stat_t
+			if mode&syscall.S_ISGID != 0 {
+				if err := syscall.Lstat(path, &st); err != nil || int(st.Gid) != gid {
+					mode &^= syscall.S_ISGID
 				}
 			}
-		}
-		if mode&syscall.S_ISUID != 0 && syscall.Geteuid() != uid {
-			mode &^= syscall.S_ISUID
-			if owner {
-				return syscall.EPERM
+			if mode&syscall.S_ISUID != 0 && syscall.Geteuid() != uid {
+				mode &^= syscall.S_ISUID
 			}
 		}
 		if err := syscall.Chmod(path, mode); err != nil {

@@ -87,16 +87,26 @@ the tool is, in the root directory, as the C tool does.
 - The package file must be the package the index promised: its
   `pkgver` is compared, so that a repository cannot serve an older,
   validly signed package under a newer name.
-- Unpacking never writes outside the root directory. A member whose
-  path has a `..` component is refused; an absolute path is taken
-  relative to the root; a symlink found on the way to a member, or in
+- Unpacking never writes, removes or changes anything outside the
+  root directory. A member whose path has a `..` component or is
+  absolute is refused; a symlink found on the way to a member, or in
   its place, is removed and replaced, never followed; a hard link's
-  target goes through the same rules. Set-uid and set-gid bits are
-  given only when the file's owner could be set to the one in the
-  archive. `TestExtract*` in `pkg/xbps` and the "what is in the way"
+  target goes through the same rules. What is in a member's place is
+  not looked at through such a name either, where the C library does
+  ([doc/divergences.md](doc/divergences.md)). Set-uid and set-gid bits
+  are given only when the file's owner was set to the one in the
+  archive, or is that one anyway. `TestExtract*` in `pkg/xbps` and the "what is in the way"
   cases of `tests/container/cases/install.cases` hold this.
 - INSTALL and REMOVE scripts run as described under Scripts, and are
-  the ones inside the verified package.
+  the ones inside the verified package: a script the unsigned index
+  carries for a package is dropped, where the C library would run it.
+- A downloaded package is written under the cache directory by the
+  last component of its name, whatever the index calls it.
+
+The files lists of installed packages, under the metadata directory,
+say what removing or updating a package deletes. They are the system's
+own state, writable by root only, and are trusted as such, as by the C
+tools.
 
 A local repository (a directory) is trusted as the file system is:
 whoever can write the directory can write its index and so the hashes.

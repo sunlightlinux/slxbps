@@ -161,6 +161,28 @@ func (h *Handle) fileHashCheckDictionary(d *plist.Dict, key, file string) int {
 	return -1
 }
 
+// memberInPlace says whether the archive member name is one the
+// extraction accepts and no directory on the way to it is a symlink.
+func memberInPlace(name string) bool {
+	path, ok := cleanMemberPath(name)
+	if !ok {
+		return false
+	}
+	for i := 0; i < len(path); i++ {
+		if path[i] != '/' {
+			continue
+		}
+		var st syscall.Stat_t
+		if err := syscall.Lstat(path[:i], &st); err != nil {
+			return true
+		}
+		if st.Mode&syscall.S_IFMT == syscall.S_IFLNK {
+			return false
+		}
+	}
+	return true
+}
+
 // unpackArchive is unpack_archive(). The current directory is the root
 // directory.
 func (h *Handle) unpackArchive(pkgRepod *plist.Dict, pkgver, fname string, ar *Archive) (rv int) {
@@ -262,8 +284,15 @@ meta:
 				"%s: file `%s' won't be extracted, it matches a noextract pattern.", pkgver, entry)
 			continue
 		}
+		// What is in the member's place is looked at, and may be
+		// removed or have its owner and mode changed, before the
+		// member is extracted. Upstream does that with the name as
+		// the archive has it; here not for a name that the
+		// extraction refuses or that reaches its place through a
+		// symlink, which the extraction replaces: such a member is
+		// left to the extraction alone.
 		var st syscall.Stat_t
-		fileExists := syscall.Lstat(entry, &st) == nil
+		fileExists := memberInPlace(entry) && syscall.Lstat(entry, &st) == nil
 		if fileExists && h.PreservedFiles != nil && MatchStringInArray(h.PreservedFiles, entry[1:]) {
 			Dbgf("[unpack] `%s' exists on disk and must be preserved, skipping.\n", entry)
 			h.setCbState(CbStateUnpackFilePreserved, 0, pkgver,

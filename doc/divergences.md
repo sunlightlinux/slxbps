@@ -143,6 +143,39 @@ on SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 and SIGALRM, and not SIGINT and
 SIGQUIT, which a terminal sends to the command as well. The command's
 process id is not the tool's.
 
+## Nothing outside the root is touched before a member is extracted
+
+Before it extracts a member, the C library looks at what is in the
+member's place, by the name the archive gives: it removes it if it is
+of another type, and gives it the package's owner and mode if its
+contents already match. libarchive's checks come after. A member named
+`./../outside/victim`, or `./x/victim` after a symlink `./x` to a
+directory elsewhere, makes xbps-install 0.60.7 delete or change the
+file outside the root directory; the extraction then refuses the first
+and replaces the symlink for the second.
+
+slxbps does that looking only for a name the extraction accepts and
+that reaches its place through no symlink. Such a member goes to the
+extraction alone, which ends as upstream's does; the file outside
+stays. Two cases in `install.cases`.
+
+## The scripts of a package are those inside it
+
+The repository index is not signed; packages are. The C library takes
+INSTALL and REMOVE from the verified package into the dictionary the
+index gave for it, and leaves what the index already put under
+`install-script` or `remove-script` when the package has no such
+script: whoever serves the index can have a script run as root with a
+package that is validly signed. slxbps drops those two keys before it
+reads the package. One case in `install.cases`.
+
+## A member whose name does not start with `./` is refused
+
+xbps-install 0.60.7 extracts it, finding the name for its checks after
+the first dot wherever that is. slxbps prints "invalid archive entry"
+and skips it, as upstream does after 0.60.7 (commit b8345365). One
+case in `install.cases`.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

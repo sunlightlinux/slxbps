@@ -1,0 +1,111 @@
+// pkgtamper makes the hostile packages and repository indexes of the
+// cases: what no tool of xbps writes, but an archive can hold.
+//
+//	pkgtamper IN OUT VARIANT [ARG]
+//
+// OUT is IN, a binary package, followed by the members of VARIANT:
+//
+//	dotdot            a FIFO named ./../outside/victim
+//	escape            a symlink ./x to ARG and a FIFO ./x/victim
+//	chmod             a symlink ./x to ARG and a regular file
+//	                  ./x/victim, empty, mode 4777
+//	hardlink-symlink  a symlink ./usr/share/t/lnk and a hard link to it
+//	abslink           a hard link ./usr/share/t/abs to ARG
+//	noprefix          a regular file usr/share/t/a.txt
+//
+// With VARIANT index-script, IN is a repository's repodata and OUT the
+// same with ARG as the install-script of every package in its index.
+package main
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+func die(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pkgtamper:", err)
+		os.Exit(1)
+	}
+}
+
+func main() {
+	if len(os.Args) < 4 {
+		fmt.Fprintln(os.Stderr, "usage: pkgtamper IN OUT VARIANT [ARG]")
+		os.Exit(2)
+	}
+	variant, arg := os.Args[3], ""
+	if len(os.Args) > 4 {
+		arg = os.Args[4]
+	}
+	in, err := os.Open(os.Args[1])
+	die(err)
+	ar, err := xbps.NewArchive(in, in)
+	die(err)
+	out, err := os.Create(os.Args[2])
+	die(err)
+	zw := gzip.NewWriter(out)
+	tw := tar.NewWriter(zw)
+	when := time.Unix(1700000000, 0)
+	add := func(h *tar.Header, data string) {
+		h.ModTime, h.Format, h.Size = when, tar.FormatPAX, int64(len(data))
+		die(tw.WriteHeader(h))
+		_, err := io.WriteString(tw, data)
+		die(err)
+	}
+	for {
+		h, err := ar.Next()
+		if err == io.EOF {
+			break
+		}
+		die(err)
+		if variant == "index-script" && h.Name == "index.plist" {
+			buf, err := io.ReadAll(ar)
+			die(err)
+			idx, err := plist.InternalizeDict(buf)
+			die(err)
+			for _, k := range idx.Keys() {
+				idx.GetDict(k).Set("install-script", plist.Data(arg))
+			}
+			buf = plist.Externalize(idx)
+			h.Size = int64(len(buf))
+			die(tw.WriteHeader(h))
+			_, err = tw.Write(buf)
+			die(err)
+			continue
+		}
+		die(tw.WriteHeader(h))
+		_, err = io.Copy(tw, ar)
+		die(err)
+	}
+	switch variant {
+	case "index-script":
+	case "dotdot":
+		add(&tar.Header{Name: "./../outside/victim", Typeflag: tar.TypeFifo, Mode: 0o644}, "")
+	case "escape":
+		add(&tar.Header{Name: "./x", Typeflag: tar.TypeSymlink, Linkname: arg, Mode: 0o777}, "")
+		add(&tar.Header{Name: "./x/victim", Typeflag: tar.TypeFifo, Mode: 0o644}, "")
+	case "chmod":
+		add(&tar.Header{Name: "./x", Typeflag: tar.TypeSymlink, Linkname: arg, Mode: 0o777}, "")
+		add(&tar.Header{Name: "./x/victim", Typeflag: tar.TypeReg, Mode: 0o4777}, "")
+	case "hardlink-symlink":
+		add(&tar.Header{Name: "./usr/share/t/lnk", Typeflag: tar.TypeSymlink, Linkname: "readme", Mode: 0o777}, "")
+		add(&tar.Header{Name: "./usr/share/t/lnk2", Typeflag: tar.TypeLink, Linkname: "./usr/share/t/lnk"}, "")
+	case "abslink":
+		add(&tar.Header{Name: "./usr/share/t/abs", Typeflag: tar.TypeLink, Linkname: arg}, "")
+	case "noprefix":
+		add(&tar.Header{Name: "usr/share/t/a.txt", Typeflag: tar.TypeReg, Mode: 0o644}, "data\n")
+	default:
+		die(fmt.Errorf("unknown variant %q", variant))
+	}
+	die(tw.Close())
+	die(zw.Close())
+	die(out.Close())
+}

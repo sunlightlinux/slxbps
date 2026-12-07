@@ -19,7 +19,7 @@ func TestCleanMemberPath(t *testing.T) {
 	}{
 		{"./usr/bin/a", "usr/bin/a", true},
 		{"./usr//bin/./a", "usr/bin/a", true},
-		{"/etc/passwd", "etc/passwd", true},
+		{"/etc/passwd", "", false},
 		{"./../etc/passwd", "", false},
 		{"./usr/../../etc", "", false},
 		{"..", "", false},
@@ -186,6 +186,18 @@ func TestExtractHardlink(t *testing.T) {
 	if _, err := os.Lstat("stolen"); err == nil {
 		t.Error("stolen exists")
 	}
+	// A symlink can have a second name: the link is to it, not to
+	// what it points to, and it stays.
+	os.Symlink("one", "a/sym")
+	link = &tar.Header{Typeflag: tar.TypeLink, Name: "./a/sym2", Linkname: "./a/sym"}
+	if rv := extractEntry(link, strings.NewReader(""), link.Name, false, &ids); rv != 0 {
+		t.Fatalf("hard link to a symlink: %v", rv)
+	}
+	for _, n := range []string{"a/sym", "a/sym2"} {
+		if tgt, err := os.Readlink(n); err != nil || tgt != "one" {
+			t.Errorf("%s: %q, %v", n, tgt, err)
+		}
+	}
 }
 
 func TestExtractSymlinkAndSetID(t *testing.T) {
@@ -280,5 +292,29 @@ func TestTransactionStore(t *testing.T) {
 	h.transactionStore(pkgs, mk("a-1.1_1"), false)
 	if got, _ := pkgs.Get(0).(*plist.Dict); pkgs.Len() != 1 || got.Str("pkgver") != "a-1.1_1" {
 		t.Errorf("after a newer version: %d packages, %s", pkgs.Len(), got.Str("pkgver"))
+	}
+}
+
+// Before a member is extracted, what is in its place is looked at and
+// may be removed or changed. Not through a name the extraction refuses,
+// and not through a symlink.
+func TestMemberInPlace(t *testing.T) {
+	outside := inRoot(t)
+	os.MkdirAll("usr/share", 0o755)
+	os.Symlink(outside, "usr/link")
+	os.WriteFile(filepath.Join(outside, "victim"), nil, 0o644)
+	for name, want := range map[string]bool{
+		"./usr/share/file":      true,
+		"./usr/share/new/file":  true,
+		"./usr/link":            true, // the symlink itself is in the member's place
+		"./usr/link/victim":     false,
+		"./usr/link/sub/victim": false,
+		"./../outside/victim":   false,
+		"./usr/../../outside/x": false,
+		"/etc/passwd":           false,
+	} {
+		if got := memberInPlace(name); got != want {
+			t.Errorf("memberInPlace(%q) = %v, want %v", name, got, want)
+		}
 	}
 }

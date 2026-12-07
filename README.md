@@ -112,7 +112,7 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Repository sync** | the index of a remote repository cached under the metadata directory, world-readable whatever the umask; one failing repository does not stop the others (`xbps-install -S`) |
 | **Signatures** | a repository's key is stored only after the user is shown its fingerprint and agrees; a binary package is verified against its `.sig2` with that stored key, failing closed; `xbps-install` verifies every package of a transaction before it unpacks the first |
 | **Transactions** | dependency resolution with virtual packages, `replaces`, `conflicts`, shared-library and reverse-dependency checks, file conflicts between packages, obsolete files, held and repository-locked packages, the self-update of `xbps` first; disk space |
-| **Unpacking** | libarchive's secure extraction rules in Go: no `..`, no absolute paths, a symlink on the way is replaced and never followed; configuration files kept, replaced or installed as `.new-<version>` by the three-way hash rule; `preserve`, `noextract`, `keepconf` |
+| **Unpacking** | libarchive's secure extraction rules in Go: no `..`, no absolute paths, nothing outside the root looked at or touched, a symlink on the way is replaced and never followed; configuration files kept, replaced or installed as `.new-<version>` by the three-way hash rule; `preserve`, `noextract`, `keepconf` |
 | **Building** | binary packages written as libarchive writes them (pax restricted, the five compressions); repository indexes; RSA signatures over SHA-256 with keys in the traditional, PKCS#8 and encrypted forms OpenSSL reads |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 
@@ -163,8 +163,8 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 96 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 1550 cases, each run with the C xbps and with slxbps
+go test ./...                             # 97 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 1558 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s

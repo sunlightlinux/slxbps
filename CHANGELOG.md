@@ -6,6 +6,13 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Security
+- Hardening beyond xbps 0.60.7, each in doc/divergences.md: nothing
+  outside the root directory is removed or changed on the way to
+  extracting a hostile member; a script that the unsigned repository
+  index carries for a package is not run; members without `./` are
+  refused.
+
 ### Fixed
 - HTTP requests carry the headers libfetch sends: `User-Agent:
   xbps/2.0` (or `HTTP_USER_AGENT`), `Accept: */*`, `Referer` from
@@ -69,7 +76,7 @@ All notable changes to slxbps are documented here. Format follows
   unpacking, registering and removing packages.
 - `pkg/xbps`: extraction of package archives with the rules upstream
   asks of libarchive: a member path with `..` is refused, an absolute
-  one is made relative, a symlink on the way to a member or in its
+  one too, a symlink on the way to a member or in its
   place is removed, never followed; owners by name, set-id bits only
   when the owner could be set.
 - `xbps-install` and `xbps-remove`: every option. A package is

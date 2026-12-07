@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -134,9 +135,12 @@ func (h *Handle) downloadBinpkg(repoPkgd *plist.Dict) int {
 	}
 	pkgver, arch := repoPkgd.Str("pkgver"), repoPkgd.Str("architecture")
 	file := pkgver + "." + arch + ".xbps"
+	// xbps_fetch_file() writes to what follows the last slash of the
+	// URL, in the cache directory, whatever the index put in pkgver.
+	dest := file[strings.LastIndexByte(file, '/')+1:]
 
 	h.setCbState(CbStateDownload, 0, pkgver, "Downloading `%s' signature (from `%s')...", pkgver, repoloc)
-	if rv, err := h.FetchFileDest(repoloc+"/"+file+".sig2", file+".sig2"); rv == FetchFailed {
+	if rv, err := h.FetchFileDest(repoloc+"/"+file+".sig2", dest+".sig2"); rv == FetchFailed {
 		code := libfetchCode(err)
 		h.setCbState(CbStateDownloadFail, code, pkgver,
 			"[trans] failed to download `%s' signature from `%s': %s", pkgver, repoloc, FetchErrorString(err))
@@ -144,7 +148,7 @@ func (h *Handle) downloadBinpkg(repoPkgd *plist.Dict) int {
 	}
 	h.setCbState(CbStateDownload, 0, pkgver, "Downloading `%s' package (from `%s')...", pkgver, repoloc)
 	var digest [sha256.Size]byte
-	res, err := h.FetchFileDestSHA256(repoloc+"/"+file, file, &digest)
+	res, err := h.FetchFileDestSHA256(repoloc+"/"+file, dest, &digest)
 	if res == FetchFailed {
 		code := libfetchCode(err)
 		h.setCbState(CbStateDownloadFail, code, pkgver,
@@ -246,6 +250,12 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 			"%s: failed to open binary package `%s': %s", pkgver, pkgfile, cStrerror(rv))
 		return rv
 	}
+	// The scripts are the verified package's and nobody else's: the
+	// repository index, which is not signed, has no say. Upstream
+	// leaves what the index put under these keys in place for a
+	// package that has no script of its own.
+	pkgRepod.Remove("install-script")
+	pkgRepod.Remove("remove-script")
 	var propsd, filesd *plist.Dict
 	if ar, err := NewArchive(f, f); err != nil {
 		f.Close()
@@ -261,6 +271,10 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 			case "./INSTALL", "./REMOVE":
 				if hdr.Size == 0 {
 					continue
+				}
+				// Upstream's malloc() of the size fails.
+				if hdr.Size < 0 || hdr.Size > maxPlistEntry {
+					return -int(syscall.ENOMEM)
 				}
 				buf := make([]byte, hdr.Size)
 				if _, err := io.ReadFull(ar, buf); err != nil {
