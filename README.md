@@ -15,7 +15,7 @@ files on disk.
 | **Progress** | phase 1 of 7 done; phase 2 under way: `xbps-fetch`, `xbps-uhelper fetch`, downloads and package signature verification done, repository sync and key import not; 4 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
-| **License** | [Apache 2.0](LICENSE); derived from XBPS, see [NOTICE](NOTICE) |
+| **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
 
 slxbps is a port of [XBPS](https://github.com/void-linux/xbps), the X
 Binary Package System of [Void Linux](https://voidlinux.org/), including
