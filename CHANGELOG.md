@@ -24,7 +24,8 @@ All notable changes to slxbps are documented here. Format follows
   corrupting it (doc/divergences.md).
 - `xbps-fetch`: every option, upstream's progress lines and error
   texts. `-v` is accepted and prints no connection trace.
-- `xbps-digest`, `xbps-uhelper` (every mode except `fetch`) and
+- `xbps-uhelper fetch`.
+- `xbps-digest`, `xbps-uhelper` and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with
   the C xbps 0.60.7 of a stock Void Linux container.

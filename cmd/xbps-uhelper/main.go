@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/sunlightlinux/slxbps/internal/fetchcb"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -68,6 +69,8 @@ func main() {
 		{Name: "version", Val: 'V'},
 	})
 	var h xbps.Handle
+	var xfer fetchcb.Xferstat
+	h.FetchCb = xfer.Callback
 	for {
 		c, arg := p.Next()
 		if c == -1 {
@@ -228,10 +231,24 @@ func main() {
 		if len(rest) < 1 {
 			usage(true)
 		}
-		// Downloading to a file (with resume and mtime handling)
-		// arrives with the xbps-fetch port.
-		xbps.Errorf("xbps-uhelper: fetch mode is not implemented yet in slxbps\n")
-		exit(1)
+		// Upstream asks libfetch for its connection trace here ("v");
+		// there is none in slxbps (doc/divergences.md).
+		for _, arg := range rest {
+			url, filename, ok := fetchcb.Fname(arg)
+			frv, err := xbps.FetchFailed, error(nil)
+			if ok {
+				frv, err = h.FetchFileDest(url, filename)
+			}
+			switch frv {
+			case xbps.FetchFailed:
+				xbps.Errorf("%s: %s\n", url, xbps.FetchErrorString(err))
+				rv = 1
+			case xbps.FetchUnchanged:
+				fmt.Printf("%s: file is identical with remote.\n", url)
+			default:
+				rv = 0
+			}
+		}
 	default:
 		usage(true)
 	}

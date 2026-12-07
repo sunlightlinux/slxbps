@@ -156,3 +156,16 @@ xbps-uhelper cmpver 1 4294967296
 xbps-uhelper cmpver 1 2147483648
 xbps-uhelper cmpver 2147483648 1
 xbps-uhelper cmpver 3000000000 2999999999
+# fetch. Upstream always asks libfetch for its connection trace on
+# stderr; slxbps has none (doc/divergences.md), so stderr is compared
+# only where no connection is attempted.
+xbps-uhelper fetch
+cd $(mktemp -d) && xbps-uhelper fetch nourl; ls -A
+cd $(mktemp -d) && xbps-uhelper fetch foo://bar/f; ls -A
+cd $(mktemp -d) && xbps-uhelper fetch http://127.0.0.1:1/f 2>/dev/null; echo $?; ls -A
+cd $(mktemp -d) && xbps-uhelper fetch $(xbps-query -Rp repository zlib)/nonexistent-file 2>/dev/null; echo $?; ls -A
+cd $(mktemp -d) && xbps-uhelper fetch $(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 2>/dev/null | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A; sha256sum *; stat -c '%Y %a' *
+cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 && xbps-uhelper fetch $u >/dev/null 2>&1 && xbps-uhelper fetch $u 2>/dev/null; echo $?
+cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib) && xbps-uhelper fetch $u/nonexistent "$u/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2>renamed" 2>/dev/null | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; echo $?; ls -A
+cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib) && xbps-uhelper fetch $u/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 $u/nonexistent >/dev/null 2>&1; echo $?
+! cd $(mktemp -d) && xbps-uhelper fetch $(xbps-query -Rp repository zlib)/nonexistent-file

@@ -43,23 +43,24 @@ There is no `! ` case for it: the container has no server that
 misbehaves on demand. `TestFetchServerIgnoresRange` in `pkg/xbps` holds
 it.
 
-## `xbps-fetch -v` prints no connection trace
+## No connection trace from `xbps-fetch -v` and `xbps-uhelper fetch`
 
-- C xbps 0.60.7: `-v` makes libfetch trace the connection on stderr
-  (name lookup, addresses tried, TLS version and cipher, certificate
-  subject and issuer).
-- slxbps: `-v` is accepted and changes nothing.
+- C xbps 0.60.7: `xbps-fetch -v`, and `xbps-uhelper fetch` always, make
+  libfetch trace the connection on stderr (name lookup, addresses
+  tried, TLS version and cipher, certificate subject and issuer).
+- slxbps: no trace. `-v` is accepted and changes nothing. Errors,
+  stdout and the exit status are upstream's.
 
 Reason: the trace is libfetch's and OpenSSL's own wording about their
 own steps; slxbps uses neither, and a look-alike would report things
-that did not happen. No `! ` case: the output depends on the network.
+that did not happen. The `! ` case is a failing `xbps-uhelper fetch`,
+whose stderr has the trace before the error.
 
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the
 work:
 
-- `xbps-uhelper fetch`
 - `ftp://` repositories
 - importing a repository's key and verifying a downloaded index (the
   verification itself is in `pkg/xbps`)

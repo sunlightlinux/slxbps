@@ -60,7 +60,7 @@ all three are upstream's files, unmodified.
 | Binary | State |
 |---|---|
 | `xbps-query` | complete: every mode, local and `-R`, `--regex`, `--fulldeptree`, `--cat` |
-| `xbps-uhelper` | complete except `fetch` |
+| `xbps-uhelper` | complete; `fetch` prints no connection trace |
 | `xbps-digest` | complete |
 | `xbps-fetch` | complete over HTTP and HTTPS; `-v` prints no connection trace; no `ftp://` |
 | `xbps-install`, `xbps-remove`, `xbps-reconfigure`, `xbps-pkgdb`, `xbps-alternatives`, `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
@@ -99,7 +99,7 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Signatures** | RSA verification of a binary package against its `.sig2` with the key imported for the repository, failing closed; in the library, not yet called by a tool |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 
-Not implemented: `xbps-uhelper fetch`, `ftp://` repositories, importing
+Not implemented: `ftp://`, importing
 repository keys, and the whole write side. [doc/roadmap.md](doc/roadmap.md)
 has the order they come in.
 
@@ -148,7 +148,7 @@ tools/stats/      the counts quoted in the documentation
 
 ```bash
 go test ./...                             # 34 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 414 cases, each run with the C xbps and with slxbps
+./tests/container/run.sh                  # 424 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```
