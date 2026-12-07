@@ -154,9 +154,11 @@ unprivileged user namespace gives.
 
 `xbps-install` and `xbps-remove` are compared with the C tools on
 made-up packages and with upstream's 295 shell tests, in containers.
-No package of a real repository has been built or signed with
-`xbps-create` and `xbps-rindex` yet, and `xbps-uchroot` has run setuid
-only in the test container.
+`xbps-create` packs the files of 135 real packages into the bytes the
+C tool writes and `xbps-rindex` indexes them the same (`tests/real`),
+but no repository that anybody installs from has been built or signed
+with them, and `xbps-uchroot` has run setuid only in the test
+container.
 In a container they have installed 135 packages from Void's
 repository, signatures verified, into a root that is then the same,
 file for file, as the one the C tools make (`tests/real`), and

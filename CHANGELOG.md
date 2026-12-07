@@ -97,6 +97,8 @@ All notable changes to slxbps are documented here. Format follows
 - `tests/real`: real packages of Void Linux installed, reinstalled,
   reconfigured and removed with the C tools and with the Go tools; the
   two roots must be the same in every path, mode, owner and content.
+  The files of each package are packed again by both `xbps-create`
+  and indexed by both `xbps-rindex`, with the same bytes expected.
 - Fuzz targets: `FuzzArchive` (any bytes as a package) and
   `FuzzExtractEntry` (no member name, link target or type changes
   anything beside the root).

@@ -27,11 +27,17 @@ must be the same in
 - the contents of every file, which includes the package database and
   the files lists (two files are left out: `/var/lib/dbus/machine-id`,
   which is random, and ldconfig's `aux-cache`, which records inodes
-  and times);
+  and times; and in the package database the minute each package was
+  installed in);
 - what the tools printed, download rates and free space masked, and
   their exit statuses.
 
 At the end each `xbps-pkgdb -a` checks the root the other tools wrote.
+
+Then the builder's side, on what was downloaded: the files of every
+package are packed again by both `xbps-create`, which must write the
+same bytes, and the packages are indexed by both `xbps-rindex`, which
+must write the same index.
 
 It needs the network and downloads a few hundred megabytes, twice, so
 it is not part of the suites that run on every change. Run it after
