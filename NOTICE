@@ -17,4 +17,5 @@ Both sets of notices are reproduced verbatim in LICENSE.xbps.
 
 Copied from XBPS without modification, under LICENSE.xbps: the files in
 completions/ and data/ (except their README.md), the manual pages in
-doc/man/, and the pkgdb fixtures under pkg/xbps/testdata.
+doc/man/, the shell tests under tests/upstream/xbps, and the pkgdb
+fixtures under pkg/xbps/testdata.

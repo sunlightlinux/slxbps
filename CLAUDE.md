@@ -79,7 +79,7 @@ When editing existing code:
 - **Exit statuses are errno values.** Many paths return `errno`
   straight to the shell; keep the number, not just "non-zero".
 - **Upstream's files stay unmodified.** `completions/`, `data/`,
-  `doc/man/`, the `testdata` fixtures and the texts in `LICENSE.xbps` are copies. Change them by copying a newer
+  `doc/man/`, `tests/upstream/xbps/`, the `testdata` fixtures and the texts in `LICENSE.xbps` are copies. Change them by copying a newer
   upstream, not by editing.
 
 The test: every changed line should trace directly to the user's request.
@@ -101,6 +101,10 @@ The test: every changed line should trace directly to the user's request.
   must match. `VERBOSE=20` shows the diffs.
 - `./tests/container/selftest.sh` — proves that suite can still fail.
   Run it after touching `compare.sh`, `lib.sh` or `run.sh`.
+- `./tests/upstream/run.sh` — upstream's own shell tests, with the C
+  tools and with the Go tools in front of them; each test must end the
+  same way. This is the oracle for anything that installs, updates or
+  removes.
 - `go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 30s` — one
   fuzz target. A finding is first checked against the C binary: it may
   be upstream's behaviour, to pin rather than fix.

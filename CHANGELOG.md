@@ -44,6 +44,10 @@ All notable changes to slxbps are documented here. Format follows
   packages (`xbps_configure_pkg`, `xbps_configure_packages`).
 - `xbps-reconfigure`: every option. The first tool that runs code that
   came with a package.
+- `file:` URLs and bare absolute paths in downloads (`xbps-fetch`,
+  `xbps-uhelper fetch`), with libfetch's rules for them.
+- `tests/upstream`: upstream's 295 shell tests, run in the reference
+  container with the C tools and with the Go tools in front of them.
 - `xbps-digest`, `xbps-uhelper` and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with

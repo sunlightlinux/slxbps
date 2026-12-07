@@ -64,7 +64,7 @@ all three are upstream's files, unmodified.
 | `xbps-query` | complete: every mode, local and `-R`, `--regex`, `--fulldeptree`, `--cat` |
 | `xbps-uhelper` | complete; `fetch` prints no connection trace |
 | `xbps-digest` | complete |
-| `xbps-fetch` | complete over HTTP and HTTPS; `-v` prints no connection trace; no `ftp://` |
+| `xbps-fetch` | complete over HTTP, HTTPS and `file:`; `-v` prints no connection trace; no `ftp://` |
 | `xbps-pkgdb` | complete: the checks (files, symlinks, dependencies, alternatives, leftovers of a transaction), the modes, `-u`; the first tool that writes the package database |
 | `xbps-alternatives` | complete: listing (installed and `-R`), setting a group's provider, the messages to the system log |
 | `xbps-reconfigure` | complete: one package, its dependencies (`-x`, `--fulldeptree`), or all (`-a`, `-i`); runs the packages' INSTALL scripts, chrooted when the root directory has a shell |
@@ -152,9 +152,10 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 61 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 600 cases, each run with the C xbps and with slxbps
+go test ./...                             # 62 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 612 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
+./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```
 

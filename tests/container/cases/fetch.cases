@@ -25,3 +25,16 @@ cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver z
 cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib) && xbps-fetch -s $u/nonexistent $u/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; echo $?; ls -A
 # resume: the first 100 bytes are already there
 cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 && xbps-fetch $u >/dev/null && head -c 100 ${u##*/} > x.part && rm ${u##*/} && mv x.part ${u##*/}.part && xbps-fetch -s $u | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A
+# file: URLs
+cd $(mktemp -d) && echo content > src && xbps-fetch file://$PWD/src -o dst 2>&1 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g' | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; cat dst; ls -A
+cd $(mktemp -d) && mkdir r && echo content > r/pkg && touch -d 2020-01-02 r/pkg && xbps-fetch file://$PWD/r/pkg >/dev/null 2>&1; echo $?; stat -c "%Y %s" pkg; xbps-fetch file://$PWD/r/pkg 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; echo $?
+cd $(mktemp -d) && xbps-fetch file://$PWD/nonexistent 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; ls -A
+cd $(mktemp -d) && mkdir r && touch r/a && xbps-fetch file://$PWD/r/nonexistent file://$PWD/r/a >/dev/null 2>&1; echo $?; ls -A
+cd $(mktemp -d) && mkdir r && echo "a b" > "r/a b" && xbps-fetch "file://$PWD/r/a%20b" >/dev/null 2>&1; echo $?; ls -A
+cd $(mktemp -d) && mkdir r && seq 1 5000 > r/f && head -c 1000 r/f > f.part && xbps-fetch -s file://$PWD/r/f 2>&1 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g' | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; cmp r/f f; ls -A
+cd $(mktemp -d) && mkdir r && echo x > r/f && xbps-fetch file:$PWD/r/f >/dev/null 2>&1; echo $?; xbps-fetch -o g file://localhost$PWD/r/f >/dev/null 2>&1; echo $?; ls -A
+cd $(mktemp -d) && mkdir r && xbps-fetch -o out file://$PWD/r 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; echo $?; ls -A
+cd $(mktemp -d) && echo x > src && xbps-uhelper fetch file://$PWD/src 2>&1 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g' | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; ls -A
+cd $(mktemp -d) && mkdir r && echo x > r/f && xbps-fetch -o h "file://$PWD/r/f?x=1" >/dev/null 2>&1; echo $?; xbps-fetch -o i "file://$PWD/r/f#frag" >/dev/null 2>&1; echo $?; xbps-fetch -o j "file://$PWD/r/%66" >/dev/null 2>&1; echo $?; xbps-fetch -o k "file://$PWD/r/%6" >/dev/null 2>&1; echo $?; ls -A
+cd $(mktemp -d) && mkdir r && echo x > r/f && xbps-fetch $PWD/r/f 2>&1 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g' | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; ls -A
+cd $(mktemp -d) && mkdir r && echo x > r/f && xbps-fetch r/f file:r/f file:/$PWD/r/f 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; ls -A

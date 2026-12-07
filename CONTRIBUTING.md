@@ -18,6 +18,7 @@ Thank you for your interest in contributing to slxbps!
 3. Make your changes
 4. Run tests: `go test ./...`
 5. Run the comparison suite: `./tests/container/run.sh`
+   and upstream's tests: `./tests/upstream/run.sh`
 6. Add a `[Unreleased]` entry to [CHANGELOG.md](CHANGELOG.md) if the
    change is user-visible.
 7. Commit with a clear message
@@ -69,6 +70,9 @@ go test ./...
   stdout, stderr and exit status. `./tests/container/selftest.sh`
   proves it reports a difference. Requires Docker, or
   `CONTAINER_RUNTIME=podman`.
+- **Upstream's tests**: `./tests/upstream/run.sh` runs the shell tests
+  of the XBPS source tree in the same container, with the C tools and
+  with the Go tools in front of them; each test must end the same way.
 - **Fuzz targets**: under `tests/fuzz`
   (`go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s`).
 

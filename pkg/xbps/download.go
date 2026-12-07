@@ -53,6 +53,8 @@ func (h *Handle) FetchFileDest(uri, filename string) (int, error) {
 // With digest non-nil it receives the SHA-256 of the whole file, the
 // resumed part included, computed from the bytes written.
 //
+// A file: URL is copied the same way, from the file it names.
+//
 // Two cases differ from upstream, both listed in doc/divergences.md: a
 // server that answers a Range request with the whole file, and a ranged
 // answer of unknown total size. Upstream writes a file that is not the
@@ -62,7 +64,8 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	if filename == "" {
 		return FetchFailed, syscall.EINVAL
 	}
-	if !strings.HasPrefix(uri, "http://") && !strings.HasPrefix(uri, "https://") {
+	isFile := strings.HasPrefix(uri, "file:") || strings.HasPrefix(uri, "/")
+	if !isFile && !strings.HasPrefix(uri, "http://") && !strings.HasPrefix(uri, "https://") {
 		return FetchFailed, syscall.EPROTONOSUPPORT
 	}
 	tempfile := filename + ".part"
@@ -90,48 +93,49 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		return FetchFailed, err
 	}
 
-	req, err := http.NewRequest(http.MethodGet, uri, nil)
-	if err != nil {
-		return FetchFailed, fmt.Errorf("%w: %v", syscall.EINVAL, err)
-	}
-	req.Header.Set("User-Agent", "xbps/"+UpstreamVersion+" ("+Revision+")")
-	if offset > 0 {
-		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
-	}
-	if refetch {
-		req.Header.Set("If-Modified-Since", since.UTC().Format(http.TimeFormat))
-	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return FetchFailed, fmt.Errorf("%w: %w", syscall.EIO, err)
-	}
-	defer resp.Body.Close()
-
 	// What the answer covers: the body starts at bodyOffset of a file
-	// of size bytes (-1 when the server does not say).
-	var bodyOffset, size int64 = 0, -1
-	body := io.Reader(resp.Body)
-	switch resp.StatusCode {
-	case http.StatusOK:
-		size = resp.ContentLength
-	case http.StatusPartialContent:
-		first, total, ok := parseContentRange(resp.Header.Get("Content-Range"))
-		if !ok || first != offset {
-			return FetchFailed, fmt.Errorf("%w: unusable Content-Range %q", syscall.EPROTO, resp.Header.Get("Content-Range"))
+	// of size bytes (-1 when the server does not say), last changed at
+	// mtime.
+	var (
+		body       io.Reader
+		bodyOffset int64
+		size       int64 = -1
+		atime      time.Time
+		mtime      = time.Unix(0, 0) // no Last-Modified is the epoch, as upstream
+		err        error
+	)
+	if isFile {
+		src, st, err := openFileURL(uri)
+		if err != nil {
+			return FetchFailed, err
 		}
-		bodyOffset, size = first, total
-	case http.StatusNotModified:
-		return FetchUnchanged, nil
-	case http.StatusRequestedRangeNotSatisfiable:
-		// We asked for the bytes after the end: the .part is the whole
-		// file, if the server says the file is that long.
-		_, total, ok := parseContentRange(resp.Header.Get("Content-Range"))
-		if !ok || total != offset {
-			return FetchFailed, &FetchError{resp.StatusCode}
+		defer src.Close()
+		// To the second, as libfetch compares them.
+		mtime = time.Unix(st.ModTime().Unix(), 0)
+		atime = time.Unix(fileAtime(st), 0)
+		if refetch && since.Unix() >= mtime.Unix() {
+			return FetchUnchanged, nil
 		}
-		bodyOffset, size, body = offset, total, strings.NewReader("")
-	default:
-		return FetchFailed, &FetchError{resp.StatusCode}
+		if _, err := src.Seek(offset, io.SeekStart); err != nil {
+			return FetchFailed, err
+		}
+		body, bodyOffset, size = src, offset, st.Size()
+	} else {
+		var resp *http.Response
+		resp, body, bodyOffset, size, err = h.httpGet(uri, offset, refetch, since)
+		if resp != nil {
+			defer resp.Body.Close()
+		}
+		if err != nil {
+			return FetchFailed, err
+		}
+		if body == nil {
+			return FetchUnchanged, nil
+		}
+		if t, err := http.ParseTime(resp.Header.Get("Last-Modified")); err == nil {
+			mtime = t
+		}
+		atime = mtime
 	}
 
 	if size == -1 {
@@ -196,6 +200,9 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		if rerr == io.EOF {
 			break
 		}
+		if rerr != nil && isFile {
+			return FetchFailed, &fileReadError{rerr}
+		}
 		if rerr != nil {
 			return FetchFailed, fmt.Errorf("%w: fetching %s: %v", syscall.EIO, filename, rerr)
 		}
@@ -206,18 +213,14 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	h.fetchCb(FetchCbData{FileSize: size, FileOffset: bodyOffset, FileDloaded: dloaded, Name: filename, End: true})
 
 	// The remote time on the local file, for the next conditional
-	// request. No Last-Modified is the epoch, as upstream.
-	mtime := time.Unix(0, 0)
-	if t, err := http.ParseTime(resp.Header.Get("Last-Modified")); err == nil {
-		mtime = t
-	}
+	// request.
 	if err := f.Sync(); err != nil {
 		return FetchFailed, err
 	}
 	if err := f.Close(); err != nil {
 		return FetchFailed, err
 	}
-	if err := os.Chtimes(tempfile, mtime, mtime); err != nil {
+	if err := os.Chtimes(tempfile, atime, mtime); err != nil {
 		return FetchFailed, err
 	}
 	if err := os.Rename(tempfile, filename); err != nil {
@@ -227,6 +230,107 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		sum.Sum(digest[:0])
 	}
 	return FetchDone, nil
+}
+
+// httpGet asks an HTTP server for uri from offset on, conditionally on
+// since when refetch is set. A nil body without an error means the
+// server has nothing newer. The caller closes resp.Body.
+func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time) (resp *http.Response, body io.Reader, bodyOffset, size int64, err error) {
+	req, err := http.NewRequest(http.MethodGet, uri, nil)
+	if err != nil {
+		return nil, nil, 0, -1, fmt.Errorf("%w: %v", syscall.EINVAL, err)
+	}
+	req.Header.Set("User-Agent", "xbps/"+UpstreamVersion+" ("+Revision+")")
+	if offset > 0 {
+		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
+	}
+	if refetch {
+		req.Header.Set("If-Modified-Since", since.UTC().Format(http.TimeFormat))
+	}
+	resp, err = httpClient.Do(req)
+	if err != nil {
+		return nil, nil, 0, -1, fmt.Errorf("%w: %w", syscall.EIO, err)
+	}
+	size = -1
+	body = resp.Body
+	switch resp.StatusCode {
+	case http.StatusOK:
+		size = resp.ContentLength
+	case http.StatusPartialContent:
+		first, total, ok := parseContentRange(resp.Header.Get("Content-Range"))
+		if !ok || first != offset {
+			return resp, nil, 0, -1, fmt.Errorf("%w: unusable Content-Range %q", syscall.EPROTO, resp.Header.Get("Content-Range"))
+		}
+		bodyOffset, size = first, total
+	case http.StatusNotModified:
+		return resp, nil, 0, -1, nil
+	case http.StatusRequestedRangeNotSatisfiable:
+		// We asked for the bytes after the end: the .part is the whole
+		// file, if the server says the file is that long.
+		_, total, ok := parseContentRange(resp.Header.Get("Content-Range"))
+		if !ok || total != offset {
+			return resp, nil, 0, -1, &FetchError{resp.StatusCode}
+		}
+		bodyOffset, size, body = offset, total, strings.NewReader("")
+	default:
+		return resp, nil, 0, -1, &FetchError{resp.StatusCode}
+	}
+	return resp, body, bodyOffset, size, nil
+}
+
+// errMalformedURL is libfetch's URL_MALFORMED.
+var errMalformedURL = errors.New("Malformed URL")
+
+// fileReadError is a failure to read a file: source once it is open.
+// libfetch records no error for it, so upstream has no text to show.
+type fileReadError struct{ err error }
+
+func (e *fileReadError) Error() string { return e.err.Error() }
+func (e *fileReadError) Unwrap() error { return syscall.EIO }
+
+// openFileURL opens what a file: URL, or a bare absolute path, names,
+// as libfetch reads one: "file:" must be followed by three slashes,
+// %XX in the path is decoded, and a '?' ends it.
+func openFileURL(uri string) (*os.File, os.FileInfo, error) {
+	doc := uri
+	if rest, ok := strings.CutPrefix(uri, "file:"); ok {
+		if !strings.HasPrefix(rest, "///") {
+			return nil, nil, errMalformedURL
+		}
+		doc = rest[2:]
+	}
+	var path []byte
+	for i := 0; i < len(doc) && doc[i] != '?'; i++ {
+		if doc[i] == '%' && i+2 < len(doc) && isXdigit(doc[i+1]) && isXdigit(doc[i+2]) {
+			v, _ := strconv.ParseUint(doc[i+1:i+3], 16, 8)
+			path = append(path, byte(v))
+			i += 2
+			continue
+		}
+		path = append(path, doc[i])
+	}
+	f, err := os.Open(string(path))
+	if err != nil {
+		return nil, nil, errno(err)
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, nil, errno(err)
+	}
+	return f, st, nil
+}
+
+func isXdigit(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
+}
+
+// fileAtime is st_atime, in seconds.
+func fileAtime(st os.FileInfo) int64 {
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		return sys.Atim.Sec
+	}
+	return st.ModTime().Unix()
 }
 
 func (h *Handle) fetchCb(d FetchCbData) {
@@ -280,8 +384,10 @@ func FetchErrorString(err error) string {
 	var dns *net.DNSError
 	var errno syscall.Errno
 	switch {
-	case err == nil:
+	case err == nil, errors.As(err, new(*fileReadError)):
 		return "(null)"
+	case errors.Is(err, errMalformedURL):
+		return errMalformedURL.Error()
 	case errors.As(err, &fe):
 		return fe.Error()
 	case errors.As(err, &dns):

@@ -260,3 +260,76 @@ func TestParseContentRange(t *testing.T) {
 		}
 	}
 }
+
+// A file: URL is libfetch's file scheme: a copy with the same .part,
+// resume and "nothing newer" rules as a download.
+func TestFetchFileScheme(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src file")
+	dst := filepath.Join(dir, "dst")
+	content := bytes.Repeat([]byte("0123456789"), 1000)
+	if err := os.WriteFile(src, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	when := time.Unix(1700000000, 0)
+	os.Chtimes(src, when, when)
+	uri := "file://" + strings.ReplaceAll(src, " ", "%20")
+	h := &Handle{}
+
+	var digest [32]byte
+	rv, err := h.FetchFileDestSHA256(uri, dst, &digest)
+	if rv != FetchDone || err != nil {
+		t.Fatalf("first fetch: %d, %v", rv, err)
+	}
+	got, _ := os.ReadFile(dst)
+	if !bytes.Equal(got, content) || digest != sha256.Sum256(content) {
+		t.Error("the copy or its digest is not the source's")
+	}
+	if st, _ := os.Stat(dst); !st.ModTime().Equal(when) {
+		t.Errorf("mtime %v, want the source's %v", st.ModTime(), when)
+	}
+
+	// Nothing newer: not fetched again.
+	if rv, err := h.FetchFileDest(uri, dst); rv != FetchUnchanged || err != nil {
+		t.Errorf("second fetch: %d, %v; want unchanged", rv, err)
+	}
+	// A newer source is.
+	os.WriteFile(src, []byte("new"), 0o644)
+	os.Chtimes(src, when.Add(time.Hour), when.Add(time.Hour))
+	if rv, err := h.FetchFileDest(uri, dst); rv != FetchDone || err != nil {
+		t.Errorf("fetch of a newer source: %d, %v", rv, err)
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "new" {
+		t.Errorf("after refetch: %q", got)
+	}
+
+	// A .part is resumed, and the digest covers all of it.
+	os.WriteFile(src, content, 0o644)
+	dst2 := filepath.Join(dir, "dst2")
+	os.WriteFile(dst2+".part", content[:4000], 0o644)
+	var offsets []int64
+	h.FetchCb = func(d FetchCbData) {
+		if d.Start {
+			offsets = append(offsets, d.FileOffset)
+		}
+	}
+	rv, err = h.FetchFileDestSHA256(uri, dst2, &digest)
+	if rv != FetchDone || err != nil {
+		t.Fatalf("resumed fetch: %d, %v", rv, err)
+	}
+	if got, _ := os.ReadFile(dst2); !bytes.Equal(got, content) || digest != sha256.Sum256(content) {
+		t.Error("the resumed copy or its digest is not the source's")
+	}
+	if len(offsets) != 1 || offsets[0] != 4000 {
+		t.Errorf("resumed from %v, want 4000", offsets)
+	}
+
+	// What is not there.
+	rv, err = h.FetchFileDest("file://"+filepath.Join(dir, "missing"), filepath.Join(dir, "x"))
+	if rv != FetchFailed || FetchErrorString(err) != "No such file or directory" {
+		t.Errorf("missing source: %d, %q", rv, FetchErrorString(err))
+	}
+	if _, err := os.Stat(filepath.Join(dir, "x")); err == nil {
+		t.Error("a failed fetch left its destination behind")
+	}
+}

@@ -3,7 +3,7 @@
 # binary packages, a small local repository,
 # and the tools upstream's own test suite needs.
 FROM ghcr.io/void-linux/void-glibc-full:latest
-RUN xbps-install -Syu xbps && xbps-install -Sy atf kyua util-linux \
+RUN xbps-install -Syu xbps && xbps-install -Sy atf kyua util-linux bash \
  && xbps-install -y --download-only zlib tzdata which \
  && xbps-pkgdb -m hold zlib && xbps-pkgdb -m repolock tzdata \
  && mkdir -p /ref /repo && cp -a /usr/bin/xbps-* /ref/ \
