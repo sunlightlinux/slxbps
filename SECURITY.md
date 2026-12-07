@@ -119,12 +119,34 @@ The keys under `tests/container/fixtures/keys` are test keys made for
 the suite, with the passphrase written next to them. They sign nothing
 else.
 
+### The setuid tool
+
+`xbps-uchroot` is installed setuid root, as upstream's. It makes the
+mounts as root in namespaces of its own and gives up root (group, then
+user, with the `NOROOT` securebit locked) before it runs the command.
+
+Upstream forks; slxbps has to execute itself again to get a child in
+the new namespaces, and that child must know it is the child. It is
+told by an environment variable and a socket, both of which a caller
+could also supply. So the child believes them only if the kernel
+agrees: the socket was made by a process with the tool's effective
+uid, and the process is PID 1 of its PID namespace, or the socket's
+maker is its parent and new namespaces are refused here anyway, which
+is when upstream too runs without them. A caller who supplies the
+variable and a socket from a parent of root's gets the tool, not its
+child; `uchroot.pcases` has that case, and it fails without the last
+check.
+
+`xbps-uunshare` has no privileges to protect: it works with what an
+unprivileged user namespace gives.
+
 ### What has not been done
 
 `xbps-install` and `xbps-remove` are compared with the C tools on
 made-up packages and with upstream's 295 shell tests, in containers.
 No package of a real repository has been built or signed with
-`xbps-create` and `xbps-rindex` yet.
+`xbps-create` and `xbps-rindex` yet, and `xbps-uchroot` has run setuid
+only in the test container.
 They have not yet installed a real system, and have not been reviewed
 by anybody outside the project. Until a release says otherwise, use
 them on a root directory given with `-r`.

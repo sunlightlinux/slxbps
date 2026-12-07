@@ -61,6 +61,9 @@ func TestGetopt(t *testing.T) {
 		{[]string{"--rootdir"}, "?=", "", "prog: option '--rootdir' requires an argument\n"},
 		{[]string{"--verbose=1"}, "?=", "", "prog: option '--verbose' doesn't allow an argument\n"},
 		{[]string{"--re"}, "?=", "", "prog: option '--re' is ambiguous; possibilities: '--regex' '--repository'\n"},
+		// glibc prints the whole word, "=value" included
+		{[]string{"--nope=1"}, "?=", "", "prog: unrecognized option '--nope=1'\n"},
+		{[]string{"--re=x"}, "?=", "", "prog: option '--re=x' is ambiguous; possibilities: '--regex' '--repository'\n"},
 	} {
 		opts, operands, stderr := parse(t, c.args...)
 		if opts != c.opts || strings.Join(operands, " ") != c.operands || stderr != c.err {

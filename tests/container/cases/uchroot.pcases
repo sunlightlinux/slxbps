@@ -1,0 +1,64 @@
+# xbps-uchroot, real runs. They need a privileged container:
+#   PRIVILEGED=1 KEEP_IMAGE=1 ./tests/container/run.sh cases/uchroot.pcases
+# The directory is made on a tmpfs (/tmp/t), since overlayfs cannot
+# have its upper directory on the container's own overlayfs. /tmp/u is
+# a setuid copy of the tool, as Void installs it.
+# the command: who, where, with what
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr -- $d /bin/sh -c 'id; echo pid=$$ ppid=$PPID; pwd; hostname; grep -E "^(Cap|NoNewPrivs|Seccomp:)" /proc/self/status; cut -d" " -f5,6 /proc/self/mountinfo; ls /proc/self/fd; env | grep -c SLXBPS; exit 3'; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr -- $d /bin/sh -c 'ls /proc/self/fd' 3</dev/null 7>/dev/null
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr $d true a b; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr $d false; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr -- $d sh -c 'kill -TERM $$'; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr -- $d sh -c 'kill -KILL $$'; echo $?
+# execvp(): PATH, scripts without "#!", errors
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr $d nosuchcmd
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr $d /s/noexec; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr $d /s; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr $d /s/script x y; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && x=$(command -v xbps-uchroot) && PATH=/nonexistent:/s:/usr/bin $x -B /usr:/usr $d script x; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && x=$(command -v xbps-uchroot) && PATH=/s $x -B /usr:/usr $d noexec; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && x=$(command -v xbps-uchroot) && PATH=/s:/nonexistent $x -B /usr:/usr $d noexec; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && x=$(command -v xbps-uchroot) && PATH=:/nonexistent $x -B /usr:/usr $d s; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && env -u PATH $(command -v xbps-uchroot) -B /usr:/usr -- $d sh -c 'echo $PATH'; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot $d /bin/sh; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr $d $(printf %0255d 0); echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr $d $(printf %0256d 0); echo $?
+# bind mounts
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && mkdir -p /tmp/t/b && xbps-uchroot -B /usr:/usr -b /tmp/t/b:/mnt -- $d sh -c 'echo hi >/mnt/f && cat /mnt/f'; echo $?; cat /tmp/t/b/f
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && mkdir -p /tmp/t/c && xbps-uchroot -B /usr:/usr -B /tmp/t/c:/mnt -- $d sh -c 'echo hi >/mnt/f'; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr -B /nonexistent:/mnt $d true 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr -b /tmp:/nonexistent $d true 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr -b /tmp:mnt $d true 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cd / && xbps-uchroot -B usr:/usr -b etc:/mnt -- $d sh -c 'ls /mnt | head -2' 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cd / && xbps-uchroot -B /usr:/usr -B usr:/mnt $d true 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && rmdir "${d:?}/sys" && xbps-uchroot -B /usr:/usr $d true 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && rmdir "${d:?}/proc" && xbps-uchroot -B /usr:/usr $d true 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && rmdir "${d:?}/dev" && xbps-uchroot -B /usr:/usr $d true 2>&1 | sed "s#$d#ROOT#g"
+# -O: the directory itself is not written; the temporary one is removed
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -O -B /usr:/usr -- $d sh -c 'echo hi >/f; mkdir -p /a/b/c; touch /a/b/c/x; cat /f; cut -d" " -f5 /proc/self/mountinfo | head -1'; echo $?; ls $d; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -O -t -o size=1m -B /usr:/usr -- $d sh -c 'echo hi >/f; df -k / | tail -1 | tr -s " " | cut -d" " -f2'; echo $?; ls $d; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -O -t -o nosuchopt -B /usr:/usr $d true 2>&1 | sed "s#$d\.[A-Za-z0-9]*#TMP#g"; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -O -t -B /usr:/usr -- $d sh -c 'kill -KILL $$'; echo $?; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -O -B /usr:/usr $d true 2>&1 | sed "s#$d\.[A-Za-z0-9]*#TMP#g"; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+# signals to the tool: with -O it cleans up and exits with the number
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && { xbps-uchroot -O -t -B /usr:/usr $d sleep 3 & p=$!; sleep 1; kill -TERM $p; wait $p; echo $?; sleep 3; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"; }
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && { xbps-uchroot -O -t -B /usr:/usr $d sleep 3 & p=$!; sleep 1; kill -QUIT $p; wait $p; echo $?; sleep 3; }
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && { xbps-uchroot -B /usr:/usr $d sleep 3 & p=$!; sleep 1; kill -TERM $p; wait $p; echo $?; sleep 3; }
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && { xbps-uchroot -B /usr:/usr $d sleep 3 & p=$!; sleep 1; kill -USR1 $p; wait $p; echo $?; sleep 3; }
+# A background job of sh starts with SIGINT and SIGQUIT ignored. Go keeps
+# an inherited SIG_IGN only for SIGHUP and SIGINT (doc/divergences.md).
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && { xbps-uchroot -B /usr:/usr $d sleep 2 & p=$!; sleep 1; kill -INT $p; wait $p; echo $?; }
+! mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && { xbps-uchroot -B /usr:/usr $d sleep 3 & p=$!; sleep 1; kill -QUIT $p; wait $p; echo $?; sleep 3; }
+! mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && { xbps-uchroot -B /usr:/usr -- $d sh -c 'grep SigIgn /proc/self/status' & wait; }
+# setuid root, run by nobody (uid 99): the command runs as nobody
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u -B /usr:/usr -- $d sh -c 'id; grep -E "^(Cap|NoNewPrivs)" /proc/self/status; echo hi > /s/rw/f; ls -ln /s/rw; touch /f'; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=0 --clear-groups /tmp/u -B /usr:/usr -- $d sh -c id; echo $?
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u -O -B /usr:/usr -- $d sh -c 'id; echo hi > /f; ls -ln /f'; echo $?; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u -B /usr:/usr -B /root:/mnt $d true 2>&1 | sed "s#$d#ROOT#g"
+# a setuid program in the chroot: root, but no capabilities (securebits)
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cp /usr/bin/cat $d/s/scat && chmod 4755 $d/s/scat && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u -B /usr:/usr -- $d /s/scat /proc/self/status | grep -E "^(Uid|Gid|CapEff|CapPrm)"
+# the port's marker for its re-executed child, set by someone else
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && SLXBPS_UCHROOT_FD="$(printf "3\nx")" setpriv --reuid=99 --regid=99 --clear-groups /tmp/u -B /usr:/usr -- $d sh -c 'echo pid=$$; env | grep -c SLXBPS' 3<>/dev/null
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && SLXBPS_UCHROOT_FD=x A=1 xbps-uchroot -B /usr:/usr -- $d sh -c 'env | grep -E "^(A|SLXBPS)"'
+# the variable and the socket that tell slxbps's re-executed child are the caller's to set: with them the setuid tool is still the tool, not its child
+mountpoint -q /tmp/t || { mkdir -p /tmp/t && mount -t tmpfs tmpfs /tmp/t; }; d=$(TMPDIR=/tmp/t sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && /aux/sockparent 99 SLXBPS_UCHROOT_FD /tmp/u -B /usr:/usr -- $d sh -c 'id -u; echo pid $$; grep -c . /proc/self/mountinfo >/dev/null && echo chrooted; ls -d /root 2>&1' 2>&1 | sed "s#$d#ROOT#g"; echo $?; grep -c " $d" /proc/self/mountinfo

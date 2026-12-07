@@ -10,5 +10,5 @@ needs from the ones before it.
 | 3 | pkgdb write side: `xbps-pkgdb`, `xbps-alternatives`, `xbps-reconfigure` | done |
 | 4 | transactions: dependency resolution, unpack, configure, remove, obsoletes; `xbps-install`, `xbps-remove` | done |
 | 5 | builder side: `xbps-create`, `xbps-rindex`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk` | done |
-| 6 | `xbps-uchroot`, `xbps-uunshare` | |
-| 7 | upstream's ATF/kyua suite run against the Go binaries; xbps-src building packages with them | |
+| 6 | `xbps-uchroot`, `xbps-uunshare` | done |
+| 7 | upstream's ATF/kyua suite run against the Go binaries; xbps-src building packages with them | the suite: done, 295 tests end the same way with all 16 tools the Go ones; xbps-src: not yet |

@@ -151,7 +151,7 @@ func (p *Parser) nextLong(s string) (int, string) {
 		}
 	}
 	if match == nil {
-		p.errf("unrecognized option '--%s'", name)
+		p.errf("unrecognized option '--%s'", s)
 		return '?', ""
 	}
 	if !exact && len(cands) > 1 {
@@ -159,7 +159,7 @@ func (p *Parser) nextLong(s string) (int, string) {
 		for _, c := range cands {
 			b.WriteString(" '--" + c + "'")
 		}
-		p.errf("option '--%s' is ambiguous; possibilities:%s", name, b.String())
+		p.errf("option '--%s' is ambiguous; possibilities:%s", s, b.String())
 		return '?', ""
 	}
 	if match.OptArg {

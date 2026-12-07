@@ -1,0 +1,81 @@
+# xbps-uchroot. This container has no CAP_SYS_ADMIN and a seccomp filter
+# that refuses new namespaces: the first clone() fails, the second is a
+# plain fork, and the child stops at the first mount. Everything before
+# that is compared here; real runs are in uchroot.pcases, which needs a
+# privileged container (PRIVILEGED=1, see README.md).
+xbps-uchroot
+xbps-uchroot -h
+xbps-uchroot --help
+xbps-uchroot -h /nonexistent true
+xbps-uchroot -V | cut -d" " -f1-4
+xbps-uchroot --version | cut -d" " -f1-4
+xbps-uchroot -x
+xbps-uchroot --nosuch /tmp true
+xbps-uchroot --bind-r=x /tmp true
+xbps-uchroot -o
+xbps-uchroot -b
+xbps-uchroot --bind-ro
+xbps-uchroot /tmp
+xbps-uchroot -- /tmp
+# bind mount arguments are checked while the options are read
+xbps-uchroot -b foo /tmp true
+xbps-uchroot -B foo /tmp true
+xbps-uchroot --bind-ro=foo /tmp true
+xbps-uchroot --bind-rw foo /tmp true
+xbps-uchroot -b foo -x /tmp true
+xbps-uchroot -x -b foo /tmp true
+xbps-uchroot -b foo /tmp
+xbps-uchroot -B "" /nonexistent true
+xbps-uchroot -b "" -B : /nonexistent true
+# the directory: realpath(3), and its errno after "/"
+xbps-uchroot /nonexistent true
+xbps-uchroot "" true
+xbps-uchroot /etc/passwd/x true
+xbps-uchroot /etc/passwd/ true
+xbps-uchroot /etc/passwd/. true
+xbps-uchroot /tmp/nonexistent/.. true
+xbps-uchroot / true
+xbps-uchroot // true
+xbps-uchroot /. true
+xbps-uchroot /./ true
+xbps-uchroot /tmp/.. true
+xbps-uchroot /tmp/../ true
+xbps-uchroot /tmp/../tmp/.. true
+cd /tmp && xbps-uchroot .. true
+cd / && xbps-uchroot . true
+cd /tmp && xbps-uchroot ../tmp/.. true
+ln -sfn / /tmp/rl && xbps-uchroot /tmp/rl true
+ln -sfn / /tmp/rl && cd /tmp && xbps-uchroot rl true
+ln -sfn /tmp/rl /tmp/rl2 && xbps-uchroot /tmp/rl2 true
+ln -sfn .. /tmp/up && xbps-uchroot /tmp/up true
+ln -sfn lp1 /tmp/lp2 && ln -sfn lp2 /tmp/lp1 && xbps-uchroot /tmp/lp1 true
+ln -sfn nonexistent /tmp/dangling && xbps-uchroot /tmp/dangling true
+mkdir -p /tmp/gone && cd /tmp/gone && rmdir /tmp/gone && xbps-uchroot x true
+mkdir -p /tmp/gone && cd /tmp/gone && rmdir /tmp/gone && xbps-uchroot /tmp true
+# a directory: the child cannot make / private
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uchroot $d true 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -B /usr:/usr -b /tmp:/mnt -- $d /bin/sh -c "exit 3"; echo $?
+xbps-uchroot /etc/passwd true
+cd /tmp && xbps-uchroot rl true
+# -O: the temporary directory beside it, removed again
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -O $d true; echo $?; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -O -t -o size=1m $d true; echo $?; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uchroot -t -O $d true; echo $?; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uchroot --overlayfs --tmpfs --options=size=1m $d true; echo $?; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+xbps-uchroot -O /ct/cases true
+xbps-uchroot -O /ct true
+# installed setuid root, run by nobody (uid 99)
+d=$(sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u $d true 2>&1 | sed "s#$d#ROOT#g"
+cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u
+cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u /root true
+cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u /tmp/.. true
+d=$(sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u -O $d true; echo $?; ls -d $d.* 2>&1 | sed "s#$d#ROOT#g"
+# ... without CAP_SETPCAP in the bounding set, and not setuid at all
+d=$(sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups --bounding-set=-all /tmp/u $d true; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u $d true; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 755 /tmp/u && setpriv --reuid=99 --regid=99 --clear-groups /tmp/u -O $d true; echo $?
+# the port's marker for its re-executed child, set by someone else, is
+# not trusted: the namespaces cannot be skipped
+d=$(sh /ct/fixtures/chroot-root.sh) && cp --remove-destination "$(command -v xbps-uchroot)" /tmp/u && chmod 4755 /tmp/u && SLXBPS_UCHROOT_FD=3 setpriv --reuid=99 --regid=99 --clear-groups /tmp/u $d /bin/true 3<>/tmp/sock 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && SLXBPS_UCHROOT_FD=1 xbps-uchroot $d true 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && SLXBPS_UCHROOT_FD=x xbps-uchroot $d true 2>&1 | sed "s#$d#ROOT#g"

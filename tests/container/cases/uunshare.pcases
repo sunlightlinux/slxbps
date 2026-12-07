@@ -1,0 +1,40 @@
+# xbps-uunshare, real runs. They need a privileged container (for the
+# seccomp filter to allow new user namespaces):
+#   PRIVILEGED=1 KEEP_IMAGE=1 ./tests/container/run.sh cases/uunshare.pcases
+# Process ids are not compared: upstream's command is the tool's own
+# process, the port's a child of it.
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr -- $d /bin/sh -c 'id; pwd; hostname; cat /proc/self/uid_map /proc/self/gid_map /proc/self/setgroups; grep -E "^(Cap|NoNewPrivs|Seccomp:)" /proc/self/status; cut -d" " -f5 /proc/self/mountinfo; ls /proc/self/fd; env | grep -c SLXBPS; exit 3'; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && setpriv --reuid=99 --regid=99 --clear-groups xbps-uunshare -b /usr:/usr -- $d /bin/sh -c 'id; cat /proc/self/uid_map /proc/self/gid_map; grep -E "^Cap" /proc/self/status; echo hi >/s/rw/f; ls -ln /s/rw; touch /f'; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && setpriv --reuid=99 --regid=98 --groups=7 xbps-uunshare -b /usr:/usr -- $d /bin/sh -c 'id; cat /proc/self/gid_map'; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr -- $d /bin/sh -c 'ls /proc/self/fd' 3</dev/null 7>/dev/null
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr $d true a b; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr $d false; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr -- $d sh -c 'kill -TERM $$'; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr -- $d sh -c 'kill -KILL $$'; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr -- $d sh -c 'kill -USR1 $$'; echo $?
+# execvp()
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr $d nosuchcmd
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr $d /s/noexec
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr $d /s/script x y; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && x=$(command -v xbps-uunshare) && PATH=/nonexistent:/s:/usr/bin $x -b /usr:/usr $d script x; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && x=$(command -v xbps-uunshare) && PATH=/s $x -b /usr:/usr $d noexec; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && x=$(command -v xbps-uunshare) && PATH=/s:/nonexistent $x -b /usr:/usr $d noexec; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && env -u PATH $(command -v xbps-uunshare) -b /usr:/usr -- $d sh -c 'echo $PATH'; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare $d /bin/sh; echo $?
+# bind mounts: relative ones, missing source or target
+d=$(sh /ct/fixtures/chroot-root.sh) && mkdir -p /tmp/b && xbps-uunshare -b /usr:/usr -b /tmp/b:/mnt -- $d sh -c 'echo hi >/mnt/f && cat /mnt/f'; echo $?; cat /tmp/b/f
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr -b /nonexistent:/mnt $d true 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr -b /tmp:/nonexistent $d true 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && cd / && xbps-uunshare -b usr:usr -b etc:mnt -- $d sh -c 'ls /mnt | head -2' 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && rmdir "${d:?}/sys" && xbps-uunshare -b /usr:/usr $d true 2>&1 | sed "s#$d#ROOT#g"
+d=$(sh /ct/fixtures/chroot-root.sh) && cd $(dirname $d) && xbps-uunshare -b /usr:/usr -- $(basename $d) sh -c pwd
+xbps-uunshare /nonexistent true
+xbps-uunshare /etc/passwd true
+# signals to the tool reach the command
+d=$(sh /ct/fixtures/chroot-root.sh) && { xbps-uunshare -b /usr:/usr $d sleep 3 & p=$!; sleep 1; kill -TERM $p; wait $p; echo $?; sleep 3; }
+d=$(sh /ct/fixtures/chroot-root.sh) && { xbps-uunshare -b /usr:/usr $d sleep 3 & p=$!; sleep 1; kill -USR1 $p; wait $p; echo $?; sleep 3; }
+d=$(sh /ct/fixtures/chroot-root.sh) && { xbps-uunshare -b /usr:/usr $d sleep 3 & p=$!; sleep 1; kill -HUP $p; wait $p; echo $?; sleep 3; }
+d=$(sh /ct/fixtures/chroot-root.sh) && { xbps-uunshare -b /usr:/usr $d sleep 2 & p=$!; sleep 1; kill -INT $p; wait $p; echo $?; }
+d=$(sh /ct/fixtures/chroot-root.sh) && { xbps-uunshare -b /usr:/usr -- $d sh -c 'trap "" TERM; sleep 2' & p=$!; sleep 1; kill -TERM $p; wait $p; echo $?; }
+d=$(sh /ct/fixtures/chroot-root.sh) && SLXBPS_UUNSHARE_CHILD="$(printf "0:0\nx")" A=1 xbps-uunshare -b /usr:/usr -- $d sh -c 'env | grep -E "^(A|SLXBPS|x)"'
+! d=$(sh /ct/fixtures/chroot-root.sh) && { xbps-uunshare -b /usr:/usr -- $d sh -c 'grep SigIgn /proc/self/status' & wait; }

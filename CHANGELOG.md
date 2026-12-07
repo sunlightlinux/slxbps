@@ -10,6 +10,8 @@ All notable changes to slxbps are documented here. Format follows
 - A file that is not a tar archive is refused when it is opened, with
   libarchive's error (EILSEQ), as upstream; before, a damaged package
   or index gave "unexpected EOF" later or no error.
+- "unrecognized option" and "is ambiguous" print the whole word,
+  `=value` included, as glibc's getopt_long.
 - Writing a property list over a directory reports EISDIR, as proplib.
 
 ### Dependencies
@@ -75,6 +77,11 @@ All notable changes to slxbps are documented here. Format follows
   packages. Repository data and `.sig2` files byte-identical to the C
   tool's; the same lock on `<arch>-repodata.lock`.
 - `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`: every option.
+- `xbps-uchroot` and `xbps-uunshare`: every option. The tools
+  re-execute themselves in the new namespaces, a Go program being
+  unable to fork without exec.
+- `tests/container`: cases that need a privileged container
+  (`PRIVILEGED=1`, `cases/*.pcases`).
 - `file:` URLs and bare absolute paths in downloads (`xbps-fetch`,
   `xbps-uhelper fetch`), with libfetch's rules for them.
 - `tests/upstream`: upstream's 295 shell tests, run in the reference

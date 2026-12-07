@@ -124,6 +124,25 @@ With `-s`, upstream collects the manually installed packages on several
 threads and takes them as they come; slxbps takes them in the order of
 the package database.
 
+## `xbps-uchroot`, `xbps-uunshare`: signals that were ignored
+
+A Go program keeps an inherited "ignored" only for SIGHUP and SIGINT:
+the runtime installs its handlers for the others before `main()`. The
+tools and the commands they run therefore do not inherit it for, say,
+SIGQUIT, which `sh` ignores in background jobs; upstream's command
+does. Three cases in `uchroot.pcases` and `uunshare.pcases`.
+
+## `xbps-uunshare`: the command is a child of the tool
+
+Upstream unshares its own process and executes the command in it. A Go
+process has several threads and cannot unshare a user namespace, so
+slxbps executes itself again in the new namespaces, and that process
+becomes the command. The tool's own process stays and waits: it exits
+with the command's status or dies by the signal that killed it, passes
+on SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 and SIGALRM, and not SIGINT and
+SIGQUIT, which a terminal sends to the command as well. The command's
+process id is not the tool's.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

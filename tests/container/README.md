@@ -26,6 +26,15 @@ A line starting with `! ` is a documented divergence (see
 `doc/divergences.md`): it must differ, and is reported if it stops
 differing.
 
+`cases/*.pcases` are cases that need a privileged container: real runs
+of `xbps-uchroot` and `xbps-uunshare`, which the default seccomp filter
+and capability set refuse (the `.cases` files of those tools pin the
+errors that leaves). They are not part of a plain run:
+
+```bash
+PRIVILEGED=1 KEEP_IMAGE=1 ./tests/container/run.sh cases/uchroot.pcases cases/uunshare.pcases
+```
+
 The reference is whatever xbps the Void image ships at build time, so
 `KEEP_IMAGE=1` is what makes two runs comparable. Cases that print
 package versions compare the two tools on the same data and do not

@@ -19,8 +19,11 @@ build_tools() {
 }
 
 # compare FILE... — run the case files (paths as seen in the container).
+# PRIVILEGED=1 runs the container with --privileged, which the *.pcases
+# files need.
 compare() {
     "$RUNTIME" run --rm -e VERBOSE="${VERBOSE:-}" \
+        $([ "${PRIVILEGED:-0}" = 1 ] && echo --privileged) \
         -v "$BUILD/bin:/slx:ro,z" -v "$BUILD/aux:/aux:ro,z" -v "$CT_DIR:/ct:ro,z" \
         "$IMAGE" sh /ct/compare.sh "$@"
 }

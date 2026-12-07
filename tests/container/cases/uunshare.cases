@@ -1,0 +1,41 @@
+# xbps-uunshare. This container refuses new user namespaces (seccomp),
+# so every run ends at unshare(), exit status 99. Real runs are in
+# uunshare.pcases, which needs a privileged container (PRIVILEGED=1,
+# see README.md).
+xbps-uunshare
+xbps-uunshare -h
+xbps-uunshare --help
+xbps-uunshare -h /nonexistent true
+xbps-uunshare -V | cut -d" " -f1-4
+xbps-uunshare --version | cut -d" " -f1-4
+xbps-uunshare -x
+xbps-uunshare -B /tmp:/mnt /tmp true
+xbps-uunshare --nosuch /tmp true
+xbps-uunshare -b
+xbps-uunshare --bind-rw
+xbps-uunshare /tmp
+xbps-uunshare -- /tmp
+xbps-uunshare -b foo /tmp true
+xbps-uunshare --bind-rw=foo /tmp true
+xbps-uunshare --bind=foo /tmp true
+xbps-uunshare -b foo -x /tmp true
+xbps-uunshare -x -b foo /tmp true
+xbps-uunshare -b "" /tmp true
+xbps-uunshare -b : /tmp true
+# "/" is refused as given, before anything else
+xbps-uunshare / true
+xbps-uunshare -b /tmp:/mnt / true
+xbps-uunshare // true
+xbps-uunshare /. true
+xbps-uunshare /nonexistent true
+xbps-uunshare "" true
+xbps-uunshare /tmp true
+xbps-uunshare relative true
+mkdir -p /tmp/gone && cd /tmp/gone && rmdir /tmp/gone && xbps-uunshare x true
+mkdir -p /tmp/gone && cd /tmp/gone && rmdir /tmp/gone && xbps-uunshare /tmp true
+mkdir -p /tmp/gone && cd /tmp/gone && rmdir /tmp/gone && xbps-uunshare / true
+d=$(sh /ct/fixtures/chroot-root.sh) && xbps-uunshare -b /usr:/usr -- $d /bin/sh -c "exit 3"; echo $?
+d=$(sh /ct/fixtures/chroot-root.sh) && setpriv --reuid=99 --regid=99 --clear-groups xbps-uunshare $d true; echo $?
+# the port's marker for its re-executed child, set by someone else
+SLXBPS_UUNSHARE_CHILD=1 xbps-uunshare /tmp true
+SLXBPS_UUNSHARE_CHILD=99:99 xbps-uunshare /tmp true
