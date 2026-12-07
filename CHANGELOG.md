@@ -21,7 +21,9 @@ All notable changes to slxbps are documented here. Format follows
   and HTTPS: written to `<file>.part` and renamed when complete, resumed
   with `Range`, conditional on the local file's time, progress
   callback. A server that ignores `Range` restarts the file instead of
-  corrupting it (doc/divergences.md). No tool calls it yet.
+  corrupting it (doc/divergences.md).
+- `xbps-fetch`: every option, upstream's progress lines and error
+  texts. `-v` is accepted and prints no connection trace.
 - `xbps-digest`, `xbps-uhelper` (every mode except `fetch`) and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with

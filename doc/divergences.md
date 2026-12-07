@@ -39,16 +39,27 @@ Reason: a download that reports success must be the remote file. When a
 package is installed its hash and signature catch this; a file fetched
 by `xbps-fetch` for a build has no such net.
 
-This is in `pkg/xbps` (`FetchFileDest`); no tool uses it yet, so there
-is no `! ` case for it. `TestFetchServerIgnoresRange` holds it.
+There is no `! ` case for it: the container has no server that
+misbehaves on demand. `TestFetchServerIgnoresRange` in `pkg/xbps` holds
+it.
+
+## `xbps-fetch -v` prints no connection trace
+
+- C xbps 0.60.7: `-v` makes libfetch trace the connection on stderr
+  (name lookup, addresses tried, TLS version and cipher, certificate
+  subject and issuer).
+- slxbps: `-v` is accepted and changes nothing.
+
+Reason: the trace is libfetch's and OpenSSL's own wording about their
+own steps; slxbps uses neither, and a look-alike would report things
+that did not happen. No `! ` case: the output depends on the network.
 
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the
 work:
 
-- `xbps-uhelper fetch` and `xbps-fetch` (the download routine itself is
-  in `pkg/xbps`)
+- `xbps-uhelper fetch`
 - `ftp://` repositories
 - importing a repository's key and verifying a downloaded index (the
   verification itself is in `pkg/xbps`)

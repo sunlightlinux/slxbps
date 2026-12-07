@@ -48,6 +48,8 @@ Security-relevant areas:
 imported for the repository (`Repo.VerifyFileSignature`), and fails
 closed: an unsigned repository, a key that was never imported, a
 missing or malformed key or signature all count as not verified. The
-tools ported so far only read, and say what a repository index contains
-without checking who signed it. Nothing that installs from a repository
+tools ported so far install nothing: `xbps-query` says what a repository
+index contains without checking who signed it, and `xbps-fetch` is a
+downloader that trusts TLS and prints a SHA-256 for the caller to
+compare, as the C one. Nothing that installs from a repository
 will be released without going through this check.

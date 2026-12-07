@@ -25,7 +25,7 @@ which implementation they are talking to. Every ported command is
 compared with the C one, on stdout, stderr and exit status.
 
 **Not there yet:** everything that changes a system. The tools ported so
-far only read; `xbps-install`, `xbps-remove` and the rest are the next
+far read, and download files; `xbps-install`, `xbps-remove` and the rest are the next
 phases, and no tool verifies repository signatures yet
 ([SECURITY.md](SECURITY.md#known-gap)). Use it next to the C xbps, not
 instead of it.
@@ -62,7 +62,8 @@ all three are upstream's files, unmodified.
 | `xbps-query` | complete: every mode, local and `-R`, `--regex`, `--fulldeptree`, `--cat` |
 | `xbps-uhelper` | complete except `fetch` |
 | `xbps-digest` | complete |
-| `xbps-install`, `xbps-remove`, `xbps-reconfigure`, `xbps-pkgdb`, `xbps-alternatives`, `xbps-fetch`, `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
+| `xbps-fetch` | complete over HTTP and HTTPS; `-v` prints no connection trace; no `ftp://` |
+| `xbps-install`, `xbps-remove`, `xbps-reconfigure`, `xbps-pkgdb`, `xbps-alternatives`, `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
 
 ## Quick start
 
@@ -76,6 +77,7 @@ directory:
 ./xbps-query -o /usr/bin/xbps-query
 ./xbps-uhelper cmpver 1.0_1 1.0_2  # exit status 255: the first is older
 ./xbps-digest README.md
+./xbps-fetch -s https://example.org/file.tar.gz   # download, resume, print the SHA-256
 ```
 
 They read `/etc/xbps.d`, `/usr/share/xbps.d` and `/var/db/xbps` as the
@@ -93,7 +95,7 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Repositories** | local and remote indexes, staged packages, the repository pool in configuration order, best matching, virtual packages and user-configured providers |
 | **Versions and patterns** | dewey comparison as in `dewey.c`, wrap-around included; `pkg>=1.0<2` ranges and `fnmatch` globs; name, version and revision splitting |
 | **Archives** | gzip, bzip2, xz, lz4 and zstd, detected by content; reading a file out of a binary package, local or over HTTP(S) |
-| **Downloads** | HTTP and HTTPS to a `.part` file renamed when complete, resume with `Range`, conditional refetch by modification time, SHA-256 while writing; in the library, not yet called by a tool |
+| **Downloads** | HTTP and HTTPS to a `.part` file renamed when complete, resume with `Range`, conditional refetch by modification time, SHA-256 while writing (`xbps-fetch`) |
 | **Signatures** | RSA verification of a binary package against its `.sig2` with the key imported for the repository, failing closed; in the library, not yet called by a tool |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 
@@ -117,13 +119,13 @@ to the C one it stands for:
 * **no cgo**: the tools are static binaries
 
 ```
-cmd/              3 binaries, named as upstream names them
+cmd/              4 binaries, named as upstream names them
 pkg/plist/        proplib: object model, XML reader and writer
 pkg/xbps/         libxbps: configuration, pkgdb, repositories, versions, archives
 internal/         getopt_long, fnmatch, terminal helpers
 completions/      bash and zsh completions (upstream's)
 data/             xbps.conf, repository configuration and key (upstream's)
-doc/man/          5 man pages (upstream's)
+doc/man/          6 man pages (upstream's)
 demo/             the Go tools in a Void container, interactively
 lib/              reserved for a C-ABI libxbps
 tests/            unit tests beside the code; container and fuzz suites
@@ -136,7 +138,7 @@ tools/stats/      the counts quoted in the documentation
 |---|---|
 | [doc/roadmap.md](doc/roadmap.md) | The seven phases and where the port is |
 | [doc/divergences.md](doc/divergences.md) | Every place slxbps knowingly differs from the C xbps, and why |
-| [doc/man/](doc/man) | 5 man pages — the ported tools, xbps.d(5) and xbps(7) |
+| [doc/man/](doc/man) | 6 man pages — the ported tools, xbps.d(5) and xbps(7) |
 | [STABILITY.md](STABILITY.md) | What "drop-in" commits to, and when a difference is allowed |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to build, test and port a tool |
@@ -145,8 +147,8 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 25 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 394 cases, each run with the C xbps and with slxbps
+go test ./...                             # 34 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 414 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```

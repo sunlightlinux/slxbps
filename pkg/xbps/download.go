@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -102,7 +103,7 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return FetchFailed, fmt.Errorf("%w: %v", syscall.EIO, err)
+		return FetchFailed, fmt.Errorf("%w: %w", syscall.EIO, err)
 	}
 	defer resp.Body.Close()
 
@@ -270,4 +271,32 @@ func parseContentRange(v string) (first, total int64, ok bool) {
 		return 0, 0, false
 	}
 	return first, total, true
+}
+
+// FetchErrorString is xbps_fetch_error_string() for an error of
+// FetchFileDest: the text libfetch has for it.
+func FetchErrorString(err error) string {
+	var fe *FetchError
+	var dns *net.DNSError
+	var errno syscall.Errno
+	switch {
+	case err == nil:
+		return "(null)"
+	case errors.As(err, &fe):
+		return fe.Error()
+	case errors.As(err, &dns):
+		return "No address record"
+	case errors.Is(err, syscall.EPROTONOSUPPORT):
+		return "Invalid URL scheme"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return Strerror(syscall.ECONNREFUSED)
+	case errors.As(err, &errno) && errno != syscall.EIO && errno != syscall.EINVAL:
+		return Strerror(errno)
+	}
+	// Go's text, without the wrapping errno.
+	s := err.Error()
+	if _, rest, ok := strings.Cut(s, ": "); ok {
+		return rest
+	}
+	return s
 }

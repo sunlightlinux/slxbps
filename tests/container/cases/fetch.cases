@@ -1,0 +1,27 @@
+# xbps-fetch. Each run works in a directory of its own: the two
+# implementations must not find each other's files. Transfer rates
+# differ from run to run and are replaced before comparing.
+xbps-fetch
+xbps-fetch -h
+xbps-fetch --help
+xbps-fetch -V | cut -d" " -f1-4
+xbps-fetch -x
+xbps-fetch -o
+xbps-fetch --sha
+cd $(mktemp -d) && xbps-fetch nourl; ls -A
+cd $(mktemp -d) && xbps-fetch foo://bar/f; ls -A
+cd $(mktemp -d) && xbps-fetch http://127.0.0.1:1/f; ls -A
+cd $(mktemp -d) && xbps-fetch http://nonexistent.invalid/f; ls -A
+cd $(mktemp -d) && xbps-fetch $(xbps-query -Rp repository zlib)/nonexistent-file; ls -A
+# a real file: the signature of a package in the repository, 512 bytes
+cd $(mktemp -d) && xbps-fetch $(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A; sha256sum *; stat -c '%Y %a' *
+cd $(mktemp -d) && xbps-fetch -s $(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'
+cd $(mktemp -d) && xbps-fetch -s -o out.sig $(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A
+cd $(mktemp -d) && xbps-fetch -s "$(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2>renamed" | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A
+# the second fetch finds the file unchanged
+cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 && xbps-fetch $u >/dev/null && xbps-fetch -s $u; echo $?; xbps-fetch $u; echo $?
+# an older local file is replaced, a failure does not stop the next URL
+cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 && echo old > ${u##*/} && touch -d 2001-01-01 ${u##*/} && xbps-fetch -s $u | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'
+cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib) && xbps-fetch -s $u/nonexistent $u/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; echo $?; ls -A
+# resume: the first 100 bytes are already there
+cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 && xbps-fetch $u >/dev/null && head -c 100 ${u##*/} > x.part && rm ${u##*/} && mv x.part ${u##*/}.part && xbps-fetch -s $u | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A
