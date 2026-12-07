@@ -1,0 +1,3 @@
+xbps-uhelper -V
+! xbps-uhelper cmpver 1 1
+xbps-uhelper cmpver 1 2

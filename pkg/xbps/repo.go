@@ -1,0 +1,533 @@
+package xbps
+
+import (
+	"errors"
+	"io"
+	"strings"
+	"syscall"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+)
+
+// Repositories, ported from lib/repo.c and lib/rpool.c.
+//
+// A repository is a directory (or URL) holding binary packages and one
+// "<arch>-repodata" archive with three members in fixed order:
+// index.plist (name -> package dictionary), index-meta.plist (signing
+// key, or empty when unsigned) and stage.plist (staged packages, may be
+// absent in old repositories).
+
+// Repo is struct xbps_repo.
+type Repo struct {
+	h        *Handle
+	URI      string
+	Arch     string
+	Idx      *plist.Dict // index merged with the stage, when staging applies
+	Index    *plist.Dict
+	Stage    *plist.Dict
+	Idxmeta  *plist.Dict
+	IsRemote bool
+	IsSigned bool
+}
+
+// RemoteRepoString is xbps_get_remote_repo_string(): the directory name
+// under metadir where the repodata of a remote repository is cached,
+// "http://host:8080/repo/x86_64" -> "http___host_8080_repo_x86_64".
+func RemoteRepoString(uri string) (string, bool) {
+	scheme, rest, ok := strings.Cut(uri, "://")
+	if !ok {
+		return "", false
+	}
+	switch scheme {
+	case "http", "https", "ftp", "socks5":
+	default:
+		return "", false
+	}
+	// Drop user[:password]@ when it precedes the first '/'.
+	if i := strings.IndexAny(rest, "/@"); i >= 0 && rest[i] == '@' {
+		rest = rest[i+1:]
+	}
+	hostEnd := strings.IndexAny(rest, "/:")
+	host, tail := rest, ""
+	if hostEnd >= 0 {
+		host, tail = rest[:hostEnd], rest[hostEnd:]
+	}
+	port := 0
+	if strings.HasPrefix(tail, ":") {
+		j := 1
+		for ; j < len(tail) && tail[j] != '/'; j++ {
+			if !isdigit(tail[j]) {
+				return "", false
+			}
+			port = port*10 + int(tail[j]-'0')
+		}
+		tail = tail[j:]
+	}
+	if tail == "" {
+		tail = "/"
+	}
+	var b strings.Builder
+	b.WriteString(scheme)
+	b.WriteString("://")
+	b.WriteString(host)
+	if port != 0 {
+		b.WriteByte(':')
+		b.WriteString(itoa(port))
+	}
+	const hexdigits = "0123456789abcdef"
+	for i := 0; i < len(tail); i++ {
+		c := tail[i]
+		if urlPathSafe(c) {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('%')
+			b.WriteByte(hexdigits[c>>4])
+			b.WriteByte(hexdigits[c&0xf])
+		}
+	}
+	return strings.Map(func(r rune) rune {
+		if r == '.' || r == '/' || r == ':' {
+			return '_'
+		}
+		return r
+	}, b.String()), true
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}
+
+func urlPathSafe(c byte) bool {
+	if isdigit(c) || isalpha(c) {
+		return true
+	}
+	return strings.IndexByte("$-_.+!*'(),?:@&=/;~%", c) >= 0
+}
+
+func (r *Repo) readMember(a *Archive, want string) ([]byte, bool, syscall.Errno) {
+	hdr, err := a.Next()
+	if errors.Is(err, io.EOF) {
+		return nil, false, syscall.EIO
+	}
+	if err != nil {
+		Errorf("failed to read repository: %s: %s\n", r.URI, err)
+		return nil, false, syscall.EINVAL
+	}
+	if hdr.Name != want {
+		return nil, false, syscall.EBADMSG
+	}
+	if hdr.Size == 0 {
+		return nil, true, 0
+	}
+	b, err := readEntry(a, hdr)
+	if err != nil {
+		return nil, false, errno(err)
+	}
+	return b, true, 0
+}
+
+func (r *Repo) read(a *Archive) syscall.Errno {
+	// index.plist
+	b, _, rv := r.readMember(a, RepodataIndex)
+	if rv == syscall.EBADMSG {
+		Errorf("failed to read repository index: %s: unexpected archive entry\n", r.URI)
+		return syscall.EINVAL
+	} else if rv != 0 {
+		return rv
+	}
+	if b == nil {
+		r.Index = plist.NewDict()
+	} else {
+		d, err := plist.InternalizeDict(b)
+		if err != nil {
+			Errorf("failed to open repository: %s: failed to parse index: %s\n",
+				r.URI, Strerror(syscall.EINVAL))
+			return syscall.EINVAL
+		}
+		r.Index = d
+	}
+
+	// index-meta.plist
+	b, _, rv = r.readMember(a, RepodataMeta)
+	if rv == syscall.EBADMSG {
+		Errorf("failed to read repository metadata: %s: unexpected archive entry\n", r.URI)
+		return syscall.EINVAL
+	} else if rv != 0 {
+		return rv
+	}
+	// "DEADBEEF" is what very old xbps-rindex wrote for "unsigned".
+	if b != nil && string(b) != "DEADBEEF" {
+		d, err := plist.InternalizeDict(b)
+		if err != nil {
+			Errorf("failed to read repository metadata: %s: failed to parse metadata: %s\n",
+				r.URI, Strerror(syscall.EINVAL))
+			return syscall.EINVAL
+		}
+		r.Idxmeta = d
+		r.IsSigned = true
+	}
+
+	// stage.plist; old repodata simply ends here.
+	b, _, rv = r.readMember(a, RepodataStage)
+	switch {
+	case rv == syscall.EIO:
+		r.Stage = plist.NewDict()
+		return 0
+	case rv == syscall.EBADMSG:
+		Errorf("failed to read repository stage: %s: unexpected archive entry\n", r.URI)
+		return syscall.EINVAL
+	case rv != 0:
+		return rv
+	}
+	if b == nil {
+		r.Stage = plist.NewDict()
+		return 0
+	}
+	d, err := plist.InternalizeDict(b)
+	if err != nil {
+		Errorf("failed to open repository: %s: reading stage: %s\n", r.URI, "invalid property list")
+		return syscall.EIO
+	}
+	r.Stage = d
+	return 0
+}
+
+func (r *Repo) open() syscall.Errno {
+	var path string
+	memsync := r.IsRemote && r.h.Flags&FlagReposMemsync != 0
+	switch {
+	case memsync:
+		path = r.URI + "/" + r.Arch + "-repodata"
+	case r.IsRemote:
+		dir, ok := RemoteRepoString(r.URI)
+		if !ok {
+			Errorf("failed to open repository: %s: invalid repository url\n", r.URI)
+			return syscall.EINVAL
+		}
+		path = r.h.Metadir + "/" + dir + "/" + r.Arch + "-repodata"
+	default:
+		path = r.URI + "/" + r.Arch + "-repodata"
+	}
+	a, err := OpenArchive(path)
+	if err != nil {
+		rv := errno(err)
+		if memsync {
+			Errorf("failed to open repository: %s: %s\n", r.URI, Strerror(rv))
+		} else if rv != syscall.ENOENT {
+			Errorf("failed to open repodata: %s: %s\n", path, Strerror(rv))
+		}
+		return rv
+	}
+	defer a.Close()
+	return r.read(a)
+}
+
+// RepoOpen is xbps_repo_open(): read the repodata of the repository at
+// url for the handle's architecture.
+func (h *Handle) RepoOpen(url string) (*Repo, syscall.Errno) {
+	r := &Repo{h: h, URI: url, Arch: h.Arch(), IsRemote: IsRemote(url)}
+	if rv := r.open(); rv != 0 {
+		return nil, rv
+	}
+	// Staged packages are visible in local repositories always, in
+	// remote ones only when staging is enabled.
+	if r.Stage.Len() == 0 || (r.IsRemote && h.Flags&FlagUseStage == 0) {
+		r.Idx = r.Index
+		return r, 0
+	}
+	idx := r.Index.Copy()
+	for _, k := range r.Stage.Keys() {
+		idx.Set(k, r.Stage.Get(k))
+	}
+	r.Idx = idx
+	return r, 0
+}
+
+// annotate adds the derived "repository" and "pkgname" properties to a
+// package dictionary handed out of a repository index.
+func (r *Repo) annotate(pkgd *plist.Dict, fn string) *plist.Dict {
+	if pkgd.Get("repository") != nil && pkgd.Get("pkgname") != nil {
+		return pkgd
+	}
+	pkgver, ok := pkgd.GetString("pkgver")
+	if !ok {
+		return nil
+	}
+	name, ok := PkgName(pkgver)
+	if !ok {
+		return nil
+	}
+	pkgd.SetString("repository", r.URI)
+	pkgd.SetString("pkgname", name)
+	Dbgf("%s: found %s\n", fn, pkgver)
+	return pkgd
+}
+
+// GetVirtualpkg is xbps_repo_get_virtualpkg().
+func (r *Repo) GetVirtualpkg(pkg string) *plist.Dict {
+	if r == nil || r.Idx == nil || pkg == "" {
+		return nil
+	}
+	pkgd := r.h.FindVirtualpkgInDict(r.Idx, pkg)
+	if pkgd == nil {
+		return nil
+	}
+	return r.annotate(pkgd, "xbps_repo_get_virtualpkg")
+}
+
+// GetPkg is xbps_repo_get_pkg(): a package by name, pkgver or pattern,
+// honouring virtualpkg= overrides from the configuration first. The
+// errno is ENOENT for "not there" and EINVAL for a malformed request.
+func (r *Repo) GetPkg(pkg string) (*plist.Dict, syscall.Errno) {
+	if r == nil || r.Idx == nil || pkg == "" {
+		return nil, syscall.ENOENT
+	}
+	pkgd, rv := r.h.FindVirtualpkgInConf(r.Idx, pkg)
+	if pkgd == nil {
+		var rv2 syscall.Errno
+		pkgd, rv2 = FindPkgInDict(r.Idx, pkg)
+		if pkgd == nil {
+			if rv2 == 0 {
+				rv2 = rv
+			}
+			return nil, rv2
+		}
+	}
+	if d := r.annotate(pkgd, "xbps_repo_get_pkg"); d != nil {
+		return d, 0
+	}
+	return nil, syscall.EINVAL
+}
+
+func addUnique(a *plist.Array, s string) {
+	if !MatchStringInArray(a, s) {
+		a.AddString(s)
+	}
+}
+
+func (r *Repo) revdepsMatch(tpkgd *plist.Dict, str string) *plist.Array {
+	var revdeps *plist.Array
+	add := func(pkgd *plist.Dict) {
+		if !r.h.PkgArchMatch(pkgd.Str("architecture"), "") {
+			return
+		}
+		if revdeps == nil {
+			revdeps = plist.NewArray()
+		}
+		addUnique(revdeps, pkgd.Str("pkgver"))
+	}
+	for _, k := range r.Idx.Keys() {
+		pkgd := r.Idx.GetDict(k)
+		if pkgd == nil || plist.Equal(pkgd, tpkgd) {
+			continue
+		}
+		pkgdeps := pkgd.GetArray("run_depends")
+		if pkgdeps.Len() == 0 {
+			continue
+		}
+		if str != "" {
+			if MatchPkgdepInArray(pkgdeps, str) {
+				add(pkgd)
+			}
+			continue
+		}
+		for _, vpkg := range tpkgd.GetArray("provides").Strings() {
+			if MatchPkgdepInArray(pkgdeps, vpkg) {
+				add(pkgd)
+			}
+		}
+		if MatchPkgdepInArray(pkgdeps, tpkgd.Str("pkgver")) {
+			add(pkgd)
+		}
+	}
+	return revdeps
+}
+
+// GetPkgRevdeps is xbps_repo_get_pkg_revdeps(): pkgvers of the packages
+// in this repository that depend on pkg.
+func (r *Repo) GetPkgRevdeps(pkg string) (*plist.Array, syscall.Errno) {
+	if r.Idx == nil {
+		return nil, 0
+	}
+	pkgd, _ := r.GetPkg(pkg)
+	if pkgd == nil {
+		if pkgd = r.GetVirtualpkg(pkg); pkgd == nil {
+			return nil, syscall.ENOENT
+		}
+	}
+	// When pkg names a virtual package, match that instead of the
+	// real package providing it.
+	for _, vpkg := range pkgd.GetArray("provides").Strings() {
+		if n, ok := PkgName(vpkg); ok && n == pkg {
+			return r.revdepsMatch(pkgd, vpkg), 0
+		}
+	}
+	return r.revdepsMatch(pkgd, ""), 0
+}
+
+// RpoolGetRepo is xbps_rpool_get_repo(): an already opened repository.
+func (h *Handle) RpoolGetRepo(url string) *Repo {
+	for _, r := range h.rpool {
+		if r.URI == url {
+			return r
+		}
+	}
+	return nil
+}
+
+// RepoCallback is the callback of RpoolForeach.
+type RepoCallback func(r *Repo, done *bool) int
+
+// RpoolForeach is xbps_rpool_foreach(): call fn for every repository in
+// order, opening each on first use. A repository that cannot be opened
+// is dropped from the list. With no usable repository at all the result
+// is ENOTSUP.
+func (h *Handle) RpoolForeach(fn RepoCallback) int {
+	found, done := false, false
+	rv := 0
+	for i := 0; i < len(h.Repositories); {
+		uri := h.Repositories[i]
+		Dbgf("[rpool] checking `%s' at index %d\n", uri, i)
+		r := h.RpoolGetRepo(uri)
+		if r == nil {
+			var e syscall.Errno
+			if r, e = h.RepoOpen(uri); e != 0 {
+				h.RepoRemove(uri)
+				continue
+			}
+			h.rpool = append(h.rpool, r)
+			Dbgf("[rpool] `%s' registered.\n", uri)
+		}
+		found = true
+		if rv = fn(r, &done); rv != 0 || done {
+			break
+		}
+		i++
+	}
+	if !found {
+		rv = int(syscall.ENOTSUP)
+	}
+	return rv
+}
+
+// RpoolGetVirtualpkg is xbps_rpool_get_virtualpkg().
+func (h *Handle) RpoolGetVirtualpkg(pkg string) (*plist.Dict, syscall.Errno) {
+	var pkgd *plist.Dict
+	rv := h.RpoolForeach(func(r *Repo, done *bool) int {
+		if pkgd = r.GetVirtualpkg(pkg); pkgd != nil {
+			*done = true
+		}
+		return 0
+	})
+	if rv != 0 {
+		return nil, syscall.Errno(rv)
+	}
+	if pkgd == nil {
+		return nil, syscall.ENOENT
+	}
+	return pkgd, 0
+}
+
+// RpoolGetPkg is xbps_rpool_get_pkg(): the first repository that has
+// the package wins, unless bestmatching is on, in which case the newest
+// version across all repositories does.
+func (h *Handle) RpoolGetPkg(pkg string) (*plist.Dict, syscall.Errno) {
+	var pkgd *plist.Dict
+	var rv int
+	if h.Flags&FlagBestmatch != 0 {
+		best := ""
+		rv = h.RpoolForeach(func(r *Repo, done *bool) int {
+			d, e := r.GetPkg(pkg)
+			if d == nil {
+				if e != 0 && e != syscall.ENOENT {
+					return int(e)
+				}
+				Dbgf("[rpool] Package '%s' not found in repository '%s'.\n", pkg, r.URI)
+				return 0
+			}
+			ver := d.Str("pkgver")
+			if best == "" {
+				Dbgf("[rpool] Found match '%s' (%s).\n", ver, r.URI)
+				pkgd, best = d, ver
+			} else if Cmpver(ver, best) == 1 {
+				Dbgf("[rpool] Found best match '%s' (%s).\n", ver, r.URI)
+				pkgd, best = d, ver
+			}
+			return 0
+		})
+	} else {
+		rv = h.RpoolForeach(func(r *Repo, done *bool) int {
+			if pkgd, _ = r.GetPkg(pkg); pkgd != nil {
+				*done = true
+			}
+			return 0
+		})
+	}
+	if rv != 0 {
+		return nil, syscall.Errno(rv)
+	}
+	if pkgd == nil {
+		return nil, syscall.ENOENT
+	}
+	return pkgd, 0
+}
+
+// RpoolGetPkgRevdeps is xbps_rpool_get_pkg_revdeps(): reverse
+// dependencies of pkg across all repositories. Entries are not
+// de-duplicated across repositories, as upstream.
+func (h *Handle) RpoolGetPkgRevdeps(pkg string) (*plist.Array, syscall.Errno) {
+	var all *plist.Array
+	rv := h.RpoolForeach(func(r *Repo, done *bool) int {
+		revdeps, _ := r.GetPkgRevdeps(pkg)
+		if revdeps.Len() > 0 {
+			if all == nil {
+				all = plist.NewArray()
+			}
+			for _, s := range revdeps.Strings() {
+				all.AddString(s)
+			}
+		}
+		return 0
+	})
+	if rv != 0 {
+		return nil, syscall.Errno(rv)
+	}
+	if all == nil {
+		return nil, syscall.ENOENT
+	}
+	return all, 0
+}
+
+// PkgPathOrURL is xbps_pkg_path_or_url(): where the binary package of a
+// repository package dictionary can be read from: the cache when it was
+// already downloaded, the repository otherwise.
+func (h *Handle) PkgPathOrURL(pkgd *plist.Dict) (string, syscall.Errno) {
+	pkgver, ok1 := pkgd.GetString("pkgver")
+	arch, ok2 := pkgd.GetString("architecture")
+	repoloc, ok3 := pkgd.GetString("repository")
+	if !ok1 || !ok2 || !ok3 {
+		return "", syscall.EINVAL
+	}
+	file := pkgver + "." + arch + ".xbps"
+	if IsRemote(repoloc) {
+		cached := h.Cachedir + "/" + file
+		err := syscall.Access(cached, 4 /* R_OK */)
+		if err == nil {
+			return cached, 0
+		}
+		if err != syscall.ENOENT {
+			return "", errno(err)
+		}
+	}
+	return repoloc + "/" + file, 0
+}

@@ -1,0 +1,238 @@
+package plist
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const hdr = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+`
+
+// A file proplib wrote must come back out byte for byte: that is what
+// "we write the same format" means, and it is how xbps decides whether
+// the package database needs flushing. The fixture is the files list
+// of the zlib package as the C xbps 0.60.7 recorded it.
+func TestRoundTripProplibFile(t *testing.T) {
+	roundTrip(t, filepath.Join("testdata", "zlib-files.plist"))
+}
+
+// TestRoundTripCorpus does the same for every *.plist under
+// $SLXBPS_PLIST_CORPUS, e.g. a copy of /var/db/xbps and an unpacked
+// repodata archive from a real system.
+func TestRoundTripCorpus(t *testing.T) {
+	dir := os.Getenv("SLXBPS_PLIST_CORPUS")
+	if dir == "" {
+		t.Skip("SLXBPS_PLIST_CORPUS not set")
+	}
+	n := 0
+	filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".plist") {
+			if fi, _ := d.Info(); fi != nil && fi.Size() > 0 {
+				n++
+				roundTrip(t, path)
+			}
+		}
+		return nil
+	})
+	if n == 0 {
+		t.Fatalf("no plist files under %s", dir)
+	}
+	t.Logf("%d files round-tripped", n)
+}
+
+func roundTrip(t *testing.T, path string) {
+	t.Helper()
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := Internalize(want)
+	if err != nil {
+		t.Errorf("%s: %v", path, err)
+		return
+	}
+	if got := Externalize(o); !bytes.Equal(got, want) {
+		t.Errorf("%s: round trip differs from the proplib original", path)
+	}
+}
+
+func TestExternalizeFormat(t *testing.T) {
+	d := NewDict()
+	d.SetString("zeta", "a<b>&c")
+	d.SetString("alpha", "")
+	d.SetBool("yes", true)
+	d.SetBool("no", false)
+	d.Set("signed", Int(-5))
+	d.Set("unsigned", Uint(1<<63))
+	d.Set("blob", Data("hi!"))
+	d.Set("empty-blob", Data(nil))
+	d.Set("empty-array", NewArray())
+	d.Set("empty-dict", NewDict())
+	a := NewArray()
+	a.AddString("x")
+	inner := NewDict()
+	inner.SetString("k&", "v")
+	a.Add(inner)
+	d.Set("list", a)
+
+	want := hdr + `<dict>
+	<key>alpha</key>
+	<string/>
+	<key>blob</key>
+	<data>aGkh</data>
+	<key>empty-array</key>
+	<array/>
+	<key>empty-blob</key>
+	<data/>
+	<key>empty-dict</key>
+	<dict/>
+	<key>list</key>
+	<array>
+		<string>x</string>
+		<dict>
+			<key>k&amp;</key>
+			<string>v</string>
+		</dict>
+	</array>
+	<key>no</key>
+	<false/>
+	<key>signed</key>
+	<integer>-5</integer>
+	<key>unsigned</key>
+	<integer>9223372036854775808</integer>
+	<key>yes</key>
+	<true/>
+	<key>zeta</key>
+	<string>a&lt;b&gt;&amp;c</string>
+</dict>
+</plist>
+`
+	got := string(Externalize(d))
+	if got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+	back, err := InternalizeDict([]byte(got))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !Equal(d, back) {
+		t.Error("parsed copy is not Equal to the original")
+	}
+}
+
+// Keys iterate in byte order whatever order they were set in: every
+// listing the tools print depends on it.
+func TestDictOrder(t *testing.T) {
+	d := NewDict()
+	for _, k := range []string{"b", "a", "_X", "B", "aa", "a-b", "a1"} {
+		d.SetString(k, k)
+	}
+	if got := strings.Join(d.Keys(), " "); got != "B _X a a-b a1 aa b" {
+		t.Errorf("order = %q", got)
+	}
+	d.Remove("a")
+	d.SetString("B", "again")
+	if got := strings.Join(d.Keys(), " "); got != "B _X a-b a1 aa b" {
+		t.Errorf("order after remove/replace = %q", got)
+	}
+}
+
+func TestInternalizeLeniency(t *testing.T) {
+	ok := map[string]string{
+		"no preamble":        `<plist><dict><key>a</key><string>b</string></dict></plist>`,
+		"comments":           `<!-- c --><plist version="1.0"><!-- c --><dict><!-- c --><key>a</key><!-- c --><true/></dict></plist>`,
+		"entities":           `<plist><dict><key>a&amp;b</key><string>&lt;&gt;&amp;&apos;&quot;</string></dict></plist>`,
+		"whitespace":         "\n\t <plist>\n<dict>\n<key>a</key>\n<integer>  12</integer>\n</dict>\n</plist>\n",
+		"array root":         `<plist><array><string>a</string></array></plist>`,
+		"data with newlines": "<plist><dict><key>a</key><data>aG\n\tkh</data></dict></plist>",
+		"trailing garbage":   `<plist><dict/></plist>trailing`,
+	}
+	for name, in := range ok {
+		if _, err := Internalize([]byte(in)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	bad := map[string]string{
+		"empty":            ``,
+		"not xml":          `garbage`,
+		"wrong root":       `<plist><string>a</string></plist>`,
+		"unclosed":         `<plist><dict><key>a</key><string>b</string></dict>`,
+		"missing value":    `<plist><dict><key>a</key></dict></plist>`,
+		"empty key":        `<plist><dict><key></key><true/></dict></plist>`,
+		"bad entity":       `<plist><dict><key>a</key><string>&nbsp;</string></dict></plist>`,
+		"bool with body":   `<plist><dict><key>a</key><true></true></dict></plist>`,
+		"unknown tag":      `<plist><dict><key>a</key><real>1.0</real></dict></plist>`,
+		"dict attribute":   `<plist><dict id="1"/></plist>`,
+		"plist attribute":  `<plist foo="1"><dict/></plist>`,
+		"empty integer":    `<plist><dict><key>a</key><integer/></dict></plist>`,
+		"integer overflow": `<plist><dict><key>a</key><integer>99999999999999999999</integer></dict></plist>`,
+		"key too long":     `<plist><dict><key>` + strings.Repeat("k", maxKey+1) + `</key><true/></dict></plist>`,
+		"bad base64":       `<plist><dict><key>a</key><data>!!!</data></dict></plist>`,
+		"mismatched end":   `<plist><array><string>a</string></dict></plist>`,
+	}
+	for name, in := range bad {
+		if o, err := Internalize([]byte(in)); err == nil {
+			t.Errorf("%s: accepted as %v", name, o)
+		}
+	}
+}
+
+func TestNumbers(t *testing.T) {
+	for in, want := range map[string]Number{
+		"0":                    Int(0),
+		"42":                   Int(42),
+		"-42":                  Int(-42),
+		"+7":                   Int(7),
+		"0x10":                 Uint(16),
+		"010":                  Int(8), // strtoll base 0: octal
+		"9223372036854775807":  Int(1<<63 - 1),
+		"9223372036854775808":  Uint(1 << 63),
+		"18446744073709551615": Uint(1<<64 - 1),
+		"-9223372036854775808": Int(-1 << 63),
+	} {
+		d, err := InternalizeDict([]byte(`<plist><dict><key>n</key><integer>` + in + `</integer></dict></plist>`))
+		if err != nil {
+			t.Errorf("%s: %v", in, err)
+			continue
+		}
+		if got, _ := d.GetNumber("n"); got != want {
+			t.Errorf("%s = %+v, want %+v", in, got, want)
+		}
+	}
+	if !Equal(Int(5), Uint(5)) || Equal(Int(-1), Uint(1<<64-1)) {
+		t.Error("mixed-signedness equality")
+	}
+}
+
+func TestDeepNestingIsRefused(t *testing.T) {
+	in := "<plist>" + strings.Repeat("<array>", maxDepth+10) + strings.Repeat("</array>", maxDepth+10) + "</plist>"
+	if _, err := Internalize([]byte(in)); err == nil {
+		t.Error("nesting beyond maxDepth accepted")
+	}
+}
+
+func TestFileRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "x.plist")
+	d := NewDict()
+	d.SetString("pkgver", "foo-1.0_1")
+	if err := WriteFile(path, d); err != nil {
+		t.Fatal(err)
+	}
+	back, err := DictFromFile(path)
+	if err != nil || !Equal(d, back) {
+		t.Fatalf("DictFromFile: %v", err)
+	}
+	ents, _ := os.ReadDir(dir)
+	if len(ents) != 1 {
+		t.Errorf("temporary file left behind: %v", ents)
+	}
+	if _, err := DictFromFile(filepath.Join(dir, "missing")); !os.IsNotExist(err) {
+		t.Errorf("missing file: %v", err)
+	}
+}

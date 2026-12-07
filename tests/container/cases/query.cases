@@ -1,0 +1,235 @@
+# usage and argument errors
+xbps-query
+xbps-query -h
+xbps-query --help
+xbps-query -z
+xbps-query --nosuch
+xbps-query -S
+xbps-query -s
+xbps-query -f
+xbps-query -x
+xbps-query -X
+xbps-query -o
+xbps-query -p pkgver
+xbps-query -l extra
+xbps-query -S xbps extra
+xbps-query --list
+xbps-query --re xbps
+# local listing modes
+xbps-query -l
+xbps-query --list-pkgs
+xbps-query -m
+xbps-query -H
+xbps-query --list-repolock-pkgs
+xbps-query -O
+xbps-query -L
+xbps-query -v -L
+xbps-query -i -L
+xbps-query --repository=/nonexistent -L
+xbps-query --repository=/nonexistent -i -L
+xbps-query --repository=https://example.invalid/x -i -L
+# show
+xbps-query xbps
+xbps-query -S xbps
+xbps-query --show xbps
+xbps-query -S nosuchpkg
+xbps-query nosuchpkg
+xbps-query -S 'xbps>=0.1'
+xbps-query -S 'xbps<0.1'
+xbps-query -S 'xbps-[0-9]*'
+xbps-query -S xbps-0_1
+xbps-query -S awk
+xbps-query -S glibc
+xbps-query -S base-files
+xbps-query -p pkgver xbps
+xbps-query -p pkgver,short_desc,installed_size xbps
+xbps-query -p run_depends xbps
+xbps-query -p run_depends,pkgver xbps
+xbps-query -p nosuchprop xbps
+xbps-query -p pkgver,,nosuch,state xbps
+xbps-query -p automatic-install glibc
+xbps-query -p installed_size glibc
+xbps-query -p install-date,metafile-sha256 glibc
+xbps-query -p shlib-provides glibc
+xbps-query -p conf_files,alternatives,provides,replaces,hold zlib
+xbps-query --property=pkgver zlib
+xbps-query -p hold zlib
+xbps-query -p repolock tzdata
+xbps-query -p pkgver nosuchpkg
+# files
+xbps-query -f xbps
+xbps-query -f base-files
+xbps-query -f glibc
+xbps-query -f nosuchpkg
+xbps-query --files 'xbps>=0'
+# deps and revdeps
+xbps-query -x xbps
+xbps-query -x glibc
+xbps-query -x base-files
+xbps-query -x nosuchpkg
+xbps-query --fulldeptree -x xbps
+xbps-query --fulldeptree -x base-files
+xbps-query --fulldeptree -x glibc
+xbps-query --fulldeptree -x nosuchpkg
+xbps-query -X glibc
+xbps-query -X xbps
+xbps-query -X zlib
+xbps-query -X nosuchpkg
+xbps-query -X libcrypto.so.3
+xbps-query -X 'glibc>=2'
+# search
+xbps-query -s xbps
+xbps-query -s XBPS
+xbps-query -s lib
+xbps-query -s 'GNU C'
+xbps-query -s nosuchthingatall
+xbps-query -s 'xbps>=0'
+xbps-query -s 'gl*'
+xbps-query -s ''
+xbps-query --regex -s '^xbps-'
+xbps-query --regex -s 'lib(z|c)'
+xbps-query --regex -s '^GLIBC'
+xbps-query --regex -s '('
+xbps-query -s x86_64 -p architecture
+xbps-query -s gpl -p license
+xbps-query -s true -p automatic-install
+xbps-query -s KB -p installed_size
+xbps-query -s libc.so -p shlib-requires
+xbps-query --regex -s '^lib.*so\.6$' -p shlib-requires
+xbps-query -s x -p nosuchprop
+# ownedby
+xbps-query -o /usr/bin/xbps-query
+xbps-query -o '/usr/bin/xbps-*'
+xbps-query -o '*xbps.d*'
+xbps-query -o /nonexistent
+xbps-query -o '/etc/*.conf'
+xbps-query -o '/usr/bin/sh'
+xbps-query --regex -o '^/usr/bin/xbps-(query|install)$'
+xbps-query --regex -o '('
+# empty and missing roots
+mkdir -p e1 && xbps-query -r e1 -l
+mkdir -p e1 && xbps-query -r e1 -m
+mkdir -p e1 && xbps-query -r e1 -H
+mkdir -p e1 && xbps-query -r e1 -O
+mkdir -p e1 && xbps-query -r e1 -L
+mkdir -p e1 && xbps-query -r e1 -S foo
+mkdir -p e1 && xbps-query -r e1 -s foo
+mkdir -p e1 && xbps-query -r e1 -f foo
+mkdir -p e1 && xbps-query -r e1 -x foo
+mkdir -p e1 && xbps-query -r e1 -X foo
+mkdir -p e1 && xbps-query -r e1 -o foo
+mkdir -p e1 && xbps-query -r e1 -R foo
+mkdir -p e1 && xbps-query -r e1 -Rs foo
+mkdir -p e1 && xbps-query -r e1 -Rx foo
+mkdir -p e1 && xbps-query -r e1 -RX foo
+mkdir -p e1 && xbps-query -r e1 -Rf foo
+mkdir -p e1 && xbps-query -r e1 -Ro foo
+mkdir -p e1 && xbps-query -r e1 -R --cat=/x foo
+mkdir -p e1 && xbps-query -r e1 --cat=/x foo
+xbps-query -r /nonexistent -l
+! mkdir -p e2/var/db/xbps && echo garbage > e2/var/db/xbps/pkgdb-0.38.plist && xbps-query -r e2 -l
+! mkdir -p e2/var/db/xbps && echo garbage > e2/var/db/xbps/pkgdb-0.38.plist && xbps-query -r e2 -S foo
+# repository mode against the synced index
+xbps-query -R xbps
+xbps-query -RS xbps
+xbps-query -R nosuchpkg
+xbps-query -R 'xbps>=0.1'
+xbps-query -R 'xbps<0.1'
+xbps-query -R awk
+xbps-query -R sh
+xbps-query -R java-runtime
+xbps-query -R 'java-runtime>=11'
+xbps-query -Rp pkgver,filename-sha256,filename-size,repository xbps
+xbps-query -Rp pkgver awk
+xbps-query -Rp run_depends,shlib-requires,shlib-provides openssl
+xbps-query -Rp pkgname,repository zlib
+xbps-query -Rx xbps
+xbps-query -Rx gcc
+xbps-query -Rx nosuchpkg
+xbps-query -Rx awk
+xbps-query -R --fulldeptree -x xbps
+xbps-query -R --fulldeptree -x gcc
+xbps-query -R --fulldeptree -x firefox
+xbps-query -R --fulldeptree -x nosuchpkg
+xbps-query -R --fulldeptree -x awk
+xbps-query -RX zlib
+xbps-query -RX xbps
+xbps-query -RX glibc | wc -l
+xbps-query -RX awk
+xbps-query -RX nosuchpkg
+xbps-query -RX libxbps
+xbps-query -Rs xbps
+xbps-query -Rs XBPS
+xbps-query -Rs awk
+xbps-query -Rs 'python3-[0-9]*'
+xbps-query -Rs 'linux>=6'
+xbps-query -Rs ''  | wc -l
+xbps-query -Rs '' | sha256sum
+xbps-query -R --regex -s '^xbps-'
+xbps-query -R --regex -s 'package (manager|system)'
+xbps-query -Rs gpl-2.0-only -p license | sha256sum
+xbps-query -Rs noarch -p architecture | wc -l
+xbps-query -R --regex -s '^(mit|isc)$' -p license | sha256sum
+xbps-query -Rs MB -p installed_size | sha256sum
+xbps-query -Rs libz.so.1 -p shlib-requires | sha256sum
+xbps-query -Rf zlib
+xbps-query -Rf tzdata | sha256sum
+xbps-query -R --cat=/files.plist zlib | sha256sum
+xbps-query -R --cat=/props.plist zlib
+xbps-query -R --cat=/usr/share/licenses/zlib/LICENSE zlib
+xbps-query -R --cat=/nosuchfile zlib
+xbps-query -R --cat=/x nosuchpkg
+xbps-query --cat=/props.plist zlib
+xbps-query --cat=/usr/share/licenses/zlib/LICENSE zlib
+xbps-query --cat=/x nosuchpkg
+xbps-query -L
+xbps-query -vL
+xbps-query --repository=/var/cache/xbps -L
+xbps-query -i --repository=/var/cache/xbps -Rs ''
+xbps-query -i -Rs xbps
+XBPS_ARCH=aarch64 xbps-query -L
+XBPS_ARCH=aarch64 xbps-query -R xbps
+XBPS_TARGET_ARCH=aarch64 xbps-query -R xbps
+xbps-query --regex -s ')'
+xbps-query --regex -s '[a'
+xbps-query --regex -s 'a{2,1}'
+# local repository
+xbps-query -i --repository=/repo -L
+xbps-query -i --repository=/repo -vL
+xbps-query -i --repository=/repo -Rs ''
+xbps-query -i --repository=/repo -R zlib
+xbps-query -i --repository=/repo -R nosuchpkg
+xbps-query -i --repository=/repo -Rf which
+xbps-query -i --repository=/repo -Rf zlib
+xbps-query -i --repository=/repo -Ro '*zlib*'
+xbps-query -i --repository=/repo -Ro '/usr/bin/which'
+xbps-query -i --repository=/repo --regex -Ro 'LICENSE$'
+xbps-query -i --repository=/repo -R --cat=/files.plist which
+xbps-query -i --repository=/repo -R --cat=/INSTALL tzdata
+xbps-query -i --repository=/repo -Rx which
+xbps-query -i --repository=/repo -R --fulldeptree -x which
+xbps-query -i --repository=/repo -RX zlib
+xbps-query --repository=/repo -L
+xbps-query --repository=/repo -R zlib
+xbps-query --repository=/repo --repository=/repo -L
+cd / && xbps-query -i --repository=repo -L
+cd / && xbps-query -i --repository=./repo/../repo -L
+XBPS_ARCH=armv7l xbps-query -i --repository=/repo -L
+XBPS_ARCH=armv7l xbps-query -i --repository=/repo -R zlib
+# remote: binary package not in the cache, and in-memory repodata
+xbps-query -Rf which
+xbps-query -R --cat=/files.plist which
+xbps-query -R --cat=/usr/share/licenses/which/nope which
+xbps-query -M -R xbps
+xbps-query -M -Rs xbps
+xbps-query -M -L
+xbps-query -M -i --repository=https://repo-default.voidlinux.org/current/nosuchdir -L
+xbps-query -M -i --repository=https://repo-default.voidlinux.org/current/nosuchdir -R xbps
+xbps-query -i --repository=https://repo-default.voidlinux.org/current/nosuchdir -R xbps
+# terminal output: colours and truncation
+script -qec 'stty cols 60; xbps-query -l' /dev/null
+script -qec 'stty cols 60; xbps-query -Rs xbps' /dev/null
+script -qec 'stty cols 3; xbps-query -l' /dev/null
+script -qec 'stty cols 200; xbps-query -S zlib' /dev/null
+script -qec 'stty cols 200; NO_COLOR=1 xbps-query -S zlib' /dev/null
+script -qec 'stty cols 200; xbps-query -p pkgver,run_depends xbps' /dev/null

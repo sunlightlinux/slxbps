@@ -1,0 +1,158 @@
+# xbps-uhelper: pure string modes
+xbps-uhelper
+xbps-uhelper nosuchmode
+xbps-uhelper -h
+xbps-uhelper --help
+xbps-uhelper -z
+xbps-uhelper --nosuch
+xbps-uhelper -r
+xbps-uhelper --rootdir
+xbps-uhelper --debug=1 arch
+xbps-uhelper cmpver
+xbps-uhelper cmpver 1
+xbps-uhelper cmpver 1 2 3
+xbps-uhelper cmpver 1.0 1.0
+xbps-uhelper cmpver 1.0_1 1.0_2
+xbps-uhelper cmpver 1.0_2 1.0_1
+xbps-uhelper cmpver foo-1.0_1 foo-1.0_1
+xbps-uhelper cmpver foo-1.0_1 foo-1.1_1
+xbps-uhelper cmpver 1.0alpha 1.0
+xbps-uhelper cmpver 1.0beta 1.0alpha
+xbps-uhelper cmpver 1.0rc1 1.0pre1
+xbps-uhelper cmpver 1.0pl1 1.0.1
+xbps-uhelper cmpver 1.0a 1.0
+xbps-uhelper cmpver 1.0A 1.0a
+xbps-uhelper cmpver 1.0z 1.0.26
+xbps-uhelper cmpver 2.0 10.0
+xbps-uhelper cmpver 1.0.0 1.0
+xbps-uhelper cmpver 1.0 1.0.0.0.1
+xbps-uhelper cmpver 1_1 1
+xbps-uhelper cmpver 20250101 20241231
+xbps-uhelper cmpver 1.0ALPHA 1.0alpha
+xbps-uhelper cmpver 1.0+git 1.0
+xbps-uhelper cmpver 1.0~rc1 1.0
+xbps-uhelper cmpver 1:1.0 1.0
+xbps-uhelper cmpver '' ''
+xbps-uhelper cmpver 1.0_1_2 1.0_1_3
+xbps-uhelper cmpver 99999999999999999999 1
+xbps-uhelper -v cmpver 1.0 2.0
+xbps-uhelper -v cmpver 2.0 1.0
+xbps-uhelper -v cmpver 2.0 2.0
+xbps-uhelper cmpver -v 1.0 2.0
+xbps-uhelper cmpver 1.0 -v 2.0
+xbps-uhelper -- cmpver -1 -2
+xbps-uhelper getpkgname
+xbps-uhelper getpkgname foo-1.0_1
+xbps-uhelper getpkgname foo-bar-1.0_1 foo baz-2_3
+xbps-uhelper getpkgname perl-Digest-1.17_01_1
+xbps-uhelper getpkgname foo-1.0
+xbps-uhelper getpkgname foo-1.0_
+xbps-uhelper getpkgname foo-1.0_a
+xbps-uhelper getpkgname foo-_1
+xbps-uhelper getpkgname foo-a1_1
+xbps-uhelper getpkgname foo-a_1
+xbps-uhelper getpkgname -- -1.0_1
+xbps-uhelper getpkgname foo_1
+xbps-uhelper getpkgname ''
+xbps-uhelper getpkgname aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1_1
+xbps-uhelper getpkgname aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1_1
+xbps-uhelper getpkgversion foo-1.0_1 foo-bar-2.0rc1_12 foo nope-1
+xbps-uhelper getpkgversion perl-Digest-1.17_01_1
+xbps-uhelper getpkgrevision foo-1.0_1
+xbps-uhelper getpkgrevision foo-1.0_1 bar-2_7
+xbps-uhelper getpkgrevision perl-Digest-1.17_01_1
+xbps-uhelper getpkgrevision foo
+xbps-uhelper getpkgdepname 'foo>=1.0' 'foo<2' 'foo-[0-9]*' 'foo-1.0_1' 'foo>=1<2' '>=1' 'f>1' 'foo?' 'foo*' '*' 'a-*'
+xbps-uhelper getpkgdepname aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'>=1'
+xbps-uhelper getpkgdepname aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'>=1'
+xbps-uhelper getpkgdepversion 'foo>=1.0' 'foo<2' 'foo-[0-9]*' 'foo-1.0_1' 'foo>=1<2' 'foo]'
+xbps-uhelper getname 'foo>=1.0' foo-1.0_1 foo 'foo-[0-9]*'
+xbps-uhelper getversion 'foo>=1.0' foo-1.0_1 foo 'foo-[0-9]*'
+xbps-uhelper binpkgver foo-1.0_1.x86_64.xbps /a/b/foo-1.0_1.noarch.xbps foo-1.0_1.xbps foo.xbps x foo-1.0_1.x86_64.abcd foo-1.0.x86_64.xbps
+xbps-uhelper binpkgarch foo-1.0_1.x86_64.xbps /a/b/foo-1.0_1.noarch.xbps foo-1.0_1.xbps foo.xbps x abcde a.b.cdefg
+xbps-uhelper pkgmatch
+xbps-uhelper pkgmatch foo-1.0_1
+xbps-uhelper pkgmatch foo-1.0_1 foo-1.0_1
+xbps-uhelper pkgmatch foo-1.0_1 'foo>=1.0'
+xbps-uhelper pkgmatch foo-1.0_1 'foo>1.0'
+xbps-uhelper pkgmatch foo-1.0_1 'foo>1.0_1'
+xbps-uhelper pkgmatch foo-1.0_1 'foo>=1.0_1'
+xbps-uhelper pkgmatch foo-1.0_1 'foo<1.0_2'
+xbps-uhelper pkgmatch foo-1.0_1 'foo<=1.0'
+xbps-uhelper pkgmatch foo-1.5_1 'foo>=1.0<2.0'
+xbps-uhelper pkgmatch foo-2.5_1 'foo>=1.0<2.0'
+xbps-uhelper pkgmatch foo-0.5_1 'foo>=1.0<2.0'
+xbps-uhelper pkgmatch foo-1.5_1 'foo>1.0<=1.5_1'
+xbps-uhelper pkgmatch foo-1.5_1 'foo<2.0>1.0'
+xbps-uhelper pkgmatch foo-1.0_1 'bar>=1.0'
+xbps-uhelper pkgmatch foo-1.0_1 'fo>=1.0'
+xbps-uhelper pkgmatch foo-bar-1.0_1 'foo>=1.0'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-[0-9]*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-1.[0-9]*_1'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-?.0_1'
+xbps-uhelper pkgmatch foo-1.0_1 'f*'
+xbps-uhelper pkgmatch foo-1.0_1 '*'
+xbps-uhelper pkgmatch .foo-1.0_1 '*'
+xbps-uhelper pkgmatch .foo-1.0_1 '.*'
+xbps-uhelper pkgmatch .foo-1.0_1 '[.]*'
+xbps-uhelper pkgmatch .foo-1.0_1 '?foo*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-[!0-9]*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-[^0-9]*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-[[:digit:]]*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-[[:alpha:]]*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-[1'
+xbps-uhelper pkgmatch 'foo-[1' 'foo-[1'
+xbps-uhelper pkgmatch 'foo-[1' 'foo-[*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-\1*'
+xbps-uhelper pkgmatch 'foo-*' 'foo-\*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-[]1]*'
+xbps-uhelper pkgmatch foo-1.0_1 'foo-[a-]*'
+xbps-uhelper pkgmatch foo--1.0_1 'foo-[a-]*'
+xbps-uhelper pkgmatch a/b-1_1 'a*1_1'
+xbps-uhelper pkgmatch foo-1.0_1 foo
+xbps-uhelper pkgmatch foo foo
+xbps-uhelper pkgmatch foo-1.0_1 'foo=1.0_1'
+xbps-uhelper pkgmatch foo-1.0_1 'foo>'
+xbps-uhelper pkgmatch foo-1.0_1 'foo<'
+xbps-uhelper pkgmatch foo 'foo>=1'
+xbps-uhelper -v pkgmatch foo-1.0_1 'foo>=1.0'
+xbps-uhelper -v pkgmatch foo-1.0_1 'foo>=2.0'
+xbps-uhelper -v pkgmatch foo-1.0_1 'bar'
+xbps-uhelper digest a b
+xbps-uhelper digest a /nonexistent b
+xbps-uhelper digest
+xbps-uhelper getsystemdir
+xbps-uhelper getsystemdir x
+xbps-uhelper arch
+xbps-uhelper arch x
+XBPS_ARCH=foo xbps-uhelper arch
+XBPS_TARGET_ARCH=bar xbps-uhelper arch
+XBPS_ARCH=foo XBPS_TARGET_ARCH=bar xbps-uhelper arch
+XBPS_ARCH= XBPS_TARGET_ARCH= xbps-uhelper arch
+mkdir -p c1 && echo architecture=zz > c1/a.conf && xbps-uhelper -C $PWD/c1 arch
+mkdir -p c2 && echo arch=yy > c2/a.conf && xbps-uhelper -C $PWD/c2 arch
+mkdir -p c3 && printf '  architecture \t=  qq  \t\n' > c3/a.conf && xbps-uhelper -C $PWD/c3 arch
+mkdir -p c4 && printf 'architecture=one\narchitecture=two' > c4/a.conf && xbps-uhelper -C $PWD/c4 arch
+mkdir -p c5 && printf '#architecture=one\n\narchitecture two\nnosuch=1\n=x\n' > c5/a.conf && xbps-uhelper -C $PWD/c5 arch
+mkdir -p c6 && echo architecture=bb > c6/b.conf && echo architecture=aa > c6/a.conf && xbps-uhelper -C $PWD/c6 arch
+mkdir -p c7/inc && echo 'include=inc/*.cf' > c7/a.conf && echo architecture=inc > c7/inc/x.cf && xbps-uhelper -C $PWD/c7 arch
+mkdir -p c8 && echo 'a=prefix-a' > c8/a.conf && xbps-uhelper -C $PWD/c8 arch
+mkdir -p r1 && xbps-uhelper -C c1 -r r1 arch
+mkdir -p r2/etc/xbps.d && echo architecture=rr > r2/etc/xbps.d/a.conf && xbps-uhelper -r r2 arch
+mkdir -p r3/usr/share/xbps.d r3/etc/xbps.d && echo architecture=sys > r3/usr/share/xbps.d/a.conf && echo '# masked' > r3/etc/xbps.d/a.conf && xbps-uhelper -r r3 arch
+mkdir -p r4/usr/share/xbps.d r4/etc/xbps.d && echo architecture=sys > r4/usr/share/xbps.d/a.conf && echo architecture=etc > r4/etc/xbps.d/b.conf && xbps-uhelper -r r4 arch
+# installed-package modes against the container's own pkgdb
+xbps-uhelper version
+xbps-uhelper version xbps
+xbps-uhelper version xbps glibc nosuchpkg base-files
+xbps-uhelper version 'xbps>=0.1' 'xbps<0.1' xbps-0_1
+xbps-uhelper version awk sh
+xbps-uhelper real-version xbps awk sh nosuchpkg
+xbps-uhelper -r /nonexistent version xbps
+xbps-uhelper -r /tmp/w/r1 real-version xbps
+xbps-uhelper cmpver 0 80000000000000000000000000000
+xbps-uhelper cmpver 80000000000000000000000000000 0
+xbps-uhelper cmpver 1 4294967296
+xbps-uhelper cmpver 1 2147483648
+xbps-uhelper cmpver 2147483648 1
+xbps-uhelper cmpver 3000000000 2999999999

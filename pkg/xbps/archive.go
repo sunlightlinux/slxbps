@@ -1,0 +1,218 @@
+package xbps
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/bzip2"
+	"compress/gzip"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/klauspost/compress/zstd"
+	"github.com/pierrec/lz4/v4"
+	"github.com/ulikunitz/xz"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+)
+
+// Archive reading. Upstream uses libarchive restricted to the tar
+// format behind a gzip, bzip2, xz, lz4 or zstd filter (or none); the
+// filter is detected from the stream, never from the file name.
+
+// Archive is an open tar stream.
+type Archive struct {
+	*tar.Reader
+	closers []io.Closer
+}
+
+// Close releases the decompressor and the underlying file or
+// connection.
+func (a *Archive) Close() error {
+	var first error
+	for i := len(a.closers) - 1; i >= 0; i-- {
+		if err := a.closers[i].Close(); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+type closerFunc func()
+
+func (f closerFunc) Close() error { f(); return nil }
+
+// NewArchive wraps r, sniffing the compression filter.
+func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
+	a := &Archive{closers: closers}
+	br := bufio.NewReaderSize(r, 64<<10)
+	magic, _ := br.Peek(6)
+	var src io.Reader = br
+	switch {
+	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
+		zr, err := gzip.NewReader(br)
+		if err != nil {
+			a.Close()
+			return nil, err
+		}
+		a.closers = append(a.closers, zr)
+		src = zr
+	case bytes.HasPrefix(magic, []byte("BZh")):
+		src = bzip2.NewReader(br)
+	case bytes.HasPrefix(magic, []byte{0xfd, '7', 'z', 'X', 'Z', 0x00}):
+		xr, err := xz.NewReader(br)
+		if err != nil {
+			a.Close()
+			return nil, err
+		}
+		src = xr
+	case bytes.HasPrefix(magic, []byte{0x04, 0x22, 0x4d, 0x18}):
+		src = lz4.NewReader(br)
+	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		zr, err := zstd.NewReader(br)
+		if err != nil {
+			a.Close()
+			return nil, err
+		}
+		a.closers = append(a.closers, closerFunc(zr.Close))
+		src = zr
+	}
+	a.Reader = tar.NewReader(src)
+	return a, nil
+}
+
+// httpClient is used for every remote read. The timeout matches
+// XBPS_FETCH_TIMEOUT as a bound on connecting and on waiting for
+// response headers; body transfer is not bounded, packages are large.
+var httpClient = &http.Client{
+	Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		ResponseHeaderTimeout: 30 * time.Second,
+		TLSHandshakeTimeout:   30 * time.Second,
+		ForceAttemptHTTP2:     true,
+	},
+}
+
+// OpenArchive opens a local file or an http(s) URL as an archive, like
+// xbps_archive_read_open() and xbps_archive_read_open_remote().
+func OpenArchive(url string) (*Archive, error) {
+	if !IsRemote(url) {
+		f, err := os.Open(url)
+		if err != nil {
+			return nil, errno(err)
+		}
+		return NewArchive(f, f)
+	}
+	if strings.HasPrefix(url, "ftp://") {
+		return nil, syscall.EPROTONOSUPPORT
+	}
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, syscall.EINVAL
+	}
+	req.Header.Set("User-Agent", "xbps/"+UpstreamVersion+" ("+Revision+")")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", syscall.EIO, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, syscall.ENOENT
+		}
+		return nil, fmt.Errorf("%w: %s", syscall.EIO, resp.Status)
+	}
+	return NewArchive(resp.Body, resp.Body)
+}
+
+// maxPlistEntry bounds a metadata entry read into memory. The largest
+// real ones (the main repository index, files.plist of a big package)
+// are tens of megabytes.
+const maxPlistEntry = 1 << 30
+
+func readEntry(r io.Reader, hdr *tar.Header) ([]byte, error) {
+	if hdr.Size < 0 || hdr.Size > maxPlistEntry {
+		return nil, syscall.EOVERFLOW
+	}
+	buf := make([]byte, hdr.Size)
+	if _, err := io.ReadFull(r, buf); err != nil {
+		Errorf("failed to read archive entry: %s: could not read enough data: %s\n",
+			hdr.Name, Strerror(syscall.EIO))
+		return nil, syscall.EIO
+	}
+	return buf, nil
+}
+
+// entryName is the member name with the single leading '.' that binary
+// packages carry ("./files.plist") removed, as upstream compares it.
+func entryName(name string) string {
+	return strings.TrimPrefix(name, ".")
+}
+
+// ArchiveFetchFile is xbps_archive_fetch_file(): the contents of the
+// member fname ("/files.plist") of the archive at url.
+func ArchiveFetchFile(url, fname string) ([]byte, error) {
+	a, err := OpenArchive(url)
+	if err != nil {
+		Errorf("failed to open archive: %s: %s\n", url, Strerror(errno(err)))
+		return nil, err
+	}
+	defer a.Close()
+	for {
+		hdr, err := a.Next()
+		if err != nil {
+			// End of archive and a damaged archive are the same
+			// to upstream here: the member was not found.
+			return nil, syscall.ENOENT
+		}
+		if entryName(hdr.Name) == fname {
+			return readEntry(a, hdr)
+		}
+	}
+}
+
+// ArchiveFetchPlist is xbps_archive_fetch_plist().
+func ArchiveFetchPlist(url, fname string) (*plist.Dict, error) {
+	b, err := ArchiveFetchFile(url, fname)
+	if err != nil {
+		return nil, err
+	}
+	d, err := plist.InternalizeDict(b)
+	if err != nil {
+		return nil, syscall.EINVAL
+	}
+	return d, nil
+}
+
+// ArchiveFetchFileInto is xbps_archive_fetch_file_into_fd(): copy the
+// member fname to w. A missing member is not an error, as upstream.
+func ArchiveFetchFileInto(url, fname string, w io.Writer) syscall.Errno {
+	a, err := OpenArchive(url)
+	if err != nil {
+		Errorf("failed to open archive: %s: %s\n", url, Strerror(errno(err)))
+		return syscall.EINVAL
+	}
+	defer a.Close()
+	for {
+		hdr, err := a.Next()
+		if errors.Is(err, io.EOF) {
+			return 0
+		}
+		if err != nil {
+			Errorf("Reading archive entry from: %s: %s\n", url, err)
+			return syscall.EINVAL
+		}
+		if entryName(hdr.Name) == fname {
+			if _, err := io.Copy(w, a); err != nil {
+				return errno(err)
+			}
+			return 0
+		}
+	}
+}

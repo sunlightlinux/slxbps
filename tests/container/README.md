@@ -1,0 +1,32 @@
+# Container tests
+
+The Go tools against the C xbps, in the environment the C xbps lives
+in: a stock Void Linux container with an installed system, a synced
+repository index, cached binary packages and a small local repository.
+
+```bash
+./tests/container/run.sh                     # all case files
+./tests/container/run.sh cases/query.cases   # one of them
+VERBOSE=20 ./tests/container/run.sh          # show up to 20 diff lines per failure
+KEEP_IMAGE=1 ./tests/container/run.sh        # reuse the image from the last run
+./tests/container/selftest.sh                # prove the suite can fail
+```
+
+Requirements: Go, and a `docker` (or `CONTAINER_RUNTIME=podman`) the
+user may talk to.
+
+## How it works
+
+Every line of `cases/*.cases` is a shell command. `compare.sh` runs it
+twice in fresh scratch directories, once with the C tools first in
+`PATH` and once with the Go tools, and requires stdout, stderr and the
+exit status to be identical.
+
+A line starting with `! ` is a documented divergence (see
+`doc/divergences.md`): it must differ, and is reported if it stops
+differing.
+
+The reference is whatever xbps the Void image ships at build time, so
+`KEEP_IMAGE=1` is what makes two runs comparable. Cases that print
+package versions compare the two tools on the same data and do not
+depend on what those versions are.

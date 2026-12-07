@@ -1,0 +1,17 @@
+# Build binaries — `go build ./cmd/...` writes to the repo root. Globs
+# rather than names, so a new cmd/ subdirectory needs no edit here.
+/xbps-*
+/cmd/*/xbps-*
+!/cmd/*/xbps-*.*
+
+# tests/container builds the static binaries it mounts into the
+# reference container here.
+/tests/container/_build/
+
+core
+core.[0-9]*
+
+# tools/stats builds to its own directory when built from there, and to
+# the repo root otherwise. A dev binary; neither copy belongs in a commit.
+/stats
+/tools/stats/stats

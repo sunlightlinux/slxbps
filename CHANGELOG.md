@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to slxbps are documented here. Format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- `pkg/plist`: the proplib object model and XML format, reading what
+  the C library reads and writing byte-identical output.
+- `pkg/xbps`: the read side of libxbps — configuration (`xbps.d`),
+  package database, repository indexes and pool, version comparison
+  and package patterns, virtual packages, dependency trees, orphans,
+  archive access (gzip, bzip2, xz, lz4, zstd; local or over HTTP).
+- `xbps-digest`, `xbps-uhelper` (every mode except `fetch`) and
+  `xbps-query` (every mode).
+- `tests/container`: the Go tools compared, command by command, with
+  the C xbps 0.60.7 of a stock Void Linux container.

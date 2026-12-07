@@ -1,0 +1,46 @@
+# Stability commitments
+
+slxbps does not define its own interfaces. It implements those of the C
+XBPS, and what it promises is that they stay the ones XBPS has.
+
+## The short version
+
+- **The reference is upstream.** For every tool slxbps ships, options,
+  output, diagnostics, exit status and files written are those of the
+  XBPS version named in `xbps-uhelper -V` (currently 0.60.7, API
+  20250629). A difference is a bug, unless it is listed in
+  [doc/divergences.md](doc/divergences.md).
+- **Files on disk are shared with the C tools.** A package database,
+  repository index or binary package written by one implementation is
+  read by the other. slxbps writes property lists byte for byte as
+  proplib does.
+- **"A setup could rely on it" beats "it looks wrong".** Abbreviated
+  configuration keys, integer wrap-around in version comparison, an
+  inverted environment variable: where the C tools do something odd and
+  deterministic, slxbps does the same, and a test pins it. Scripts and
+  `xbps-src` were written against what the tools do, not against what
+  the manual says.
+- **A divergence needs a reason and a record.** It is allowed where the
+  upstream behaviour is an accident that loses data or hides an error,
+  never for taste. Each has an entry in doc/divergences.md and a case in
+  `tests/container` marked `! `.
+- **The version follows upstream's.** `xbps-uhelper -V` reports the
+  XBPS version being implemented, because `xbps-src` and scripts parse
+  it; the slxbps revision is in the `GIT:` field.
+- **The Go packages under `pkg/` are not a public API.** Import them at
+  your own risk; they change with the port.
+
+## What is not promised yet
+
+slxbps has no release. Until the first one nothing here is a commitment
+to users, only the rule contributors work by. The first release will say
+which tools it covers; a tool that is not ported is not installed, so
+that the C one stays in place.
+
+## Following upstream
+
+When upstream changes behaviour, slxbps follows in the release that
+moves its reference version, and the CHANGELOG names the upstream commit.
+Behaviour upstream has only on `master` is not adopted before the Void
+package has it, because the comparison suite runs against the packaged
+binaries.

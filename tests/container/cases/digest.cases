@@ -1,0 +1,15 @@
+xbps-digest a
+xbps-digest b a
+xbps-digest /nonexistent
+xbps-digest a /nonexistent b
+xbps-digest /tmp
+xbps-digest -h
+xbps-digest --help
+xbps-digest -m sha256 b
+xbps-digest --mode=sha256 b
+xbps-digest --mo sha256 b
+xbps-digest -m md5 b
+xbps-digest -m
+xbps-digest -x
+printf abc | xbps-digest
+xbps-digest < b

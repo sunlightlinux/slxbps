@@ -1,0 +1,20 @@
+slxbps
+Copyright 2026 The Sunlight Linux authors
+
+slxbps is a Go port of XBPS, the X Binary Package System
+(https://github.com/void-linux/xbps). Its code was written by reading
+and translating the XBPS sources, so it is a derivative work of them.
+The new code is under the Apache License 2.0 (LICENSE); the work it
+derives from keeps its own notices:
+
+  - XBPS itself, 2-clause BSD.
+  - Code XBPS vendors, of which slxbps ports the property-list library
+    (portableproplib, The NetBSD Foundation), the dewey version
+    comparison (Alistair G. Crooks) and humanize_number (The NetBSD
+    Foundation).
+
+Both sets of notices are reproduced verbatim in LICENSE.xbps.
+
+Copied from XBPS without modification, under LICENSE.xbps: the files in
+completions/ and data/ (except their README.md), the manual pages in
+doc/man/, and the pkgdb fixtures under pkg/xbps/testdata.

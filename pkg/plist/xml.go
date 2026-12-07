@@ -1,0 +1,691 @@
+package plist
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/base64"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+)
+
+// ErrSyntax is returned for anything proplib would refuse to
+// internalize. proplib reports no position and no reason either (it
+// returns NULL, and xbps turns that into EINVAL), so neither do we.
+var ErrSyntax = errors.New("plist: invalid property list")
+
+// maxKey is PDK_MAXKEY: proplib refuses dictionary keys longer than this.
+const maxKey = 128
+
+// maxDepth bounds nesting. proplib parses iteratively and has no limit;
+// this parser recurses, so a hostile file must not be able to exhaust
+// the stack. Real xbps data nests five or six levels deep.
+const maxDepth = 512
+
+const xmlHeader = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+	"<!DOCTYPE plist PUBLIC \"-//Apple Computer//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
+	"<plist version=\"1.0\">\n"
+
+// Externalize returns the XML representation of o exactly as
+// prop_dictionary_externalize()/prop_array_externalize() produce it.
+func Externalize(o Object) []byte {
+	var b bytes.Buffer
+	b.WriteString(xmlHeader)
+	externalize(&b, o, 0)
+	b.WriteString("</plist>\n")
+	return b.Bytes()
+}
+
+func indent(b *bytes.Buffer, depth int) {
+	for i := 0; i < depth; i++ {
+		b.WriteByte('\t')
+	}
+}
+
+func writeEncoded(b *bytes.Buffer, s string) {
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case '<':
+			b.WriteString("&lt;")
+		case '>':
+			b.WriteString("&gt;")
+		case '&':
+			b.WriteString("&amp;")
+		default:
+			b.WriteByte(c)
+		}
+	}
+}
+
+func externalize(b *bytes.Buffer, o Object, depth int) {
+	switch v := o.(type) {
+	case String:
+		indent(b, depth)
+		if len(v) == 0 {
+			b.WriteString("<string/>\n")
+			return
+		}
+		b.WriteString("<string>")
+		writeEncoded(b, string(v))
+		b.WriteString("</string>\n")
+	case Bool:
+		indent(b, depth)
+		if v {
+			b.WriteString("<true/>\n")
+		} else {
+			b.WriteString("<false/>\n")
+		}
+	case Number:
+		indent(b, depth)
+		b.WriteString("<integer>")
+		if v.Unsigned {
+			b.WriteString(strconv.FormatUint(v.U, 10))
+		} else {
+			b.WriteString(strconv.FormatInt(v.S, 10))
+		}
+		b.WriteString("</integer>\n")
+	case Data:
+		indent(b, depth)
+		if len(v) == 0 {
+			b.WriteString("<data/>\n")
+			return
+		}
+		b.WriteString("<data>")
+		b.WriteString(base64.StdEncoding.EncodeToString(v))
+		b.WriteString("</data>\n")
+	case *Array:
+		indent(b, depth)
+		if v.Len() == 0 {
+			b.WriteString("<array/>\n")
+			return
+		}
+		b.WriteString("<array>\n")
+		for _, it := range v.items {
+			externalize(b, it, depth+1)
+		}
+		indent(b, depth)
+		b.WriteString("</array>\n")
+	case *Dict:
+		indent(b, depth)
+		if v.Len() == 0 {
+			b.WriteString("<dict/>\n")
+			return
+		}
+		b.WriteString("<dict>\n")
+		for _, k := range v.keys {
+			indent(b, depth+1)
+			b.WriteString("<key>")
+			writeEncoded(b, k)
+			b.WriteString("</key>\n")
+			externalize(b, v.m[k], depth+1)
+		}
+		indent(b, depth)
+		b.WriteString("</dict>\n")
+	}
+}
+
+// parser mirrors struct _prop_object_internalize_context. The input is
+// treated as a C string: a NUL byte ends it.
+type parser struct {
+	s   []byte
+	pos int
+
+	tagName  []byte
+	tagEnd   bool // tag found was an end tag
+	tagEmpty bool // <tag/>
+	tagAttr  []byte
+}
+
+const (
+	wantStart = iota
+	wantEnd
+	wantEither
+)
+
+func (p *parser) at(i int) byte {
+	if i < len(p.s) {
+		return p.s[i]
+	}
+	return 0
+}
+
+func isSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r'
+}
+
+func (p *parser) skipComment() bool {
+	for i := p.pos; p.at(i) != 0; i++ {
+		if p.s[i] == '-' && p.at(i+1) == '-' && p.at(i+2) == '>' {
+			p.pos = i + 3
+			return true
+		}
+	}
+	return false
+}
+
+// findTag is _prop_object_internalize_find_tag: locate the next tag,
+// optionally requiring a name, and leave pos just past it.
+func (p *parser) findTag(name string, want int) bool {
+	for {
+		cp := p.pos
+		for isSpace(p.at(cp)) {
+			cp++
+		}
+		if p.at(cp) != '<' {
+			return false
+		}
+		cp++
+		if p.at(cp) == 0 {
+			return false
+		}
+		if p.at(cp) == '!' {
+			if p.at(cp+1) != '-' || p.at(cp+2) != '-' {
+				return false
+			}
+			if want == wantEnd {
+				return false
+			}
+			p.pos = cp + 3
+			if !p.skipComment() {
+				return false
+			}
+			continue
+		}
+		if p.at(cp) == '/' {
+			if want != wantEnd && want != wantEither {
+				return false
+			}
+			cp++
+			if p.at(cp) == 0 {
+				return false
+			}
+			p.tagEnd = true
+		} else {
+			if want != wantStart && want != wantEither {
+				return false
+			}
+			p.tagEnd = false
+		}
+		start := cp
+		for c := p.at(cp); !isSpace(c) && c != '/' && c != '>'; c = p.at(cp) {
+			if c == 0 {
+				return false
+			}
+			cp++
+		}
+		p.tagName = p.s[start:cp]
+		if name != "" && string(p.tagName) != name {
+			return false
+		}
+		if p.at(cp) == '/' {
+			if p.tagEnd {
+				return false
+			}
+			p.tagEmpty = true
+			cp++
+			if p.at(cp) != '>' {
+				return false
+			}
+		} else {
+			p.tagEmpty = false
+		}
+		if p.at(cp) == '>' {
+			p.tagAttr = nil
+			p.pos = cp + 1
+			return true
+		}
+		// One attribute: name="value".
+		cp++
+		for isSpace(p.at(cp)) {
+			cp++
+		}
+		if p.at(cp) == 0 {
+			return false
+		}
+		astart := cp
+		for c := p.at(cp); !isSpace(c) && c != '='; c = p.at(cp) {
+			if c == 0 {
+				return false
+			}
+			cp++
+		}
+		p.tagAttr = p.s[astart:cp]
+		cp++
+		if p.at(cp) != '"' {
+			return false
+		}
+		cp++
+		if p.at(cp) == 0 {
+			return false
+		}
+		for p.at(cp) != '"' {
+			if p.at(cp) == 0 {
+				return false
+			}
+			cp++
+		}
+		cp++
+		if p.at(cp) != '>' {
+			return false
+		}
+		p.pos = cp + 1
+		return true
+	}
+}
+
+// decodeString is _prop_object_internalize_decode_string: read
+// character data up to the next '<', decoding the five XML entities.
+func (p *parser) decodeString(limit int) ([]byte, bool) {
+	var out []byte
+	i := p.pos
+	for {
+		c := p.at(i)
+		if c == 0 {
+			return nil, false
+		}
+		if c == '<' {
+			break
+		}
+		if c == '&' {
+			rest := p.s[i:]
+			switch {
+			case bytes.HasPrefix(rest, []byte("&amp;")):
+				c, i = '&', i+5
+			case bytes.HasPrefix(rest, []byte("&lt;")):
+				c, i = '<', i+4
+			case bytes.HasPrefix(rest, []byte("&gt;")):
+				c, i = '>', i+4
+			case bytes.HasPrefix(rest, []byte("&apos;")):
+				c, i = '\'', i+6
+			case bytes.HasPrefix(rest, []byte("&quot;")):
+				c, i = '"', i+6
+			default:
+				return nil, false
+			}
+		} else {
+			i++
+		}
+		if limit >= 0 && len(out) >= limit {
+			return nil, false
+		}
+		out = append(out, c)
+	}
+	p.pos = i
+	return out, true
+}
+
+// parseObject internalizes the object whose start tag findTag just
+// consumed.
+func (p *parser) parseObject(depth int) (Object, bool) {
+	if depth > maxDepth {
+		return nil, false
+	}
+	switch string(p.tagName) {
+	case "array":
+		if p.tagAttr != nil {
+			return nil, false
+		}
+		a := NewArray()
+		if p.tagEmpty {
+			return a, true
+		}
+		for {
+			if !p.findTag("", wantEither) {
+				return nil, false
+			}
+			if p.tagEnd {
+				if string(p.tagName) != "array" {
+					return nil, false
+				}
+				return a, true
+			}
+			o, ok := p.parseObject(depth + 1)
+			if !ok {
+				return nil, false
+			}
+			a.Add(o)
+		}
+	case "dict":
+		if p.tagAttr != nil {
+			return nil, false
+		}
+		d := NewDict()
+		if p.tagEmpty {
+			return d, true
+		}
+		for {
+			if !p.findTag("", wantEither) {
+				return nil, false
+			}
+			if p.tagEnd {
+				if string(p.tagName) != "dict" {
+					return nil, false
+				}
+				return d, true
+			}
+			if string(p.tagName) != "key" || p.tagEmpty {
+				return nil, false
+			}
+			key, ok := p.decodeString(maxKey)
+			if !ok {
+				return nil, false
+			}
+			if !p.findTag("key", wantEnd) || !p.findTag("", wantStart) {
+				return nil, false
+			}
+			o, ok := p.parseObject(depth + 1)
+			if !ok || !d.Set(string(key), o) {
+				return nil, false
+			}
+		}
+	case "true", "false":
+		if p.tagAttr != nil || !p.tagEmpty {
+			return nil, false
+		}
+		return Bool(string(p.tagName) == "true"), true
+	case "string":
+		if p.tagEmpty {
+			return String(""), true
+		}
+		if p.tagAttr != nil {
+			return nil, false
+		}
+		s, ok := p.decodeString(-1)
+		if !ok || !p.findTag("string", wantEnd) {
+			return nil, false
+		}
+		return String(s), true
+	case "integer":
+		if p.tagAttr != nil || p.tagEmpty {
+			return nil, false
+		}
+		n, ok := p.parseNumber()
+		if !ok || !p.findTag("integer", wantEnd) {
+			return nil, false
+		}
+		return n, true
+	case "data":
+		if p.tagAttr != nil {
+			return nil, false
+		}
+		if p.tagEmpty {
+			return Data(nil), true
+		}
+		d, ok := p.parseData()
+		if !ok || !p.findTag("data", wantEnd) {
+			return nil, false
+		}
+		return d, true
+	}
+	return nil, false
+}
+
+// parseNumber follows _prop_number_internalize: a leading '-' means
+// signed, a leading "0x" means unsigned, anything else is tried as
+// signed and falls back to unsigned on overflow. Digits are read the
+// way strtoll(s, &end, 0) reads them, so a leading 0 selects octal.
+func (p *parser) parseNumber() (Number, bool) {
+	i := p.pos
+	forceUnsigned := p.at(i) == '0' && p.at(i+1) == 'x'
+	for c := p.at(i); c == ' ' || (c >= '\t' && c <= '\r'); c = p.at(i) {
+		i++
+	}
+	neg := false
+	if c := p.at(i); c == '-' || c == '+' {
+		neg = c == '-'
+		i++
+	}
+	base := uint64(10)
+	isHex := func(c byte) bool {
+		return (c >= '0' && c <= '9') || (c|0x20 >= 'a' && c|0x20 <= 'f')
+	}
+	if p.at(i) == '0' {
+		if (p.at(i+1)|0x20) == 'x' && isHex(p.at(i+2)) {
+			base = 16
+			i += 2
+		} else {
+			base = 8
+		}
+	}
+	var v uint64
+	overflow := false
+	for {
+		c := p.at(i)
+		var dgt uint64
+		switch {
+		case c >= '0' && c <= '9':
+			dgt = uint64(c - '0')
+		case c|0x20 >= 'a' && c|0x20 <= 'f':
+			dgt = uint64(c|0x20-'a') + 10
+		default:
+			dgt = 255
+		}
+		if dgt >= base {
+			break
+		}
+		if v > (^uint64(0)-dgt)/base {
+			overflow = true
+		} else {
+			v = v*base + dgt
+		}
+		i++
+	}
+	// With no digits strtoll consumes nothing and yields 0; proplib
+	// then stores 0 and lets the end-tag search decide.
+	p.pos = i
+	if overflow {
+		return Number{}, false
+	}
+	if forceUnsigned {
+		if neg {
+			v = -v
+		}
+		return Uint(v), true
+	}
+	if neg {
+		if v > 1<<63 {
+			// proplib only tries signed for a leading '-'.
+			return Number{}, false
+		}
+		return Int(-int64(v)), true
+	}
+	if v > 1<<63-1 {
+		return Uint(v), true
+	}
+	return Int(int64(v)), true
+}
+
+// parseData reads base64 up to the end tag, ignoring whitespace as
+// proplib does.
+func (p *parser) parseData() (Data, bool) {
+	var enc []byte
+	i := p.pos
+	for {
+		c := p.at(i)
+		if c == 0 {
+			return nil, false
+		}
+		if c == '<' {
+			break
+		}
+		i++
+		if isSpace(c) {
+			continue
+		}
+		enc = append(enc, c)
+	}
+	p.pos = i
+	// Padding is optional in what proplib accepts once the quantum is
+	// complete; normalise before handing to the strict decoder.
+	enc = bytes.TrimRight(enc, "=")
+	out, err := base64.RawStdEncoding.DecodeString(string(enc))
+	if err != nil {
+		return nil, false
+	}
+	return Data(out), true
+}
+
+// Internalize parses an XML property list whose root element is either
+// a dictionary or an array.
+func Internalize(xml []byte) (Object, error) {
+	if i := bytes.IndexByte(xml, 0); i >= 0 {
+		xml = xml[:i]
+	}
+	p := &parser{s: xml}
+	// Skip the XML preamble: <?xml ...>, <!DOCTYPE plist ...>, comments.
+	for {
+		for isSpace(p.at(p.pos)) {
+			p.pos++
+		}
+		if p.at(p.pos) != '<' {
+			return nil, ErrSyntax
+		}
+		rest := p.s[p.pos+1:]
+		if bytes.HasPrefix(rest, []byte("?xml ")) || bytes.HasPrefix(rest, []byte("!DOCTYPE plist")) {
+			for p.at(p.pos) != '>' {
+				if p.at(p.pos) == 0 {
+					return nil, ErrSyntax
+				}
+				p.pos++
+			}
+			p.pos++
+			continue
+		}
+		if bytes.HasPrefix(rest, []byte("!--")) {
+			p.pos += 4
+			if !p.skipComment() {
+				return nil, ErrSyntax
+			}
+			continue
+		}
+		break
+	}
+	if !p.findTag("plist", wantStart) || p.tagEmpty {
+		return nil, ErrSyntax
+	}
+	if p.tagAttr != nil && string(p.tagAttr) != "version" {
+		return nil, ErrSyntax
+	}
+	if !p.findTag("", wantStart) {
+		return nil, ErrSyntax
+	}
+	if n := string(p.tagName); n != "dict" && n != "array" {
+		return nil, ErrSyntax
+	}
+	o, ok := p.parseObject(0)
+	if !ok {
+		return nil, ErrSyntax
+	}
+	if !p.findTag("plist", wantEnd) {
+		return nil, ErrSyntax
+	}
+	return o, nil
+}
+
+// InternalizeDict parses a property list whose root is a dictionary.
+func InternalizeDict(xml []byte) (*Dict, error) {
+	o, err := Internalize(xml)
+	if err != nil {
+		return nil, err
+	}
+	d, ok := o.(*Dict)
+	if !ok {
+		return nil, ErrSyntax
+	}
+	return d, nil
+}
+
+// InternalizeArray parses a property list whose root is an array.
+func InternalizeArray(xml []byte) (*Array, error) {
+	o, err := Internalize(xml)
+	if err != nil {
+		return nil, err
+	}
+	a, ok := o.(*Array)
+	if !ok {
+		return nil, ErrSyntax
+	}
+	return a, nil
+}
+
+// readMaybeGzip reads a file that is either plain or gzip-compressed,
+// which is what proplib's *_internalize_from_zfile accept (gzopen reads
+// both transparently).
+func readMaybeGzip(path string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) >= 2 && b[0] == 0x1f && b[1] == 0x8b {
+		zr, err := gzip.NewReader(bytes.NewReader(b))
+		if err != nil {
+			return nil, ErrSyntax
+		}
+		defer zr.Close()
+		out, err := io.ReadAll(zr)
+		if err != nil {
+			return nil, ErrSyntax
+		}
+		return out, nil
+	}
+	return b, nil
+}
+
+// DictFromFile loads a dictionary from a plain or gzip-compressed file.
+// A missing file is reported with the underlying *PathError so callers
+// can test errors.Is(err, fs.ErrNotExist).
+func DictFromFile(path string) (*Dict, error) {
+	b, err := readMaybeGzip(path)
+	if err != nil {
+		return nil, err
+	}
+	return InternalizeDict(b)
+}
+
+// ArrayFromFile loads an array from a plain or gzip-compressed file.
+func ArrayFromFile(path string) (*Array, error) {
+	b, err := readMaybeGzip(path)
+	if err != nil {
+		return nil, err
+	}
+	return InternalizeArray(b)
+}
+
+// WriteFile externalizes o to path the way proplib does: into a
+// temporary file in the same directory, fsync'd, then renamed over the
+// destination, so a crash leaves either the old file or the new one.
+// The mode is 0666 filtered by the process umask, as in proplib.
+func WriteFile(path string, o Object) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".plist.")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	fail := func(err error) error {
+		tmp.Close()
+		os.Remove(name)
+		return err
+	}
+	if _, err := tmp.Write(Externalize(o)); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fail(err)
+	}
+	um := umask()
+	if err := tmp.Chmod(os.FileMode(0o666 &^ um)); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+		return err
+	}
+	return nil
+}

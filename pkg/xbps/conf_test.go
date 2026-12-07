@@ -1,0 +1,176 @@
+package xbps
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func initRoot(t *testing.T, root string) *Handle {
+	t.Helper()
+	t.Setenv("XBPS_ARCH", "")
+	t.Setenv("XBPS_TARGET_ARCH", "")
+	h := &Handle{Rootdir: root}
+	if rv := h.Init(); rv != 0 {
+		t.Fatalf("Init: %v", rv)
+	}
+	return h
+}
+
+func TestConfDirectories(t *testing.T) {
+	root := t.TempDir()
+	h := initRoot(t, root)
+	for got, want := range map[string]string{
+		h.Confdir:    root + "/etc/xbps.d",
+		h.Sysconfdir: root + "/usr/share/xbps.d",
+		h.Metadir:    root + "/var/db/xbps",
+		h.Cachedir:   root + "/var/cache/xbps",
+	} {
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	if h.NativeArch == "" {
+		t.Error("native architecture not taken from uname")
+	}
+}
+
+func TestConfOptions(t *testing.T) {
+	root := t.TempDir()
+	write(t, root+"/etc/xbps.d/10-main.conf", strings.Join([]string{
+		"# comment",
+		"",
+		"  architecture \t=  myarch  \t",
+		"repository=https://example.org/current",
+		"repository = https://example.org/current", // duplicate
+		"repository=/local/repo",
+		"virtualpkg=awk:gawk",
+		"virtualpkg=java-runtime-17.0_1:openjdk17",
+		"virtualpkg=broken",
+		"ignorepkg=linux-firmware",
+		"noextract=/usr/share/doc/*",
+		"noextract=",
+		"preserve=/etc/keep",
+		"bestmatching=TRUE",
+		"keepconf=true",
+		"staging=true",
+		"syslog=false",
+		"cachedir=cache",
+		"nosuchkey=1",
+		"no equals sign",
+		"include=inc/*.cf",
+	}, "\n")) // no trailing newline on purpose
+	write(t, root+"/etc/xbps.d/inc/a.cf", "repository=/from/include\ninclude=nested/*.cf\n")
+	write(t, root+"/etc/xbps.d/inc/nested/b.cf", "repository=/from/nested\n")
+	// Same file name in the system directory is masked; another is read.
+	write(t, root+"/usr/share/xbps.d/10-main.conf", "repository=/masked\n")
+	write(t, root+"/usr/share/xbps.d/00-sys.conf", "repository=/from/system\n")
+
+	h := initRoot(t, root)
+	if h.NativeArch != "myarch" {
+		t.Errorf("architecture = %q", h.NativeArch)
+	}
+	want := "https://example.org/current /local/repo /from/include /from/system"
+	if got := strings.Join(h.Repositories, " "); got != want {
+		t.Errorf("repositories = %q, want %q", got, want)
+	}
+	if got := h.vpkgUserConf("awk"); got != "gawk" {
+		t.Errorf("virtualpkg awk -> %q", got)
+	}
+	if got := h.vpkgUserConf("java-runtime>=11"); got != "openjdk17" {
+		t.Errorf("virtualpkg java-runtime>=11 -> %q", got)
+	}
+	if got := h.vpkgUserConf("java-runtime>=21"); got != "" {
+		t.Errorf("virtualpkg java-runtime>=21 -> %q, want none", got)
+	}
+	if !h.IsIgnored("linux-firmware") || !h.IsIgnored("linux-firmware-1_1") || h.IsIgnored("linux") {
+		t.Error("ignorepkg")
+	}
+	if got := h.Noextract.Strings(); len(got) != 1 || got[0] != "/usr/share/doc/*" {
+		t.Errorf("noextract = %q", got)
+	}
+	if got := h.PreservedFiles.Strings(); len(got) != 1 || got[0] != "/etc/keep" {
+		t.Errorf("preserve = %q", got)
+	}
+	for name, bit := range map[string]Flags{
+		"bestmatching": FlagBestmatch, "keepconf": FlagKeepConfig,
+		"staging": FlagUseStage, "syslog=false": FlagDisableSyslog,
+	} {
+		if h.Flags&bit == 0 {
+			t.Errorf("%s not applied", name)
+		}
+	}
+	if h.Cachedir != root+"/cache" {
+		t.Errorf("relative cachedir = %q", h.Cachedir)
+	}
+}
+
+// Upstream looks keys up with a prefix comparison, so abbreviations
+// work. Pinned because configuration in the wild may use them.
+func TestConfKeyPrefix(t *testing.T) {
+	for in, want := range map[string]confKey{
+		"architecture": keyArchitecture, "arch": keyArchitecture,
+		"repo": keyRepository, "repository": keyRepository,
+		"virtualpkg": keyVirtualpkg, "v": keyVirtualpkg,
+		"repositories": keyError, "x": keyError,
+	} {
+		if got := lookupConfKey(in); got != want {
+			t.Errorf("lookupConfKey(%q) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestIgnoreConfRepos(t *testing.T) {
+	root := t.TempDir()
+	write(t, root+"/etc/xbps.d/a.conf", "repository=/conf\n")
+	t.Setenv("XBPS_ARCH", "")
+	h := &Handle{Rootdir: root, Flags: FlagIgnoreConfRepos}
+	h.RepoStore("/cmdline")
+	if rv := h.Init(); rv != 0 {
+		t.Fatal(rv)
+	}
+	if got := strings.Join(h.Repositories, " "); got != "/cmdline" {
+		t.Errorf("repositories = %q", got)
+	}
+}
+
+func TestRemoteRepoString(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://nocturno.local:8080/repo/x86_64":    "http___nocturno_local_8080_repo_x86_64",
+		"https://repo-ci.voidlinux.org//current":    "https___repo-ci_voidlinux_org__current",
+		"https://repo-default.voidlinux.org/current": "https___repo-default_voidlinux_org_current",
+		"https://user:pw@host/a b":                   "https___host_a%20b",
+		"https://host":                               "https___host_",
+	} {
+		if got, ok := RemoteRepoString(in); !ok || got != want {
+			t.Errorf("RemoteRepoString(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"/local/path", "gopher://x/y", "http://host:port/x"} {
+		if got, ok := RemoteRepoString(in); ok {
+			t.Errorf("RemoteRepoString(%q) = %q, want failure", in, got)
+		}
+	}
+}
+
+func TestHumanizeNumber(t *testing.T) {
+	for n, want := range map[int64]string{
+		0: "0B", 512: "512B", 9999: "9999B", 10000: "9.8KB", 1024 * 1024: "1024KB",
+		5 * 1024 * 1024: "5120KB", 12345678: "12MB", 1 << 30: "1024MB", 1 << 40: "1024GB",
+	} {
+		if got := HumanizeNumber(n); got != want {
+			t.Errorf("HumanizeNumber(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

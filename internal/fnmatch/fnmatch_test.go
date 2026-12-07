@@ -1,0 +1,48 @@
+package fnmatch
+
+import "testing"
+
+// Expectations are glibc fnmatch(3) results in the C locale; the same
+// inputs run against the C xbps in tests/container/cases/uhelper.cases.
+func TestMatch(t *testing.T) {
+	for _, c := range []struct {
+		pat, s string
+		flags  int
+		want   bool
+	}{
+		{"", "", 0, true},
+		{"", "a", 0, false},
+		{"*", "", 0, true},
+		{"*", "a/b", 0, true}, // no FNM_PATHNAME: '*' crosses '/'
+		{"a*1_1", "a/b-1_1", 0, true},
+		{"a?c", "abc", 0, true},
+		{"a?c", "ac", 0, false},
+		{"a*b*c", "aXbYbZc", 0, true},
+		{"a*b*c", "aXbYbZ", 0, false},
+		{"foo-[0-9]*", "foo-1.0_1", 0, true},
+		{"foo-[!0-9]*", "foo-1.0_1", 0, false},
+		{"foo-[^0-9]*", "foo-1.0_1", 0, false},
+		{"foo-[[:digit:]]*", "foo-1.0_1", 0, true},
+		{"foo-[[:alpha:]]*", "foo-1.0_1", 0, false},
+		{"foo-[]1]*", "foo-1.0_1", 0, true},
+		{"foo-[]1]*", "foo-]", 0, true},
+		{"foo-[a-]*", "foo--1", 0, true},
+		{"foo-[a-]*", "foo-1", 0, false},
+		{"foo-[1", "foo-[1", 0, true}, // unterminated: literal '['
+		{"foo-[*", "foo-[1", 0, true},
+		{"foo-\\*", "foo-*", 0, true},
+		{"foo-\\*", "foo-1", 0, false},
+		{"foo-\\1*", "foo-1.0", 0, true},
+		{"*", ".foo", 0, true},
+		{"*", ".foo", Period, false},
+		{"?foo", ".foo", Period, false},
+		{"[.]foo", ".foo", Period, false},
+		{".*", ".foo", Period, true},
+		{"\\.foo", ".foo", Period, true},
+		{"a*", "a.foo", Period, true}, // only a leading period is special
+	} {
+		if got := Match(c.pat, c.s, c.flags); got != c.want {
+			t.Errorf("Match(%q, %q, %d) = %v, want %v", c.pat, c.s, c.flags, got, c.want)
+		}
+	}
+}
