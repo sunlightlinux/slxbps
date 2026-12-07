@@ -61,6 +61,4 @@ whose stderr has the trace before the error.
 Not divergences in behaviour, but the tool says so instead of doing the
 work:
 
-- `ftp://` repositories
-- importing a repository's key and verifying a downloaded index (the
-  verification itself is in `pkg/xbps`)
+- `ftp://` URLs and repositories (refused as an invalid scheme)

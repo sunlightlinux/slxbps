@@ -41,15 +41,32 @@ Security-relevant areas:
   `noextract`, `preserve`) once the write side exists.
 - Repository signatures and package hashes.
 
+### How trust is decided
+
+A repository's index is not signed; its packages are. The index names
+the public key they are signed with, so anybody who can serve an index
+can propose a key. What makes a key trusted is the user:
+
+- `Repo.KeyImport` stores a key under `<metadir>/keys` only after the
+  state callback has been shown its fingerprint and the signer's name
+  and has answered yes. No callback, or any other answer, stores
+  nothing. A stored key is never replaced.
+- `Repo.VerifyFileSignature` checks a package against its `.sig2` with
+  the stored key for the fingerprint the index declares, never with the
+  key in the index. An unsigned repository, a key that was not
+  imported, a missing or malformed key or signature all count as not
+  verified.
+- A repository that starts serving another key gets a new question with
+  the new fingerprint, and verifies nothing until it is answered.
+
+`TestTrustChainOverHTTP` in `pkg/xbps` runs this end to end, including
+the change of key.
+
 ### Known gap
 
-**Signatures are verified by the library, and no tool uses it yet.**
-`pkg/xbps` checks a package against its `.sig2` with the key the user
-imported for the repository (`Repo.VerifyFileSignature`), and fails
-closed: an unsigned repository, a key that was never imported, a
-missing or malformed key or signature all count as not verified. The
-tools ported so far install nothing: `xbps-query` says what a repository
-index contains without checking who signed it, and `xbps-fetch` is a
-downloader that trusts TLS and prints a SHA-256 for the caller to
-compare, as the C one. Nothing that installs from a repository
-will be released without going through this check.
+**No tool calls this yet.** The tools ported so far install nothing:
+`xbps-query` says what a repository index contains without checking who
+signed it, and `xbps-fetch` is a downloader that trusts TLS and prints a
+SHA-256 for the caller to compare, as the C one. Nothing that installs
+from a repository will be released without going through the checks
+above.

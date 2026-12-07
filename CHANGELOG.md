@@ -25,6 +25,10 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-fetch`: every option, upstream's progress lines and error
   texts. `-v` is accepted and prints no connection trace.
 - `xbps-uhelper fetch`.
+- `pkg/xbps`: repository sync (`xbps_repo_sync`, `xbps_rpool_sync`), the
+  state callback, and key import (`xbps_repo_key_import`): a
+  repository's key is stored only when the callback is shown its
+  fingerprint and answers yes. No tool calls them yet.
 - `xbps-digest`, `xbps-uhelper` and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with

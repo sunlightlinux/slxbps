@@ -77,6 +77,9 @@ const (
 type Handle struct {
 	// FetchCb, when set, is told the progress of every download.
 	FetchCb func(FetchCbData)
+	// StateCb, when set, is told what the library is doing and is asked
+	// its questions; see setCbState.
+	StateCb func(StateCbData) int
 
 	Rootdir    string
 	Confdir    string

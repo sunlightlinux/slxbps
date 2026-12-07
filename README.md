@@ -12,7 +12,7 @@ files on disk.
 | Project | Details |
 |---|---|
 | **Latest release** | none yet |
-| **Progress** | phase 1 of 7 done; phase 2 under way: `xbps-fetch`, `xbps-uhelper fetch`, downloads and package signature verification done, repository sync and key import not; 4 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
+| **Progress** | phases 1 and 2 of 7 done: reading, downloading, repository sync, key import and signature verification; phase 3 (the package database's write side) is next; 4 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
 | **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
@@ -27,7 +27,8 @@ compared with the C one, on stdout, stderr and exit status.
 
 **Not there yet:** everything that changes a system. The tools ported so
 far read, and download files; `xbps-install`, `xbps-remove` and the rest are the next
-phases, and no tool verifies repository signatures yet
+phases, and no tool verifies repository signatures yet: the library
+does, the tools that install are not ported
 ([SECURITY.md](SECURITY.md#known-gap)). Use it next to the C xbps, not
 instead of it.
 
@@ -97,11 +98,11 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Versions and patterns** | dewey comparison as in `dewey.c`, wrap-around included; `pkg>=1.0<2` ranges and `fnmatch` globs; name, version and revision splitting |
 | **Archives** | gzip, bzip2, xz, lz4 and zstd, detected by content; reading a file out of a binary package, local or over HTTP(S) |
 | **Downloads** | HTTP and HTTPS to a `.part` file renamed when complete, resume with `Range`, conditional refetch by modification time, SHA-256 while writing (`xbps-fetch`) |
-| **Signatures** | RSA verification of a binary package against its `.sig2` with the key imported for the repository, failing closed; in the library, not yet called by a tool |
+| **Repository sync** | the index of a remote repository cached under the metadata directory, world-readable whatever the umask; one failing repository does not stop the others; in the library, used by `xbps-install -S` when that is ported |
+| **Signatures** | a repository's key is stored only after the user is shown its fingerprint and agrees; a binary package is verified against its `.sig2` with that stored key, failing closed; in the library, not yet called by a tool |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 
-Not implemented: `ftp://`, importing
-repository keys, and the whole write side. [doc/roadmap.md](doc/roadmap.md)
+Not implemented: `ftp://` and the whole write side. [doc/roadmap.md](doc/roadmap.md)
 has the order they come in.
 
 ## Architecture
@@ -148,7 +149,7 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 38 test functions, upstream's ATF cases among them
+go test ./...                             # 44 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 424 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
