@@ -147,7 +147,7 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 34 test functions, upstream's ATF cases among them
+go test ./...                             # 38 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 424 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s

@@ -219,3 +219,44 @@ func TestFetchFailures(t *testing.T) {
 		t.Errorf("connection refused: rv %d, err %v", rv, err)
 	}
 }
+
+func TestFetchErrorString(t *testing.T) {
+	fetch := func(uri string) error {
+		_, err := (&Handle{}).FetchFileDest(uri, filepath.Join(t.TempDir(), "f"))
+		return err
+	}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	for uri, want := range map[string]string{
+		srv.URL + "/f":           "Not Found",
+		"http://127.0.0.1:1/f":   "Connection refused",
+		"foo://bar/f":            "Invalid URL scheme",
+		"http://host.invalid./f": "No address record",
+	} {
+		if got := FetchErrorString(fetch(uri)); got != want {
+			t.Errorf("%s: %q, want %q", uri, got, want)
+		}
+	}
+	if got := FetchErrorString(nil); got != "(null)" {
+		t.Errorf("nil: %q", got)
+	}
+}
+
+func TestParseContentRange(t *testing.T) {
+	for in, want := range map[string][2]int64{
+		"bytes 0-9/10":   {0, 10},
+		"bytes 5-9/10":   {5, 10},
+		"bytes */10":     {0, 10},
+		"bytes 10-10/10": {10, 10},
+	} {
+		first, total, ok := parseContentRange(in)
+		if !ok || first != want[0] || total != want[1] {
+			t.Errorf("%q = %d, %d, %v", in, first, total, ok)
+		}
+	}
+	for _, in := range []string{"", "bytes", "bytes 5-9", "bytes 5-9/*", "bytes -5/10", "bytes 11-12/10", "bytes a-b/10", "items 0-9/10", "bytes 0-9/-1"} {
+		if first, total, ok := parseContentRange(in); ok {
+			t.Errorf("%q accepted as %d, %d", in, first, total)
+		}
+	}
+}
