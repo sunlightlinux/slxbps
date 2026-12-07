@@ -1,0 +1,8 @@
+# Template file for 'comments'
+_a=x#y
+_b=x #
+_c= #only
+_d="x" #y
+pkgname=comments#1
+version=1.0 #
+revision=2  #  spaces  

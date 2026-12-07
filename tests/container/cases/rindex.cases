@@ -1,0 +1,157 @@
+# xbps-rindex. The packages come from fixtures/rindex-repo.sh and are
+# made by the C xbps-create, the keys from fixtures/keys: they are test
+# keys, made for this suite and used for nothing else ("secret" is the
+# passphrase of the encrypted ones). fixtures/repodata-show.py prints
+# what a repository data file holds, the checksum of its tar stream
+# included, which has to be the same whoever wrote the file.
+xbps-rindex
+xbps-rindex -h
+xbps-rindex --help
+xbps-rindex -V | cut -d" " -f1-4
+xbps-rindex --version | cut -d" " -f1-4
+xbps-rindex -Z
+xbps-rindex --nosuch
+xbps-rindex -a
+xbps-rindex -c
+xbps-rindex -r
+xbps-rindex -s
+xbps-rindex -S
+xbps-rindex /tmp
+xbps-rindex -f -v -C /tmp
+xbps-rindex --privkey
+xbps-rindex --compression
+xbps-rindex -a -c /tmp; echo $?
+xbps-rindex -c -r /tmp; echo $?
+xbps-rindex -r -s /tmp; echo $?
+xbps-rindex -s -S /tmp; echo $?
+xbps-rindex -S -a /tmp; echo $?
+xbps-rindex --add --clean --remove-obsoletes --sign --sign-pkg /tmp; echo $?
+xbps-rindex -a -a /nonexistent/foo-1.0_1.noarch.xbps; echo $?
+# add
+d=$(sh /ct/fixtures/rindex-repo.sh) && (xbps-rindex -a $d/foo-1.0_1.noarch.xbps 2>&1; echo $?; ls -A $d; stat -c "%a %U" $d/x86_64-repodata; python3 /ct/fixtures/repodata-show.py $d/x86_64-repodata) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && (xbps-rindex -a $d/*.xbps 2>&1; echo $?; ls -A $d; python3 /ct/fixtures/repodata-show.py $d/x86_64-repodata) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps 2>&1; echo $?; ls -A; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 1,3p)
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --add ./foo-1.0_1.noarch.xbps bar-2.0_1.x86_64.xbps 2>&1; echo $?; xbps-query -i --repository=$d -s "" 2>&1; /ref/xbps-query -i --repository=$d -S bar | grep -v "^repository")
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d/sub && (xbps-rindex -a ../foo-1.0_1.noarch.xbps 2>&1; echo $?; ls -A . ..)
+# the repository is the directory of the first package, wherever the others are
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a sub/sub-1_1.noarch.xbps foo-1.0_1.noarch.xbps 2>&1; echo $?; ls -A . sub; python3 /ct/fixtures/repodata-show.py sub/x86_64-repodata | grep "pkgver\|^tar" -A1)
+# one after another: newer replaces, older and equal are skipped, unless forced or reverted
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps; xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; xbps-rindex -a foo-1.1_1.noarch.xbps; xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "pkgver\|^tar" -A1) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.1_1.noarch.xbps; xbps-rindex -f -a foo-1.0_1.noarch.xbps; echo $?; xbps-rindex --force --add foo-1.0_1.noarch.xbps; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "pkgver\|^tar" -A1) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.1_1.noarch.xbps; xbps-rindex -a foo-0.9_2.noarch.xbps; echo $?; xbps-rindex -a foo-1.0_1.noarch.xbps; xbps-rindex -a foo-1.1_1.noarch.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "pkgver\|^tar\|reverts" -A1) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps foo-1.1_1.noarch.xbps foo-0.9_2.noarch.xbps foo-1.1_1.noarch.xbps; echo $?) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.1_1.noarch.xbps foo-1.0_1.noarch.xbps; echo $?) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null; xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?)
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps 2>/dev/null | cat; xbps-rindex -a foo-1.0_1.noarch.xbps foo-1.1_1.noarch.xbps 2>&1 | cat)
+# when nothing is added the repository data is not written again
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps; touch -d @1700000000 x86_64-repodata; xbps-rindex -a foo-1.0_1.noarch.xbps arm-1_1.aarch64.xbps; stat -c %Y x86_64-repodata) 2>&1
+# what cannot be added
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a nosuch-1.0_1.noarch.xbps; echo $?; ls -A | grep -c repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a nosuch-1.0_1.noarch.xbps foo-1.0_1.noarch.xbps; echo $?; ls -A | grep -c repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && echo garbage > garbage-1.0_1.noarch.xbps && : > empty-1.0_1.noarch.xbps && (xbps-rindex -a garbage-1.0_1.noarch.xbps empty-1.0_1.noarch.xbps foo-1.0_1.noarch.xbps; echo $?) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && tar cf notpkg-1.0_1.noarch.xbps -C / etc/hostname && head -c 300 foo-1.0_1.noarch.xbps > cut-1.0_1.noarch.xbps && (xbps-rindex -a notpkg-1.0_1.noarch.xbps cut-1.0_1.noarch.xbps; echo $?) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a $d; echo $?; xbps-rindex -a sub; echo $?; ls -A) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a arm-1_1.aarch64.xbps; echo $?; ls -A | grep -c repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && mkdir p && echo "<plist><dict><key>architecture</key><string>noarch</string><key>pkgver</key><string>broken</string></dict></plist>" > p/props.plist && tar cf broken-1.0_1.noarch.xbps -C p ./props.plist && (xbps-rindex -a broken-1.0_1.noarch.xbps foo-1.0_1.noarch.xbps; echo $?; ls -A | grep -c repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && mkdir p && echo "not a plist" > p/props.plist && tar cf broken-1.0_1.noarch.xbps -C p ./props.plist && (xbps-rindex -a broken-1.0_1.noarch.xbps foo-1.0_1.noarch.xbps; echo $?) 2>&1
+xbps-rindex -a http://localhost:1/repo/foo-1.0_1.noarch.xbps; echo $?
+xbps-rindex -a https://localhost:1/foo-1.0_1.noarch.xbps; echo $?
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && echo garbage > x86_64-repodata && (xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; ls -A | grep repodata; cat x86_64-repodata) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && : > x86_64-repodata && (xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; ls -A | grep repodata; stat -c %s x86_64-repodata) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && tar cf x86_64-repodata -C / etc/hostname && (xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; ls -A | grep repodata) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && mkdir x86_64-repodata && (xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; ls -A | grep repodata) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && chown -R 1234 $d && chmod 555 $d && cd $d && (setpriv --reuid 1234 --clear-groups xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; ls -A | grep -c repodata) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && : > x86_64-repodata.lock && chown -R 1234 $d && chmod 555 $d && (setpriv --reuid 1234 --clear-groups xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; ls -A | grep repodata) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g; s#repodata\.X[A-Za-z0-9]*#repodata.Xtmp#g"
+# the architecture: of the machine, of XBPS_ARCH, of XBPS_TARGET_ARCH
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (XBPS_ARCH=aarch64 xbps-rindex -a *.xbps; echo $?; ls -A | grep repodata; python3 /ct/fixtures/repodata-show.py aarch64-repodata | grep "pkgver\|^tar" -A1) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (XBPS_TARGET_ARCH=aarch64 xbps-rindex -a *.xbps; echo $?; ls -A | grep repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (XBPS_ARCH=i686 XBPS_TARGET_ARCH=aarch64 xbps-rindex -a *.xbps; echo $?; ls -A | grep repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (XBPS_ARCH=x86_64-musl xbps-rindex -a *.xbps; echo $?; ls -A | grep repodata; XBPS_ARCH=x86_64-musl xbps-rindex -c .; XBPS_ARCH=x86_64-musl xbps-rindex -r . | sort; ls -A) 2>&1
+# the mode of the repository data does not follow the umask; that of the lock would, but the lock is removed
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (umask 077; xbps-rindex -a foo-1.0_1.noarch.xbps; stat -c %a x86_64-repodata; ls -A | grep -c lock) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (umask 0; xbps-rindex -a foo-1.0_1.noarch.xbps; stat -c %a x86_64-repodata) 2>&1
+# shared libraries: a package that takes away a library somebody needs stays staged
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a libz-1_1.x86_64.xbps app-1_1.x86_64.xbps; echo $?; xbps-rindex -a libz-2_1.x86_64.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata; xbps-query -i --repository=$d -s ""; /ref/xbps-query -i --repository=$d -s "") 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a libz-1_1.x86_64.xbps app-1_1.x86_64.xbps; xbps-rindex -a libz-2_1.x86_64.xbps >/dev/null; xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; xbps-rindex -a libz-2_1.x86_64.xbps; xbps-rindex -a app-2_1.x86_64.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member\|pkgver" -A1) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a libz-1_1.x86_64.xbps app-1_1.x86_64.xbps; xbps-rindex -a libz-2_1.x86_64.xbps app-2_1.x86_64.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member") 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a libz-1_1.x86_64.xbps app-1_1.x86_64.xbps >/dev/null; xbps-rindex -a libz-2_1.x86_64.xbps >/dev/null; XBPS_STAGING=false xbps-query -i --repository=$d -s ""; rm libz-2_1.x86_64.xbps; xbps-rindex -c $d; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member\|pkgver" -A1) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a libz-1_1.x86_64.xbps app-1_1.x86_64.xbps >/dev/null; xbps-rindex -a libz-2_1.x86_64.xbps >/dev/null; rm libz-1_1.x86_64.xbps; xbps-rindex -c $d; echo $?; xbps-rindex -r $d | sort; ls -A; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member\|pkgver" -A1) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# compression of the repository data
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --compression zstd -a foo-1.0_1.noarch.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 1,3p; /ref/xbps-query -i --repository=$d -s "") 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --compression=gzip -a foo-1.0_1.noarch.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 1,3p; /ref/xbps-query -i --repository=$d -s "") 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --compression bzip2 -a foo-1.0_1.noarch.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 1,3p; /ref/xbps-query -i --repository=$d -s "") 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --compression xz -a foo-1.0_1.noarch.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 1,3p; /ref/xbps-query -i --repository=$d -s "") 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --compression lz4 -a foo-1.0_1.noarch.xbps; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 1,3p; /ref/xbps-query -i --repository=$d -s ""; /ref/xbps-rindex -a bar-2.0_1.x86_64.xbps) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --comp none -a foo-1.0_1.noarch.xbps; echo $?; sha256sum < x86_64-repodata; tar tvf x86_64-repodata; /ref/xbps-query -i --repository=$d -s "") 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --compression lzma -a foo-1.0_1.noarch.xbps; echo $?; ls -A | grep -c repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --compression "" -a foo-1.0_1.noarch.xbps; echo $?; ls -A | grep -c repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex --compression lzma -a arm-1_1.aarch64.xbps; echo $?; ls -A | grep -c repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null; rm foo-1.0_1.noarch.xbps; xbps-rindex --compression gzip -c .; python3 /ct/fixtures/repodata-show.py x86_64-repodata; xbps-rindex --compression lzma -c .; echo $?; xbps-rindex --compression lzma -a bar-2.0_1.x86_64.xbps; xbps-rindex -a bar-2.0_1.x86_64.xbps; rm bar-2.0_1.x86_64.xbps; xbps-rindex --compression lzma -c .; echo $?) 2>&1
+# the tools under test read what the C tool wrote, and the other way round
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (/ref/xbps-rindex -a foo-1.0_1.noarch.xbps libz-1_1.x86_64.xbps; xbps-rindex -a bar-2.0_1.x86_64.xbps; /ref/xbps-rindex -a app-1_1.x86_64.xbps; xbps-rindex -a libz-2_1.x86_64.xbps; /ref/xbps-rindex -a app-2_1.x86_64.xbps; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sha256sum; /ref/xbps-query -i --repository=$d -s "") 2>&1
+# clean
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -c $d; echo $?; ls -A | grep -c repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -c /nonexistent; echo $?; xbps-rindex -c $d/foo-1.0_1.noarch.xbps; echo $?; xbps-rindex -c http://localhost:1/repo; echo $?; xbps-rindex -c ""; echo $?) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a *.xbps >/dev/null 2>&1; touch -d @1700000000 x86_64-repodata; xbps-rindex -c $d; echo $?; xbps-rindex --clean . ; xbps-rindex -C -c $d/; stat -c %Y x86_64-repodata; ls -A | grep -c lock) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a *.xbps >/dev/null 2>&1; rm bar-2.0_1.x86_64.xbps; chmod 000 app-2_1.x86_64.xbps; xbps-rindex -c $d | sort; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member\|pkgver" -A1; xbps-rindex -c $d) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && chown -R 1234 $d && cd $d && (setpriv --reuid 1234 --clear-groups sh -c "xbps-rindex -a *.xbps >/dev/null 2>&1; chmod 000 app-2_1.x86_64.xbps; xbps-rindex -c . | sort; echo \$?") 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a *.xbps >/dev/null 2>&1; echo more >> bar-2.0_1.x86_64.xbps; xbps-rindex -c $d; echo $?; xbps-rindex -C -c $d; echo $?; xbps-rindex --hashcheck --clean $d; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member\|pkgver" -A1) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a *.xbps >/dev/null 2>&1; rm *.xbps; xbps-rindex -c . | sort; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata; xbps-rindex -c .; xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/rsa.pem .; echo $?) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1; rm foo-1.0_1.noarch.xbps; xbps-rindex -c . | cat; echo garbage > x86_64-repodata; xbps-rindex -c .; echo $?; ls -A | grep repodata) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1; rm foo-1.0_1.noarch.xbps; umask 077; xbps-rindex -c . >/dev/null; stat -c %a x86_64-repodata) 2>&1
+# clean keeps the signature of the repository
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.0_1.noarch.xbps bar-2.0_1.x86_64.xbps >/dev/null 2>&1; xbps-rindex -s --signedby "Me <me@example.org>" --privkey /ct/fixtures/keys/rsa.pem .; rm foo-1.0_1.noarch.xbps; xbps-rindex -c .; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member\|pkgver\|signature-by" -A1; xbps-rindex -a foo-1.1_1.noarch.xbps; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member\|pkgver\|signature-by" -A1) 2>&1
+# remove-obsoletes
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -r $d; echo $?; xbps-rindex -r /nonexistent; echo $?; xbps-rindex -r http://localhost:1/repo; echo $?; ls -A | wc -l) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a *.xbps >/dev/null 2>&1; for f in *.xbps; do : > $f.sig; : > $f.sig2; done; echo x > garbage.noarch.xbps; echo x > noversion.x86_64.xbps; : > .hidden-1.0_1.noarch.xbps; : > other-1.0_1.i686.xbps; mkdir dir-1.0_1.noarch.xbps full-1.0_1.noarch.xbps; : > full-1.0_1.noarch.xbps/file; xbps-rindex -r $d 2>&1 | sort; echo $?; ls -A; xbps-rindex --remove-obsoletes . 2>&1 | sort; ls -A | wc -l) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.1_1.noarch.xbps bar-2.0_1.x86_64.xbps >/dev/null 2>&1; echo x > garbage.noarch.xbps; xbps-rindex -v -r . 2>/dev/null | sort; ls -A) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.1_1.noarch.xbps >/dev/null 2>&1; XBPS_ARCH=aarch64 xbps-rindex -r . ; echo $?; cp x86_64-repodata aarch64-repodata; XBPS_ARCH=aarch64 xbps-rindex -r . | sort; ls -A; XBPS_TARGET_ARCH=i686 xbps-rindex -r .; echo $?) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.1_1.noarch.xbps >/dev/null 2>&1; rm *.x86_64.xbps *.aarch64.xbps foo-0*; chown -R 1234 .; chmod 555 .; setpriv --reuid 1234 --clear-groups xbps-rindex -r . ; echo $?; ls -A) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.1_1.noarch.xbps >/dev/null 2>&1; echo garbage > x86_64-repodata; xbps-rindex -r . ; echo $?; ls -A | wc -l) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -a foo-1.1_1.noarch.xbps >/dev/null 2>&1; xbps-rindex -r $d/x86_64-repodata; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# sign: what is missing
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -s $d; echo $?; xbps-rindex -s --privkey /ct/fixtures/keys/rsa.pem $d; echo $?; xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/rsa.pem $d; echo $?; xbps-rindex -s --signedby me /nonexistent; echo $?; xbps-rindex -s --signedby me http://localhost:1/repo; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (echo garbage > x86_64-repodata; xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/rsa.pem $d; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (xbps-rindex -s --signedby me --privkey /nonexistent .; echo $?; xbps-rindex -s --signedby me --privkey "" .; echo $?; xbps-rindex -s --signedby me --privkey /etc .; echo $?; HOME=/nonexistent xbps-rindex -s --signedby me .; echo $?; env -u HOME xbps-rindex -s --signedby me .; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member") 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (for k in ec pub; do xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/$k.pem .; echo $?; done; echo garbage > k; xbps-rindex -s --signedby me --privkey k .; echo $?; : > e;  xbps-rindex -s --signedby me --privkey e .; echo $?; sed 5d /ct/fixtures/keys/rsa.pem > broken;  xbps-rindex -s --signedby me --privkey broken .; echo $?; ls -A | grep -c lock) 2>&1
+# sign: the repository data gets the public key
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (xbps-rindex -s --signedby "Me <me@example.org>" --privkey /ct/fixtures/keys/rsa.pem $d; echo $?; ls -A | grep "repodata"; stat -c %a x86_64-repodata; python3 /ct/fixtures/repodata-show.py x86_64-repodata; /ref/xbps-query -i --repository=$d -L -v </dev/null) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps bar-2.0_1.x86_64.xbps >/dev/null 2>&1 && (mkdir -p h/.ssh; cp /ct/fixtures/keys/rsa2.pem h/.ssh/id_rsa; HOME=$d/h xbps-rindex --sign --signedby=me .; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | grep "^tar\|^member\|public-key\|signature" -A1 | cut -c1-80) 2>&1
+# sign again: nothing to do, unless the key or the name changed
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/rsa.pem .; touch -d @1700000000 x86_64-repodata; xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/rsa.pem .; echo $?; xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/pkcs8.pem .; echo $?; stat -c %Y x86_64-repodata; xbps-rindex -s --signedby you --privkey /ct/fixtures/keys/rsa.pem .; echo $?; xbps-rindex -s --signedby you --privkey /ct/fixtures/keys/rsa2.pem .; xbps-rindex -s --signedby "" --privkey /ct/fixtures/keys/rsa2.pem .; xbps-rindex -s --signedby you --privkey /ct/fixtures/keys/rsa1024.pem . ; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 2p) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/rsa512.pem --compression gzip .; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata; xbps-rindex -s --signedby you --privkey /ct/fixtures/keys/rsa512.pem --compression lzma .; echo $?; xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/rsa512.pem --compression lzma .; echo $?) 2>&1
+# sign: every form of key OpenSSL reads, and the passphrase from the environment
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (for k in rsa pkcs8 cert-then-key rsa2 rsa1024 rsa512; do xbps-rindex -s --signedby $k --privkey /ct/fixtures/keys/$k.pem .; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 2p; done) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (for k in pkcs8-enc pkcs8-enc-des3-sha1 pkcs8-enc-scrypt pkcs8-enc-v1 trad-enc-aes128 trad-enc-des3 rsa; do XBPS_PASSPHRASE=secret xbps-rindex -s --signedby $k --privkey /ct/fixtures/keys/$k.pem .; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 2p; done) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (for k in pkcs8-enc pkcs8-enc-des3-sha1 pkcs8-enc-scrypt pkcs8-enc-v1 trad-enc-aes128 trad-enc-des3 pkcs8-enc-empty; do XBPS_PASSPHRASE=wrong xbps-rindex -s --signedby $k --privkey /ct/fixtures/keys/$k.pem .; echo $?; XBPS_PASSPHRASE= xbps-rindex -s --signedby $k --privkey /ct/fixtures/keys/$k.pem .; echo $?; xbps-rindex -s --signedby $k --privkey /ct/fixtures/keys/$k.pem . </dev/null; echo $?; done) 2>&1
+# without XBPS_PASSPHRASE the passphrase is asked for: with no terminal, on the standard error, and read from the standard input
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (for k in pkcs8-enc trad-enc-aes128 pkcs8-enc-v1; do echo secret | xbps-rindex -S --privkey /ct/fixtures/keys/$k.pem foo-1.0_1.noarch.xbps; echo $?; sha256sum < foo-1.0_1.noarch.xbps.sig2; rm *.sig2; echo bad | xbps-rindex -S --privkey /ct/fixtures/keys/$k.pem foo-1.0_1.noarch.xbps; echo $?; printf secret | xbps-rindex -S --privkey /ct/fixtures/keys/$k.pem foo-1.0_1.noarch.xbps; echo $?; done; ls -A | grep -c sig2) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (echo secret | xbps-rindex -S --privkey /ct/fixtures/keys/pkcs8-enc.pem foo-1.0_1.noarch.xbps 2>/dev/null; echo $?; echo | xbps-rindex -S --privkey /ct/fixtures/keys/pkcs8-enc-empty.pem bar-2.0_1.x86_64.xbps; echo $?; echo | xbps-rindex -S --privkey /ct/fixtures/keys/pkcs8-enc.pem libz-1_1.x86_64.xbps; echo $?; printf "secret\nsecret\n" | xbps-rindex -S --privkey /ct/fixtures/keys/trad-enc-des3.pem app-1_1.x86_64.xbps app-2_1.x86_64.xbps; echo $?; printf "bad\nsecret\n" | xbps-rindex -S --privkey /ct/fixtures/keys/trad-enc-des3.pem libz-2_1.x86_64.xbps; echo $?; echo secret | XBPS_PASSPHRASE= xbps-rindex -S --privkey /ct/fixtures/keys/trad-enc-des3.pem libz-2_1.x86_64.xbps; echo $?; ls -A | grep sig2) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null 2>&1 && (echo secret | xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/pkcs8-enc.pem .; echo $?; python3 /ct/fixtures/repodata-show.py x86_64-repodata | sed -n 2p; echo bad | xbps-rindex -s --signedby you --privkey /ct/fixtures/keys/pkcs8-enc.pem .; echo $?) 2>&1
+# an unencrypted key does not ask, whatever XBPS_PASSPHRASE says
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (XBPS_PASSPHRASE=whatever xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps </dev/null; echo $?; sha256sum < foo-1.0_1.noarch.xbps.sig2) 2>&1
+# sign-pkg: the signature of a file under a key is always the same
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps $d/bar-2.0_1.x86_64.xbps; echo $?; sha256sum *.sig2; stat -c "%a %s" *.sig2; ls -A | wc -l) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (for k in rsa pkcs8 rsa2 rsa1024 rsa512; do xbps-rindex --sign-pkg --privkey=/ct/fixtures/keys/$k.pem foo-1.0_1.noarch.xbps; echo $?; sha256sum < foo-1.0_1.noarch.xbps.sig2; stat -c %s foo-1.0_1.noarch.xbps.sig2; rm *.sig2; done) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (for k in pkcs8-enc pkcs8-enc-des3-sha1 pkcs8-enc-scrypt pkcs8-enc-v1 trad-enc-aes128 trad-enc-des3; do XBPS_PASSPHRASE=secret xbps-rindex --sign-pkg --privkey=/ct/fixtures/keys/$k.pem foo-1.0_1.noarch.xbps; echo $?; sha256sum < foo-1.0_1.noarch.xbps.sig2; rm *.sig2; XBPS_PASSPHRASE=bad xbps-rindex --sign-pkg --privkey=/ct/fixtures/keys/$k.pem foo-1.0_1.noarch.xbps; echo $?; done; ls -A | grep -c sig2) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (mkdir -p h/.ssh; cp /ct/fixtures/keys/rsa.pem h/.ssh/id_rsa; HOME=$d/h xbps-rindex -S foo-1.0_1.noarch.xbps; echo $?; sha256sum < foo-1.0_1.noarch.xbps.sig2; HOME=/nonexistent xbps-rindex -S bar-2.0_1.x86_64.xbps; echo $?; ls -A | grep sig2) 2>&1
+# a signature that exists is left alone, said only with -v; -f replaces one but makes none
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (echo old > foo-1.0_1.noarch.xbps.sig2; xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps bar-2.0_1.x86_64.xbps; echo $?; xbps-rindex -v -S --privkey /nonexistent foo-1.0_1.noarch.xbps bar-2.0_1.x86_64.xbps; echo $?; cat foo-1.0_1.noarch.xbps.sig2; xbps-rindex -f -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps; echo $?; sha256sum < foo-1.0_1.noarch.xbps.sig2; xbps-rindex -f -S --privkey /ct/fixtures/keys/rsa.pem libz-1_1.x86_64.xbps foo-1.1_1.noarch.xbps; echo $?; ls -A | grep sig2) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (: > foo-1.0_1.noarch.xbps.sig2; chmod 000 foo-1.0_1.noarch.xbps.sig2; chown -R 1234 .; setpriv --reuid 1234 --clear-groups xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps; echo $?; stat -c "%a %s" foo-1.0_1.noarch.xbps.sig2) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (ln -s target foo-1.0_1.noarch.xbps.sig2; xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps; echo $?; ls -A | grep "sig2\|target"; sha256sum < target) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (umask 077; xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps; stat -c %a foo-1.0_1.noarch.xbps.sig2) 2>&1
+# sign-pkg: what cannot be signed stops the run
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem nosuch.xbps foo-1.0_1.noarch.xbps; echo $?; xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem sub; echo $?; xbps-rindex -S --privkey /nonexistent foo-1.0_1.noarch.xbps; echo $?; xbps-rindex -S --privkey /ct/fixtures/keys/ec.pem foo-1.0_1.noarch.xbps; echo $?; ls -A | grep -c sig2) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (chown -R 1234 .; chmod 555 .; setpriv --reuid 1234 --clear-groups xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps; echo $?) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps | cat; xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem bar-2.0_1.x86_64.xbps >/dev/null; echo $?)
+# signed by the tool under test, verified by the C tools: the key is accepted, the package installs
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.1_1.noarch.xbps >/dev/null 2>&1 && xbps-rindex -s --signedby "Me <me@example.org>" --privkey /ct/fixtures/keys/rsa.pem . >/dev/null && xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.1_1.noarch.xbps >/dev/null && (python3 -m http.server -d $d -b 127.0.0.1 8731 >/dev/null 2>&1 & sleep 1; yes | /ref/xbps-install -r $d/root -i -S --repository=http://127.0.0.1:8731 -y foo 2>&1 | grep -v "^$\|Size\|Space\|^Name\|^foo \|MiB\|KiB\|B/s\|^\[\*\]"; echo $?; ls $d/root/var/db/xbps/keys; ls $d/root/usr/bin; kill %1) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.1_1.noarch.xbps >/dev/null 2>&1 && xbps-rindex -s --signedby "Me <me@example.org>" --privkey /ct/fixtures/keys/rsa.pem . >/dev/null && xbps-rindex -S --privkey /ct/fixtures/keys/rsa2.pem foo-1.1_1.noarch.xbps >/dev/null && (python3 -m http.server -d $d -b 127.0.0.1 8732 >/dev/null 2>&1 & sleep 1; yes | /ref/xbps-install -r $d/root -i -S --repository=http://127.0.0.1:8732 -y foo 2>&1 | grep -c "signature\|Signature"; ls $d/root/usr/bin 2>&1; kill %1) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# the lock: whoever holds it makes the others wait, and say so
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (flock -x x86_64-repodata.lock sleep 2 & sleep 0.5; xbps-rindex -a foo-1.0_1.noarch.xbps; echo; echo $?; wait; ls -A | grep "repodata") 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null && rm foo-1.0_1.noarch.xbps && (flock -x x86_64-repodata.lock sleep 2 & sleep 0.5; xbps-rindex -c $d; echo; echo $?; wait) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null && (flock -x x86_64-repodata.lock sleep 2 & sleep 0.5; xbps-rindex -s --signedby me --privkey /ct/fixtures/keys/rsa.pem .; echo; echo $?; wait) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && xbps-rindex -a foo-1.0_1.noarch.xbps >/dev/null && (flock -x x86_64-repodata.lock sleep 1 & sleep 0.3; xbps-rindex -r . | sort; xbps-rindex -S --privkey /ct/fixtures/keys/rsa.pem foo-1.0_1.noarch.xbps; wait) 2>&1
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (flock -s x86_64-repodata.lock sleep 2 & sleep 0.5; xbps-rindex -a foo-1.0_1.noarch.xbps; echo $?; wait) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# configuration is read, and a broken one is an error before anything else
+d=$(sh /ct/fixtures/rindex-repo.sh) && cd $d && (xbps-rindex -d -a foo-1.0_1.noarch.xbps 2>&1 | grep -v "XBPS:" ; xbps-rindex -d -c . 2>&1 | grep -v "XBPS:"; xbps-rindex --debug --verbose -r . 2>&1 | grep -v "XBPS:" | sort) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"

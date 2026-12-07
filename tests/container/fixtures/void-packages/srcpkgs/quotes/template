@@ -1,0 +1,7 @@
+# Template file for 'quotes'
+_a="open
+_b=close"
+_c="a"b"
+pkgname="quotes" # trailing comment
+version=1.0 # one # two
+revision=1	 # tab and space

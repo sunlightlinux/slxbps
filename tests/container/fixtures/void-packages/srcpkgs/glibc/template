@@ -1,0 +1,7 @@
+# Template file for 'glibc'
+_major=9999
+_minor=2
+_under_score9=x
+pkgname=glibc
+version=${_major}.$_minor
+revision=1

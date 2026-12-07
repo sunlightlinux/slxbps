@@ -6,6 +6,16 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Fixed
+- A file that is not a tar archive is refused when it is opened, with
+  libarchive's error (EILSEQ), as upstream; before, a damaged package
+  or index gave "unexpected EOF" later or no error.
+- Writing a property list over a directory reports EISDIR, as proplib.
+
+### Dependencies
+- `github.com/dsnet/compress` (bzip2 writer) and `golang.org/x/crypto`
+  (scrypt, for encrypted private keys); both BSD-3-Clause, pure Go.
+
 ### Added
 - `pkg/plist`: the proplib object model and XML format, reading what
   the C library reads and writing byte-identical output.
@@ -58,6 +68,13 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-install` and `xbps-remove`: every option. A package is
   verified, by its signature for a remote repository and by its hash
   for a local one, before any package of the transaction is unpacked.
+- `xbps-create`: every option; packages byte-identical to those of
+  xbps 0.60.7 when not compressed, and the same tar stream under zstd,
+  gzip, bzip2, xz and lz4.
+- `xbps-rindex`: add, clean, remove obsoletes, sign a repository, sign
+  packages. Repository data and `.sig2` files byte-identical to the C
+  tool's; the same lock on `<arch>-repodata.lock`.
+- `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`: every option.
 - `file:` URLs and bare absolute paths in downloads (`xbps-fetch`,
   `xbps-uhelper fetch`), with libfetch's rules for them.
 - `tests/upstream`: upstream's 295 shell tests, run in the reference

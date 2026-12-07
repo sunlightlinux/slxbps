@@ -87,6 +87,43 @@ order, so that the same conflicts are printed in the same order on
 every run. With one conflict, which is what the container cases have,
 there is nothing to tell apart.
 
+## `xbps-create --alternatives` with a malformed entry is an error
+
+An entry without a group name or without a colon (`--alternatives foo`,
+`--alternatives ":"`) makes xbps-create 0.60.7 crash: a segmentation
+fault, or a failed assertion with a later entry. slxbps prints
+`xbps-create: ERROR: invalid alternative` and exits 1, which is what
+upstream does since commit 7277357c. Three cases in `create.cases`.
+
+## `xbps-rindex -c` and `-r` report in the index's order
+
+Upstream checks packages on one thread per processor and the messages
+come as the threads finish. slxbps takes the index in order. The cases
+sort the output.
+
+## `xbps-checkvers`: the reason a `$(command)` failed
+
+Upstream ends "Shell cmd failed: ... for template ..." with the text of
+an errno left by an unrelated call: "Function not implemented" in a
+Docker container, "No such file or directory" on a plain system.
+slxbps always prints the second. One case in `checkvers.cases`.
+
+Where upstream reads past the end of a string, for a directory name
+longer than the version found, slxbps takes the missing part as empty.
+
+## `xbps-fbulk` builds what became ready last
+
+Upstream's final loop can end with packages left that had just become
+ready, when the builds they waited for were collected by the
+non-blocking wait: the C tool left one unbuilt in 6 of 40 runs of a
+three-package tree with `-j3`, and exits 0. slxbps leaves the loop only
+when nothing runs and nothing can be started. There is no case: the C
+result changes from run to run.
+
+With `-s`, upstream collects the manually installed packages on several
+threads and takes them as they come; slxbps takes them in the order of
+the package database.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

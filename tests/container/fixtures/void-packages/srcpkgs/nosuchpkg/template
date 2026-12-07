@@ -1,0 +1,4 @@
+pkgname=nosuchpkg
+version=1.0
+revision=1
+reverts="1.1_1 1.2_1"

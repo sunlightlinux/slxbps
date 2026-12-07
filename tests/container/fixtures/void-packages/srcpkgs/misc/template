@@ -1,0 +1,17 @@
+# Template file for 'misc'
+. /etc/os-release
+unset foo
+underscore=u
+.hidden=1
+depends="
+ one
+ two"
+makedepends="a
+empty=
+quoted_empty=""
+_d=$ $- $1 ${} $$ a$
+_e=\n\t\\
+pkgname=misc
+	version=2.0
+version=3.0
+revision=1

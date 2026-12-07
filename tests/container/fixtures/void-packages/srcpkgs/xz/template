@@ -1,0 +1,6 @@
+# Template file for 'xz': modifiers are skipped, the variable is used whole
+_v=9999.4.5
+_n=xz-utils
+pkgname=${_n%-*}${_n#xz}${_n/xz/yz}${_n:0:2}${undefined}${undefined:-x}
+version=${_v%.*}
+revision=1

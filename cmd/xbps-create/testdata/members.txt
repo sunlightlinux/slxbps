@@ -1,0 +1,7 @@
+./props.plist
+./files.plist
+./usr/lib/libtool.so.1
+./usr/lib/libtool.so
+./usr/bin/tool2
+./usr/bin/tool
+./etc/tool.conf

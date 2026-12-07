@@ -1,0 +1,7 @@
+# Template file for 'funcs': a line without '=' borrows the next one
+pkgname=funcs
+version=1.0
+do_install() {
+	:
+}
+revision=7

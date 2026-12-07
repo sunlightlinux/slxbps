@@ -83,6 +83,11 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 		a.closers = append(a.closers, closerFunc(zr.Close))
 		src = zr
 	}
+	src, err := archiveBid(src)
+	if err != nil {
+		a.Close()
+		return nil, err
+	}
 	a.Reader = tar.NewReader(src)
 	return a, nil
 }

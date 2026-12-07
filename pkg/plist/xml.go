@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 )
 
 // ErrSyntax is returned for anything proplib would refuse to
@@ -683,7 +684,9 @@ func WriteFile(path string, o Object) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, path); err != nil {
+	// rename(2) itself: os.Rename reports a directory in the way as
+	// EEXIST, proplib reports what the system call says, EISDIR.
+	if err := syscall.Rename(name, path); err != nil {
 		os.Remove(name)
 		return err
 	}

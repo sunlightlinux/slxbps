@@ -1,0 +1,150 @@
+# xbps-create. A package is made in a new directory from a destdir of
+# fixtures/create-destdir.sh, whose time stamps are fixed; without
+# compression the package must then be the same file, byte for byte,
+# whoever made it, and its checksum is printed.
+xbps-create
+xbps-create -h
+xbps-create --help
+xbps-create -V | cut -d" " -f1-4
+xbps-create --version | cut -d" " -f1-4
+xbps-create -Z
+xbps-create --nosuch
+xbps-create -A
+xbps-create -A noarch -n foo-1.0_1 -s desc
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -A noarch -n foo-1.0_1 -s "A description" --compression none pkg 2>&1; echo $?; ls -A; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps --numeric-owner; tar xOf foo-1.0_1.noarch.xbps ./props.plist ./files.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -A noarch -n foo-1.0_1 -s "A description" --compression none $d/pkg 2>&1; echo $?; ls -A; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps --numeric-owner; tar tvf foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./props.plist ./files.plist; stat -c "%a %s" foo-1.0_1.noarch.xbps) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# required options, and what an empty argument is
+xbps-create -A noarch -s desc /tmp
+xbps-create -A noarch -n foo-1.0_1 /tmp
+xbps-create -n foo-1.0_1 -s desc /tmp
+xbps-create -A noarch -n "" -s desc /tmp
+xbps-create -A noarch -n foo-1.0_1 -s "" /tmp
+xbps-create -A "" -n foo-1.0_1 -s desc /tmp
+xbps-create --architecture= --pkgver=foo-1.0_1 --desc=desc /tmp
+xbps-create -n foo -s desc /tmp
+xbps-create -A noarch -n foo -s desc /tmp
+xbps-create -A noarch -n foo-1.0 -s desc /tmp
+xbps-create -A noarch -n foo_1 -s desc /tmp
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -A noarch -n -1.0_1 -s desc p; echo $?; ls -A
+xbps-create -A noarch -n 0123456789012345678901234567890123456789012345678901234567890123-1.0_1 -s desc /tmp
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -A noarch -n 012345678901234567890123456789012345678901234567890123456789012-1.0_1 -s desc p; echo $?; ls -A
+xbps-create -A noarch -n foo-1.0_1 -s desc /nonexistent; echo $?
+xbps-create -A noarch -n foo-1.0_1 -s desc /etc/passwd; echo $?
+xbps-create -A noarch -n foo-1.0_1 -s desc ""; echo $?
+cd /tmp && xbps-create -A noarch -n foo-1.0_1 -s desc -P "bar" /tmp; echo $?
+cd /tmp && xbps-create -A noarch -n foo-1.0_1 -s desc -P "bar-1.0_1 baz" /tmp; echo $?
+cd /tmp && xbps-create -A noarch -n foo-1.0_1 -s desc -P "bar>=1" /tmp; echo $?
+# an alternative without a name or a colon: upstream crashes, see doc/divergences.md
+! d=$(mktemp -d) && cd $d && mkdir p && xbps-create -A noarch -n foo-1.0_1 -s desc --alternatives foo p; echo $?
+! d=$(mktemp -d) && cd $d && mkdir p && xbps-create -A noarch -n foo-1.0_1 -s desc --alternatives ":" p; echo $?
+! d=$(mktemp -d) && cd $d && mkdir p && xbps-create -A noarch -n foo-1.0_1 -s desc --alternatives "a:b:c nocolon" p; echo $?
+# every property
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -A x86_64 -B "xbps-src-1" -C "c1>=1 c2<2" -c http://changelog -D "d1>=1.0_1 d2<2.1" -F "/etc/a /etc/b" -H http://home -l "GPL-2.0-or-later, MIT" -M "/m1 /m2" -m "Me <me@example.org>" -n foo-1.0_1 -P "v1-1_1 v2-2_1" -p -R "r1>=0 r2<1" -r "0.9_1 0.8_1" -S "a long description" -s "short one" -t "tag1 tag2" -G "foo:abcdef" --build-options "opt ~other" --shlib-provides "libfoo.so.1 libbar.so.2" --shlib-requires "libc.so.6" --sourcepkg foo-src --alternatives "vi:/usr/bin/vi:/usr/bin/vim sh:sh:/bin/dash vi:/usr/share/man/vi.1:/usr/share/man/vim.1" --compression none p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist ./files.plist; tar tvf foo-1.0_1.x86_64.xbps; sha256sum < foo-1.0_1.x86_64.xbps
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create --architecture x86_64 --built-with "xbps-src-1" --conflicts "c1>=1" --changelog http://changelog --dependencies "d1>=1.0_1" --config-files "/etc/a" --homepage http://home --license "MIT" --mutable-files "/m1" --maintainer "Me" --pkgver foo-1.0_1 --provides "v1-1_1" --preserve --replaces "r1>=0" --reverts "0.9_1" --long-desc "long" --desc "short one" --tags "tag1" --source-revisions "foo:abcdef" --quiet --compression=none p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist ./files.plist; sha256sum < foo-1.0_1.x86_64.xbps
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create --arch x86_64 --pkgv foo-1.0_1 --des "short one" --comp none --prov "a-1_1" --pres --q p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create --arch x86_64 --pkgv foo-1.0_1 --des "short one" --p p; echo $?
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create --arch x86_64 --pkgv foo-1.0_1 --des "short one" --co none p; echo $?
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -A x86_64 -n foo-1.0_1 -s d -D "" -H "" -l "" -t "" -B "" --compression "" p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist; od -A n -t x1 -N 4 foo-1.0_1.x86_64.xbps
+# lists: one blank is what separates, more of them separate nothing more
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -q -A x86_64 -n foo-1.0_1 -s d -D "a>=1" -C " " -R "  x>=1   y<2  " -r "1.0_1 " -P " v-1_1" --shlib-provides "a	b" --compression none p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -q -A x86_64 -n foo-1.0_1 -s "<desc> & \"quotes\" 'single'" -S "$(printf 'line one\nline two')" -l "é" --compression none p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -q -A x86_64 -n foo-1.0_1 -s d --alternatives "::a:b a:c: g::x b:" --compression none p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -q -A x86_64 -n foo-1.0_1 -s d --alternatives "one:/usr/bin/one:/usr/bin/two" --compression none p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -q -A x86_64 -n foo-1.0_1 -s d --alternatives " " --compression none p; echo $?; tar xOf foo-1.0_1.x86_64.xbps ./props.plist
+# the last of a repeated option counts
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -q -A i686 -A x86_64 -n bar-1_1 -n foo-1.0_1 -s d -s e -D "a>=1" -D "b>=1" --compression none p; echo $?; ls; tar xOf foo-1.0_1.x86_64.xbps ./props.plist
+# more operands than one: the first is the destdir
+d=$(mktemp -d) && cd $d && mkdir p q && echo x > q/x && xbps-create -A noarch -n foo-1.0_1 -s d --compression none p q; echo $?; tar tf foo-1.0_1.noarch.xbps
+d=$(mktemp -d) && cd $d && mkdir p && echo x > p/x && xbps-create p -A noarch -n foo-1.0_1 -s d --compression none; echo $?; tar tf foo-1.0_1.noarch.xbps
+# configuration and mutable files
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d -F "/etc/foo.conf /etc/foo.d/more.conf /etc/nosuch /usr/bin/lnk /etc" -M "/usr/lib/libfoo.so /usr/bin/foo /etc/foo.conf /nosuch" --compression none $d/pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./props.plist ./files.plist)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d -F /usr/bin/one -M /usr/bin/two --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./files.plist)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d -M "/usr/bin/two " --compression none pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d -M "usr/bin/two" --compression none pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist)
+# where the destdir is: relative, with a slash, the current directory, a symbolic link
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none pkg/ 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none ./pkg//  2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d/pkg && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none . 2>&1; echo $?; ls -A; sha256sum < foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d/pkg && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none . 2>&1; touch -d @1700000000 foo-1.0_1.noarch.xbps; xbps-create -A noarch -n foo-1.0_1 -s d --compression none . 2>&1; echo $?; ls -A; tar tvf foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./files.plist | grep -c sha256)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d/pkg/usr && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none .. 2>&1; echo $?; ls -A; tar tf foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && ln -s pkg l && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none l 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && mkdir $d/out && cd $d/out && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none ../pkg 2>&1; echo $?; ls -A; sha256sum < foo-1.0_1.noarch.xbps)
+# a symbolic link with "./" in it is resolved, which fails for a relative destdir
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && ln -s ./one pkg/usr/bin/l && ln -s ../bin/./. pkg/usr/bin/dir && ln -s ./nosuch pkg/usr/bin/gone && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none $d/pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist; tar tvf foo-1.0_1.noarch.xbps | cut -c1-23,49-)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && ln -s ./nosuch pkg/usr/bin/gone && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist | grep -A3 gone)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mkdir pkg/pkg && ln -s ./one pkg/usr/bin/l && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist | grep -A3 "bin/l<")
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && ln -s a/b//c///d pkg/usr/bin/s1 && ln -s .. pkg/usr/bin/s2 && ln -s . pkg/s3 && ln -s x pkg/s4 && ln -s "$(printf 'sp ace')" pkg/s5 && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist | grep -A8 "<key>links")
+# compression: the first bytes say which, the C tools read and install it
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s "A description" $d/pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s "A description" --compression zstd $d/pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s "A description" --compression gzip $d/pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo; tar tzvf foo-1.0_1.noarch.xbps; od -A n -t x1 -j 8 -N 2 foo-1.0_1.noarch.xbps) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s "A description" --compression bzip2 $d/pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo; tar tjvf foo-1.0_1.noarch.xbps; bzip2 -dc foo-1.0_1.noarch.xbps | sha256sum) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s "A description" --compression xz $d/pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo; od -A n -t x1 -N 8 foo-1.0_1.noarch.xbps; python3 -c "import lzma,sys,hashlib; print(hashlib.sha256(lzma.open(sys.argv[1]).read()).hexdigest())" foo-1.0_1.noarch.xbps) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s "A description" --compression lz4 $d/pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s "A description" --compression none $d/pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression zstd $d/pkg; python3 -c "from compression import zstd; import sys,hashlib; print(hashlib.sha256(zstd.open(sys.argv[1]).read()).hexdigest())" foo-1.0_1.noarch.xbps; xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none $d/pkg; sha256sum < foo-1.0_1.noarch.xbps)
+# an unknown format is found out last, and the temporary file stays
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -A noarch -n foo-1.0_1 -s d --compression lzma pkg 2>&1; echo $?; ls -A | sed "s/pkg-XXX.*/pkg-XXXtmp/"; stat -c "%a %s" .xbps-pkg-*)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -A noarch -n foo-1.0_1 -s d --compression ZSTD pkg 2>&1; echo $?; ls -A | sed "s/pkg-XXX[a-zA-Z0-9]*$/pkg-XXXtmp/")
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -A noarch -n foo-1.0_1 -s d --compression lzma /nonexistent 2>&1; echo $?; ls -A)
+# the mode of the package follows the umask; an old package is replaced
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (umask 077; xbps-create -q -A noarch -n foo-1.0_1 -s d pkg; stat -c %a foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (umask 0; xbps-create -q -A noarch -n foo-1.0_1 -s d pkg; stat -c %a foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (umask 027; xbps-create -q -A noarch -n foo-1.0_1 -s d pkg; stat -c %a foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (echo old > foo-1.0_1.noarch.xbps; chmod 400 foo-1.0_1.noarch.xbps; xbps-create -A noarch -n foo-1.0_1 -s d --compression none pkg; echo $?; stat -c %a foo-1.0_1.noarch.xbps; sha256sum < foo-1.0_1.noarch.xbps; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (mkdir foo-1.0_1.noarch.xbps; xbps-create -A noarch -n foo-1.0_1 -s d pkg 2>&1 | sed "s/pkg-XXX[a-zA-Z0-9]*/pkg-XXXtmp/"; ls -A | sed "s/pkg-XXX[a-zA-Z0-9]*$/pkg-XXXtmp/")
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -A sub/arch -n foo-1.0_1 -s d pkg 2>&1 | sed "s/pkg-XXX[a-zA-Z0-9]*/pkg-XXXtmp/"; ls -A | sed "s/pkg-XXX[a-zA-Z0-9]*$/pkg-XXXtmp/")
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mkdir -p sub/dir-1.0_1.noarch.xbps && (xbps-create -A noarch -n sub/foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; ls -A . sub; tar xOf sub/foo-1.0_1.noarch.xbps ./props.plist)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && (xbps-create -A "my arch" -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; ls -A)
+# stdout is flushed line by line, so a pipe sees it in order
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && xbps-create -A noarch -n foo-1.0_1 -s d pkg 2>&1 | cat
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && xbps-create -A noarch -n foo-1.0_1 -s d pkg >/dev/null; echo $?
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && xbps-create -q -A noarch -n foo-1.0_1 -s d pkg; echo $?; ls
+# what cannot be packaged
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mkfifo pkg/usr/fifo && (xbps-create -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && python3 -c "import socket; socket.socket(socket.AF_UNIX).bind('pkg/usr/sock')" && (xbps-create -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mknod pkg/usr/null c 1 3 && (xbps-create -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mknod pkg/usr/blk b 7 0 && (xbps-create -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; ls -A)
+# INSTALL and REMOVE are archived whatever they are
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mkdir pkg/INSTALL && echo x > pkg/INSTALL/inner && ln -s usr/bin/one pkg/REMOVE && find pkg -exec touch -h -d @1700000000 {} + && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./files.plist)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mkfifo pkg/INSTALL && mknod pkg/REMOVE c 1 3 && find pkg -exec touch -h -d @1700000000 {} + && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mknod pkg/REMOVE b 259 300000 && find pkg -exec touch -h -d @1700000000 {} + && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && python3 -c "import socket; socket.socket(socket.AF_UNIX).bind('pkg/INSTALL')" && (xbps-create -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; ls -A | sed "s/pkg-XXX[a-zA-Z0-9]*$/pkg-XXXtmp/")
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && echo a > pkg/INSTALL && ln pkg/INSTALL pkg/usr/bin/copy && ln pkg/INSTALL pkg/REMOVE && find pkg -exec touch -h -d @1700000000 {} + && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./props.plist | grep -A1 installed_size)
+# the messages: only regular files, through symbolic links
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mkdir pkg/INSTALL.msg && ln -s usr/bin/one pkg/REMOVE.msg && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; tar tf foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./props.plist ./files.plist)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && : > pkg/INSTALL.msg && seq 1 2000 > pkg/REMOVE.msg && (xbps-create -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./props.plist | grep -A1 "msg" | cut -c1-30; tar xOf foo-1.0_1.noarch.xbps ./props.plist | sed -n "/remove-msg/{n;p}" | sed "s/<[/a-z]*>//g" | base64 -d | cmp - pkg/REMOVE.msg; echo $?)
+# an empty destdir
+d=$(mktemp -d) && cd $d && mkdir p && xbps-create -A noarch -n foo-1.0_1 -s d --compression none p; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./props.plist ./files.plist; stat -c %s foo-1.0_1.noarch.xbps
+# names and targets too long for a ustar header get a pax header
+d=$(sh /ct/fixtures/create-destdir.sh long) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./files.plist | sha256sum; od -A d -c foo-1.0_1.noarch.xbps | grep -a "PaxHeader\|LongSym\|LongHard\|path=")
+d=$(sh /ct/fixtures/create-destdir.sh long) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo | sha256sum)
+# owners and modes: what belongs to the builder belongs to root
+d=$(sh /ct/fixtures/create-destdir.sh owners) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps --numeric-owner)
+d=$(sh /ct/fixtures/create-destdir.sh owners) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo)
+d=$(sh /ct/fixtures/create-destdir.sh owners) && chown 1234:4321 $d && cd $d && (setpriv --reuid 1234 --regid 4321 --clear-groups xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps --numeric-owner; tar tvf foo-1.0_1.noarch.xbps; stat -c "%u:%g %a" foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && chown -R 1234:4321 $d && chmod 000 $d/pkg/usr/bin/one && cd $d && (setpriv --reuid 1234 --regid 4321 --clear-groups xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && chown -R 1234:4321 $d && chmod 000 $d/pkg/usr/bin && cd $d && (setpriv --reuid 1234 --regid 4321 --clear-groups xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && chown -R 1234:4321 $d && chmod 600 $d/pkg/usr && cd $d && (setpriv --reuid 1234 --regid 4321 --clear-groups xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && chown -R 1234:4321 $d && chmod 600 $d/pkg && cd $d && (setpriv --reuid 1234 --regid 4321 --clear-groups xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; ls -A)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && chown -R 1234:4321 $d/pkg && cd $d && (setpriv --reuid 1234 --regid 4321 --clear-groups xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; ls -A)
+# time stamps: nanoseconds only where a pax header exists anyway, and times a ustar header cannot hold
+d=$(sh /ct/fixtures/create-destdir.sh times) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps --full-time; od -A d -c foo-1.0_1.noarch.xbps | grep -a "mtime")
+# names that are not ASCII need a locale that can say what they are
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; ls -A | sed "s/pkg-XXX[a-zA-Z0-9]*$/pkg-XXXtmp/")
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LC_ALL=C.UTF-8 xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps; tar tvf foo-1.0_1.noarch.xbps; tar xOf foo-1.0_1.noarch.xbps ./files.plist)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LANG=C.utf8 xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LC_CTYPE=C.UTF-8 xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; sha256sum < foo-1.0_1.noarch.xbps)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LANG=C.UTF-8 LC_ALL=C xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LANG=C.UTF-8 LC_CTYPE=POSIX xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LANG=nosuch_XX.UTF-8 LC_CTYPE=C.UTF-8 xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LANG=C.UTF-8 LC_TIME=nosuch_XX xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LANG=nosuch_XX LC_ALL=C.UTF-8 xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LC_ALL=en_US.UTF-8 xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?)
+d=$(sh /ct/fixtures/create-destdir.sh utf8) && cd $d && (LC_ALL=C.UTF-8 xbps-create -q -A noarch -n foo-1.0_1 -s d pkg 2>&1; echo $?; sh /ct/fixtures/pkg-check.sh foo-1.0_1.noarch.xbps foo)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && : > "pkg/$(printf 'bad\377name')" && (LC_ALL=C.UTF-8 xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1 | od -c | sed -n 1,6p)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && ln -s "$(printf 't\303\244rget')" pkg/l && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?)
+d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mkdir "pkg/$(printf 'd\303\266r')" && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist | grep -c d)
+# a package made by the C tool, read by the tools under test
+d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && /ref/xbps-create -q -A noarch -n foo-1.0_1 -s "A description" -D "zlib>=1" $d/pkg && /ref/xbps-rindex -a $d/*.xbps >/dev/null && (xbps-query -i --repository=$d -S foo; xbps-query -i --repository=$d -f foo; xbps-query -i --repository=$d -x foo; xbps-query -i --repository=$d --cat=/etc/foo.conf foo) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g" | grep -v "^filename-s"

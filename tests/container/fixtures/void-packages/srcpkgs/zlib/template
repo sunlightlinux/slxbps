@@ -1,0 +1,14 @@
+# Template file for 'zlib'
+pkgname=zlib
+version=9999.0
+revision=1
+build_style=configure
+short_desc="Compression/decompression Library"
+
+do_install() {
+	vmkdir usr/lib
+}
+
+zlib-devel_package() {
+	depends="zlib>=${version}_${revision}"
+}

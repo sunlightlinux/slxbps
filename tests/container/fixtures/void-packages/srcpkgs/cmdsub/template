@@ -1,0 +1,7 @@
+# Template file for 'cmdsub'
+_two=$(printf 'first\nsecond\n')
+_cwd=$(basename $PWD)
+_none=$()
+pkgname=cmdsub-$_two-${_cwd}$(echo -tail)
+version=$(echo 9999.3)
+revision=$(exit 0)3

@@ -1,0 +1,223 @@
+# xbps-checkvers. The trees come from fixtures/checkvers-tree.sh: a copy
+# of fixtures/void-packages, whose templates go through every branch of
+# the template reader, plus the templates a case gives inline. "-i -R
+# /repo" keeps most cases to the three packages of the local repository.
+# Output is in the order the directory lists its entries; cases sort it
+# unless that order is the point.
+xbps-checkvers -h
+xbps-checkvers --help; echo $?
+xbps-checkvers -V | cut -d" " -f1-4
+xbps-checkvers --version | cut -d" " -f1-4
+xbps-checkvers -s -V | cut -d" " -f1-4
+xbps-checkvers -q
+xbps-checkvers --nosuch; echo $?
+xbps-checkvers -D
+xbps-checkvers -f
+xbps-checkvers -C
+xbps-checkvers -R
+xbps-checkvers -r
+xbps-checkvers --format
+xbps-checkvers --re
+xbps-checkvers --help=1
+"$(command -v xbps-checkvers)" -h 2>&1 | sed "s#/[a-z]*/xbps-checkvers#PROG#"
+# the tree to read
+xbps-checkvers -D /nonexistent; echo $?
+xbps-checkvers -D ""; echo $?
+HOME=/nonexistent xbps-checkvers; echo $?
+env -u HOME xbps-checkvers; echo $?
+xbps-checkvers -D /etc/passwd; echo $?
+xbps-checkvers -D /etc; echo $?
+xbps-checkvers -D /etc -m; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh) && h=$(mktemp -d) && ln -s $d $h/void-packages && HOME=$h xbps-checkvers -i -R /repo | sort; ls -A $d; ls -A $h
+d=$(sh /ct/fixtures/checkvers-tree.sh) && cd $d/.. && xbps-checkvers -D $(basename $d) -i -R /repo | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && t=$(mktemp -d) && cd $t && ln -s $d/srcpkgs srcpkgs && xbps-checkvers -D . -i -R /repo | sort; ls -A
+d=$(sh /ct/fixtures/checkvers-tree.sh) && mv $d/srcpkgs $d/s && echo x > $d/srcpkgs && (xbps-checkvers -D $d; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# what is listed
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -s
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers --distdir $d --ignore-conf-repos --repository /repo --show-all | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers --distdir=$d --ignore-conf-repos --repository=/repo --show-all | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -I; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d --installed -s | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -Is -R /repo | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -s | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -R /repo -s | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i | sort; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -s | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /nonexistent -s | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -R /repo --staging -s | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -r /nonexistent -I -s | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -r /nonexistent | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d --rootdir=/ -I | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && c=$(mktemp -d) && echo repository=/repo > $c/r.conf && xbps-checkvers -D $d -C $c | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && c=$(mktemp -d) && echo repository=/repo > $c/r.conf && xbps-checkvers -D $d --config $c -i | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -C /nonexistent | sort
+# the repository is a relative path, taken before the tree is entered
+d=$(sh /ct/fixtures/checkvers-tree.sh) && cd / && xbps-checkvers -D $d -i -R repo | sort
+# files: with -m only those; without it they come after the tree, again
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m zlib bash which nosuchpkg; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo --manual zlib zlib
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m -s zlib bash which nosuchpkg
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -I -m zlib bash which nosuchpkg zlib-devel
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m zlib-devel nosuchpkg-doc
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo zlib bash | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m srcpkgs/zlib zlib/template srcpkgs/zlib/template ./zlib srcpkgs/srcpkgs/zlib
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m $d/srcpkgs/zlib/template $d/srcpkgs/zlib ../srcpkgs/zlib | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m -f "%t|%n" $d/srcpkgs/zlib/template ../srcpkgs/bash zlib/template/template
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m nonexistent README notemplate ""; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m "zlib>=1" "zlib>=1/template"
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m -- -x zlib
+# a directory named like a pattern finds a package too, and its version
+# is cut where the name of the directory ends
+d=$(sh /ct/fixtures/checkvers-tree.sh -e "tzdata>0" "pkgname=a\nversion=1\nrevision=1\n" "wh?ch" "pkgname=c\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh -e "tzdata>0" "pkgname=a\nversion=1\nrevision=1\n" "wh?ch" "pkgname=c\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -I -s | sort
+# output format
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -f "%n" | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -s --format "%t:%n:%r:%s:%R" | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo --format="%t %t" -f "%n%n%%%x%q%" -m zlib
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m zlib -f ""
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m zlib -f "no directive"
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m zlib -f '%n\n%s\t%r\\%R\%t\x' | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m zlib -f "$(printf '%%n\\\n%%s\\\t%%r')" | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m zlib -f "$(printf 'a\tb\nc')" | od -c
+# a format that ends in % or \ runs into the next argument
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m -f '%n\' zlib | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m -f '%n %' zlib | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m '--format=%n %' '%s\' '[%r]' zlib | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m '-f%n %' '' zlib | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh) && env -i A=B "$(command -v xbps-checkvers)" -D $d -i -R /repo -m zlib -f '%n %' | od -c | head -1
+# what the template reader makes of the fixture
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -d 2>&1 | grep "template: " | sort
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -d -m funcs misc quotes 2>&1 | grep -A9 "template: " | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh) && (xbps-checkvers -D $d -i -R /repo --debug -m zlib; echo $?) 2>&1 | grep -v "^.DEBUG. XBPS:"
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -s -m bash glibc xz cmdsub funcs misc quotes comments shortkeys
+d=$(sh /ct/fixtures/checkvers-tree.sh) && cd / && xbps-checkvers -D $d -i -R /repo -s -m cmdsub
+# reverts: a word of it that the repository's version starts with
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m tzdata which; grep -B1 -A1 "<key>reverts" $d/.xbps-checkvers-0.58.plist | grep -c .
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=@WHICH@\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=\"0.5_1 @WHICH@\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=\"0.5_1 0.6_1\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=\"0.5_1 2 0.6_1\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=\"@WHICH@x\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=\"0.5_1  0.6_1\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=\" 0.5_1\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=\"0.5_1 \"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nrevision=1\nreverts=@WHICH@\n") && xbps-checkvers -D $d -i -R /repo; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=@WHICH@\nrevision=1\n") && xbps-checkvers -D $d -I
+# packages without a template
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -e; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e) && xbps-checkvers -D $d -i -R /repo -e; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e zlib "pkgname=zlib\nversion=9999\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo --removed
+d=$(sh /ct/fixtures/checkvers-tree.sh -e zlib "pkgname=zlib\nversion=9999\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -e -s
+d=$(sh /ct/fixtures/checkvers-tree.sh -e zlib "pkgname=zlib\nversion=9999\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -e -m
+d=$(sh /ct/fixtures/checkvers-tree.sh -e zlib "pkgname=zlib\nversion=9999\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -e -m zlib which
+d=$(sh /ct/fixtures/checkvers-tree.sh -e zlib "pkgname=zlib\nversion=9999\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -e zlib nonexistent
+d=$(sh /ct/fixtures/checkvers-tree.sh -e zlib "pkgname=zlib\nversion=9999\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -R /repo -e -f "%n %r %s [%t] %R"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e zlib "pkgname=zlib\nversion=9999\nrevision=1\n") && xbps-checkvers -D $d -i -e; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e zlib "pkgname=zlib\nversion=9999\nrevision=1\n") && xbps-checkvers -D $d -r /nonexistent -I -e; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -I -e | sha256sum
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -I -e | head -20
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -e | sha256sum
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -e | sed -n "1,5p;5000,5005p"
+# a symbolic link and a plain file count as templates that exist
+d=$(sh /ct/fixtures/checkvers-tree.sh -e) && ln -s nowhere $d/srcpkgs/zlib && echo x > $d/srcpkgs/which && xbps-checkvers -D $d -i -R /repo -e
+# -32bit and -dbg packages go with the package they are made from
+d=$(sh /ct/fixtures/checkvers-tree.sh -e foo "pkgname=foo\nversion=1\nrevision=1\n") && r=$(mktemp -d) && mkdir $r/e && (cd $r && for p in foo foo-dbg foo-32bit bar bar-dbg baz-32bit foo-dbg-x; do xbps-create -q -A noarch -n $p-1.0_1 -s $p e; done; xbps-rindex -a $PWD/*.xbps >/dev/null 2>&1) && xbps-checkvers -D $d -i -R $r -e | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# the cache file
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo >/dev/null; sha256sum < $d/.xbps-checkvers-0.58.plist; stat -c %a $d/.xbps-checkvers-0.58.plist; ls -A $d; grep -c "<key>" $d/.xbps-checkvers-0.58.plist
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\nreverts=3\n" b "reverts=3\npkgname=b\nversion=1\nrevision=2\n") && (umask 027; xbps-checkvers -D $d -i -R /repo -m a b $d/srcpkgs/a/template nonexistent; cat $d/.xbps-checkvers-0.58.plist; stat -c %a $d/.xbps-checkvers-0.58.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -m; cat $d/.xbps-checkvers-0.58.plist
+d=$(sh /ct/fixtures/checkvers-tree.sh) && xbps-checkvers -D $d -i -R /repo -s | sort | sha256sum; xbps-checkvers -D $d -i -R /repo -s | sort | sha256sum; xbps-checkvers -D $d -i -R /repo -d 2>&1 | grep -c "template: "
+# a template as old as its entry is not read again, whatever it says now
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && xbps-checkvers -D $d -i -R /repo -s; echo broken > $d/srcpkgs/a/template; touch -r /ct/fixtures/checkvers-tree.sh $d/srcpkgs/a/template; xbps-checkvers -D $d -i -R /repo -s; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && xbps-checkvers -D $d -i -R /repo -s; printf "pkgname=b\nversion=3\nrevision=4\n" > $d/srcpkgs/a/template; touch -d "2020-01-02 03:04:05.123456789" $d/srcpkgs/a/template; xbps-checkvers -D $d -i -R /repo -s; cat $d/.xbps-checkvers-0.58.plist
+# an entry brought up to date keeps the reverts of the older template
+d=$(sh /ct/fixtures/checkvers-tree.sh -e which "pkgname=which\nversion=0.1\nreverts=@WHICH@\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo; printf "pkgname=which\nversion=0.2\nrevision=1\n" > $d/srcpkgs/which/template; xbps-checkvers -D $d -i -R /repo; echo $?; xbps-checkvers -D $d -i -R /repo; grep -c reverts $d/.xbps-checkvers-0.58.plist
+# cache files that are not what they should be
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && echo garbage > $d/.xbps-checkvers-0.58.plist && xbps-checkvers -D $d -i -R /repo -s; sha256sum < $d/.xbps-checkvers-0.58.plist
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && mkdir $d/.xbps-checkvers-0.58.plist && xbps-checkvers -D $d -i -R /repo -s; echo $?; ls -A $d/.xbps-checkvers-0.58.plist
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && xbps-checkvers -D $d -i -R /repo -s && gzip $d/.xbps-checkvers-0.58.plist && mv $d/.xbps-checkvers-0.58.plist.gz $d/.xbps-checkvers-0.58.plist && echo broken > $d/srcpkgs/a/template; touch -r /ct/fixtures/checkvers-tree.sh $d/srcpkgs/a/template; xbps-checkvers -D $d -i -R /repo -s; echo $?; head -c 5 $d/.xbps-checkvers-0.58.plist
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && xbps-checkvers -D $d -i -R /repo -s && sed -i "/<key>pkgname/,+1d" $d/.xbps-checkvers-0.58.plist && xbps-checkvers -D $d -i -R /repo -s; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && xbps-checkvers -D $d -i -R /repo -s && sed -i "s#<string>1</string>#<integer>1</integer>#" $d/.xbps-checkvers-0.58.plist && xbps-checkvers -D $d -i -R /repo -s; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && xbps-checkvers -D $d -i -R /repo -s && sed -i "/<key>mtime/,+1d" $d/.xbps-checkvers-0.58.plist && xbps-checkvers -D $d -i -R /repo -s; echo $?; cat $d/.xbps-checkvers-0.58.plist
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && xbps-checkvers -D $d -i -R /repo -s && sed -i "s#<data>.*</data>#<string>x</string>#" $d/.xbps-checkvers-0.58.plist && xbps-checkvers -D $d -i -R /repo -s; echo $?; grep -c "<data>" $d/.xbps-checkvers-0.58.plist
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && printf "<plist version=\"1.0\"><dict><key>a/template</key><string>x</string></dict></plist>" > $d/.xbps-checkvers-0.58.plist && xbps-checkvers -D $d -i -R /repo -s; echo $?; cat $d/.xbps-checkvers-0.58.plist
+# a tree that cannot be written to, or read
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && chmod 755 $d && setpriv --reuid=65534 --regid=65534 --clear-groups xbps-checkvers -D $d -i -R /repo -s; echo $?; ls -A $d
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n" b "pkgname=b\nversion=1\nrevision=2\n") && chmod 755 $d && chmod 600 $d/srcpkgs/a/template && (setpriv --reuid=65534 --regid=65534 --clear-groups xbps-checkvers -D $d -i -R /repo -s; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n" b "pkgname=b\nversion=1\nrevision=2\n") && chmod 755 $d && chmod 600 $d/srcpkgs/a/template && setpriv --reuid=65534 --regid=65534 --clear-groups xbps-checkvers -D $d -i -R /repo -m a b; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && chmod 755 $d && chmod 700 $d/srcpkgs/a && setpriv --reuid=65534 --regid=65534 --clear-groups xbps-checkvers -D $d -i -R /repo -s; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && chmod 755 $d && chmod 711 $d/srcpkgs && (setpriv --reuid=65534 --regid=65534 --clear-groups xbps-checkvers -D $d -i -R /repo -s; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && chmod 755 $d && chmod 700 $d/srcpkgs && (setpriv --reuid=65534 --regid=65534 --clear-groups xbps-checkvers -D $d -i -R /repo -s; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=2\n") && (setpriv --reuid=65534 --regid=65534 --clear-groups xbps-checkvers -D $d -i -R /repo -s; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# templates the reader gives up on; nothing is listed, no cache written
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"; ls -A $d
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\n") && xbps-checkvers -D $d -i -R /repo -m a; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "") && xbps-checkvers -D $d -i -R /repo; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "\n\n\n") && xbps-checkvers -D $d -i -R /repo; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "# pkgname=a\n.version=1\nunset revision=1\n") && xbps-checkvers -D $d -i -R /repo; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\"\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion= #1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "p=a\npkgname=a\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "p=a\nv=1\nr=1\npkgname=a\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "rev=a\nvers=1\npkgn=1\npkgname=a\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "=a\npkgname=a\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\npkgname=b\npkgname=c\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgnames=a\nversions=1\nrevisions=1\npkgname=a\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=1\n") && mkdir $d/srcpkgs/b $d/srcpkgs/b/template && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=1\n") && mkdir $d/srcpkgs/b $d/srcpkgs/b/template && xbps-checkvers -D $d -i -R /repo -m a b; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\000\nrevision=1\n") && prlimit --core=1 xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\r\nversion=1\r\nrevision=1\r\n") && xbps-checkvers -D $d -i -R /repo -s | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=\303\251\nversion=\3771\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s | od -c; grep -c pkgname $d/.xbps-checkvers-0.58.plist
+# keys: 128 characters fit, 129 do not; a line without '=' has the key
+# run on to the next one that has
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "$(printf %0128d 0)=1\npkgname=a\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "$(printf %0129d 0)=1\npkgname=a\nversion=1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\n$(printf %0120d 0)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\n$(printf %0119d 0)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=1\n") && n=$(printf %0130d 0) && mkdir $d/srcpkgs/$n && cp -p $d/srcpkgs/a/template $d/srcpkgs/$n && xbps-checkvers -D $d -i -R /repo -s | sort; grep -c "<key>" $d/.xbps-checkvers-0.58.plist
+# references
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\${x\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\"\${x\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\${x!}\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\${x%%y\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\${x%%y #}\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(echo 1\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\"\$(echo 1\"\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\${pkgname}\${pkgname%%x}\$pkgname.\$version\$nosuch\nrevision=\${revision}\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$\nrevision=\"1\$\"\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$\$\$x\${}\${#}\${#x}\${%%}}\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "x=\$(printf %%01023d 0)\npkgname=a\nversion=\$x\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s | wc -c
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$$(printf %01023d 0)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$$(printf %01024d 0)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\${$(printf %01024d 0)}\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(printf %%08189d 0)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s | wc -c
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(printf %%08190d 0)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
+# commands: the first line of what they print; they run in srcpkgs
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\$(echo b; echo c)\nversion=\$(pwd | wc -c)\$()\nrevision=\$(echo 1 >&2)2\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(cat)\$(printf 'x\\\\000y')\nrevision=1\n") && echo input | xbps-checkvers -D $d -i -R /repo -s | od -c
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(echo 1; kill -9 \$\$)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(false)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\$(exit 3)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s -m a; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\$(nosuchcommand)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\$(yes)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\$(echo a; sleep 0.2; echo b)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\$(-x)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
+# upstream ends that message with a stale errno: "Function not
+# implemented" where clone3() is filtered, as it is in this container
+! d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(false)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s
+# a last line without a newline: the C tool fails an assertion or reads
+# through a null pointer, and both end it with a signal
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=1") && prlimit --core=1 xbps-checkvers -D $d -i -R /repo -s; echo $?; ls -A $d
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nfoo") && prlimit --core=1 xbps-checkvers -D $d -i -R /repo -s; echo $?; ls -A $d
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\n# comment") && prlimit --core=1 xbps-checkvers -D $d -i -R /repo -s; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=1\nrevision=1\n#") && xbps-checkvers -D $d -i -R /repo -s; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "x") && prlimit --core=1 xbps-checkvers -D $d -i -R /repo -s -m a; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "x=\"") && prlimit --core=1 xbps-checkvers -D $d -i -R /repo -s -m a; echo $?
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "x=\"\n") && xbps-checkvers -D $d -i -R /repo -s -m a; echo $?
+# libxbps cannot start: abort()
+d=$(sh /ct/fixtures/checkvers-tree.sh) && t=$(mktemp -d) && cd $t && rmdir $t && prlimit --core=1 xbps-checkvers -D $d -r rel; echo $?

@@ -1,0 +1,127 @@
+# xbps-fbulk. The trees come from fixtures/fbulk-tree.sh, whose xbps-src
+# builds nothing and writes down how it was called. Process ids are cut
+# out. With one job the order of everything is fixed; with more, lines
+# are compared sorted and without their counters.
+xbps-fbulk; echo $?
+xbps-fbulk -h; echo $?
+xbps-fbulk --help 2>&1 | head -2
+xbps-fbulk -h 2>/dev/null | wc -c
+xbps-fbulk -V | cut -d" " -f1-4; echo $?
+xbps-fbulk --version | cut -d" " -f1-4
+xbps-fbulk -V /nonexistent | cut -d" " -f1-4
+# -v is the verbose mode and -V the version, whatever the usage says
+xbps-fbulk -v; echo $?
+xbps-fbulk --verbose 2>&1 | head -1
+xbps-fbulk -s 2>&1 | head -1
+xbps-fbulk -q /nonexistent; echo $?
+xbps-fbulk --nosuch 2>&1 | head -2
+xbps-fbulk -j 2>&1 | head -2
+xbps-fbulk -l 2>&1 | head -2
+xbps-fbulk --jobs 2>&1 | head -2
+xbps-fbulk --logdir 2>&1 | head -2
+xbps-fbulk --ver 2>&1 | head -2
+xbps-fbulk --system=1 /nonexistent 2>&1 | head -2
+xbps-fbulk -j 2 -l /tmp 2>&1 | head -1
+"$(command -v xbps-fbulk)" 2>&1 | sed "s#/[a-z]*/xbps-fbulk#PROG#"
+# the tree
+xbps-fbulk /nonexistent; echo $?
+xbps-fbulk ""; echo $?
+xbps-fbulk /etc/passwd; echo $?
+xbps-fbulk /etc; echo $?
+xbps-fbulk /etc/passwd/x; echo $?
+t=$(mktemp -d) && cd $t && xbps-fbulk .. ; ls -A
+t=$(mktemp -d) && cd $t && mkdir masterdir && (xbps-fbulk .; echo $?; ls -A) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+t=$(mktemp -d) && cd $t && mkdir -p vp/masterdir && ln -s vp link && (xbps-fbulk link; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && chmod 755 $d && chmod 600 $d/masterdir/.xbps_chroot_init && (setpriv --reuid=65534 --regid=65534 --clear-groups xbps-fbulk -l /tmp/nolog $d; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && rm -r $d/srcpkgs && (xbps-fbulk -l $d/log $d; echo $?; ls $d/log) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && rm -r $d/srcpkgs && echo x > $d/srcpkgs && (xbps-fbulk -l $d/log $d; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && rm -r $d/srcpkgs/d && xbps-fbulk -l $d/log $d; echo $?; find $d/log | wc -l
+# the directory of the logs
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && (xbps-fbulk -l /dev/null/x $d; echo $?) 2>&1
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && (xbps-fbulk -l "" $d; echo $?) 2>&1
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && (xbps-fbulk --logdir $d/xbps-src/log $d; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && (xbps-fbulk --logdir=$d/xbps-src $d; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && mkdir $d/log && echo x > $d/log/run && (xbps-fbulk -l $d/log $d; echo $?; ls $d/log) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && mkdir $d/log && ln -s nowhere $d/log/deps && (xbps-fbulk -l $d/log $d; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && chmod 755 $d && cd $d && (setpriv --reuid=65534 --regid=65534 --clear-groups xbps-fbulk $d; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g; s/fbulk-log\.[0-9]*/fbulk-log.PID/"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && t=$(mktemp -d) && cd $t && rmdir $t && (xbps-fbulk $d; echo $?) 2>&1
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && t=$(mktemp -d) && cd $t && rmdir $t && (xbps-fbulk -l $d/log $d; echo $?) 2>&1 | sed "s/PID: [0-9]*/PID/"
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && cd $d && xbps-fbulk . | sed "s/PID: [0-9]*/PID/"; find fbulk-log.* | sed "s/fbulk-log\.[0-9]*/fbulk-log.PID/" | sort; ls -d fbulk-log.* | wc -l
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && cd $d && xbps-fbulk -l a/b/../c/log/ . | sed "s/PID: [0-9]*/PID/"; find a | sort
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && cd $d && mkdir real && ln -s real link && xbps-fbulk -l link . | sed "s/PID: [0-9]*/PID/"; find real | sort
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && cd $d && (umask 077; xbps-fbulk -l x/log . >/dev/null); stat -c "%a %n" x x/log x/log/good x/log/run x/log/good/d.txt
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && cd $d && (umask 0; xbps-fbulk -l x/log . >/dev/null); stat -c "%a %n" x x/log x/log/good x/log/run x/log/good/d.txt
+# the whole tree, one job: order of the checks, of the builds, the logs
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -l $d/log $d >/dev/null; grep ^deps $d/calls; grep ^build $d/calls
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -l $d/log $d >/dev/null; cd $d/log && find . | sort
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -l $d/log $d >/dev/null; cd $d/log && head -50 */*.txt
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -j 1 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/" | sha256sum
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk --verbose --jobs=1 --logdir=$d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/" | sha256sum
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -l $d/log $d > $d/out 2> $d/err; echo $?; wc -l < $d/out; wc -c < $d/err
+# packages given by name: those and what they need
+d=$(sh /ct/fixtures/fbulk-tree.sh) && FBULK_CHECKS=4 xbps-fbulk -l $d/log $d a | sed "s/PID: [1-9][0-9]*/PID: N/"; grep ^deps $d/calls; grep ^build $d/calls; (cd $d/log; ls *)
+d=$(sh /ct/fixtures/fbulk-tree.sh) && FBULK_CHECKS=4 xbps-fbulk -v -l $d/log $d a | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh) && FBULK_CHECKS=5 xbps-fbulk -l $d/log $d e a d b | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh) && FBULK_CHECKS=3 xbps-fbulk -l $d/log $d h h | sed "s/PID: [1-9][0-9]*/PID: N/"; cat $d/log/deps/*; (cd $d/log; ls *)
+d=$(sh /ct/fixtures/fbulk-tree.sh) && FBULK_CHECKS=2 xbps-fbulk -l $d/log $d t | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *)
+d=$(sh /ct/fixtures/fbulk-tree.sh) && FBULK_CHECKS=1 xbps-fbulk -l $d/log $d k | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *)
+d=$(sh /ct/fixtures/fbulk-tree.sh) && FBULK_CHECKS=1 xbps-fbulk -l $d/log $d f | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *)
+d=$(sh /ct/fixtures/fbulk-tree.sh) && FBULK_CHECKS=1 xbps-fbulk -l $d/log $d s | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *)
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -v -l $d/log $d loop1 self | sed "s/PID: [1-9][0-9]*/PID: N/"; echo $?; (cd $d/log; ls *)
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -l $d/log $d nosuch lnk .hidden notemplate README srcpkgs/a a/; echo $?; grep ^deps $d/calls; grep ^build $d/calls
+d=$(sh /ct/fixtures/fbulk-tree.sh) && cd $d && FBULK_CHECKS=1 xbps-fbulk -l log . -v e | sed "s/PID: [1-9][0-9]*/PID: N/"
+# a status other than 0 and 2 is a failure, 2 a skip, a signal a success
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && echo 3 > $d/rc/d && echo 255 > $d/rc/e && xbps-fbulk -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *)
+# old logs of a package that is built again
+d=$(sh /ct/fixtures/fbulk-tree.sh d f) && mkdir -p $d/log/bad $d/log/deps $d/log/skipped $d/log/good $d/log/run && for p in d f other; do for l in bad deps skipped good run; do echo old > $d/log/$l/$p.txt; done; done && xbps-fbulk -l $d/log $d >/dev/null; cd $d/log && grep -c old */*.txt
+# xbps-src that is not there, or cannot be run: status 99, at once, so
+# the order of the lines is a matter of timing
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && rm $d/xbps-src && (xbps-fbulk -l $d/log $d; echo $?) 2>&1 | sed "s/PID: [1-9][0-9]*/PID: N/; s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && rm $d/xbps-src && (xbps-fbulk -l $d/log $d | sort; cd $d/log; ls *; wc -c */*.txt) 2>&1 | sed "s/PID: [1-9][0-9]*/PID: N/; s/^\[[0-9/]*\]/[N]/; s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && chmod 644 $d/xbps-src && (xbps-fbulk -l $d/log $d | sort; cd $d/log; ls *) 2>&1 | sed "s/PID: [1-9][0-9]*/PID: N/; s/^\[[0-9/]*\]/[N]/; s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && rm $d/xbps-src && mkdir $d/xbps-src && (xbps-fbulk -l $d/log $d | sort) 2>&1 | sed "s/PID: [1-9][0-9]*/PID: N/; s/^\[[0-9/]*\]/[N]/; s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# the log directory "run" is gone: the build writes where xbps-fbulk does
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && printf "#!/bin/sh\n[ \$1 = show-build-deps ] && { rmdir $d/log/run; exit; }\necho to the log\n" > $d/xbps-src && (xbps-fbulk -l $d/log $d; echo $?; find $d/log | sort) 2>&1 | sed "s/PID: [1-9][0-9]*/PID: N/; s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# what show-build-deps prints: messages, long lines, odd names
+d=$(sh /ct/fixtures/fbulk-tree.sh a b) && printf "=> b\n=>b\n => b\nb \n b\nb\r\n./b\nb/\n../srcpkgs/b\n" > $d/deps/a && xbps-fbulk -v -l $d/log $d 2>/dev/null | sed "s/PID: [1-9][0-9]*/PID: N/" | od -c | sed -n "1,12p"
+d=$(sh /ct/fixtures/fbulk-tree.sh a "=>x") && echo "=>x" > $d/deps/a && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh a b) && printf "b\000junk\nb" > $d/deps/a && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh a b) && (printf %01022d 0; echo; printf %01023d 0; echo b; printf %01021d 0; printf "=>\nb\n") > $d/deps/a && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh a b) && printf "#!/bin/sh\n[ \$1 = show-build-deps ] || { sleep 0.3; exit 0; }\necho b >&2\nexit 7\n" > $d/xbps-src && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh a b) && printf "#!/bin/sh\n[ \$1 = show-build-deps ] || { sleep 0.3; exit 0; }\nread x && echo \$x\n" > $d/xbps-src && echo b | xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh "a b" "c;d") && FBULK_CHECKS=1 xbps-fbulk -v -l $d/log $d 2>&1 | sed "s/PID: [1-9][0-9]*/PID: N/; s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"; grep ^deps $d/calls; grep ^build $d/calls
+# a dependency that had failed before the package was looked at
+d=$(sh /ct/fixtures/fbulk-tree.sh f x g) && echo f > $d/wait/x && : > $d/now/f && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; cat $d/log/deps/g.txt; (cd $d/log; ls *)
+d=$(sh /ct/fixtures/fbulk-tree.sh d x b) && echo d > $d/wait/x && : > $d/now/d && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *)
+# the number of jobs: (int)strtol(); none is built with less than one
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j 0 -l $d/log $d; echo $?; grep ^deps $d/calls; grep ^build $d/calls; find $d/log -type f
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j -1 -l $d/log $d; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j junk -l $d/log $d; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j "" -l $d/log $d; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j 9223372036854775807 -l $d/log $d; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j 4294967296 -l $d/log $d; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j 4294967297 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j 0x1 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j 01 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j " +1x" -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j 08 -l $d/log $d; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j1 -j0 -l $d/log $d; echo $?
+# several jobs: builds start while the tree is still being read
+d=$(sh /ct/fixtures/fbulk-tree.sh d e) && xbps-fbulk -j 2 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/" | head -4; sort $d/calls
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -j 2 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/; s/^\[[0-9/]*\]/[N]/" | sort; echo $?
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -j 2 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/" | sed -n "1,/Checking self/p"
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -j 2 -l $d/log $d >/dev/null; sort $d/calls; cd $d/log; find . | sort; cat deps/*
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk --jobs 4 -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/; s/^\[[0-9/]*\]/[N]/" | sort; cd $d/log; find . | sort
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -j 1000 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/; s/^\[[0-9/]*\]/[N]/" | sort; cd $d/log; find . | sort
+d=$(sh /ct/fixtures/fbulk-tree.sh) && xbps-fbulk -j 3 -l $d/log $d | grep -c Finished; grep -c "^build" $d/calls
+# -s: the packages installed by hand, whether they have a template or not
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && n=$(xbps-query -m | wc -l) && FBULK_CHECKS=$n xbps-fbulk -s -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/; s/^\[[0-9/]*\]/[N]/" | sort; sort $d/calls; find $d/log -type f | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g" | sort
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && n=$(xbps-query -m | wc -l) && FBULK_CHECKS=$n xbps-fbulk --system -l $d/log $d d nosuch | grep -c Checking
+d=$(sh /ct/fixtures/fbulk-tree.sh d bash) && echo d > $d/deps/bash && for p in $(xbps-query -m); do echo bash > $d/deps/$(xbps-uhelper getpkgname $p); done && : > $d/deps/d && n=$(xbps-query -m | wc -l) && FBULK_CHECKS=$((n + 1)) xbps-fbulk -s -v -j1 -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/; s/^\[[0-9/]*\]/[N]/" | sort; ls $d/log/good
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && mv /var/db/xbps/pkgdb-0.38.plist /var/db/xbps/saved; xbps-fbulk -s -l $d/log $d; echo " $?"; mv /var/db/xbps/saved /var/db/xbps/pkgdb-0.38.plist
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && mv /var/db/xbps/pkgdb-0.38.plist /var/db/xbps/saved; echo "<plist version=\"1.0\"><dict><key>x</key><dict><key>pkgver</key><string>nover</string></dict></dict></plist>" > /var/db/xbps/pkgdb-0.38.plist; xbps-fbulk -s -l $d/log $d; echo " $?"; mv /var/db/xbps/saved /var/db/xbps/pkgdb-0.38.plist
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && mv /var/db/xbps/pkgdb-0.38.plist /var/db/xbps/saved; echo "<plist version=\"1.0\"><dict><key>x</key><dict><key>automatic-install</key><true/></dict><key>y</key><dict></dict></dict></plist>" > /var/db/xbps/pkgdb-0.38.plist; xbps-fbulk -s -l $d/log $d; echo " $?"; mv /var/db/xbps/saved /var/db/xbps/pkgdb-0.38.plist
+d=$(sh /ct/fixtures/fbulk-tree.sh d) && mv /var/db/xbps/pkgdb-0.38.plist /var/db/xbps/saved; echo "<plist version=\"1.0\"><dict><key>x</key><dict><key>pkgver</key><string>d-1_1</string></dict><key>_XBPS_ALTERNATIVES_</key><dict></dict></dict></plist>" > /var/db/xbps/pkgdb-0.38.plist; FBULK_CHECKS=1 xbps-fbulk -s -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; echo " $?"; mv /var/db/xbps/saved /var/db/xbps/pkgdb-0.38.plist
+xbps-query -l | wc -l

@@ -1,0 +1,4 @@
+# The directory's name is looked up as it is, and it is a pattern
+pkgname=pattern
+version=0.1
+revision=1

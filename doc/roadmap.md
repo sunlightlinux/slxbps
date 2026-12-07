@@ -9,6 +9,6 @@ needs from the ones before it.
 | 2 | fetch (HTTP/HTTPS with resume, mtime), RSA signature verification, repository sync and key import; `xbps-fetch`, `xbps-uhelper fetch` | done |
 | 3 | pkgdb write side: `xbps-pkgdb`, `xbps-alternatives`, `xbps-reconfigure` | done |
 | 4 | transactions: dependency resolution, unpack, configure, remove, obsoletes; `xbps-install`, `xbps-remove` | done |
-| 5 | builder side: `xbps-create`, `xbps-rindex`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk` | |
+| 5 | builder side: `xbps-create`, `xbps-rindex`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk` | done |
 | 6 | `xbps-uchroot`, `xbps-uunshare` | |
 | 7 | upstream's ATF/kyua suite run against the Go binaries; xbps-src building packages with them | |

@@ -1,0 +1,166 @@
+# xbps-dgraph. The first line of a graph names the build of the tool
+# that made it, which is cut after "GIT:". Roots come from
+# fixtures/dgraph-root.sh: a package database of made-up packages with a
+# property of every type, and a repository beside it.
+xbps-dgraph; echo $?
+xbps-dgraph -h; echo $?
+xbps-dgraph --help | head -3
+xbps-dgraph -h 2>&1 >/dev/null | wc -c
+# -V shows the usage and fails: the option is accepted, nothing handles it
+xbps-dgraph -V; echo $?
+xbps-dgraph --version | head -1; echo $?
+xbps-dgraph -v 2>&1 | head -2
+xbps-dgraph -q zlib 2>&1 | head -2; echo $?
+xbps-dgraph --nosuch 2>&1 | head -2
+xbps-dgraph -m; echo $?
+xbps-dgraph -f | head -1
+xbps-dgraph -R | head -1
+xbps-dgraph -fRm | head -1
+xbps-dgraph -r 2>&1 | head -2
+xbps-dgraph -C 2>&1 | head -2
+xbps-dgraph -c 2>&1 | head -2
+xbps-dgraph --graph-config 2>&1 | head -2
+xbps-dgraph --me zlib 2>&1 | head -2
+xbps-dgraph --r zlib 2>&1 | head -2
+xbps-dgraph --re zlib | sed 1d | sha256sum
+xbps-dgraph --debug=1 zlib 2>&1 | head -2
+xbps-dgraph -h zlib | head -1
+xbps-dgraph zlib -h | head -1
+# the configuration file
+t=$(mktemp -d) && cd $t && xbps-dgraph -g; echo $?; ls -A; cat xbps-dgraph.conf; stat -c %a xbps-dgraph.conf
+t=$(mktemp -d) && cd $t && (umask 077; xbps-dgraph --gen-config); stat -c %a xbps-dgraph.conf
+t=$(mktemp -d) && cd $t && echo old > xbps-dgraph.conf && xbps-dgraph -g zlib nosuch; sha256sum < xbps-dgraph.conf
+t=$(mktemp -d) && cd $t && xbps-dgraph zlib -f -g -q | head -3; ls -A
+t=$(mktemp -d) && cd $t && xbps-dgraph -q -g 2>&1 | head -2; ls -A
+t=$(mktemp -d) && cd $t && xbps-dgraph -g -g -h; ls -A
+t=$(mktemp -d) && cd $t && xbps-dgraph -h -g | head -1; ls -A
+t=$(mktemp -d) && cd $t && mkdir xbps-dgraph.conf && xbps-dgraph -g; echo $?
+t=$(mktemp -d) && cd $t && chmod 755 . && setpriv --reuid=65534 --regid=65534 --clear-groups xbps-dgraph -g; echo $?; ls -A
+t=$(mktemp -d) && cd $t && xbps-dgraph -g | cat; echo $?
+t=$(mktemp -d) && cd $t && xbps-dgraph -g >/dev/null && xbps-dgraph zlib | sed "1s/GIT: .*/GIT/" | head -8
+t=$(mktemp -d) && cd $t && xbps-dgraph -g >/dev/null && sed -i "s/yellowgreen/red/; s/darksalmon/blue/; s/LR/TB/; s/vee/normal/; s/ellipse/box/" xbps-dgraph.conf && xbps-dgraph zlib | sed "1s/GIT: .*/GIT/" | head -12
+t=$(mktemp -d) && cd $t && xbps-dgraph -g >/dev/null && sed -i "s/yellowgreen/red/; s/darksalmon/blue/; s/LR/TB/; s/vee/normal/; s/ellipse/box/" xbps-dgraph.conf && xbps-dgraph -f bash | sed "1s/GIT: .*/GIT/" | head -8
+t=$(mktemp -d) && cd $t && xbps-dgraph -g >/dev/null && mv xbps-dgraph.conf c && sed -i "s/yellowgreen/red/" c && xbps-dgraph -c c zlib | sed 1d | sha256sum; xbps-dgraph --graph-config $t/c zlib | sed 1d | sha256sum; xbps-dgraph --graph-config=c zlib | sed 1d | sha256sum; xbps-dgraph zlib | sed 1d | sha256sum
+t=$(mktemp -d) && cd $t && xbps-dgraph -g >/dev/null && gzip xbps-dgraph.conf && xbps-dgraph -c xbps-dgraph.conf.gz zlib | sed 1d | sha256sum
+xbps-dgraph -c /nonexistent zlib | sed 1d | sha256sum
+xbps-dgraph -c "" zlib | sed 1d | sha256sum
+t=$(mktemp -d) && cd $t && echo garbage > c && xbps-dgraph -c c zlib; echo $?
+t=$(mktemp -d) && cd $t && : > c && xbps-dgraph -c c zlib; echo $?
+t=$(mktemp -d) && cd $t && xbps-dgraph -c $t zlib 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+t=$(mktemp -d) && cd $t && xbps-dgraph -c /etc/passwd/x zlib; echo $?
+t=$(mktemp -d) && cd $t && echo "<plist version=\"1.0\"><array></array></plist>" > c && xbps-dgraph -c c zlib; echo $?
+t=$(mktemp -d) && cd $t && echo "<plist version=\"1.0\"><dict><key>a</key></dict></plist>" > c && xbps-dgraph -c c zlib; echo $?
+t=$(mktemp -d) && cd $t && echo garbage | gzip > c && xbps-dgraph -c c zlib; echo $?
+t=$(mktemp -d) && cd $t && chmod 755 . && xbps-dgraph -g >/dev/null && chmod 600 xbps-dgraph.conf && setpriv --reuid=65534 --regid=65534 --clear-groups xbps-dgraph zlib; echo $?
+# the file is read before the package is looked for, and after the options
+t=$(mktemp -d) && cd $t && echo garbage > c && xbps-dgraph -c c nosuch; echo $?
+t=$(mktemp -d) && cd $t && echo garbage > c && xbps-dgraph -c c -q 2>&1 | head -2
+# configurations that lack what the graph asks them for
+t=$(mktemp -d) && cd $t && echo "<plist version=\"1.0\"><dict></dict></plist>" > c && xbps-dgraph -c c which | sed "1s/GIT: .*/GIT/" | head -14
+t=$(mktemp -d) && cd $t && echo "<plist version=\"1.0\"><dict></dict></plist>" > c && xbps-dgraph -c c -f which | sed "1s/GIT: .*/GIT/"
+t=$(mktemp -d) && cd $t && echo "<plist version=\"1.0\"><dict><key>node-sub</key><dict><key>style</key><string>dotted</string></dict><key>graph</key><string>x</string><key>edge</key><dict><key>a</key><integer>1</integer><key>b</key><true/><key>c</key><string>s</string></dict><key>node</key><dict><key>only</key><string>one</string></dict><key>other</key><dict><key>x</key><string>y</string></dict></dict></plist>" > c && xbps-dgraph -c c which | sed "1s/GIT: .*/GIT/" | head -14
+t=$(mktemp -d) && cd $t && echo "<plist version=\"1.0\"><dict><key>node-sub</key><dict><key>fillcolor</key><string>pink</string><key>main-style</key><string>bold</string></dict></dict></plist>" > c && xbps-dgraph -c c which | sed "1s/GIT: .*/GIT/" | head -14
+t=$(mktemp -d) && cd $t && echo "<plist version=\"1.0\"><dict><key>node-sub</key><dict><key>main-fillcolor</key><string>pink</string><key>style</key><integer>3</integer></dict></dict></plist>" > c && xbps-dgraph -c c which | sed "1s/GIT: .*/GIT/" | head -14
+t=$(mktemp -d) && cd $t && echo "<plist version=\"1.0\"><dict><key>node-sub</key><array><string>x</string></array><key>graph</key><dict><key>a-b</key><string>\"q\"</string></dict></dict></plist>" > c && xbps-dgraph -c c which | sed "1s/GIT: .*/GIT/" | head -14
+# the installed system and its repository
+xbps-dgraph zlib | sed "1s/GIT: .*/GIT/"
+xbps-dgraph -m zlib | sed 1d | sha256sum
+xbps-dgraph --metadata bash | sed "1s/GIT: .*/GIT/"
+xbps-dgraph zlib bash | sed 1d | sha256sum
+xbps-dgraph "zlib>=1" | sed "1s/GIT: .*/GIT/" | head -4
+xbps-dgraph "zlib<1"; echo $?
+xbps-dgraph $(xbps-query -p pkgver zlib) | sed 1d | sha256sum
+xbps-dgraph zlib-0; echo $?
+xbps-dgraph nosuchpkg; echo $?
+xbps-dgraph ""; echo $?
+xbps-dgraph -f nosuchpkg; echo $?
+xbps-dgraph -R nosuchpkg; echo $?
+xbps-dgraph -fR nosuchpkg; echo $?
+xbps-dgraph -f zlib | sed "1s/GIT: .*/GIT/"
+xbps-dgraph --fulldeptree bash | sed "1s/GIT: .*/GIT/"
+xbps-dgraph -f xbps | sed "1s/GIT: .*/GIT/"
+xbps-dgraph -f base-container | sed 1d | sha256sum
+xbps-dgraph -f base-container | sed 1d | head -40
+xbps-dgraph -mf util-linux | sed 1d | sha256sum
+xbps-dgraph -R zlib | sed "1s/GIT: .*/GIT/"
+xbps-dgraph --repository which | sed 1d | sha256sum
+xbps-dgraph -R git | sed 1d | sha256sum
+xbps-dgraph -fR zlib | sed "1s/GIT: .*/GIT/"
+xbps-dgraph -fR git | sed "1s/GIT: .*/GIT/"
+xbps-dgraph -f -R xbps | sed 1d | sha256sum
+xbps-dgraph -fR base-system | sed 1d | sha256sum
+xbps-dgraph -fR base-system | sed 1d | head -60
+xbps-dgraph -R "git>=2" | sed 1d | head -6
+xbps-dgraph -fR awk | sed 1d
+xbps-dgraph -R awk; echo $?
+xbps-dgraph -r /nonexistent zlib; echo $?
+xbps-dgraph --rootdir /nonexistent -f zlib; echo $?
+xbps-dgraph --rootdir=/ -f zlib | sed 1d | sha256sum
+xbps-dgraph -r /nonexistent -R zlib; echo $?
+xbps-dgraph -C /nonexistent zlib | sed 1d | sha256sum
+xbps-dgraph -C /nonexistent -R zlib | sed 1d | sha256sum
+t=$(mktemp -d) && echo repository=/repo > $t/r.conf && xbps-dgraph -C $t -R zlib | sed 1d | grep -A2 "> repository"
+t=$(mktemp -d) && echo repository=/repo > $t/r.conf && xbps-dgraph --config=$t -fR zlib | sed 1d
+t=$(mktemp -d) && echo repository=/repo > $t/r.conf && xbps-dgraph --config $t -R bash | sed 1d | grep -A2 "> repository"
+xbps-dgraph -d zlib 2>&1 >/dev/null | grep -v "DEBUG. XBPS:"
+xbps-dgraph --debug -f zlib 2>&1 | sed "s/GIT: .*/GIT/"
+xbps-dgraph -d -R nosuchpkg 2>&1 | grep -v "DEBUG. XBPS:" | tail -4
+# output through a pipe, to a file, to nothing
+xbps-dgraph zlib > out; echo $?; sed 1d out | sha256sum
+xbps-dgraph zlib >/dev/null; echo $?
+xbps-dgraph zlib | head -1 | cut -c1-40
+# made-up packages: every type of property
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d app | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d app-1.0_1 | sed 1d | sha256sum; xbps-dgraph -r $d "app>=1" | sed 1d | sha256sum; xbps-dgraph -r $d "app>2"; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d base | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d prov | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d tool | sed "1s/GIT: .*/GIT/" | sed -n "/requiredby/,\$p"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d cyc-a | sed "1s/GIT: .*/GIT/" | sed -n "/requiredby/,\$p"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d virt; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && cd $d && xbps-dgraph -r . app | sed 1d | sha256sum; cd var && xbps-dgraph -r .. app | sed 1d | sha256sum
+d=$(sh /ct/fixtures/dgraph-root.sh) && echo "<plist version=\"1.0\"><dict><key>node-sub</key><dict><key>fillcolor</key><string>pink</string></dict></dict></plist>" > $d/c && xbps-dgraph -r $d -c $d/c app | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && echo "<plist version=\"1.0\"><dict><key>node-sub</key><dict><key>style</key><string>bold</string></dict></dict></plist>" > $d/c && xbps-dgraph -r $d -c $d/c app | sed "1s/GIT: .*/GIT/"
+# dependency trees
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f app | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f base | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f libfoo | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f prov | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f multi | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f broken | sed "1s/GIT: .*/GIT/"; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f cyc-a | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f cyc-b | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f virt; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -f app libfoo | sed 1d | sha256sum
+# the repository of the root
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -R rapp | sed "1s/GIT: .*/GIT/; s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g" | grep -v -A2 "sha256\|build_date\|filename_size\|installed_size" | grep -v "^--"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -R base | sed -n "/requiredby/,\$p" | grep -v -A2 "sha256\|build_date\|filename_size\|installed_size" | grep -v "^--"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -R prov | sed -n "/provides/,/requiredby/p" | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR rapp | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR libfoo | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR prov | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR newer | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR base | sed "1s/GIT: .*/GIT/"
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR "rapp>=1" | sed 1d | sha256sum
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR -M rapp | sed 1d | sha256sum
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d --memory-sync -R base | sed -n "/requiredby/,\$p" | sha256sum
+# a package of the repository only, one of the database only
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d rapp; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -R app; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -R virt; echo $?
+# a dependency that is nowhere: the graph stops where it was, the
+# message has a line break of its own
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR rbroken | sed "1s/GIT: .*/GIT/"; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR rbroken 2>&1 >/dev/null | od -c | head -5
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -fR rbroken >/dev/null; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -R rbroken | grep -A2 "run_depends ->"
+# no repository at all
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -C /nonexistent -R base; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -C /nonexistent -fR base; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && rm $d/repo/*-repodata && xbps-dgraph -r $d -R base; echo $?
+d=$(sh /ct/fixtures/dgraph-root.sh) && xbps-dgraph -r $d -C /nonexistent -f app | sed 1d | sha256sum
+# a database that is not there, or not one
+d=$(mktemp -d) && xbps-dgraph -r $d zlib; echo $?
+d=$(mktemp -d) && xbps-dgraph -r $d -f zlib; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db/xbps && echo "<plist version=\"1.0\"><dict></dict></plist>" > $d/var/db/xbps/pkgdb-0.38.plist && xbps-dgraph -r $d zlib; echo $?
+# libxbps cannot start
+t=$(mktemp -d) && cd $t && rmdir $t && xbps-dgraph -r rel zlib; echo $?

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>architecture</key>
+	<string>noarch</string>
+	<key>conf_files</key>
+	<array>
+		<string>/etc/tool.conf</string>
+	</array>
+	<key>homepage</key>
+	<string>http://example.org</string>
+	<key>installed_size</key>
+	<integer>19</integer>
+	<key>license</key>
+	<string>MIT</string>
+	<key>maintainer</key>
+	<string>Maint &lt;m@example.org&gt;</string>
+	<key>pkgname</key>
+	<string>tool</string>
+	<key>pkgver</key>
+	<string>tool-1.0_1</string>
+	<key>run_depends</key>
+	<array>
+		<string>dep&gt;=1</string>
+	</array>
+	<key>short_desc</key>
+	<string>A tool</string>
+	<key>version</key>
+	<string>1.0_1</string>
+</dict>
+</plist>

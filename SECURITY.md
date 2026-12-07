@@ -101,10 +101,30 @@ the tool is, in the root directory, as the C tool does.
 A local repository (a directory) is trusted as the file system is:
 whoever can write the directory can write its index and so the hashes.
 
+### Building and signing
+
+`xbps-rindex` reads the private key given with `--privkey` (by default
+`~/.ssh/id_rsa`) and takes its passphrase from `XBPS_PASSPHRASE` or,
+without it, from the terminal with echo off. Neither the key, the
+passphrase nor anything parsed from the key file is printed or logged:
+every failure is the one message "failed to read the RSA privkey".
+Signatures are RSASSA-PKCS1-v1_5 over SHA-256, as upstream. Keys of any
+size are accepted, as OpenSSL accepts them, so a signature is as strong
+as the key chosen. Repository data is written to a temporary file (mode
+0600) beside the target, set to 0664 and renamed over it, under an
+exclusive lock that the C `xbps-rindex` honours too. `xbps-create`
+archives symbolic links as links and does not follow them.
+
+The keys under `tests/container/fixtures/keys` are test keys made for
+the suite, with the passphrase written next to them. They sign nothing
+else.
+
 ### What has not been done
 
 `xbps-install` and `xbps-remove` are compared with the C tools on
 made-up packages and with upstream's 295 shell tests, in containers.
+No package of a real repository has been built or signed with
+`xbps-create` and `xbps-rindex` yet.
 They have not yet installed a real system, and have not been reviewed
 by anybody outside the project. Until a release says otherwise, use
 them on a root directory given with `-r`.

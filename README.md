@@ -12,7 +12,7 @@ files on disk.
 | Project | Details |
 |---|---|
 | **Latest release** | none yet |
-| **Progress** | phases 1 to 4 of 7 done: reading, downloading and verifying, the package database's write side, and transactions (`xbps-install`, `xbps-remove`); phase 5 (the builder's tools) is next; 9 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
+| **Progress** | phases 1 to 5 of 7 done: reading, downloading and verifying, the package database's write side, transactions (`xbps-install`, `xbps-remove`), and the builder's tools (`xbps-create`, `xbps-rindex`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`); phase 6 (`xbps-uchroot`, `xbps-uunshare`) is next; 14 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
 | **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
@@ -25,9 +25,8 @@ repositories, its scripts and `xbps-src` should not be able to tell
 which implementation they are talking to. Every ported command is
 compared with the C one, on stdout, stderr and exit status.
 
-**Not there yet:** the tools that build packages and repositories
-(`xbps-create`, `xbps-rindex` and the rest of phase 5) and the two
-chroot helpers. `xbps-install` and `xbps-remove` are ported and compared
+**Not there yet:** the two chroot helpers, `xbps-uchroot` and
+`xbps-uunshare`. `xbps-install` and `xbps-remove` are ported and compared
 with the C ones on what they print and on every file they leave, but
 they are new and unreleased: try them on a root directory given with
 `-r`, not yet on the system you depend on
@@ -71,7 +70,12 @@ all three are upstream's files, unmodified.
 | `xbps-reconfigure` | complete: one package, its dependencies (`-x`, `--fulldeptree`), or all (`-a`, `-i`); runs the packages' INSTALL scripts, chrooted when the root directory has a shell |
 | `xbps-install` | complete: install, update (`-u`), reinstall (`-f`), sync (`-S`) with key import, download only (`-D`), unpack only (`-U`), dry run (`-n`), `-I`, `-A`, `--reproducible`, `--staging`; signatures and hashes checked before anything is unpacked |
 | `xbps-remove` | complete: packages, recursively (`-R`), orphans (`-o`), forced (`-f`, `-F`), dry run, cleaning the cache (`-O`) |
-| `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
+| `xbps-create` | complete: every option and compression; with `--compression none` the package is the C tool's byte for byte |
+| `xbps-rindex` | complete: add (`-a`), clean (`-c`), remove obsoletes (`-r`), sign the repository (`-s`) and packages (`-S`); the index and the signatures are the C tool's byte for byte; the same repository lock |
+| `xbps-checkvers` | complete: every option and output format, the template reader, the cache file |
+| `xbps-dgraph` | complete: the configuration file, graphs of the package database and of repositories, `--fulldeptree` |
+| `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
+| `xbps-uchroot`, `xbps-uunshare` | not started |
 
 ## Quick start
 
@@ -108,9 +112,10 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Signatures** | a repository's key is stored only after the user is shown its fingerprint and agrees; a binary package is verified against its `.sig2` with that stored key, failing closed; `xbps-install` verifies every package of a transaction before it unpacks the first |
 | **Transactions** | dependency resolution with virtual packages, `replaces`, `conflicts`, shared-library and reverse-dependency checks, file conflicts between packages, obsolete files, held and repository-locked packages, the self-update of `xbps` first; disk space |
 | **Unpacking** | libarchive's secure extraction rules in Go: no `..`, no absolute paths, a symlink on the way is replaced and never followed; configuration files kept, replaced or installed as `.new-<version>` by the three-way hash rule; `preserve`, `noextract`, `keepconf` |
+| **Building** | binary packages written as libarchive writes them (pax restricted, the five compressions); repository indexes; RSA signatures over SHA-256 with keys in the traditional, PKCS#8 and encrypted forms OpenSSL reads |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 
-Not implemented: `ftp://`, the builder's tools and the chroot helpers. [doc/roadmap.md](doc/roadmap.md)
+Not implemented: `ftp://` and the chroot helpers. [doc/roadmap.md](doc/roadmap.md)
 has the order they come in.
 
 ## Architecture
@@ -157,8 +162,8 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 71 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 747 cases, each run with the C xbps and with slxbps
+go test ./...                             # 91 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 1441 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
