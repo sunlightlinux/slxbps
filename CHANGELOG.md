@@ -94,6 +94,9 @@ All notable changes to slxbps are documented here. Format follows
   unable to fork without exec.
 - `tests/container`: cases that need a privileged container
   (`PRIVILEGED=1`, `cases/*.pcases`).
+- `Makefile`: `make`, `make check`, `make compare`, and `make install`
+  with the layout of upstream's (binaries, manual pages, completions,
+  configuration and the repository key).
 - `file:` URLs and bare absolute paths in downloads (`xbps-fetch`,
   `xbps-uhelper fetch`), with libfetch's rules for them.
 - `tests/upstream`: upstream's 295 shell tests, run in the reference

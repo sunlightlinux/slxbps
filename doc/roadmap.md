@@ -11,4 +11,4 @@ needs from the ones before it.
 | 4 | transactions: dependency resolution, unpack, configure, remove, obsoletes; `xbps-install`, `xbps-remove` | done |
 | 5 | builder side: `xbps-create`, `xbps-rindex`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk` | done |
 | 6 | `xbps-uchroot`, `xbps-uunshare` | done |
-| 7 | upstream's ATF/kyua suite run against the Go binaries; xbps-src building packages with them | the suite: done, 295 tests end the same way with all 16 tools the Go ones; xbps-src: not yet |
+| 7 | upstream's ATF/kyua suite run against the Go binaries; xbps-src building packages with them | done: the 295 tests end the same way with all 16 tools the Go ones; `xbps-src` bootstrapped a masterdir from Void's repository and built `xbps-triggers` and `zlib` with the Go tools as the host's xbps (inside the masterdir it runs the xbps installed there, the C one, until slxbps is packaged) |

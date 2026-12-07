@@ -15,3 +15,6 @@ core.[0-9]*
 # the repo root otherwise. A dev binary; neither copy belongs in a commit.
 /stats
 /tools/stats/stats
+
+# make builds here.
+/_build/

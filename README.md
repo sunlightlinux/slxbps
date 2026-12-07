@@ -12,7 +12,7 @@ files on disk.
 | Project | Details |
 |---|---|
 | **Latest release** | none yet |
-| **Progress** | phases 1 to 6 of 7 done: all 16 tools are ported; of phase 7, upstream's shell tests pass with the Go tools as they do with the C ones, and `xbps-src` building packages with them is what remains — see [doc/roadmap.md](doc/roadmap.md) |
+| **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, and `xbps-src` builds packages with them as the host's xbps; no release yet — see [doc/roadmap.md](doc/roadmap.md) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
 | **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
@@ -26,7 +26,7 @@ which implementation they are talking to. Every ported command is
 compared with the C one, on stdout, stderr and exit status.
 
 **Not there yet:** a release, and use on real systems. Every tool is
-ported; none has been used outside the test containers.
+ported; none has been used outside containers.
 `xbps-install` and `xbps-remove` are compared with the C ones on what
 they print and on every file they leave, but they are new: try them on
 a root directory given with `-r`, not yet on the system you depend on
@@ -80,17 +80,39 @@ all three are upstream's files, unmodified.
 
 ## Quick start
 
-On a system that has xbps, with the binaries built into the current
-directory:
+```bash
+make                                # the 16 tools, static, in _build/bin
+make install DESTDIR=/tmp/slxbps    # upstream's layout: binaries, man pages, completions, data
+export PATH=$PWD/_build/bin:$PATH
+```
+
+On a system that has xbps, reading it:
 
 ```bash
-./xbps-query -l                    # installed packages
-./xbps-query -Rs zlib              # search the repositories
-./xbps-query -R -x xbps            # dependencies of a package
-./xbps-query -o /usr/bin/xbps-query
-./xbps-uhelper cmpver 1.0_1 1.0_2  # exit status 255: the first is older
-./xbps-digest README.md
-./xbps-fetch -s https://example.org/file.tar.gz   # download, resume, print the SHA-256
+xbps-query -l                      # installed packages
+xbps-query -Rs zlib                # search the repositories
+xbps-query -R -x xbps              # dependencies of a package
+xbps-uhelper cmpver 1.0_1 1.0_2    # exit status 255: the first is older
+xbps-fetch -s https://example.org/file.tar.gz   # download, resume, print the SHA-256
+```
+
+Installing, into a directory of its own rather than the running system:
+
+```bash
+mkdir -p /tmp/root/var/db/xbps/keys
+cp data/*.plist /tmp/root/var/db/xbps/keys/      # the key of Void's repositories
+xbps-install -r /tmp/root -R https://repo-default.voidlinux.org/current -S base-files
+xbps-query -r /tmp/root -l
+xbps-remove -r /tmp/root -R base-files
+```
+
+Building a package and a repository, and installing from it:
+
+```bash
+mkdir -p dest/usr/bin && cp _build/bin/xbps-digest dest/usr/bin/
+xbps-create -A x86_64 -n hello-1.0_1 -s "An example" dest
+xbps-rindex -a $PWD/hello-1.0_1.x86_64.xbps
+xbps-install -r /tmp/root -R $PWD hello
 ```
 
 They read `/etc/xbps.d`, `/usr/share/xbps.d` and `/var/db/xbps` as the
@@ -133,18 +155,30 @@ to the C one it stands for:
 * **errno values as results** where upstream returns them, because the
   tools hand them to the shell as exit status
 * **no cgo**: the tools are static binaries
+* **a transaction** is upstream's: what the user asked for goes into a
+  dictionary (`transaction.go`), dependencies are added
+  (`transaction_deps.go`), `TransactionPrepare` checks replaces, reverse
+  dependencies, conflicts, shared libraries and files and collects what
+  becomes obsolete (`transaction_prepare.go`, `transaction_files.go`),
+  and `TransactionCommit` downloads, verifies, runs the scripts,
+  unpacks, registers and configures (`transaction_commit.go`,
+  `package_unpack.go`, `extract.go`)
 
 ```
-cmd/              4 binaries, named as upstream names them
+cmd/              16 binaries, named as upstream names them
 pkg/plist/        proplib: object model, XML reader and writer
-pkg/xbps/         libxbps: configuration, pkgdb, repositories, versions, archives
-internal/         getopt_long, fnmatch, terminal helpers
+pkg/xbps/         libxbps: configuration, pkgdb, repositories, versions, archives,
+                  downloads, signatures, transactions, unpacking, scripts
+internal/         what the tools share and libxbps does not have: getopt_long,
+                  fnmatch, C's stdio buffering, syslog(3), execvp(3), the
+                  transaction's questions and tables (txn)
 completions/      bash and zsh completions (upstream's)
 data/             xbps.conf, repository configuration and key (upstream's)
-doc/man/          6 man pages (upstream's)
+doc/man/          18 man pages (upstream's)
 demo/             the Go tools in a Void container, interactively
+Makefile          build, check, and upstream's install layout
 lib/              reserved for a C-ABI libxbps
-tests/            unit tests beside the code; container and fuzz suites
+tests/            unit tests beside the code; container, upstream and fuzz suites
 tools/stats/      the counts quoted in the documentation
 ```
 
@@ -154,11 +188,11 @@ tools/stats/      the counts quoted in the documentation
 |---|---|
 | [doc/roadmap.md](doc/roadmap.md) | The seven phases and where the port is |
 | [doc/divergences.md](doc/divergences.md) | Every place slxbps knowingly differs from the C xbps, and why |
-| [doc/man/](doc/man) | 6 man pages — the ported tools, xbps.d(5) and xbps(7) |
+| [doc/man/](doc/man) | 18 man pages — the tools, xbps.d(5) and xbps(7) |
 | [STABILITY.md](STABILITY.md) | What "drop-in" commits to, and when a difference is allowed |
 | [CHANGELOG.md](CHANGELOG.md) | What changed |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to build, test and port a tool |
-| [SECURITY.md](SECURITY.md) | How to report a vulnerability; the known gap |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability; how trust is decided, what unpacking refuses, the setuid tool, and what has not been done |
 
 ## Testing
 

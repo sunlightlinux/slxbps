@@ -53,8 +53,8 @@ replacement cannot have options the original lacks.
 ```bash
 git clone https://github.com/sunlightlinux/slxbps.git
 cd slxbps
-go build ./...
-go test ./...
+make          # or: go build ./...
+make check    # go vet, go test -race
 ```
 
 ### Testing
@@ -82,11 +82,16 @@ go test ./...
 - `pkg/plist/` - proplib: object model and XML format
 - `pkg/xbps/` - libxbps
 - `internal/` - `getopt` (GNU getopt_long, with glibc's diagnostics),
-  `fnmatch` (POSIX fnmatch), `term`
+  `fnmatch` (POSIX fnmatch), `term`, `cstdio` (C's buffered stdout),
+  `csyslog`, `cproc` (execvp, signals), `cpath`, `ccrash`, `fetchcb`
+  (the download progress lines), `txn` (what xbps-install and
+  xbps-remove share)
 - `completions/`, `data/`, `doc/man/` - what the package installs
   besides binaries; upstream's files, unmodified
 - `doc/` - [roadmap](doc/roadmap.md), [divergences](doc/divergences.md)
-- `tests/container/` - comparison with the C xbps
+- `tests/container/` - comparison with the C xbps; `tools/` are the
+  helper programs its cases use
+- `tests/upstream/` - upstream's shell tests and their runner
 - `tests/fuzz/` - fuzz targets
 - `demo/` - the Go tools in a Void container, interactively
 - `tools/stats/` - counts for the documentation

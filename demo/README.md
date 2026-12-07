@@ -1,8 +1,7 @@
 # Demo
 
 A shell in a stock Void Linux container with the Go tools first in
-`PATH`, so that `xbps-query` and friends are slxbps and everything not
-ported yet is still the C xbps. The C versions of the ported tools stay
+`PATH`, so that `xbps-query` and friends are slxbps. The C tools stay
 reachable under `/ref` for side-by-side runs.
 
 ```bash
