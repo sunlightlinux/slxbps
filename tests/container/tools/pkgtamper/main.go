@@ -12,6 +12,9 @@
 //	hardlink-symlink  a symlink ./usr/share/t/lnk and a hard link to it
 //	abslink           a hard link ./usr/share/t/abs to ARG
 //	noprefix          a regular file usr/share/t/a.txt
+//	oddtype           a member ./usr/share/t/odd of type 'Z', with data
+//	global            a pax global header and a regular file
+//	                  ./usr/share/t/after
 //
 // With VARIANT index-script, IN is a repository's repodata and OUT the
 // same with ARG as the install-script of every package in its index.
@@ -102,6 +105,15 @@ func main() {
 		add(&tar.Header{Name: "./usr/share/t/abs", Typeflag: tar.TypeLink, Linkname: arg}, "")
 	case "noprefix":
 		add(&tar.Header{Name: "usr/share/t/a.txt", Typeflag: tar.TypeReg, Mode: 0o644}, "data\n")
+	case "oddtype":
+		h := &tar.Header{Name: "./usr/share/t/odd", Typeflag: 'Z', Mode: 0o644, ModTime: when, Format: tar.FormatUSTAR, Size: 5}
+		die(tw.WriteHeader(h))
+		_, err := io.WriteString(tw, "data\n")
+		die(err)
+	case "global":
+		die(tw.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header",
+			PAXRecords: map[string]string{"comment": "x"}, Format: tar.FormatPAX}))
+		add(&tar.Header{Name: "./usr/share/t/after", Typeflag: tar.TypeReg, Mode: 0o644}, "data\n")
 	default:
 		die(fmt.Errorf("unknown variant %q", variant))
 	}

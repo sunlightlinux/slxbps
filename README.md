@@ -197,8 +197,8 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 97 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 1558 cases, each run with the C xbps and with slxbps
+go test ./...                             # 98 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 1560 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
 ./tests/real/run.sh                       # 135 real packages installed with both: the two roots must be the same

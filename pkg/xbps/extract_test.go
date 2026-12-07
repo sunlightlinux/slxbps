@@ -2,6 +2,8 @@ package xbps
 
 import (
 	"archive/tar"
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -370,4 +372,26 @@ func FuzzExtractEntry(f *testing.F) {
 			t.Fatalf("the file outside was written after %q -> %q (type %c): %q", name, linkname, typ, b)
 		}
 	})
+}
+
+// A pax global header is read past, as libarchive does.
+func TestArchiveSkipsGlobalHeader(t *testing.T) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	tw.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header",
+		PAXRecords: map[string]string{"comment": "x"}, Format: tar.FormatPAX})
+	tw.WriteHeader(&tar.Header{Name: "./a", Mode: 0o644, Size: 1})
+	tw.Write([]byte("x"))
+	tw.Close()
+	ar, err := NewArchive(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hdr, err := ar.Next()
+	if err != nil || hdr.Name != "./a" {
+		t.Fatalf("first member: %v, %v", hdr, err)
+	}
+	if _, err := ar.Next(); err != io.EOF {
+		t.Fatalf("after the last member: %v", err)
+	}
 }

@@ -14,6 +14,8 @@ All notable changes to slxbps are documented here. Format follows
   refused.
 
 ### Fixed
+- A pax global header in a package or an index is read past, as
+  libarchive does; it was reported as an invalid member.
 - HTTP requests carry the headers libfetch sends: `User-Agent:
   xbps/2.0` (or `HTTP_USER_AGENT`), `Accept: */*`, `Referer` from
   `HTTP_REFERER`, and no `Accept-Encoding`. Void's mirrors answered

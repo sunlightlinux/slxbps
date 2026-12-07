@@ -44,6 +44,17 @@ func (a *Archive) Close() error {
 	return first
 }
 
+// Next is the next member. A pax global header is not one: libarchive
+// reads it as attributes and goes on, where archive/tar hands it over.
+func (a *Archive) Next() (*tar.Header, error) {
+	for {
+		hdr, err := a.Reader.Next()
+		if err != nil || hdr.Typeflag != tar.TypeXGlobalHeader {
+			return hdr, err
+		}
+	}
+}
+
 type closerFunc func()
 
 func (f closerFunc) Close() error { f(); return nil }
