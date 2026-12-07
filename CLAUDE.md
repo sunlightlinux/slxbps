@@ -107,5 +107,10 @@ The test: every changed line should trace directly to the user's request.
 - `go run ./tools/stats` — the counts, before writing one into a
   document.
 
+**Keep the progress current.** A change that ports a tool or finishes a
+piece of a phase updates, in the same commit: the **Progress** row and
+the table of binaries in README.md, the State column of
+[doc/roadmap.md](doc/roadmap.md), and CHANGELOG.md.
+
 Strong success criteria let you loop independently. Weak criteria
 ("make it work") require constant clarification.
