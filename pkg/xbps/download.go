@@ -240,7 +240,7 @@ func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time
 	if err != nil {
 		return nil, nil, 0, -1, fmt.Errorf("%w: %v", syscall.EINVAL, err)
 	}
-	req.Header.Set("User-Agent", "xbps/"+UpstreamVersion+" ("+Revision+")")
+	setRequestHeaders(req)
 	if offset > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
 	}

@@ -38,3 +38,10 @@ cd $(mktemp -d) && echo x > src && xbps-uhelper fetch file://$PWD/src 2>&1 | sed
 cd $(mktemp -d) && mkdir r && echo x > r/f && xbps-fetch -o h "file://$PWD/r/f?x=1" >/dev/null 2>&1; echo $?; xbps-fetch -o i "file://$PWD/r/f#frag" >/dev/null 2>&1; echo $?; xbps-fetch -o j "file://$PWD/r/%66" >/dev/null 2>&1; echo $?; xbps-fetch -o k "file://$PWD/r/%6" >/dev/null 2>&1; echo $?; ls -A
 cd $(mktemp -d) && mkdir r && echo x > r/f && xbps-fetch $PWD/r/f 2>&1 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g' | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; ls -A
 cd $(mktemp -d) && mkdir r && echo x > r/f && xbps-fetch r/f file:r/f file:/$PWD/r/f 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"; ls -A
+# the request: what a server sees. Mirrors tell xbps from other clients by it
+d=$(sh /ct/fixtures/http-headers.sh) && cd $d && xbps-fetch -o out $(cat url)/file >/dev/null 2>&1; echo $?; cat log
+d=$(sh /ct/fixtures/http-headers.sh) && cd $d && HTTP_USER_AGENT="mine/1.0" xbps-fetch -o out $(cat url)/file >/dev/null 2>&1; HTTP_USER_AGENT= xbps-fetch -o out2 $(cat url)/file >/dev/null 2>&1; cat log
+d=$(sh /ct/fixtures/http-headers.sh) && cd $d && HTTP_REFERER=auto xbps-fetch -o out $(cat url)/file >/dev/null 2>&1; HTTP_REFERER=http://example.org/x xbps-fetch -o out2 "$(cat url)/file?a=b" >/dev/null 2>&1; HTTP_REFERER= xbps-fetch -o out3 $(cat url)/file >/dev/null 2>&1; cat log
+d=$(sh /ct/fixtures/http-headers.sh) && cd $d && head -c 3 file > out.part && xbps-fetch -o out $(cat url)/file >/dev/null 2>&1; cat log
+d=$(sh /ct/fixtures/http-headers.sh) && cd $d && touch -d @1700000000 file && xbps-fetch $(cat url)/file >/dev/null 2>&1; mkdir w && cd w && cp -p ../file . && (xbps-fetch $(cat ../url)/file 2>&1; echo $?; cat ../log) | sed "s/127.0.0.1:[0-9]*/HOST/"
+d=$(sh /ct/fixtures/http-headers.sh) && cd $d && mkdir w && cd w && xbps-uhelper fetch $(cat ../url)/file >/dev/null 2>&1; echo $?; cat ../log

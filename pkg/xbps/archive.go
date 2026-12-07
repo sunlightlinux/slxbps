@@ -101,7 +101,34 @@ var httpClient = &http.Client{
 		ResponseHeaderTimeout: 30 * time.Second,
 		TLSHandshakeTimeout:   30 * time.Second,
 		ForceAttemptHTTP2:     true,
+		// libfetch asks for no content encoding; the Go transport
+		// would ask for gzip and undo it.
+		DisableCompression: true,
 	},
+}
+
+// libfetchVer is _LIBFETCH_VER, the User-Agent of every xbps.
+const libfetchVer = "xbps/2.0"
+
+// setRequestHeaders gives req the headers libfetch's http_request()
+// sends: mirrors tell xbps from other clients by them, and limit the
+// others. HTTP_USER_AGENT replaces the User-Agent, or removes it when
+// empty; HTTP_REFERER adds a Referer, "auto" meaning the document
+// itself.
+func setRequestHeaders(req *http.Request) {
+	if p := os.Getenv("HTTP_REFERER"); p != "" {
+		if strings.EqualFold(p, "auto") {
+			p = req.URL.Scheme + "://" + req.URL.Host + req.URL.RequestURI()
+		}
+		req.Header.Set("Referer", p)
+	}
+	if p, ok := os.LookupEnv("HTTP_USER_AGENT"); !ok {
+		req.Header.Set("User-Agent", libfetchVer)
+	} else {
+		// An empty value keeps the transport from adding its own.
+		req.Header.Set("User-Agent", p)
+	}
+	req.Header.Set("Accept", "*/*")
 }
 
 // OpenArchive opens a local file or an http(s) URL as an archive, like
@@ -121,7 +148,7 @@ func OpenArchive(url string) (*Archive, error) {
 	if err != nil {
 		return nil, syscall.EINVAL
 	}
-	req.Header.Set("User-Agent", "xbps/"+UpstreamVersion+" ("+Revision+")")
+	setRequestHeaders(req)
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", syscall.EIO, err)

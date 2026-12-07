@@ -7,6 +7,11 @@ All notable changes to slxbps are documented here. Format follows
 ## [Unreleased]
 
 ### Fixed
+- HTTP requests carry the headers libfetch sends: `User-Agent:
+  xbps/2.0` (or `HTTP_USER_AGENT`), `Accept: */*`, `Referer` from
+  `HTTP_REFERER`, and no `Accept-Encoding`. Void's mirrors answered
+  "Too Many Requests" after some twenty files to the User-Agent slxbps
+  sent before.
 - A file that is not a tar archive is refused when it is opened, with
   libarchive's error (EILSEQ), as upstream; before, a damaged package
   or index gave "unexpected EOF" later or no error.
