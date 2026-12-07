@@ -45,3 +45,23 @@ touching anything in the transaction, unpacking, scripts or downloads.
 The mirrors limit clients that do not send xbps's request headers
 (see `fetch.cases`); a "Too Many Requests" here means the headers
 changed.
+
+## xbps-src
+
+```sh
+./tests/real/src.sh                 # zlib, which and ncurses
+./tests/real/src.sh zlib            # these source packages
+```
+
+`src.sh` clones void-packages and has `xbps-src` bootstrap two
+masterdirs and build the packages twice: with the C tools, and with the
+Go tools both as the host's xbps and, copied over the C ones after the
+bootstrap, inside the masterdir, where the build runs `xbps-create`,
+`xbps-rindex`, `xbps-install` and the others. The packages of the two
+runs must have the same members in the same order, with the same
+modes, owners, sizes and times, and the same contents, `props.plist`
+and `files.plist` among them; the two indexes must be the same but for
+the size and hash of the package files, whose compressed bytes differ.
+
+It takes some minutes and the network: a mirror, the void-packages
+tree, the sources of what is built.

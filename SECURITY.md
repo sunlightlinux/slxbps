@@ -161,8 +161,8 @@ with them, and `xbps-uchroot` has run setuid only in the test
 container.
 In a container they have installed 135 packages from Void's
 repository, signatures verified, into a root that is then the same,
-file for file, as the one the C tools make (`tests/real`), and
-bootstrapped an `xbps-src` masterdir. They
+file for file, as the one the C tools make (`tests/real`), and built
+packages under `xbps-src` that are the ones the C tools build. They
 have not yet installed a system that boots, and have not been reviewed
 by anybody outside the project. Until a release says otherwise, use
 them on a root directory given with `-r`.
