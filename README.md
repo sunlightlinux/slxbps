@@ -1,56 +1,172 @@
 # slxbps
 
-A Go port of [XBPS](https://github.com/void-linux/xbps), the X Binary
-Package System of Void Linux, for Sunlight Linux.
+[![Go](https://img.shields.io/github/go-mod/go-version/sunlightlinux/slxbps)](go.mod)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-The goal is a drop-in replacement: the same commands under the same
-names, the same output, diagnostics and exit status, and the same files
-on disk, so that an existing system, its repositories and `xbps-src`
-cannot tell the difference. Where slxbps knowingly differs it is listed
-in [doc/divergences.md](doc/divergences.md).
+<sub>Part of **[Sunlight Linux](https://github.com/sunlightlinux)** · [slinit](https://github.com/sunlightlinux/slinit) · [slpam](https://github.com/sunlightlinux/slpam) · [slinstaller](https://github.com/sunlightlinux/slinstaller) · [slkernel](https://github.com/sunlightlinux/slkernel) · [slpkgs](https://github.com/sunlightlinux/slpkgs) · **slxbps** · [sldocs](https://github.com/sunlightlinux/sldocs) · [slmanifests](https://github.com/sunlightlinux/slmanifests)</sub>
 
-**State: early.** The read side works; nothing that changes a system is
-ported yet. See [doc/roadmap.md](doc/roadmap.md).
+**The XBPS package manager, written in Go.** A drop-in replacement for
+the C tools: the same commands, output and exit status, and the same
+files on disk.
 
-| Tool | State |
-|------|-------|
-| `xbps-digest` | complete |
+| Project | Details |
+|---|---|
+| **Latest release** | none yet — phase 1 of 7, see [doc/roadmap.md](doc/roadmap.md) |
+| **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
+| **Requires** | Go 1.26+ to build; Linux to run |
+| **License** | [Apache 2.0](LICENSE); derived from XBPS, see [NOTICE](NOTICE) |
+
+slxbps is a port of [XBPS](https://github.com/void-linux/xbps), the X
+Binary Package System of [Void Linux](https://voidlinux.org/), including
+the property-list library (proplib) it stores everything in. It adds
+nothing to XBPS and changes nothing about it: an installed system, its
+repositories, its scripts and `xbps-src` should not be able to tell
+which implementation they are talking to. Every ported command is
+compared with the C one, on stdout, stderr and exit status.
+
+**Not there yet:** everything that changes a system. The tools ported so
+far only read; `xbps-install`, `xbps-remove` and the rest are the next
+phases, and repository signatures are not verified yet
+([SECURITY.md](SECURITY.md#known-gap)). Use it next to the C xbps, not
+instead of it.
+
+**Deliberately out of scope:** features XBPS does not have. A drop-in
+replacement cannot take options the original lacks.
+
+> **Want to try it without touching a system?** `./demo/run.sh` opens a
+> shell in a Void Linux container with the Go tools first in `PATH` and
+> the C ones under `/ref`.
+
+## Install
+
+```bash
+CGO_ENABLED=0 go build -trimpath -o . ./cmd/...   # static binaries, into the repo root
+```
+
+`go build ./...` on its own only compiles: given several packages, Go
+discards the binaries. The tools keep upstream's names, so installing
+them over a C xbps replaces those commands; while the port is partial,
+keep them in a directory of their own and put it first in `PATH` when
+wanted.
+
+`xbps-uhelper -V` reports the XBPS version being implemented, because
+scripts parse it, and the slxbps revision in the `GIT:` field:
+`go build -ldflags "-X github.com/sunlightlinux/slxbps/pkg/xbps.Revision=<rev>" ...`.
+
+Shell completions are in [completions/](completions), configuration and
+the repository key in [data/](data), manual pages in [doc/man/](doc/man);
+all three are upstream's files, unmodified.
+
+| Binary | State |
+|---|---|
+| `xbps-query` | complete: every mode, local and `-R`, `--regex`, `--fulldeptree`, `--cat` |
 | `xbps-uhelper` | complete except `fetch` |
-| `xbps-query` | complete |
-| everything else | not started |
+| `xbps-digest` | complete |
+| `xbps-install`, `xbps-remove`, `xbps-reconfigure`, `xbps-pkgdb`, `xbps-alternatives`, `xbps-fetch`, `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
 
-## Build
+## Quick start
 
-```bash
-CGO_ENABLED=0 go build -trimpath -o . ./cmd/...    # binaries in the repo root
-```
-
-## Layout
-
-```
-cmd/<tool>/        one directory per binary
-pkg/plist/         proplib object model and XML format
-pkg/xbps/          libxbps
-internal/          getopt_long, fnmatch, terminal helpers
-completions/       bash and zsh completions (upstream's)
-data/              xbps.conf, repository configuration and key (upstream's)
-doc/               roadmap, divergences; doc/man: manual pages
-demo/              the Go tools in a Void container, interactively
-lib/               reserved for a C-ABI libxbps
-tests/container/   comparison with the C xbps in a Void container
-tests/fuzz/        fuzz tests of the parsers
-tools/stats/       counts for the documentation
-```
-
-## Tests
+On a system that has xbps, with the binaries built into the current
+directory:
 
 ```bash
-go test ./...                    # unit tests, incl. upstream's ported ATF cases
-./tests/container/run.sh         # every case against the C xbps
-./tests/container/selftest.sh    # prove that suite can fail
+./xbps-query -l                    # installed packages
+./xbps-query -Rs zlib              # search the repositories
+./xbps-query -R -x xbps            # dependencies of a package
+./xbps-query -o /usr/bin/xbps-query
+./xbps-uhelper cmpver 1.0_1 1.0_2  # exit status 255: the first is older
+./xbps-digest README.md
 ```
+
+They read `/etc/xbps.d`, `/usr/share/xbps.d` and `/var/db/xbps` as the
+C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
+[xbps-query(1)](doc/man/xbps-query.1) and the other pages in
+[doc/man/](doc/man) document every option.
+
+## What it does
+
+| Area | Capabilities |
+|---|---|
+| **Property lists** | proplib's object model and XML format: reads what the C library reads, with its leniency; writes byte-identical files; dictionaries iterate in `strcmp` order; signed and unsigned 64-bit numbers |
+| **Configuration** | `xbps.d` in the configuration and system directories with masking by file name, `include` with globbing, every keyword, upstream's prefix matching of keywords; `XBPS_ARCH`, `XBPS_TARGET_ARCH` |
+| **Package database** | load and lock, lookup by name, pattern or exact version, virtual packages, reverse dependencies, file lists, package states, orphans |
+| **Repositories** | local and remote indexes, staged packages, the repository pool in configuration order, best matching, virtual packages and user-configured providers |
+| **Versions and patterns** | dewey comparison as in `dewey.c`, wrap-around included; `pkg>=1.0<2` ranges and `fnmatch` globs; name, version and revision splitting |
+| **Archives** | gzip, bzip2, xz, lz4 and zstd, detected by content; reading a file out of a binary package, local or over HTTP(S) |
+| **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
+
+Not implemented: `xbps-uhelper fetch`, `ftp://` repositories, signature
+verification, and the whole write side. [doc/roadmap.md](doc/roadmap.md)
+has the order they come in.
+
+## Architecture
+
+slxbps keeps XBPS's structure, so that a function here can be read next
+to the C one it stands for:
+
+* **`pkg/xbps` is libxbps**, function for function where that costs
+  nothing; each names the C function in its comment
+* **`pkg/plist` is proplib**, with a hand-written parser that accepts
+  and refuses what proplib's does
+* **a `Handle`** carries what `struct xbps_handle` does: directories,
+  flags, configuration, the loaded package database and repositories
+* **errno values as results** where upstream returns them, because the
+  tools hand them to the shell as exit status
+* **no cgo**: the tools are static binaries
+
+```
+cmd/              3 binaries, named as upstream names them
+pkg/plist/        proplib: object model, XML reader and writer
+pkg/xbps/         libxbps: configuration, pkgdb, repositories, versions, archives
+internal/         getopt_long, fnmatch, terminal helpers
+completions/      bash and zsh completions (upstream's)
+data/             xbps.conf, repository configuration and key (upstream's)
+doc/man/          5 man pages (upstream's)
+demo/             the Go tools in a Void container, interactively
+lib/              reserved for a C-ABI libxbps
+tests/            unit tests beside the code; container and fuzz suites
+tools/stats/      the counts quoted in the documentation
+```
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [doc/roadmap.md](doc/roadmap.md) | The seven phases and where the port is |
+| [doc/divergences.md](doc/divergences.md) | Every place slxbps knowingly differs from the C xbps, and why |
+| [doc/man/](doc/man) | 5 man pages — the ported tools, xbps.d(5) and xbps(7) |
+| [STABILITY.md](STABILITY.md) | What "drop-in" commits to, and when a difference is allowed |
+| [CHANGELOG.md](CHANGELOG.md) | What changed |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to build, test and port a tool |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability; the known gap |
+
+## Testing
+
+```bash
+go test ./...                             # 25 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 394 cases, each run with the C xbps and with slxbps
+./tests/container/selftest.sh             # checks the suite can still report a difference
+go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
+```
+
+The container suite is the one that matters: every case is a command,
+run in a Void Linux container once with the C tools and once with the
+Go tools, and stdout, stderr and the exit status must be identical. It
+reports unexpected differences and documented divergences separately;
+a documented divergence that stops differing is a failure too.
+
+`SLXBPS_PLIST_CORPUS=<dir> go test ./pkg/plist` round-trips every
+property list under a directory — a copy of `/var/db/xbps`, an unpacked
+repository index — and requires the output to equal the input.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the build, test and review
+expectations. The short version: read the C source, `go vet ./...`,
+`go test ./...`, and container cases for every mode a change touches.
 
 ## License
 
-Apache-2.0 for the new code. slxbps is derived from XBPS (2-clause BSD)
-and from code XBPS vendors; see [NOTICE](NOTICE) and `LICENSE.xbps`.
+[Apache License 2.0](LICENSE). slxbps is derived from XBPS (2-clause
+BSD); [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) carry upstream's
+copyright and license notices.
