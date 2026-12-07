@@ -1,0 +1,67 @@
+# xbps-pkgdb. Anything that may write works on a copy of the package
+# database under a scratch root: the two implementations run one after
+# the other in the same container and must start from the same state.
+xbps-pkgdb
+xbps-pkgdb -h
+xbps-pkgdb --help
+xbps-pkgdb -V | cut -d" " -f1-4
+xbps-pkgdb -x
+xbps-pkgdb -m
+xbps-pkgdb --checks
+xbps-pkgdb --checks=nosuch zlib
+xbps-pkgdb --checks= zlib
+xbps-pkgdb --checks=", ," zlib
+xbps-pkgdb --checks="files, nosuch" zlib
+# checks on the installed system, which is intact
+xbps-pkgdb zlib; echo $?
+xbps-pkgdb -v zlib bash; echo $?
+xbps-pkgdb nosuchpkg; echo $?
+xbps-pkgdb zlib nosuchpkg glibc; echo $?
+xbps-pkgdb --checks=files zlib; echo $?
+xbps-pkgdb --checks=" dependencies , alternatives,pkgdb " zlib; echo $?
+xbps-pkgdb awk; echo $?
+xbps-pkgdb -a 2>&1 | sort; echo $?
+xbps-pkgdb -av 2>&1 | grep -oE "Checking [^ ]+ \.\.\." | sort | head -200
+xbps-pkgdb --checks=alternatives -a 2>&1 | sort
+# modes
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m hold bash; echo $?; xbps-query -r $d -H; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist; stat -c %a $d/var/db/xbps/pkgdb-0.38.plist $d/var/db/xbps/lock
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m unhold zlib; echo $?; xbps-query -r $d -H; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m repolock bash glibc; echo $?; xbps-query -r $d --list-repolock-pkgs; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m repounlock tzdata; echo $?; xbps-query -r $d --list-repolock-pkgs; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m auto bash; echo $?; xbps-query -r $d -p automatic-install bash; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m manual zlib; echo $?; xbps-query -r $d -m | head -40; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m hold "bash>=5"; echo $?; xbps-query -r $d -H
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m hold nosuchpkg; echo $?; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m hold bash nosuchpkg; echo $?; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m bogus bash; echo $?; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m bogus nosuchpkg; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -m hold; echo $?
+# a mode change that changes nothing does not rewrite the file
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && touch -d 2001-01-01 $d/var/db/xbps/pkgdb-0.38.plist && xbps-pkgdb -r $d -m hold zlib; stat -c %Y $d/var/db/xbps/pkgdb-0.38.plist
+# -u, and an empty root
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d -u; echo $?; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && xbps-pkgdb -r $d -u; echo $?; ls -A $d/var/db/xbps
+d=$(mktemp -d) && xbps-pkgdb -r $d -a; echo $?; ls -A $d/var/db/xbps
+d=$(mktemp -d) && xbps-pkgdb -r $d zlib; echo $?
+d=$(mktemp -d) && xbps-pkgdb -r $d -m hold zlib; echo $?
+# The C tool checks all packages on several threads, and their messages
+# can land inside one another; with -a the cases pick the messages out
+# of the stream instead of comparing lines.
+# checks against a root where the files are missing or damaged
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d zlib; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d --checks=files bash which 2>&1 | head -60; echo $?
+(d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-pkgdb -r $d --checks=alternatives -a 2>&1 | grep -oE "[a-zA-Z0-9_.+-]+: alternatives group .*" | sort) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/lib && cp -a /var/db/xbps $d/var/db/ && cp -a /usr/lib/libz.so* $d/usr/lib/ && xbps-pkgdb -r $d zlib; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/lib && cp -a /var/db/xbps $d/var/db/ && cp -a /usr/lib/libz.so* $d/usr/lib/ && f=$(ls $d/usr/lib/libz.so.1.* | head -1) && echo x >> $f && xbps-pkgdb -r $d --checks=files zlib; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/lib && cp -a /var/db/xbps $d/var/db/ && cp -a /usr/lib/libz.so* $d/usr/lib/ && ln -sf /nowhere $d/usr/lib/libz.so.1 && xbps-pkgdb -r $d --checks=files zlib; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/lib && cp -a /var/db/xbps $d/var/db/ && cp -a /usr/lib/libz.so* $d/usr/lib/ && ln -sf libc.so.6 $d/usr/lib/libz.so.1 && xbps-pkgdb -r $d --checks=files zlib; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/lib && cp -a /var/db/xbps $d/var/db/ && cp -a /usr/lib/libz.so* $d/usr/lib/ && rm $d/usr/lib/libz.so.1 && mkdir $d/usr/lib/libz.so.1 && xbps-pkgdb -r $d --checks=files zlib; echo $?
+# the files list itself: missing, modified
+(d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && rm $d/var/db/xbps/.zlib-files.plist && xbps-pkgdb -r $d zlib; echo $?; xbps-pkgdb -r $d zlib bash 2>&1 | head -3; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+(d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && sed -i 's/libz/libq/' $d/var/db/xbps/.zlib-files.plist && xbps-pkgdb -r $d zlib; echo $?; xbps-pkgdb -r $d -a 2>&1 | grep -o "zlib: metadata.*") 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+(d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && echo garbage > $d/var/db/xbps/.zlib-files.plist && xbps-pkgdb -r $d zlib; echo $?) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# dependencies: a package whose dependency is gone, and one that is ignored
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && sed -i 's/<string>glibc&gt;=/<string>nosuchlibc\&gt;=/' $d/var/db/xbps/pkgdb-0.38.plist && xbps-pkgdb -r $d --checks=dependencies zlib bash; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db $d/etc/xbps.d && cp -a /var/db/xbps $d/var/db/ && sed -i 's/<string>glibc&gt;=/<string>nosuchlibc\&gt;=/' $d/var/db/xbps/pkgdb-0.38.plist && echo ignorepkg=nosuchlibc > $d/etc/xbps.d/i.conf && xbps-pkgdb -r $d --checks=dependencies zlib; echo $?
+# pkgdb check: transaction leftovers are removed and the file rewritten
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && sed -i '0,/<key>pkgver<\/key>/s//<key>download<\/key>\n\t\t<true\/>\n\t\t<key>repository-origin<\/key>\n\t\t<string>\/origin<\/string>\n\t\t<key>pkgver<\/key>/' $d/var/db/xbps/pkgdb-0.38.plist && xbps-pkgdb -r $d --checks=pkgdb -a; echo $?; grep -c "download\|repository-origin\|/origin" $d/var/db/xbps/pkgdb-0.38.plist; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist

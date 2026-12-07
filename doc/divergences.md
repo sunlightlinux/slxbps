@@ -56,6 +56,20 @@ own steps; slxbps uses neither, and a look-alike would report things
 that did not happen. The `! ` case is a failing `xbps-uhelper fetch`,
 whose stderr has the trace before the error.
 
+## `xbps-pkgdb -a` reports in the database's order
+
+The C tool checks all packages on several threads and prints from each
+of them. Which package's messages come first changes from run to run,
+and two messages can land inside one another (`ERROR: ERROR: lua54:
+...` with the rest of the first on a later line).
+
+slxbps reads and hashes the files on all processors, then checks the
+packages one after another in the order of the package database. The
+messages are the same; each is whole, and their order is the same on
+every run. The exit status and what is written to the database do not
+differ. The container cases for `-a` compare the set of messages, not
+their order.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

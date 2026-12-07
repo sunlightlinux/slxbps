@@ -29,6 +29,11 @@ All notable changes to slxbps are documented here. Format follows
   state callback, and key import (`xbps_repo_key_import`): a
   repository's key is stored only when the callback is shown its
   fingerprint and answers yes. No tool calls them yet.
+- `xbps-pkgdb`: the checks, the modes (`auto`, `manual`, `hold`,
+  `unhold`, `repolock`, `repounlock`) and `-u`. The first tool that
+  writes the package database: under the lock, only when something
+  changed, in the bytes the C tool writes. `-a` hashes files on all
+  processors and reports in the database's order (doc/divergences.md).
 - `xbps-digest`, `xbps-uhelper` and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with
