@@ -13,6 +13,10 @@ All notable changes to slxbps are documented here. Format follows
   package database, repository indexes and pool, version comparison
   and package patterns, virtual packages, dependency trees, orphans,
   archive access (gzip, bzip2, xz, lz4, zstd; local or over HTTP).
+- `pkg/xbps`: RSA signature verification of binary packages
+  (`xbps_verify_signature`, `xbps_verify_file_signature`) against the
+  key imported for the repository; fails closed. Checked against a
+  signature made by the Void build servers. No tool calls it yet.
 - `xbps-digest`, `xbps-uhelper` (every mode except `fetch`) and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with

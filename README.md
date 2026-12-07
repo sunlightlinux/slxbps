@@ -26,7 +26,7 @@ compared with the C one, on stdout, stderr and exit status.
 
 **Not there yet:** everything that changes a system. The tools ported so
 far only read; `xbps-install`, `xbps-remove` and the rest are the next
-phases, and repository signatures are not verified yet
+phases, and no tool verifies repository signatures yet
 ([SECURITY.md](SECURITY.md#known-gap)). Use it next to the C xbps, not
 instead of it.
 
@@ -93,10 +93,11 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Repositories** | local and remote indexes, staged packages, the repository pool in configuration order, best matching, virtual packages and user-configured providers |
 | **Versions and patterns** | dewey comparison as in `dewey.c`, wrap-around included; `pkg>=1.0<2` ranges and `fnmatch` globs; name, version and revision splitting |
 | **Archives** | gzip, bzip2, xz, lz4 and zstd, detected by content; reading a file out of a binary package, local or over HTTP(S) |
+| **Signatures** | RSA verification of a binary package against its `.sig2` with the key imported for the repository, failing closed; in the library, not yet called by a tool |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 
-Not implemented: `xbps-uhelper fetch`, `ftp://` repositories, signature
-verification, and the whole write side. [doc/roadmap.md](doc/roadmap.md)
+Not implemented: `xbps-uhelper fetch`, `ftp://` repositories, importing
+repository keys, and the whole write side. [doc/roadmap.md](doc/roadmap.md)
 has the order they come in.
 
 ## Architecture

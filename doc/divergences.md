@@ -26,4 +26,5 @@ work:
 
 - `xbps-uhelper fetch`
 - `ftp://` repositories
-- signature verification of remote repository data
+- importing a repository's key and verifying a downloaded index (the
+  verification itself is in `pkg/xbps`)

@@ -43,8 +43,11 @@ Security-relevant areas:
 
 ### Known gap
 
-**Signature verification is not implemented yet.** The tools ported so
-far only read, and say what a repository index contains without
-checking who signed it. Nothing that installs from a repository will be
-released before verification is in, and it will fail closed: an index
-that cannot be verified is not used.
+**Signatures are verified by the library, and no tool uses it yet.**
+`pkg/xbps` checks a package against its `.sig2` with the key the user
+imported for the repository (`Repo.VerifyFileSignature`), and fails
+closed: an unsigned repository, a key that was never imported, a
+missing or malformed key or signature all count as not verified. The
+tools ported so far only read, and say what a repository index contains
+without checking who signed it. Nothing that installs from a repository
+will be released without going through this check.
