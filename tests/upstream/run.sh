@@ -10,9 +10,9 @@
 # xbps/ is a copy of the shell tests of the XBPS source tree (see
 # README.md). They are run in the reference container twice: with the C
 # tools, and with the Go tools in front of the C tools in PATH, so that
-# every tool that is ported is the Go one and the others (xbps-create
-# and xbps-rindex build the packages and repositories of most tests)
-# are still the C ones. A test must end the same way in both runs.
+# every tool is the Go one, xbps-create and xbps-rindex included, which
+# build the packages and repositories of most tests. A test must end
+# the same way in both runs.
 set -u
 
 UP_DIR="$(cd "$(dirname "$0")" && pwd)"

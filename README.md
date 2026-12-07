@@ -178,7 +178,7 @@ doc/man/          18 man pages (upstream's)
 demo/             the Go tools in a Void container, interactively
 Makefile          build, check, and upstream's install layout
 lib/              reserved for a C-ABI libxbps
-tests/            unit tests beside the code; container, upstream and fuzz suites
+tests/            unit tests beside the code; container, upstream, real-package and fuzz suites
 tools/stats/      the counts quoted in the documentation
 ```
 
@@ -201,6 +201,7 @@ go test ./...                             # 97 test functions, upstream's ATF ca
 ./tests/container/run.sh                  # 1558 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
+./tests/real/run.sh                       # 135 real packages installed with both: the two roots must be the same
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```
 

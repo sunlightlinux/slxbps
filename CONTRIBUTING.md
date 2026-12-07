@@ -73,6 +73,10 @@ make check    # go vet, go test -race
 - **Upstream's tests**: `./tests/upstream/run.sh` runs the shell tests
   of the XBPS source tree in the same container, with the C tools and
   with the Go tools in front of them; each test must end the same way.
+- **Real packages**: `./tests/real/run.sh` installs some 135 packages
+  of Void Linux with both sets of tools and compares the two roots.
+  Needs the network; run it after touching transactions, unpacking,
+  scripts or downloads.
 - **Fuzz targets**: under `tests/fuzz`
   (`go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s`).
 

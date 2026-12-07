@@ -105,6 +105,10 @@ The test: every changed line should trace directly to the user's request.
   tools and with the Go tools in front of them; each test must end the
   same way. This is the oracle for anything that installs, updates or
   removes.
+- `./tests/real/run.sh` — real packages of Void Linux installed with
+  both sets of tools; the two roots must be the same. Needs the
+  network. Run it after touching transactions, unpacking, scripts or
+  downloads.
 - `go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 30s` — one
   fuzz target. A finding is first checked against the C binary: it may
   be upstream's behaviour, to pin rather than fix.

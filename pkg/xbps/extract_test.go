@@ -318,3 +318,56 @@ func TestMemberInPlace(t *testing.T) {
 		}
 	}
 }
+
+// FuzzExtractEntry: whatever name, link target and type a member has,
+// extracting it into a root changes nothing beside the root.
+func FuzzExtractEntry(f *testing.F) {
+	for _, s := range [][2]string{
+		{"./usr/bin/a", ""}, {"./../outside/x", ""}, {"./dir/x", "../outside"},
+		{"./a/../../outside/x", "/etc/passwd"}, {"/abs", "./dir/../../outside/secret"},
+		{"./dir", "outside"}, {".", ".."}, {"./a//b/./c", "a"}, {"./link/x", "./link"},
+	} {
+		for _, typ := range []byte{tar.TypeReg, tar.TypeLink, tar.TypeSymlink, tar.TypeFifo} {
+			f.Add(s[0], s[1], typ)
+		}
+	}
+	f.Fuzz(func(t *testing.T, name, linkname string, typ byte) {
+		if strings.ContainsRune(name, 0) || strings.ContainsRune(linkname, 0) {
+			return
+		}
+		switch typ {
+		case tar.TypeReg, tar.TypeLink, tar.TypeSymlink, tar.TypeFifo:
+		default:
+			return
+		}
+		outside := inRoot(t)
+		secret := filepath.Join(outside, "secret")
+		if err := os.WriteFile(secret, []byte("s"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// Symlinks that lead out of the root, where a package or an
+		// earlier member may have put them.
+		os.Symlink(outside, "link")
+		os.Mkdir("dir", 0o755)
+		os.Symlink("../../outside", "dir/up")
+		var ids idCache
+		hdr := &tar.Header{Typeflag: typ, Name: name, Linkname: linkname, Mode: 0o4777, Size: 1}
+		if typ != tar.TypeReg {
+			hdr.Size = 0
+		}
+		extractEntry(hdr, strings.NewReader("x"), name, false, &ids)
+
+		ents, err := os.ReadDir(outside)
+		if err != nil || len(ents) != 1 || ents[0].Name() != "secret" {
+			t.Fatalf("outside the root after %q -> %q (type %c): %v %v", name, linkname, typ, ents, err)
+		}
+		var st syscall.Stat_t
+		if err := syscall.Lstat(secret, &st); err != nil || st.Mode&0o7777 != 0o600 || st.Nlink != 1 {
+			t.Fatalf("the file outside changed after %q -> %q (type %c): mode %o, %d links, %v",
+				name, linkname, typ, st.Mode&0o7777, st.Nlink, err)
+		}
+		if b, _ := os.ReadFile(secret); string(b) != "s" {
+			t.Fatalf("the file outside was written after %q -> %q (type %c): %q", name, linkname, typ, b)
+		}
+	})
+}

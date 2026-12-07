@@ -4,6 +4,7 @@
 #   make                 the 16 tools, static, in ./_build/bin
 #   make check           go vet and the unit tests (with -race)
 #   make compare         the comparison with the C xbps (needs docker)
+#   make real            real packages with both (docker and the network)
 #   make install DESTDIR=...   binaries, manual pages, completions, data
 #
 # Directories, as upstream's configure names them:
@@ -39,6 +40,11 @@ compare:
 	./tests/container/run.sh
 	./tests/container/selftest.sh
 	./tests/upstream/run.sh
+
+# Real packages from a Void mirror, with both sets of tools (network).
+.PHONY: real
+real:
+	./tests/real/run.sh
 
 # xbps-uchroot is not made setuid here: upstream's install does not
 # either. A package that wants xbps-src to use it gives it mode 4755

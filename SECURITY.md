@@ -157,8 +157,10 @@ made-up packages and with upstream's 295 shell tests, in containers.
 No package of a real repository has been built or signed with
 `xbps-create` and `xbps-rindex` yet, and `xbps-uchroot` has run setuid
 only in the test container.
-In a container they have installed packages from Void's repository,
-signatures verified, and bootstrapped an `xbps-src` masterdir. They
+In a container they have installed 135 packages from Void's
+repository, signatures verified, into a root that is then the same,
+file for file, as the one the C tools make (`tests/real`), and
+bootstrapped an `xbps-src` masterdir. They
 have not yet installed a system that boots, and have not been reviewed
 by anybody outside the project. Until a release says otherwise, use
 them on a root directory given with `-r`.

@@ -94,6 +94,12 @@ All notable changes to slxbps are documented here. Format follows
   unable to fork without exec.
 - `tests/container`: cases that need a privileged container
   (`PRIVILEGED=1`, `cases/*.pcases`).
+- `tests/real`: real packages of Void Linux installed, reinstalled,
+  reconfigured and removed with the C tools and with the Go tools; the
+  two roots must be the same in every path, mode, owner and content.
+- Fuzz targets: `FuzzArchive` (any bytes as a package) and
+  `FuzzExtractEntry` (no member name, link target or type changes
+  anything beside the root).
 - `Makefile`: `make`, `make check`, `make compare`, and `make install`
   with the layout of upstream's (binaries, manual pages, completions,
   configuration and the repository key).
