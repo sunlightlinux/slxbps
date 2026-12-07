@@ -1,0 +1,81 @@
+# xbps-reconfigure. Most cases use a root made by fixtures/reconf-root.sh,
+# whose packages have scripts that say how they were run. A script's own
+# output goes straight to the terminal or pipe; the tool's stdout is
+# buffered, so through a pipe it comes after.
+xbps-reconfigure
+xbps-reconfigure -h
+xbps-reconfigure --help
+xbps-reconfigure -V | cut -d" " -f1-4
+xbps-reconfigure -q
+xbps-reconfigure -i
+xbps-reconfigure -i foo
+xbps-reconfigure --fulldeptree
+# the installed system: everything is configured already
+xbps-reconfigure zlib; echo $?
+xbps-reconfigure zlib-1.3.1_1 "zlib>=1" nosuchpkg bash; echo $?
+xbps-reconfigure nosuchpkg; echo $?
+xbps-reconfigure bash nosuchpkg; echo $?
+xbps-reconfigure -a; echo $?
+xbps-reconfigure -x bash; echo $?
+xbps-reconfigure -x --fulldeptree bash; echo $?
+xbps-reconfigure -x nosuchpkg; echo $?
+# a real package and its real script, under /
+xbps-reconfigure -f which 2>&1; echo $?
+TMPDIR=/var/tmp xbps-reconfigure -fv which 2>&1; echo $?; ls -A /var/tmp
+TMPDIR=/nonexistent xbps-reconfigure -f which 2>&1; echo $?
+TMPDIR= xbps-reconfigure -f which 2>&1; echo $?
+xbps-reconfigure -f which | cat
+# made-up packages: state and scripts
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d ok unp plain 2>&1; echo $?; grep -A1 "<key>state" $d/var/db/xbps/pkgdb-0.38.plist; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist; ls -A $d; stat -c %a $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -f ok 2>&1; echo $?; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d --force ok-1.0_1 "unp>=1" 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (umask 077; xbps-reconfigure -r $d unp 2>&1; echo $?; stat -c %a $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (cd /usr && xbps-reconfigure -r $d unp 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && xbps-reconfigure -r $d plain; echo $?; xbps-reconfigure -r $d plain; echo $?
+d=$(sh /ct/fixtures/reconf-root.sh) && xbps-reconfigure -r $d unp >/dev/null; echo $?
+# stdout and stderr apart
+d=$(sh /ct/fixtures/reconf-root.sh bad) && xbps-reconfigure -r $d -f zfail; echo $?
+d=$(sh /ct/fixtures/reconf-root.sh bad) && xbps-reconfigure -r $d -f zkill; echo $?
+# all of them
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -a 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -af 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -a -i unp -i dep-1.0_1 --ignore "top>=0" 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -a -i unp plain 2>&1; echo $?)
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -i unp plain top 2>&1; echo $?)
+# all of them stops at the first failure and writes nothing
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -a 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -a -i zbroken 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -af -i zbroken 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -af -i zbroken -i zfail -i zkill -i znostate 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -d -r $d -a 2>&1 | grep "configure\|state\|ignoring"; echo $?)
+# failures: the script's exit status is read as an errno; the status of the last package decides
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -f zfail 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist)
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -f zkill 2>&1; echo $?)
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d zbroken znostate 2>&1; echo $?)
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -f zbroken 2>&1; echo $?)
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -f zfail plain 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist)
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d -f plain zfail 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist)
+d=$(sh /ct/fixtures/reconf-root.sh bad) && (xbps-reconfigure -r $d nosuch plain 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist)
+# dependencies
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -x top 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d --deps dep 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -x --fulldeptree top 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -fx --fulldeptree dep 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d --fulldeptree top 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -x plain 2>&1; echo $?)
+# the dependencies of the package before are processed again for one that is not installed
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -fx top nosuch 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh) && (xbps-reconfigure -r $d -x nosuch top 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# a root with a shell: the script runs chrooted into it
+d=$(sh /ct/fixtures/reconf-root.sh chroot) && (xbps-reconfigure -r $d -f ok unp 2>&1; echo $?; ls -A $d) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+d=$(sh /ct/fixtures/reconf-root.sh chroot bad) && (xbps-reconfigure -r $d -f zfail zkill 2>&1; echo $?; ls -A $d)
+d=$(sh /ct/fixtures/reconf-root.sh chroot) && rm $d/usr/lib/libc.so.6 && (xbps-reconfigure -r $d -f ok 2>&1; echo $?)
+# roots that are not there, or have no database
+d=$(mktemp -d) && xbps-reconfigure -r $d -a; echo $?; ls -A $d/var/db/xbps
+d=$(mktemp -d) && xbps-reconfigure -r $d zlib; echo $?
+d=$(sh /ct/fixtures/reconf-root.sh) && chmod 555 $d && (xbps-reconfigure -r $d unp 2>&1; echo $?) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# for another architecture nothing is run
+d=$(sh /ct/fixtures/reconf-root.sh) && (XBPS_TARGET_ARCH=aarch64 xbps-reconfigure -r $d -f ok unp 2>&1; echo $?; grep -c "<string>installed" $d/var/db/xbps/pkgdb-0.38.plist)
+# the system log
+d=$(sh /ct/fixtures/reconf-root.sh bad) && rm -f /dev/log && (python3 -c 'import socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM); s.bind("/dev/log"); s.settimeout(3); [print(s.recv(4096)) for _ in range(4)]' > $d/log 2>&1 &) && sleep 0.5 && xbps-reconfigure -r $d plain zfail -f >/dev/null 2>&1; sleep 0.5; rm -f /dev/log; sed -E "s/[A-Z][a-z]{2} [ 0-9][0-9] [0-9:]{8}/DATE/" $d/log
+d=$(sh /ct/fixtures/reconf-root.sh) && mkdir -p $d/etc/xbps.d && echo syslog=false > $d/etc/xbps.d/s.conf && rm -f /dev/log && (python3 -c 'import socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM); s.bind("/dev/log"); s.settimeout(1); print(s.recv(4096))' > $d/log 2>&1 &) && sleep 0.5 && xbps-reconfigure -r $d plain >/dev/null; sleep 1; rm -f /dev/log; tail -1 $d/log

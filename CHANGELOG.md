@@ -39,6 +39,11 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-alternatives`: listing, repository mode, setting; what it does
   is also sent to the system log, in the format of syslog(3), unless
   `syslog=false`.
+- `pkg/xbps`: running a package's INSTALL and REMOVE scripts
+  (`xbps_pkg_exec_script`, `xbps_pkg_exec_buffer`) and configuring
+  packages (`xbps_configure_pkg`, `xbps_configure_packages`).
+- `xbps-reconfigure`: every option. The first tool that runs code that
+  came with a package.
 - `xbps-digest`, `xbps-uhelper` and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with

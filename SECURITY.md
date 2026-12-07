@@ -62,6 +62,18 @@ can propose a key. What makes a key trusted is the user:
 `TestTrustChainOverHTTP` in `pkg/xbps` runs this end to end, including
 the change of key.
 
+### Scripts
+
+`xbps-reconfigure` runs the INSTALL script of a package, with the
+privileges of whoever runs the tool. The script is the one recorded in
+the package database when the package was installed; the database is
+the system's own state, writable by root only, and is trusted as such.
+The script is written to a file created for this user alone
+(`O_EXCL`, mode 0600, then 0750), run with umask 022, and removed. When
+the root directory is not `/`, the tool runs as root and that root has
+a `bin/sh`, the script runs chrooted into it; otherwise it runs where
+the tool is, in the root directory, as the C tool does.
+
 ### Known gap
 
 **No tool calls this yet.** The tools ported so far install nothing:
