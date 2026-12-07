@@ -17,6 +17,9 @@ import (
 type Option struct {
 	Name   string
 	HasArg bool
+	// OptArg is optional_argument: the option takes an argument only
+	// as "--name=value", never from the next word.
+	OptArg bool
 	Val    int
 }
 
@@ -158,6 +161,9 @@ func (p *Parser) nextLong(s string) (int, string) {
 		}
 		p.errf("option '--%s' is ambiguous; possibilities:%s", name, b.String())
 		return '?', ""
+	}
+	if match.OptArg {
+		return match.Val, val
 	}
 	if !match.HasArg {
 		if hasVal {

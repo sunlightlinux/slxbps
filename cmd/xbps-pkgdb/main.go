@@ -183,7 +183,7 @@ func main() {
 		}
 	}
 	if rv == 0 {
-		h.PkgdbFlush()
+		h.PkgdbWrite()
 	}
 	h.End()
 	if rv != 0 {

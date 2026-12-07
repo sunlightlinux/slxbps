@@ -1,0 +1,72 @@
+# xbps-alternatives. Setting works on a copy of the package database
+# under a scratch root, where the links are then listed.
+xbps-alternatives
+xbps-alternatives -h
+xbps-alternatives --help
+xbps-alternatives -V | cut -d" " -f1-4
+xbps-alternatives -x
+xbps-alternatives -s
+xbps-alternatives -g
+xbps-alternatives -g sh
+xbps-alternatives -l a b
+xbps-alternatives --repository
+xbps-alternatives --rep=x
+# listing
+xbps-alternatives -l
+xbps-alternatives --list
+xbps-alternatives -l -g sh
+xbps-alternatives -l -g logger
+xbps-alternatives -l --group=nosuch; echo $?
+xbps-alternatives -l -g ""; echo $?
+xbps-alternatives -l bash
+xbps-alternatives -l runit-void
+xbps-alternatives -l "bash>=5"
+xbps-alternatives -l zlib; echo $?
+xbps-alternatives -l nosuchpkg; echo $?
+xbps-alternatives -l -g sh bash
+xbps-alternatives -l awk; echo $?
+d=$(mktemp -d) && xbps-alternatives -r $d -l; echo $?
+d=$(mktemp -d) && xbps-alternatives -r $d -l foo; echo $?
+# repository mode
+xbps-alternatives -lR | head -150
+xbps-alternatives -l -R -g sh
+xbps-alternatives -l -R -g vi
+xbps-alternatives -lR -g nosuch; echo $?
+xbps-alternatives -lR bash -g awk
+xbps-alternatives -l --repository=/nonexistent -g sh; echo $?
+xbps-alternatives -li --repository=/nonexistent -g sh; echo $?
+xbps-alternatives -liR; echo $?
+d=$(mktemp -d) && xbps-alternatives -r $d -lR -g sh; echo $?
+# setting
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s runit-void; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort; find usr -type d -printf "%m %p\n" | sort); xbps-alternatives -r $d -l -g logger; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s runit-void -g logger; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort); sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s util-linux; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort); sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s lua54; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort)
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s python3 -g python; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort)
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s "runit-void>=0"; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort)
+# back and forth: the links of the provider being replaced are removed
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s util-linux && xbps-alternatives -r $d -s runit-void && (cd $d && find . -type l -printf "%p -> %l\n" | sort) && xbps-alternatives -r $d -s util-linux -g logger; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort); xbps-alternatives -r $d -l -g logger; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+# what is in the way: a file is replaced, a file is not removed as a previous provider's link, a directory stops it
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/bin && cp -a /var/db/xbps $d/var/db/ && echo x > $d/usr/bin/logger && xbps-alternatives -r $d -s runit-void; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort)
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/share/man/man1 && cp -a /var/db/xbps $d/var/db/ && echo x > $d/usr/share/man/man1/logger.1 && xbps-alternatives -r $d -s runit-void; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort; cat usr/share/man/man1/logger.1)
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/bin/logger && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s runit-void; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort); xbps-alternatives -r $d -l -g logger; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr && cp -a /var/db/xbps $d/var/db/ && echo x > $d/usr/bin && xbps-alternatives -r $d -s runit-void; echo $?; (cd $d && find . -type l -printf "%p -> %l\n" | sort); sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -d -r $d -s runit-void -g logger 2>&1 | grep -v "^\[DEBUG\] \(XBPS\|Processed\|Parsing\|rootdir\|metadir\|cachedir\|confdir\|sysconfdir\|syslog\|bestmatching\|keepconf\|Architecture\|Repository\|\[pkgdb\]\|\[rpool\]\|Android\|Native\|Target\|No package\|Ignoring\|Removing\|Reading\|Failed to\)" | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g"
+# errors
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s zlib; echo $?; sha256sum < $d/var/db/xbps/pkgdb-0.38.plist
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s nosuchpkg; echo $?
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s runit-void -g sh; echo $?; (cd $d && find . -type l | sort)
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s runit-void -g ""; echo $?
+d=$(mktemp -d) && xbps-alternatives -r $d -s bash; echo $?; ls -A $d/var/db/xbps
+# -l with -s: set wins, and the operand replaces the package
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -l -s util-linux runit-void -g logger; echo $?; xbps-alternatives -r $d -l -g logger
+# syslog=false in the configuration
+d=$(mktemp -d) && mkdir -p $d/var/db $d/etc/xbps.d && cp -a /var/db/xbps $d/var/db/ && echo syslog=false > $d/etc/xbps.d/s.conf && xbps-alternatives -r $d -s runit-void; echo $?
+# stdout and stderr through one pipe
+d=$(mktemp -d) && mkdir -p $d/var/db $d/usr/bin/logger && cp -a /var/db/xbps $d/var/db/ && xbps-alternatives -r $d -s runit-void 2>&1 | cat
+# the same package version in two repositories is listed once
+r=$(mktemp -d) && cp /var/db/xbps/https___repo-default_voidlinux_org_current/x86_64-repodata $r/ && xbps-alternatives -l --repository=$r -g sh
+r=$(mktemp -d) && cp /var/db/xbps/https___repo-default_voidlinux_org_current/x86_64-repodata $r/ && xbps-alternatives -li --repository=$r -g awk
+# what reaches the system log, read from a socket standing in for the log daemon
+d=$(mktemp -d) && mkdir -p $d/var/db && cp -a /var/db/xbps $d/var/db/ && rm -f /dev/log && (python3 -c 'import socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM); s.bind("/dev/log"); s.settimeout(3); [print(s.recv(4096)) for _ in range(3)]' > $d/log 2>&1 &) && sleep 0.5 && xbps-alternatives -r $d -s runit-void -g logger >/dev/null; sleep 0.5; rm -f /dev/log; sed -E "s/[A-Z][a-z]{2} [ 0-9][0-9] [0-9:]{8}/DATE/" $d/log
+d=$(mktemp -d) && mkdir -p $d/var/db $d/etc/xbps.d && cp -a /var/db/xbps $d/var/db/ && echo syslog=false > $d/etc/xbps.d/s.conf && rm -f /dev/log && (python3 -c 'import socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM); s.bind("/dev/log"); s.settimeout(1); print(s.recv(4096))' > $d/log 2>&1 &) && sleep 0.5 && xbps-alternatives -r $d -s runit-void -g logger >/dev/null; sleep 1; rm -f /dev/log; tail -1 $d/log

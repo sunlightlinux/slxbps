@@ -166,22 +166,33 @@ func (h *Handle) Pkgdb() *plist.Dict {
 	return h.pkgdb
 }
 
+// PkgdbWrite is xbps_pkgdb_update(xhp, true, false): write the database
+// if it differs from what is on disk, and drop the copy in memory. It
+// is what a tool does last.
+func (h *Handle) PkgdbWrite() syscall.Errno {
+	if h.pkgdb == nil {
+		return 0
+	}
+	onDisk, _ := plist.DictFromFile(h.pkgdbPlist)
+	if onDisk == nil || !plist.Equal(h.pkgdb, onDisk) {
+		old := syscall.Umask(0o22)
+		err := plist.WriteFile(h.pkgdbPlist, h.pkgdb)
+		syscall.Umask(old)
+		if err != nil {
+			return errno(err)
+		}
+	}
+	h.pkgdb = nil
+	h.pkgdbRv = 0
+	h.pkgdbRevdeps = nil
+	return 0
+}
+
 // PkgdbFlush is xbps_pkgdb_update(xhp, true, true): write the database
 // if it differs from what is on disk, then reload it.
 func (h *Handle) PkgdbFlush() syscall.Errno {
-	if h.pkgdb != nil {
-		onDisk, _ := plist.DictFromFile(h.pkgdbPlist)
-		if onDisk == nil || !plist.Equal(h.pkgdb, onDisk) {
-			old := syscall.Umask(0o22)
-			err := plist.WriteFile(h.pkgdbPlist, h.pkgdb)
-			syscall.Umask(old)
-			if err != nil {
-				return errno(err)
-			}
-		}
-		h.pkgdb = nil
-		h.pkgdbRv = 0
-		h.pkgdbRevdeps = nil
+	if rv := h.PkgdbWrite(); rv != 0 {
+		return rv
 	}
 	if rv := h.pkgdbLoad(); rv != 0 {
 		return rv

@@ -34,6 +34,11 @@ All notable changes to slxbps are documented here. Format follows
   writes the package database: under the lock, only when something
   changed, in the bytes the C tool writes. `-a` hashes files on all
   processors and reports in the database's order (doc/divergences.md).
+- `pkg/xbps`: the alternatives framework (`xbps_alternatives_set`,
+  `xbps_alternatives_register`, `xbps_alternatives_unregister`).
+- `xbps-alternatives`: listing, repository mode, setting; what it does
+  is also sent to the system log, in the format of syslog(3), unless
+  `syslog=false`.
 - `xbps-digest`, `xbps-uhelper` and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with

@@ -12,7 +12,7 @@ files on disk.
 | Project | Details |
 |---|---|
 | **Latest release** | none yet |
-| **Progress** | phases 1 and 2 of 7 done; phase 3 (the package database's write side) under way: `xbps-pkgdb` done, `xbps-alternatives` and `xbps-reconfigure` not; 5 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
+| **Progress** | phases 1 and 2 of 7 done; phase 3 (the package database's write side) under way: `xbps-pkgdb` and `xbps-alternatives` done, `xbps-reconfigure` not; 6 of 16 tools — see [doc/roadmap.md](doc/roadmap.md) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
 | **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
@@ -66,7 +66,8 @@ all three are upstream's files, unmodified.
 | `xbps-digest` | complete |
 | `xbps-fetch` | complete over HTTP and HTTPS; `-v` prints no connection trace; no `ftp://` |
 | `xbps-pkgdb` | complete: the checks (files, symlinks, dependencies, alternatives, leftovers of a transaction), the modes, `-u`; the first tool that writes the package database |
-| `xbps-install`, `xbps-remove`, `xbps-reconfigure`, `xbps-alternatives`, `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
+| `xbps-alternatives` | complete: listing (installed and `-R`), setting a group's provider, the messages to the system log |
+| `xbps-install`, `xbps-remove`, `xbps-reconfigure`, `xbps-rindex`, `xbps-create`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk`, `xbps-uchroot`, `xbps-uunshare` | not started |
 
 ## Quick start
 
@@ -150,8 +151,8 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 49 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 477 cases, each run with the C xbps and with slxbps
+go test ./...                             # 56 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 536 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```

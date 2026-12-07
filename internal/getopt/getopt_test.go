@@ -69,3 +69,34 @@ func TestGetopt(t *testing.T) {
 		}
 	}
 }
+
+// optional_argument: the argument comes only with "=", never from the
+// next word, which stays an operand.
+func TestOptionalArgument(t *testing.T) {
+	long := []Option{{Name: "repository", OptArg: true, Val: 'R'}, {Name: "list", Val: 'l'}}
+	for _, c := range []struct {
+		args     []string
+		opts     string
+		operands string
+	}{
+		{[]string{"--repository"}, "R=", ""},
+		{[]string{"--repository=/r"}, "R=/r", ""},
+		{[]string{"--repository", "/r"}, "R=", "/r"},
+		{[]string{"--repo=/r", "-l"}, "R=/r l=", ""},
+		{[]string{"-R", "/r"}, "R=", "/r"},
+		{[]string{"--repository="}, "R=", ""},
+	} {
+		p := New(append([]string{"prog"}, c.args...), "lR", long)
+		var got []string
+		for {
+			o, arg := p.Next()
+			if o == -1 {
+				break
+			}
+			got = append(got, string(rune(o))+"="+arg)
+		}
+		if strings.Join(got, " ") != c.opts || strings.Join(p.Args(), " ") != c.operands {
+			t.Errorf("%q: opts %q operands %q; want %q %q", c.args, got, p.Args(), c.opts, c.operands)
+		}
+	}
+}

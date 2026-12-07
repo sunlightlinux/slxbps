@@ -1,4 +1,4 @@
-package main
+package cpath
 
 import "testing"
 
@@ -18,8 +18,8 @@ func TestNormpath(t *testing.T) {
 		{"/../x", "/x"},
 		{"/a/b/../../c", "/c"},
 	} {
-		if got := norm(c[0]); got != c[1] {
-			t.Errorf("norm(%q) = %q, want %q", c[0], got, c[1])
+		if got := Norm(c[0]); got != c[1] {
+			t.Errorf("Norm(%q) = %q, want %q", c[0], got, c[1])
 		}
 	}
 }
@@ -35,8 +35,27 @@ func TestRelpath(t *testing.T) {
 		{"/usr/bin/sh", "/usr/bin/sh", "sh"},
 		{"/usr/bin/shx", "/usr/bin/sh", "sh"},
 	} {
-		if got := relpath(c[0], c[1]); got != c[2] {
-			t.Errorf("relpath(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		if got := Rel(c[0], c[1]); got != c[2] {
+			t.Errorf("Rel(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+// Expected values are glibc's dirname(3).
+func TestDirname(t *testing.T) {
+	for _, c := range [][2]string{
+		{"/usr/bin/dash", "/usr/bin"},
+		{"/usr/bin/", "/usr"},
+		{"/usr//bin", "/usr"},
+		{"/usr", "/"},
+		{"/", "/"},
+		{"//", "/"},
+		{"dash", "."},
+		{"bin/dash", "bin"},
+		{"", "."},
+	} {
+		if got := Dirname(c[0]); got != c[1] {
+			t.Errorf("Dirname(%q) = %q, want %q", c[0], got, c[1])
 		}
 	}
 }
