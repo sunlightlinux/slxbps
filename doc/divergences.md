@@ -19,12 +19,36 @@ disappears as well as if a new one appears.
 Reason: on the write side, "no database" means "start a new one", which
 would replace a damaged database with an empty one.
 
+## A server that ignores `Range` does not corrupt a resumed download
+
+A `<file>.part` exists from an interrupted run, the request asks for the
+rest with `Range: bytes=N-`, and the server answers `200` with the whole
+file.
+
+- C xbps 0.60.7: appends the whole file to the `.part` and reports
+  success. Observed with `xbps-fetch` on a 16000-byte file and a
+  5000-byte `.part`: exit status 0 and a 21000-byte file that begins
+  with the old 5000 bytes.
+- slxbps: starts the file again from the answer it got.
+
+Likewise, a `206` whose `Content-Range` does not start where the request
+did, or does not give the total size, is an error here rather than
+something to write to disk.
+
+Reason: a download that reports success must be the remote file. When a
+package is installed its hash and signature catch this; a file fetched
+by `xbps-fetch` for a build has no such net.
+
+This is in `pkg/xbps` (`FetchFileDest`); no tool uses it yet, so there
+is no `! ` case for it. `TestFetchServerIgnoresRange` holds it.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the
 work:
 
-- `xbps-uhelper fetch`
+- `xbps-uhelper fetch` and `xbps-fetch` (the download routine itself is
+  in `pkg/xbps`)
 - `ftp://` repositories
 - importing a repository's key and verifying a downloaded index (the
   verification itself is in `pkg/xbps`)

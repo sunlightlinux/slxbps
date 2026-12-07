@@ -1,0 +1,221 @@
+package xbps
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+var (
+	fetchContent = bytes.Repeat([]byte("0123456789abcdef"), 1000) // 16000 bytes, several read buffers
+	fetchMtime   = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+)
+
+// fileServer serves fetchContent as a real server does: Range,
+// If-Modified-Since and 416 are net/http's own (http.ServeContent).
+// It records the request headers it saw.
+func fileServer(t *testing.T, seen *http.Header) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if seen != nil {
+			*seen = r.Header.Clone()
+		}
+		http.ServeContent(w, r, "f", fetchMtime, bytes.NewReader(fetchContent))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func checkFetched(t *testing.T, dest string, digest *[sha256.Size]byte) {
+	t.Helper()
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, fetchContent) {
+		t.Fatalf("file content differs: %d bytes, want %d", len(got), len(fetchContent))
+	}
+	if digest != nil && *digest != sha256.Sum256(fetchContent) {
+		t.Error("digest is not that of the file")
+	}
+	if _, err := os.Stat(dest + ".part"); err == nil {
+		t.Error(".part left behind")
+	}
+	if st, _ := os.Stat(dest); !st.ModTime().Equal(fetchMtime) {
+		t.Errorf("mtime = %v, want the server's %v", st.ModTime().UTC(), fetchMtime)
+	}
+}
+
+func TestFetchWholeFile(t *testing.T) {
+	srv := fileServer(t, nil)
+	dest := filepath.Join(t.TempDir(), "f")
+	var events []FetchCbData
+	h := &Handle{FetchCb: func(d FetchCbData) { events = append(events, d) }}
+	var digest [sha256.Size]byte
+	rv, err := h.FetchFileDestSHA256(srv.URL+"/f", dest, &digest)
+	if rv != FetchDone || err != nil {
+		t.Fatalf("rv %d, err %v", rv, err)
+	}
+	checkFetched(t, dest, &digest)
+	if n := len(events); n < 3 || !events[0].Start || !events[n-1].End || !events[1].Update {
+		t.Fatalf("progress events: %+v", events)
+	}
+	if events[0].FileSize != int64(len(fetchContent)) || events[len(events)-2].FileDloaded != int64(len(fetchContent)) {
+		t.Errorf("progress sizes: first %+v, last update %+v", events[0], events[len(events)-2])
+	}
+}
+
+func TestFetchUnchanged(t *testing.T) {
+	var seen http.Header
+	srv := fileServer(t, &seen)
+	dest := filepath.Join(t.TempDir(), "f")
+	h := &Handle{}
+	if rv, err := h.FetchFileDest(srv.URL+"/f", dest); rv != FetchDone {
+		t.Fatal(rv, err)
+	}
+	// The second run must send the time the first one stored, and
+	// touch nothing.
+	os.WriteFile(dest, []byte("local edit, same mtime"), 0o644)
+	os.Chtimes(dest, fetchMtime, fetchMtime)
+	rv, err := h.FetchFileDest(srv.URL+"/f", dest)
+	if rv != FetchUnchanged || err != nil {
+		t.Fatalf("rv %d, err %v", rv, err)
+	}
+	if seen.Get("If-Modified-Since") != fetchMtime.Format(http.TimeFormat) {
+		t.Errorf("If-Modified-Since = %q", seen.Get("If-Modified-Since"))
+	}
+	if b, _ := os.ReadFile(dest); string(b) != "local edit, same mtime" {
+		t.Error("an unchanged file was rewritten")
+	}
+	// An older local file is replaced.
+	old := fetchMtime.Add(-time.Hour)
+	os.Chtimes(dest, old, old)
+	if rv, err := h.FetchFileDest(srv.URL+"/f", dest); rv != FetchDone {
+		t.Fatal(rv, err)
+	}
+	checkFetched(t, dest, nil)
+}
+
+func TestFetchResume(t *testing.T) {
+	var seen http.Header
+	srv := fileServer(t, &seen)
+	dest := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(dest+".part", fetchContent[:5000], 0o644)
+	var digest [sha256.Size]byte
+	var first FetchCbData
+	h := &Handle{FetchCb: func(d FetchCbData) {
+		if d.Start {
+			first = d
+		}
+	}}
+	rv, err := h.FetchFileDestSHA256(srv.URL+"/f", dest, &digest)
+	if rv != FetchDone || err != nil {
+		t.Fatalf("rv %d, err %v", rv, err)
+	}
+	if seen.Get("Range") != "bytes=5000-" {
+		t.Errorf("Range = %q", seen.Get("Range"))
+	}
+	if first.FileOffset != 5000 || first.FileSize != int64(len(fetchContent)) {
+		t.Errorf("start event %+v", first)
+	}
+	// The digest covers the resumed part too.
+	checkFetched(t, dest, &digest)
+}
+
+// The .part already holds everything: the server answers 416 and the
+// file is moved into place.
+func TestFetchResumeComplete(t *testing.T) {
+	srv := fileServer(t, nil)
+	dest := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(dest+".part", fetchContent, 0o644)
+	rv, err := (&Handle{}).FetchFileDest(srv.URL+"/f", dest)
+	if rv != FetchDone || err != nil {
+		t.Fatalf("rv %d, err %v", rv, err)
+	}
+	if b, _ := os.ReadFile(dest); !bytes.Equal(b, fetchContent) {
+		t.Fatal("content differs")
+	}
+}
+
+// A .part longer than the remote file cannot be a prefix of it.
+func TestFetchPartLongerThanRemote(t *testing.T) {
+	srv := fileServer(t, nil)
+	dest := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(dest+".part", append(append([]byte{}, fetchContent...), "extra"...), 0o644)
+	rv, err := (&Handle{}).FetchFileDest(srv.URL+"/f", dest)
+	if rv != FetchFailed || err == nil {
+		t.Fatalf("rv %d, err %v", rv, err)
+	}
+	if _, err := os.Stat(dest); err == nil {
+		t.Fatal("destination created")
+	}
+}
+
+// A server that ignores Range sends the whole file with 200. Appending
+// that to the .part, as upstream does, yields a file that is not the
+// remote one; the transfer restarts instead (doc/divergences.md).
+func TestFetchServerIgnoresRange(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Last-Modified", fetchMtime.Format(http.TimeFormat))
+		w.Write(fetchContent)
+	}))
+	defer srv.Close()
+	dest := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(dest+".part", fetchContent[:5000], 0o644)
+	var digest [sha256.Size]byte
+	rv, err := (&Handle{}).FetchFileDestSHA256(srv.URL+"/f", dest, &digest)
+	if rv != FetchDone || err != nil {
+		t.Fatalf("rv %d, err %v", rv, err)
+	}
+	checkFetched(t, dest, &digest)
+}
+
+func TestFetchFailures(t *testing.T) {
+	for name, handler := range map[string]http.HandlerFunc{
+		"not found": http.NotFound,
+		"truncated body": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Length", "16000")
+			w.Write(fetchContent[:100])
+		},
+		"range for another offset": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Range", "bytes 10-15999/16000")
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write(fetchContent[10:])
+		},
+		"range of unknown total": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Range", "bytes 5000-15999/*")
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write(fetchContent[5000:])
+		},
+		"416 for a file of another size": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Range", "bytes */99")
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(handler)
+			defer srv.Close()
+			dest := filepath.Join(t.TempDir(), "f")
+			os.WriteFile(dest+".part", fetchContent[:5000], 0o644)
+			rv, err := (&Handle{}).FetchFileDest(srv.URL+"/f", dest)
+			if rv != FetchFailed || err == nil {
+				t.Fatalf("rv %d, err %v", rv, err)
+			}
+			if _, err := os.Stat(dest); err == nil {
+				t.Fatal("a failed transfer left a file under the final name")
+			}
+		})
+	}
+	if rv, err := (&Handle{}).FetchFileDest("ftp://host/f", filepath.Join(t.TempDir(), "f")); rv != FetchFailed || err == nil {
+		t.Error("ftp accepted")
+	}
+	if rv, err := (&Handle{}).FetchFileDest("http://127.0.0.1:1/f", filepath.Join(t.TempDir(), "f")); rv != FetchFailed || err == nil || !strings.Contains(err.Error(), "refused") {
+		t.Errorf("connection refused: rv %d, err %v", rv, err)
+	}
+}

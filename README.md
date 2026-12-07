@@ -93,6 +93,7 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Repositories** | local and remote indexes, staged packages, the repository pool in configuration order, best matching, virtual packages and user-configured providers |
 | **Versions and patterns** | dewey comparison as in `dewey.c`, wrap-around included; `pkg>=1.0<2` ranges and `fnmatch` globs; name, version and revision splitting |
 | **Archives** | gzip, bzip2, xz, lz4 and zstd, detected by content; reading a file out of a binary package, local or over HTTP(S) |
+| **Downloads** | HTTP and HTTPS to a `.part` file renamed when complete, resume with `Range`, conditional refetch by modification time, SHA-256 while writing; in the library, not yet called by a tool |
 | **Signatures** | RSA verification of a binary package against its `.sig2` with the key imported for the repository, failing closed; in the library, not yet called by a tool |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 

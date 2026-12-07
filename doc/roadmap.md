@@ -6,7 +6,7 @@ needs from the ones before it.
 | Phase | Content | State |
 |------:|---------|-------|
 | 1 | proplib, read side of libxbps, `xbps-digest`, `xbps-uhelper`, `xbps-query` | done |
-| 2 | fetch (HTTP/HTTPS with resume, mtime), RSA signature verification, repository sync; `xbps-fetch`, `xbps-uhelper fetch` | |
+| 2 | fetch (HTTP/HTTPS with resume, mtime), RSA signature verification, repository sync; `xbps-fetch`, `xbps-uhelper fetch` | library: download and package signature verification done; tools and sync not |
 | 3 | pkgdb write side: `xbps-pkgdb`, `xbps-alternatives`, `xbps-reconfigure` | |
 | 4 | transactions: dependency resolution, unpack, configure, remove, obsoletes; `xbps-install`, `xbps-remove` | |
 | 5 | builder side: `xbps-create`, `xbps-rindex`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk` | |

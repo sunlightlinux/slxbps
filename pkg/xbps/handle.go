@@ -75,6 +75,9 @@ const (
 // Fill in the exported path fields and Flags that the command line
 // set, then call Init.
 type Handle struct {
+	// FetchCb, when set, is told the progress of every download.
+	FetchCb func(FetchCbData)
+
 	Rootdir    string
 	Confdir    string
 	Sysconfdir string

@@ -17,6 +17,11 @@ All notable changes to slxbps are documented here. Format follows
   (`xbps_verify_signature`, `xbps_verify_file_signature`) against the
   key imported for the repository; fails closed. Checked against a
   signature made by the Void build servers. No tool calls it yet.
+- `pkg/xbps`: downloads (`xbps_fetch_file_dest`, with SHA-256) over HTTP
+  and HTTPS: written to `<file>.part` and renamed when complete, resumed
+  with `Range`, conditional on the local file's time, progress
+  callback. A server that ignores `Range` restarts the file instead of
+  corrupting it (doc/divergences.md). No tool calls it yet.
 - `xbps-digest`, `xbps-uhelper` (every mode except `fetch`) and
   `xbps-query` (every mode).
 - `tests/container`: the Go tools compared, command by command, with
