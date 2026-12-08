@@ -77,6 +77,11 @@ func init() {
 		},
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
+			// Before anything is copied or run.
+			repacking, rv := e.wantRepack()
+			if rv != exitOK {
+				return rv
+			}
 			pkgs, files, rv := packageFiles(e, pkgs)
 			if rv != exitOK {
 				return rv
@@ -119,10 +124,6 @@ func init() {
 			}
 			// As for an upgrade: the dry run that tells what to repack
 			// fetches no index, so they are fetched first.
-			repacking, rv := e.wantRepack()
-			if rv != exitOK {
-				return rv
-			}
 			repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
 			syncFirst := repacking && e.opts.has("sync")
 			args = append(args, e.toolArgs("xbps-install")...)

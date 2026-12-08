@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -552,6 +553,13 @@ func TestRebuiltVersion(t *testing.T) {
 	// The build of operation 1 there is, with --unverified.
 	os.WriteFile(filepath.Join(r, "var/cache/xbps/p-1.0_1.noarch.xbps"), first, 0o644)
 	tl = &tools{}
+	// Without it the repositories' package is taken, and when that
+	// is not the build (the stand-in installs nothing), the way to
+	// the one in the cache is pointed at.
+	if _, stderr, rv := slx2(t, &tools{}, "-r", r, "-y", "--no-history", "history", "--undo"); rv != exitFailure ||
+		!strings.Contains(stderr, "The cache has that build, without a signature that stands: --unverified takes it.") {
+		t.Fatalf("the hint: status %d: %q", rv, stderr)
+	}
 	// Taken before the repositories' package, which may be another.
 	if dry, _, rv := slx2(t, &tools{}, "-r", r, "-n", "history", "--undo", "--unverified"); rv != 0 || !strings.Contains(dry, "1 from the cache, 0 from the repositories.") {
 		t.Fatalf("the build cached: status %d: %q", rv, dry)
@@ -660,6 +668,21 @@ func TestRepackBySetting(t *testing.T) {
 			t.Errorf("%s with %q: status %d, ran %q: %q", c.line, c.conf, rv, f.calls, stderr)
 		}
 	}
+	// A package file given: refused before it is copied or indexed.
+	xf := binpkg(t, filepath.Join(t.TempDir(), "x.xbps"), "x-1.0_1", "noarch")
+	f2 := &fake{}
+	if _, stderr, rv := slx(t, f2, "-r", r, "-y", "install", xf); rv != exitFailure || !strings.Contains(stderr, "not \"key=value\"") ||
+		len(f2.calls) != 0 {
+		t.Errorf("a file: status %d, ran %q: %q", rv, f2.calls, stderr)
+	}
+	// The root directory is the one XBPS' configuration names.
+	outer := t.TempDir()
+	os.MkdirAll(filepath.Join(outer, "etc/xbps.d"), 0o755)
+	os.WriteFile(filepath.Join(outer, "etc/xbps.d/r.conf"), []byte("rootdir="+r+"\n"), 0o644)
+	f2 = &fake{}
+	if _, stderr, rv := slx(t, f2, "-r", outer, "-y", "remove", "p"); rv != exitFailure || !strings.Contains(stderr, r+"/etc/slxbps.conf: line 1") || len(f2.calls) != 0 {
+		t.Errorf("rootdir of xbps.d: status %d, ran %q: %q", rv, f2.calls, stderr)
+	}
 	// A directory in its place, and both options at once.
 	os.Remove(filepath.Join(r, "etc/slxbps.conf"))
 	os.Mkdir(filepath.Join(r, "etc/slxbps.conf"), 0o755)
@@ -694,4 +717,43 @@ func dryRunTools(r string, names bool, line ...string) (int, string) {
 	var out, errb bytes.Buffer
 	rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}, append([]string{"-r", r, "-R", "/repo"}, line...))
 	return rv, errb.String()
+}
+
+// Going back removes and replaces versions too, and keeps the way
+// forward again when asked to, by the option or by the setting.
+func TestTakebackRepacks(t *testing.T) {
+	for _, c := range []struct {
+		conf   string
+		target history.State
+		opts   []string
+		want   bool
+	}{
+		{"", history.State{}, nil, false},
+		{"", history.State{}, []string{"--repack"}, true},
+		{"repack=true\n", history.State{}, nil, true},
+		{"repack=true\n", history.State{}, []string{"--no-repack"}, false},
+		{"repack=true\n", history.State{"p": {Pkgver: "p-0.9_1", State: "installed"}}, nil, true},
+		{"repack=true\n", history.State{"q": {Pkgver: "q-1_1", State: "installed"}, "p": {Pkgver: "p-1.0_1", State: "installed"}}, nil, false},
+	} {
+		r := installedPkg(t, nil)
+		if c.conf != "" {
+			os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte(c.conf), 0o644)
+		}
+		if err := history.Open(r).Add(&history.Entry{Type: "snapshot", State: c.target}); err != nil {
+			t.Fatal(err)
+		}
+		tl := &tools{}
+		_, stderr, rv := slx2(t, tl, append([]string{"-r", r, "-y", "--no-history", "history", "--takeback", "1"}, c.opts...)...)
+		if got := exists(filepath.Join(r, "var/db/slxbps/files/p-1.0_1.noarch.xbps")); rv != 0 || got != c.want {
+			t.Errorf("%q %v %v: status %d, kept %v, ran %q: %q", c.conf, c.target, c.opts, rv, got, tl.calls, stderr)
+		}
+	}
+	// A settings file that is wrong stops it before anything is run.
+	r := installedPkg(t, nil)
+	os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte("x\n"), 0o644)
+	history.Open(r).Add(&history.Entry{Type: "snapshot", State: history.State{}})
+	tl := &tools{}
+	if _, stderr, rv := slx2(t, tl, "-r", r, "-y", "history", "--undo"); rv != exitFailure || !strings.Contains(stderr, "not \"key=value\"") || len(tl.calls) != 0 {
+		t.Errorf("status %d, ran %q: %q", rv, tl.calls, stderr)
+	}
 }

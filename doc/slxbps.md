@@ -334,7 +334,9 @@ the cache. Going back then works whatever the repositories have.
 To have that without asking each time, write `repack=true` into
 `<rootdir>/etc/slxbps.conf`: every operation that has `--repack` then
 works as if it were given, and `--no-repack` leaves it out for one
-run. The file is slxbps' own (the keys of `xbps.d` are XBPS' to give a
+run. `history --takeback` and `--undo` are among them: going back
+removes and replaces versions like any operation, and with the
+versions it leaves repacked an undo can itself be undone. The file is slxbps' own (the keys of `xbps.d` are XBPS' to give a
 meaning to, and one that is not known is passed over there without a
 word): lines `key=value`, comments from a `#` at the start of a
 line. A line that cannot be understood, or a key that is not known,

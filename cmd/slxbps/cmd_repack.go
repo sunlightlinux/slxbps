@@ -118,14 +118,20 @@ func repackBefore(e *env, tool string, args []string) int {
 		if d == nil || (f[1] != "remove" && f[1] != "reinstall" && d.Str("pkgver") == f[0]) {
 			continue
 		}
-		switch file, made, err := repack(h, name); {
-		case err != nil:
-			e.errorf("%s: not repacked: %v", name, err)
-		case made:
-			e.printf("Kept %s\n", filepath.Base(file))
-		}
+		repackSaying(e, h, name)
 	}
 	return exitOK
+}
+
+// repackSaying repacks an installed package that is about to go, and
+// says what came of it: the operation goes on either way.
+func repackSaying(e *env, h *xbps.Handle, name string) {
+	switch file, made, err := repack(h, name); {
+	case err != nil:
+		e.errorf("%s: not repacked: %v", name, err)
+	case made:
+		e.printf("Kept %s\n", filepath.Base(file))
+	}
 }
 
 // repackPrefix begins the name of a package file being made.

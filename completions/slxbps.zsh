@@ -221,6 +221,8 @@ _slxbps() {
 				'(-k --keep)'{-k,--keep}'[remove all but the newest operations from the record]:number:' \
 				'--since[show what changed between the state after an operation and now]:operation:' \
 				'--unverified[with --takeback or --undo, accept cached packages that have no valid signature]' \
+				'--repack[with --takeback or --undo, keep a package file of each version that goes]' \
+				'--no-repack[do not repack, though the settings say to]' \
 				'1:operation:' ;;
 		configure-pending|cp)
 			_arguments $global \

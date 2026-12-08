@@ -326,6 +326,8 @@ func TestUsageErrors(t *testing.T) {
 		{"history 1 -l 2", "--last is for the list of operations"},
 		{"history --unverified", "--unverified is for --takeback and --undo"},
 		{"history -s --unverified", "--unverified is for --takeback and --undo"},
+		{"history --repack", "--repack is for --takeback and --undo"},
+		{"history 1 --no-repack", "--no-repack is for --takeback and --undo"},
 		{"history -k 0", `invalid number "0"`},
 		{"info -p pkgver -f foo", "only one of --files, --deps, --revdeps and --property"},
 	} {

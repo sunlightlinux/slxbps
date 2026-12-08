@@ -85,7 +85,7 @@ _slxbps() {
 		search|sr) opts='-i --installed -e --regex -p --property' ;;
 		search-file|sf) opts='-a --available' ;;
 		add-repo|ar) opts='-p --priority' ;;
-		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified' ;;
+		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack' ;;
 		configure-pending|cp) opts='-f --force' ;;
 		delete-cache|dc) opts='-a --all' ;;
 		check) opts='--conf-files' ;;

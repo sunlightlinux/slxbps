@@ -98,7 +98,14 @@ func (e *env) wantRepack() (bool, int) {
 	}
 	// Read even when an option decides: a file that cannot be read
 	// is not left to be found on the day the option is forgotten.
-	s, err := readSettings(e.opts.last("rootdir", "/"))
+	// The root directory is the one everything else is under: the
+	// configuration of XBPS can name another than -r does.
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return false, exitFailure
+	}
+	s, err := readSettings(h.Rootdir)
 	if err != nil {
 		e.errorf("%v", err)
 		return false, exitFailure

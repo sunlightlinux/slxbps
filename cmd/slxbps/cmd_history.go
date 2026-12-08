@@ -48,6 +48,8 @@ func init() {
 			{"keep", 'k', "N", "Remove all but the newest N operations from the record"},
 			{"since", 0, "N", "Show what changed between the state after operation N and now"},
 			{"unverified", 0, "", "With --takeback or --undo: accept cached packages that have no valid signature"},
+			{"repack", 0, "", "With --takeback or --undo: keep a package file of each version that goes, where there is none"},
+			{"no-repack", 0, "", "Do not, though the settings say to repack"},
 		},
 		max:  1,
 		json: true,
@@ -71,9 +73,11 @@ func runHistory(e *env, args []string) int {
 		e.errorf("history: --last is for the list of operations")
 		return exitUsage
 	}
-	if e.opts.has("unverified") && !e.opts.has("takeback") && !e.opts.has("undo") {
-		e.errorf("history: --unverified is for --takeback and --undo")
-		return exitUsage
+	for _, o := range []string{"unverified", "repack", "no-repack"} {
+		if e.opts.has(o) && !e.opts.has("takeback") && !e.opts.has("undo") {
+			e.errorf("history: --%s is for --takeback and --undo", o)
+			return exitUsage
+		}
 	}
 	if e.opts.has("json") && n > 0 && !e.opts.has("since") {
 		e.errorf("history: --json is for the list and for one operation")
@@ -397,6 +401,12 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
+	// Going back removes and replaces versions as any operation does,
+	// and the way forward again is kept the same way.
+	repacking, rv := e.wantRepack()
+	if rv != exitOK {
+		return rv
+	}
 	plan := history.MakePlan(cur, target.State)
 	if plan.Empty() {
 		e.printf("The packages are as they were after operation %d: nothing to do.\n", id)
@@ -548,6 +558,16 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 			return rv
 		}
 
+		if repacking {
+			for _, name := range plan.Remove {
+				repackSaying(e, h, name)
+			}
+			for _, pkgver := range plan.Install {
+				if name, _ := xbps.PkgName(pkgver); cur[name].Pkgver != "" {
+					repackSaying(e, h, name)
+				}
+			}
+		}
 		for i, tool := range steps {
 			args, n := install, len(plan.Install)
 			if tool == "xbps-remove" {
@@ -590,9 +610,14 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 			}
 		}
 		if len(other) > 0 {
+			hint := "Going back to a build needs a file of it, in the cache or kept by --repack."
+			for _, pkgver := range other {
+				if f := cachedPackage(h, pkgver); f != "" && buildOf(f) == plan.Builds[pkgver] && !e.opts.has("unverified") {
+					hint = "The cache has that build, without a signature that stands: --unverified takes it."
+				}
+			}
 			e.errorf("the versions are back, but what was installed of these is another build than the one\n"+
-				"operation %d had:\n  %s\nGoing back to a build needs a file of it, in the cache or kept by --repack.",
-				target.ID, strings.Join(other, "\n  "))
+				"operation %d had:\n  %s\n%s", target.ID, strings.Join(other, "\n  "), hint)
 			return exitFailure
 		}
 		return exitOK

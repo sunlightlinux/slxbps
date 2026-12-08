@@ -103,7 +103,8 @@ All notable changes to slxbps are documented here. Format follows
   it were given; `--no-repack` leaves it out for one run. A file that
   cannot be understood stops the operation before it starts.
   `slxbps status` shows the setting, or what is wrong with the file
-  (`settings` in the JSON).
+  (`settings` in the JSON). `history --takeback` and `--undo` take
+  `--repack` and `--no-repack` too, and follow the setting.
 - `slxbps check --conf-files` also lists the `<file>.new-<version>`
   files that XBPS left beside changed configuration files (column
   TO MERGE, `new` in the JSON), so that what an upgrade asked to be

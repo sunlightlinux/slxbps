@@ -650,6 +650,19 @@ With
 or
 .Fl -undo :
 accept cached packages that have no valid signature.
+.It Fl -repack
+With
+.Fl -takeback
+or
+.Fl -undo :
+before going back, make a package file of each version that goes, where
+there is none, as
+.Cm repack
+does: the way forward again is then kept too.
+.It Fl -no-repack
+Do not repack, though
+.Pa /etc/slxbps.conf
+says to.
 .El
 .El
 .Ss Maintenance
@@ -851,7 +864,11 @@ The one setting is
 .Ql repack=true :
 every operation that has
 .Fl -repack
-then works as if it were given.
+then works as if it were given,
+.Cm history Fl -takeback
+and
+.Fl -undo
+included.
 A line that cannot be understood is an error, and the operation is not
 started.
 .It Pa /var/db/slxbps/history
