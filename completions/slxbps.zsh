@@ -195,7 +195,7 @@ _slxbps() {
 				'(-f --force)'{-f,--force}'[configure every package again]' ;;
 		delete-cache|dc)
 			_arguments $global \
-				'(-a --all)'{-a,--all}'[also remove packages that are not installed]' ;;
+				'(-a --all)'{-a,--all}'[also remove the packages the history could go back with]' ;;
 		depends|deps)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \

@@ -406,6 +406,33 @@ NO  DATE  OPERATION  CHANGES   COMMAND
 2   DATE  upgrade    +0 ~2 -0  -r DIR/root -y upgrade
 3   DATE  takeback   +0 ~2 -0  -r DIR/root -y history -t 1
 X
+# Cleaning the cache leaves what the history can go back with: the
+# old versions, which the repository does not have any more.
+t 0 $S -y upgrade
+t 0 $S -n delete-cache
+has "Would remove 0 packages"
+t 0 $S delete-cache
+is <<'X'
+Removed 0 packages from the cache (0 B).
+Kept 2 that no repository has any more and the history can go back with;
+"slxbps history --keep N" shortens the record, --all removes them all the same.
+X
+t 0 $S -n history -t 1
+has "Every version is available: 2 from the cache, 0 from the repositories."
+# With --all it is cleaned as XBPS cleans it, and the way back goes
+# with it.
+cp -a root/var/cache/xbps saved-cache
+t 0 $S delete-cache --all
+has "A-1.0_1.noarch.xbps from cachedir (obsolete)"
+t 1 $S -n history -t 1
+has "these versions are neither in the repositories nor in the cache"
+cp -a saved-cache/. root/var/cache/xbps/
+t 0 $S -y history -t 1
+t 0 $S list-installed
+is <<'X'
+ii A-1.0_1 test package
+ii B-1.0_1 test package
+X
 # --unverified takes a cached package as it is.
 t 0 $S -y upgrade
 mv root/var/cache/xbps/B-1.0_1.noarch.xbps.sig2 keep.sig2

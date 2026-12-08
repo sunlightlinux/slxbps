@@ -20,6 +20,10 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps history --undo` goes back to the state before the last
   change; `history --keep N` removes all but the newest N entries of
   the record.
+- `slxbps delete-cache` keeps the cached packages that a state of the
+  history has and no repository has any more, which `xbps-remove -O`
+  removes: they are what a takeback needs. `--all` cleans as XBPS
+  does.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

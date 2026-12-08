@@ -129,9 +129,9 @@ func TestCommandsRun(t *testing.T) {
 		{"-R /repo search foo", []string{"xbps-query --repository=/repo -Rs foo"}},
 		{"-R /repo sf /bin/sh", []string{"xbps-query -o /bin/sh"}},
 		{"-n search foo", []string{"xbps-query -Rs foo"}},
-		{"-n dc", []string{"xbps-remove -n -O"}},
-		{"delete-cache", []string{"xbps-remove -O"}},
-		{"dc -a -n", []string{"xbps-remove -n -OO"}},
+		{"-n dc -a", []string{"xbps-remove -n -O"}},
+		{"delete-cache --all", []string{"xbps-remove -O"}},
+		{"dc -a -n", []string{"xbps-remove -n -O"}},
 	} {
 		f := &fake{}
 		_, stderr, rv := slx(t, f, strings.Fields(c.line)...)

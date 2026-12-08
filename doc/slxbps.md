@@ -60,7 +60,7 @@ verbose and debug.
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a` |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named |
-| `delete-cache` (`dc`) | `delete-cache` (`dc`) | `xbps-remove -O`; `-a` also the packages that are not installed (`-OO`) |
+| `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--set PACKAGE` runs `-s` |
 | `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S` |
 | `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
@@ -206,12 +206,19 @@ from:
 
 1. a configured repository, when it still has exactly that version;
 2. the package cache (`/var/cache/xbps`), where downloaded packages
-   stay until `delete-cache`. A cached package is used only if the
+   stay until they are cleaned out. A cached package is used only if the
    signature beside it (`.sig2`) verifies with the key of a configured
    repository that you have accepted: the check an installation makes,
    made again on a file that has been lying there. `--unverified`
    accepts cached packages without it, for packages that came from a
    local repository, which have no signatures.
+
+`xbps-remove -O` removes from the cache every package that no
+repository has any more, which is what the old versions are. `slxbps
+delete-cache` removes those too, except the versions that a state of
+the record has, so that cleaning the cache does not take away the way
+back; `history --keep N` decides how far back that is, and
+`delete-cache --all` cleans as XBPS does.
 
 If one version cannot be had, slxbps says which and changes nothing.
 `-n` shows the plan and where each version would come from. All the

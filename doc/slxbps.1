@@ -560,21 +560,27 @@ Configure every package again.
 Runs
 .Ql xbps-reconfigure -a .
 .It Cm delete-cache , Cm dc
-Remove from the cache the packages that no repository has any more.
-With
-.Fl -all ,
-also those that are not installed.
-Packages of versions that were installed are what
+Remove from the cache the packages that no repository has any more, except
+those of versions the history has: they are what
 .Ql history --takeback
-goes back with: a cache emptied of them leaves only the versions the
-repositories still have.
+goes back with, once the repositories have moved on.
+To let go of them, shorten the record with
+.Ql history --keep N ,
+or give
+.Fl -all .
 .Bl -tag -width Ds
 .It Fl a , Fl -all
-Also remove packages that are not installed.
+Also remove the packages the history could go back with: every package that
+no repository has.
 .El
 .Pp
-Runs
-.Ql xbps-remove -O .
+With
+.Fl -all
+runs
+.Ql xbps-remove -O ;
+without it the files are removed by
+.Nm
+itself.
 .It Cm help , Cm \&? Op Ar COMMAND
 Without an argument, list the commands.
 With one, describe that command, its options and the xbps tool it runs.

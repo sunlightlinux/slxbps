@@ -339,25 +339,6 @@ func init() {
 			args := passSwitches(e, e.toolArgs("xbps-reconfigure", "-a"), "force", "-f")
 			return e.recorded("configure-pending", func() int { return e.run("xbps-reconfigure", args, nil) })
 		},
-	}, &command{
-		dry:  true,
-		name: "delete-cache", alias: "dc", group: "Maintenance",
-		summary: "Remove downloaded packages that are no longer of use",
-		long: "Removes from the cache the packages that no repository has any more.\n" +
-			"With --all, also those that are not installed. Packages of versions that\n" +
-			"were installed are what \"history --takeback\" goes back with: a cache\n" +
-			"emptied of them leaves only the versions the repositories still have.",
-		runs: "xbps-remove -O",
-		flags: []flag{
-			{"all", 'a', "", "Also remove packages that are not installed"},
-		},
-		run: func(e *env, _ []string) int {
-			mode := "-O"
-			if e.opts.has("all") {
-				mode = "-OO"
-			}
-			return e.run("xbps-remove", e.toolArgs("xbps-remove", mode), nil)
-		},
 	})
 }
 
