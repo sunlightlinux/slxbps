@@ -130,7 +130,9 @@ installed (`base-system`, `base-minimal`, `base-container`,
 depend on, `xbps`, `slinit`, and on the running system the package of
 the kernel that runs. A package needed only as a provider of a virtual
 package (`awk`, by `gawk` or `mawk`) may go while another provides it,
-and so of each virtual package it provides.
+and so of each virtual package it provides. Going back, what a base
+meta package needs is asked of the state gone back to: there it had
+the versions it had, which needed none of what goes.
 `--ignore-safety` removes them all the same. What would go is what a
 dry run of `xbps-remove` or `xbps-install` says; a root without
 any of these packages is not asked.

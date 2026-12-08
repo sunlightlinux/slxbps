@@ -1923,6 +1923,30 @@ base-minimal-1.0_1
 X
 $S -y autoremove --ignore-safety base-minimal EVIL >/dev/null 2>&1
 
+# Going back: what only a newer version of the base meta package needs
+# goes with that version; the meta package itself is still refused.
+mkdir -p gb1 gb2
+(cd gb1 && /ref/xbps-create -q -A noarch -n base-minimal-1.0_1 -s "base" ../meta-empty && /ref/xbps-create -q -A noarch -n LIBX-1.0_1 -s "lib" ../meta-empty && /ref/xbps-create -q -A noarch -n FIRST-1.0_1 -s "first" ../meta-empty)
+(cd gb2 && /ref/xbps-create -q -A noarch -n base-minimal-1.1_1 -s "base" -D "LIBX>=0" ../meta-empty)
+/ref/xbps-rindex -a "$d"/gb1/*.xbps >/dev/null 2>&1; /ref/xbps-rindex -a "$d"/gb2/*.xbps >/dev/null 2>&1
+G="slxbps -r $d/groot --ignore-conf-repos -R $d/gb1"
+t 0 "$G -y install FIRST >/dev/null 2>&1; $G -y install base-minimal >/dev/null 2>&1; slxbps -r $d/groot --ignore-conf-repos -R $d/gb2 -R $d/gb1 -y upgrade >/dev/null 2>&1; $G li | awk '{print \$2}'"
+is <<'X'
+FIRST-1.0_1
+LIBX-1.0_1
+base-minimal-1.1_1
+X
+t 0 "$G -y history -t 2 >/dev/null; $G li | awk '{print \$2}'"
+is <<'X'
+FIRST-1.0_1
+base-minimal-1.0_1
+X
+t 1 "$G -y history -t 1 >gb.out 2>&1; rv=\$?; grep -A1 'not removed' gb.out; (exit \$rv)"
+is <<'X'
+slxbps: these packages are needed for the system to work, and are not removed:
+  base-minimal (a base meta package)
+X
+
 # The repositories made of cached files for a takeback are gone after.
 t 0 "ls -d root/var/db/slxbps/tmp-repo-* 2>/dev/null | wc -l"
 is <<'X'

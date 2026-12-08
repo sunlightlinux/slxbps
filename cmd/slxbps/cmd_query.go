@@ -535,7 +535,7 @@ func init() {
 				return rv
 			}
 			if e.opts.has("force") && !e.opts.has("memory-sync") {
-				restore := setIndexesAside(e, h)
+				restore := dateIndexesToEpoch(e, h)
 				rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
 				restore(rv)
 				return rv
@@ -1117,7 +1117,7 @@ func parseChecks(e *env, values []string) (string, bool) {
 	return strings.Join(list, ","), true
 }
 
-// setIndexesAside dates the copies of the indexes of the remote
+// dateIndexesToEpoch dates the copies of the indexes of the remote
 // repositories to the epoch, so that the next fetch takes each whole
 // whatever the date of the server's (XBPS fetches when the server's
 // is newer, and asks nothing of a file of the epoch), and returns what
@@ -1127,7 +1127,7 @@ func parseChecks(e *env, values []string) (string, bool) {
 // a fetch that went well restores nothing. Each copy
 // stays where it is meanwhile, for whatever else reads it; one that a
 // killed run left of the epoch is fetched whole next time, no more.
-func setIndexesAside(e *env, h *xbps.Handle) func(rv int) {
+func dateIndexesToEpoch(e *env, h *xbps.Handle) func(rv int) {
 	type dated struct {
 		path         string
 		atime, mtime time.Time

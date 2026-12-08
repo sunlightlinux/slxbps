@@ -141,9 +141,9 @@ func TestDependencyGraph(t *testing.T) {
 	}
 }
 
-// update-repo --force: the copies of the remote indexes are out of the
-// way while the tool fetches; fetched again, the old copy goes, and
-// where the fetch fails it is put back.
+// update-repo --force: the copies of the remote indexes are of the
+// epoch while the tool fetches, so that it fetches them whole; where
+// the fetch fails, a copy not fetched gets its date back.
 func TestUpdateRepoForce(t *testing.T) {
 	r := root(t, "foo-1.0_1")
 	uri := "https://example.org/r"

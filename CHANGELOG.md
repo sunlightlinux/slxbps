@@ -128,6 +128,14 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `history --takeback`/`--undo` refused to remove what only the newer
+  versions of a base meta package's dependencies needed, though going
+  back puts the older ones back (a real image upgraded and gone back
+  to). What a base meta package that stays needs is asked of the state
+  gone back to now; the meta packages themselves, the package manager
+  and the kernel that runs are refused as before. Versions that cannot
+  be had are said before that, as --ignore-safety would not help.
+
 - `history --takeback`/`--undo` while the xbps package had an update
   removed what it had to remove and then stopped, XBPS installing no
   old version before that update: the way back was left half gone. It

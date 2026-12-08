@@ -435,9 +435,6 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	if rv := safeToRemove(e, h, plan.Remove); rv != exitOK {
-		return rv
-	}
 	src := findSources(e, h, plan.Install, plan.Builds, true)
 	fromCache, fromKept, missing, unsigned := src.fromCache, src.fromKept, src.missing, src.unsigned
 	if len(missing) > 0 {
@@ -449,6 +446,11 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		e.errorf("these cached packages have no signature by a repository key you trust:\n  %s\n"+
 			"Nothing was changed. --unverified installs them as they are.", strings.Join(unsigned, "\n  "))
 		return exitFailure
+	}
+	// After what cannot be done at all: --ignore-safety would not
+	// help with that.
+	if rv := safeToGoBack(e, h, plan.Remove, target.State); rv != exitOK {
+		return rv
 	}
 	if e.opts.has("dry-run") {
 		if len(plan.Install) > 0 {

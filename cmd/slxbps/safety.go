@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -203,6 +204,26 @@ func safeToRemove(e *env, h *xbps.Handle, gone []string) int {
 		return exitOK
 	}
 	return refuseProtected(e, protected(e, h), gone)
+}
+
+// safeToGoBack is safeToRemove for a way back to target, a state the
+// system was in: there, the base meta packages it keeps needed none
+// of what goes, at the versions they had. A package needed by one of
+// them alone is let go; a base meta package, one of keptAlone and the
+// kernel that runs are refused as ever.
+func safeToGoBack(e *env, h *xbps.Handle, gone []string, target history.State) int {
+	if e.opts.has("ignore-safety") || len(gone) == 0 {
+		return exitOK
+	}
+	p := protected(e, h)
+	for name, why := range p.why {
+		if meta, ok := strings.CutPrefix(why, "needed by "); ok {
+			if _, stays := target[meta]; stays {
+				delete(p.why, name)
+			}
+		}
+	}
+	return refuseProtected(e, p, gone)
 }
 
 // safeToInstall is safeToRemove for a run of xbps-install with args:
