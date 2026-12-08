@@ -1,0 +1,188 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// jsonOf runs a command with --json and requires its standard output
+// to be one JSON document, with nothing before or after.
+func jsonOf(t *testing.T, f *fake, want int, args ...string) any {
+	t.Helper()
+	out, stderr, rv := slx(t, f, append([]string{"--json"}, args...)...)
+	if rv != want {
+		t.Fatalf("slxbps --json %v: status %d, stderr %q", args, rv, stderr)
+	}
+	var v any
+	dec := json.NewDecoder(strings.NewReader(out))
+	if err := dec.Decode(&v); err != nil {
+		t.Fatalf("slxbps --json %v: %v\n%s", args, err, out)
+	}
+	if dec.More() {
+		t.Fatalf("slxbps --json %v: more than one document\n%s", args, out)
+	}
+	return v
+}
+
+// compact writes a decoded document on one line, keys sorted.
+func compact(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func TestJSONInstalled(t *testing.T) {
+	r := root(t, "app-1.0_1 lib", "lib-3.0_1 +auto", "orphan-0.5_2 +auto")
+	type answer = struct {
+		out string
+		rv  int
+	}
+	for _, c := range []struct{ args, want string }{
+		{"list-installed", `[` +
+			`{"automatic":false,"hold":false,"name":"app","pkgver":"app-1.0_1","repolock":false,"state":"installed","version":"1.0_1"},` +
+			`{"automatic":true,"hold":false,"name":"lib","pkgver":"lib-3.0_1","repolock":false,"state":"installed","version":"3.0_1"},` +
+			`{"automatic":true,"hold":false,"name":"orphan","pkgver":"orphan-0.5_2","repolock":false,"state":"installed","version":"0.5_2"}]`},
+		{"li -m", `[{"automatic":false,"hold":false,"name":"app","pkgver":"app-1.0_1","repolock":false,"state":"installed","version":"1.0_1"}]`},
+		{"li -H", `[]`},
+		{"li --repolocked", `[]`},
+		{"li -o", `[{"automatic":true,"hold":false,"name":"orphan","pkgver":"orphan-0.5_2","repolock":false,"state":"installed","version":"0.5_2"}]`},
+		{"list-pending", `[]`},
+	} {
+		f := &fake{answers: map[string]answer{"xbps-query -r " + r + " -O": {out: "orphan-0.5_2\n"}}}
+		got := compact(jsonOf(t, f, 0, append([]string{"-r", r}, strings.Fields(c.args)...)...))
+		if got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.args, got, c.want)
+		}
+	}
+}
+
+func TestJSONUpgrades(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	type answer = struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: map[string]answer{
+		"xbps-install -r " + r + " -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
+	}}
+	want := `[{"action":"update","installed":"1.0_1","name":"foo","new":"1.1_1","repository":"/repo"},` +
+		`{"action":"install","installed":"","name":"newdep","new":"0.3_2","repository":"/repo"}]`
+	if got := compact(jsonOf(t, f, 0, "-r", r, "list-upgrades")); got != want {
+		t.Errorf("got %s", got)
+	}
+	// Nothing to upgrade is an empty list, not a sentence.
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "lu")); got != `[]` {
+		t.Errorf("nothing to do: %s", got)
+	}
+	// A failure of the tool is passed on, and nothing is printed.
+	f = &fake{answers: map[string]answer{"xbps-install -r " + r + " -u -n": {rv: 19}}}
+	if out, _, rv := slx(t, f, "--json", "-r", r, "lu"); rv != 19 || out != "" {
+		t.Errorf("failure: status %d, output %q", rv, out)
+	}
+}
+
+func TestJSONRepos(t *testing.T) {
+	r := t.TempDir()
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "list-repo")); got != `[]` {
+		t.Errorf("none: %s", got)
+	}
+	for _, line := range []string{"add-repo -p 20 two /srv/two", "add-repo -p 10 one https://example.org/one", "add-repo off /srv/off", "disable-repo off"} {
+		if _, stderr, rv := slx(t, &fake{}, append([]string{"-r", r}, strings.Fields(line)...)...); rv != 0 {
+			t.Fatalf("%s: %s", line, stderr)
+		}
+	}
+	// One that an include= brings in; XBPS takes an absolute path
+	// there from the root directory.
+	os.WriteFile(filepath.Join(r, "extra.conf"), []byte("repository=/srv/included\n"), 0o644)
+	os.WriteFile(filepath.Join(r, "etc/xbps.d/99-include.conf"), []byte("include=/extra.conf\n"), 0o644)
+	d := r + "/etc/xbps.d/"
+	want := `[{"enabled":true,"file":"` + d + `10-repository-one.conf","managed":true,"name":"one","order":1,"url":"https://example.org/one"},` +
+		`{"enabled":true,"file":"` + d + `20-repository-two.conf","managed":true,"name":"two","order":2,"url":"/srv/two"},` +
+		`{"enabled":false,"file":"` + d + `50-repository-off.conf","managed":true,"name":"off","order":0,"url":"/srv/off"},` +
+		`{"enabled":true,"file":"","managed":false,"name":"","order":0,"url":"/srv/included"}]`
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "list-repo")); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+}
+
+func TestJSONWhy(t *testing.T) {
+	r := root(t, "app-1.0_1 mid", "mid-1.0_1 +auto lib", "lib-3.0_1 +auto", "orphan-1.0_1 +auto")
+	want := `[{"needed_by":[["app-1.0_1","mid-1.0_1","lib-3.0_1"]],"pkgver":"lib-3.0_1","requested":false},` +
+		`{"needed_by":[],"pkgver":"app-1.0_1","requested":true},` +
+		`{"needed_by":[],"pkgver":"orphan-1.0_1","requested":false}]`
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "why", "lib", "app", "orphan")); got != want {
+		t.Errorf("got %s", got)
+	}
+	// A package that is not installed: the others are answered, the
+	// status says one was not.
+	if got := compact(jsonOf(t, &fake{}, 2, "-r", r, "why", "nothing", "app")); got != `[{"needed_by":[],"pkgver":"app-1.0_1","requested":true}]` {
+		t.Errorf("with a missing one: %s", got)
+	}
+}
+
+func TestJSONHistory(t *testing.T) {
+	r := root(t, "app-1.0_1 lib", "lib-3.0_1 +auto")
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "history")); got != `[]` {
+		t.Errorf("no history: %s", got)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--snapshot"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	// The packages change behind the record, and a second snapshot
+	// records that first.
+	root2 := root(t, "app-1.1_1", "new-0.1_1")
+	data, _ := os.ReadFile(filepath.Join(root2, "var/db/xbps/pkgdb-0.38.plist"))
+	os.WriteFile(filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist"), data, 0o644)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	// Three entries: the first snapshot is the start of the record
+	// and is not preceded by one of what was there.
+	list := jsonOf(t, &fake{}, 0, "-r", r, "history").([]any)
+	if len(list) != 3 {
+		t.Fatalf("%d operations: %s", len(list), compact(list))
+	}
+	op := list[1].(map[string]any)
+	date, _ := op["date"].(string)
+	if len(date) != 20 || date[10] != 'T' || date[19] != 'Z' {
+		t.Errorf("date %q", date)
+	}
+	delete(op, "date")
+	want := `{"changes":{"downgraded":[],"installed":[{"name":"new","new":"new-0.1_1"}],"marked":[],` +
+		`"removed":[{"name":"lib","old":"lib-3.0_1"}],"upgraded":[{"name":"app","new":"app-1.1_1","old":"app-1.0_1"}]},` +
+		`"command":[],"id":2,"packages":2,"status":0,"type":"external"}`
+	if got := compact(op); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	// One operation is the same object, and -l bounds the list.
+	one := jsonOf(t, &fake{}, 0, "-r", r, "history", "2").(map[string]any)
+	delete(one, "date")
+	if compact(one) != want {
+		t.Errorf("history 2: %s", compact(one))
+	}
+	if last := jsonOf(t, &fake{}, 0, "-r", r, "history", "-l", "1").([]any); len(last) != 1 || last[0].(map[string]any)["id"].(float64) != 3 {
+		t.Errorf("-l 1: %s", compact(last))
+	}
+	first := list[0].(map[string]any)
+	if cmd := compact(first["command"]); cmd != `["slxbps","-r","`+r+`","history","--snapshot"]` {
+		t.Errorf("command: %s", cmd)
+	}
+}
+
+// --json with a command that has none, or with an action, is refused
+// before anything runs.
+func TestJSONRefused(t *testing.T) {
+	r := root(t, "app-1.0_1")
+	for _, line := range []string{"install foo", "search foo", "info app", "add-repo x /srv/x", "history -s", "history -t 1", "help"} {
+		f := &fake{}
+		out, stderr, rv := slx(t, f, append([]string{"-r", r, "--json"}, strings.Fields(line)...)...)
+		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "--json") {
+			t.Errorf("%s: status %d, ran %q, out %q, stderr %q", line, rv, f.calls, out, stderr)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r, "var/db/slxbps")); !os.IsNotExist(err) {
+		t.Errorf("something was recorded: %v", err)
+	}
+}

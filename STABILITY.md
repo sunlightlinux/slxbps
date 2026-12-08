@@ -41,7 +41,9 @@ XBPS, and what it promises is that they stay the ones XBPS has.
   not part of XBPS and is compared with nothing. Its commands, options
   and exit statuses ([doc/slxbps.md](doc/slxbps.md)) are new and may
   still change between releases, each change in the CHANGELOG; what it
-  prints for people (tables, messages) is not an interface. Two things
+  prints for people (tables, messages) is not an interface; the JSON
+  it prints with `--json` is, and from the release that first has it
+  its fields are not renamed or removed. Two things
   about it are commitments: it changes the system only through the
   `xbps-*` tools and through files of `xbps.d` that XBPS reads as
   configuration, so the C tools go on working beside it; and the

@@ -53,6 +53,7 @@ func init() {
 		long: "Lists the repositories of the configuration: first the enabled ones in\n" +
 			"the order XBPS asks them for a package, then the disabled ones. With\n" +
 			"--verbose the file that holds each is shown.",
+		json: true,
 		run: func(e *env, _ []string) int {
 			c, err := e.repoConf()
 			if err != nil {
@@ -84,6 +85,27 @@ func init() {
 				if !known {
 					included = append(included, url)
 				}
+			}
+			if e.opts.has("json") {
+				list := []jsonRepo{}
+				n := 0
+				for _, disabled := range []bool{false, true} {
+					for _, r := range repos {
+						if r.Disabled != disabled {
+							continue
+						}
+						order := 0
+						if !disabled {
+							n++
+							order = n
+						}
+						list = append(list, jsonRepo{r.Name, r.URL, !disabled, order, r.File, true})
+					}
+				}
+				for _, url := range included {
+					list = append(list, jsonRepo{URL: url, Enabled: true})
+				}
+				return e.jsonOut(list)
 			}
 			if len(repos)+len(included) == 0 {
 				e.printf("No repository is configured.\n")

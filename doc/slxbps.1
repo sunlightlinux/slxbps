@@ -65,6 +65,19 @@ Assume yes for every question.
 Show what would be done and do nothing.
 .It Fl -no-history
 Do not record this operation in the history.
+.It Fl -json
+Give the result as one JSON document on standard output, in place of the
+table or sentences.
+The commands
+.Cm list-installed ,
+.Cm list-upgrades ,
+.Cm list-pending ,
+.Cm list-repo ,
+.Cm history
+(the list, or one operation) and
+.Cm why
+have it; with another command it is an error.
+An empty result is an empty list.
 .It Fl v , Fl -verbose
 Verbose messages.
 .It Fl d , Fl -debug

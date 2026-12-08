@@ -20,7 +20,8 @@ func init() {
 			"each with the chain of dependencies that leads to it. A dependency that\n" +
 			"nothing needs is an orphan, which remove-orphans removes.",
 		min: 1, max: -1,
-		run: runWhy,
+		json: true,
+		run:  runWhy,
 	})
 }
 
@@ -35,10 +36,8 @@ func runWhy(e *env, args []string) int {
 		return exitFailure
 	}
 	status := exitOK
+	list := []jsonWhy{}
 	for i, arg := range args {
-		if i > 0 {
-			e.printf("\n")
-		}
 		d := h.PkgdbGetPkg(arg)
 		if d == nil {
 			e.errorf("%s is not installed", arg)
@@ -48,6 +47,16 @@ func runWhy(e *env, args []string) int {
 		pkgver := d.Str("pkgver")
 		chains := requesters(h, pkgver)
 		auto, _ := d.GetBool("automatic-install")
+		if e.opts.has("json") {
+			if chains == nil {
+				chains = [][]string{}
+			}
+			list = append(list, jsonWhy{pkgver, !auto, chains})
+			continue
+		}
+		if i > 0 {
+			e.printf("\n")
+		}
 		switch {
 		case !auto && len(chains) == 0:
 			e.printf("%s was installed on request.\n", pkgver)
@@ -61,6 +70,11 @@ func runWhy(e *env, args []string) int {
 		}
 		for _, c := range chains {
 			e.printf("  %s\n", strings.Join(c, " -> "))
+		}
+	}
+	if e.opts.has("json") {
+		if rv := e.jsonOut(list); rv != exitOK {
+			return rv
 		}
 	}
 	return status

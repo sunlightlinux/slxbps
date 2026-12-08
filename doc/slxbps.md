@@ -28,7 +28,7 @@ Options may stand before or after the command. `-r DIR` works on the
 system under a directory, `-C DIR` and `-c DIR` name the configuration
 and cache directories, `-R URL` puts a repository before the configured
 ones, `-y` answers yes, `-n` shows what would be done, `--no-history`
-keeps the operation out of the record, `-v` and `-d` are the tools'
+keeps the operation out of the record, `--json` gives a list as JSON, `-v` and `-d` are the tools'
 verbose and debug.
 
 ## Commands
@@ -80,6 +80,32 @@ or option, a missing argument), `1` when slxbps itself fails. When a
 tool fails, its status is passed on unchanged: an `errno` value, as
 XBPS returns (`2` no such package, `19` unresolved dependencies, `16`
 the `xbps` package must be updated first, and so on).
+
+## JSON
+
+What slxbps prints for people, tables and sentences, is not meant to
+be parsed and may change. With `--json` the commands that list
+something print one JSON document instead, and nothing else on
+standard output; diagnostics stay on standard error and the exit status
+is the same. An empty result is `[]`. Fields are not renamed or
+removed once released; new ones may be added.
+
+| Command | Result |
+|---|---|
+| `list-installed` (with `-m`, `-H`, `-o`, `--repolocked` too) | list of `{name, version, pkgver, state, automatic, hold, repolock}` |
+| `list-pending` | the same, for packages not in the `installed` state |
+| `list-upgrades` | list of `{name, installed, new, action, repository}`; `installed` is empty for a package that would be installed |
+| `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
+| `history`, `history -l N` | list of operations |
+| `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` with the lists `installed`, `upgraded`, `downgraded`, `removed`, `marked` of `{name, old, new}` |
+| `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
+
+The other commands refuse `--json` with status 64: what they print is
+the output of an xbps tool.
+
+```
+$ slxbps --json list-upgrades | jq -r '.[] | select(.action == "update") | .name'
+```
 
 ## Repositories
 

@@ -31,6 +31,7 @@ _slxbps() {
 		'(-y --yes)'{-y,--yes}'[assume yes for every question]'
 		'(-n --dry-run)'{-n,--dry-run}'[show what would be done and do nothing]'
 		'--no-history[do not record this operation in the history]'
+		'--json[give the result as JSON]'
 		'(-v --verbose)'{-v,--verbose}'[verbose messages]'
 		'(-d --debug)'{-d,--debug}'[debug messages on standard error]'
 		'(- *)'{-h,--help}'[show help]'

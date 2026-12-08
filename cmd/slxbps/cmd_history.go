@@ -40,8 +40,9 @@ func init() {
 			{"takeback", 't', "N", "Go back to the state after operation N"},
 			{"unverified", 0, "", "With --takeback: accept cached packages that have no valid signature"},
 		},
-		max: 1,
-		run: runHistory,
+		max:  1,
+		json: true,
+		run:  runHistory,
 	})
 }
 
@@ -62,14 +63,24 @@ func runHistory(e *env, args []string) int {
 		e.errorf("history: one of --snapshot, --takeback and an operation number")
 		return exitUsage
 	}
+	if e.opts.has("json") && n > 0 {
+		e.errorf("history: --json is for the list and for one operation")
+		return exitUsage
+	}
 	switch {
 	case e.opts.has("snapshot"):
 		if e.opts.has("dry-run") {
 			return exitOK
 		}
-		if err := catchUp(st, cur); err != nil {
-			e.errorf("history: %v", err)
-			return exitFailure
+		// On an empty record this snapshot is the first entry itself.
+		if ids, err := st.IDs(); err != nil || len(ids) > 0 {
+			if err == nil {
+				err = catchUp(st, cur)
+			}
+			if err != nil {
+				e.errorf("history: %v", err)
+				return exitFailure
+			}
 		}
 		entry := &history.Entry{Date: time.Now(), Type: "snapshot", Command: e.argv, State: cur}
 		if err := st.Add(entry); err != nil {
@@ -115,7 +126,7 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		e.errorf("history: %v", err)
 		return exitFailure
 	}
-	if len(ids) == 0 {
+	if len(ids) == 0 && !e.opts.has("json") {
 		e.printf("No operation is recorded yet. The first one done through slxbps starts the history;\n" +
 			"\"slxbps history --snapshot\" starts it now.\n")
 		return exitOK
@@ -132,6 +143,7 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		}
 	}
 	var rows [][]string
+	ops := []jsonOperation{}
 	var last *history.Entry
 	for i := first; i < len(ids); i++ {
 		en, err := st.Load(ids[i])
@@ -144,6 +156,7 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 			e.errorf("history: %v", err)
 			return exitFailure
 		}
+		ops = append(ops, jsonOp(en, prev))
 		c := history.Diff(prev, en.State)
 		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded), len(c.Removed))
 		if len(c.Marked) > 0 {
@@ -162,6 +175,9 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		}
 		rows = append(rows, []string{strconv.Itoa(en.ID), en.Date.Local().Format("2006-01-02 15:04"), what, changes, cmd})
 		last = en
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(ops)
 	}
 	e.table([]string{"NO", "DATE", "OPERATION", "CHANGES", "COMMAND"}, rows)
 	if last != nil && !last.State.Equal(cur) {
@@ -195,6 +211,9 @@ func showOperation(e *env, st *history.Store, id int) int {
 	if err != nil {
 		e.errorf("history: %v", err)
 		return exitFailure
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(jsonOp(en, prev))
 	}
 	e.printf("Operation %d: %s, %s\n", en.ID, en.Type, en.Date.Local().Format("2006-01-02 15:04:05"))
 	if len(en.Command) > 0 {

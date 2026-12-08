@@ -374,6 +374,40 @@ has "Runs: xbps-install PACKAGE..."
 t 0 $S -V
 has "slxbps "
 
+# ---------------------------------------------------------------- JSON
+# One document, read by a JSON parser; the same facts as the tables.
+J="python3 -c 'import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))'"
+t 0 "$S --json list-installed | $J '[(p[\"pkgver\"], p[\"automatic\"]) for p in d]'"
+is <<'X'
+[('A-1.0_1', True), ('B-1.0_1', False), ('C-1.0_1', False), ('E-1.0_1', True)]
+X
+t 0 "$S --json li -o | $J '[p[\"name\"] for p in d]'"
+is <<'X'
+['E']
+X
+t 0 "$S --json list-upgrades | $J '[(p[\"name\"], p[\"installed\"], p[\"new\"], p[\"action\"]) for p in d]'"
+is <<'X'
+[('A', '1.0_1', '1.1_1', 'update'), ('B', '1.0_1', '1.1_1', 'update')]
+X
+t 0 "$S --json list-repo | $J '[(r[\"name\"], r[\"enabled\"], r[\"order\"], r[\"url\"]) for r in d]'"
+is <<'X'
+[('remote', True, 1, 'URL/repo')]
+X
+t 0 "$S --json history 3 | $J '(d[\"type\"], d[\"status\"], d[\"changes\"][\"downgraded\"])'"
+is <<'X'
+('takeback', 0, [{'name': 'A', 'old': 'A-1.1_1', 'new': 'A-1.0_1'}, {'name': 'B', 'old': 'B-1.1_1', 'new': 'B-1.0_1'}])
+X
+t 0 "$S --json why A | $J 'd'"
+is <<'X'
+[{'pkgver': 'A-1.0_1', 'requested': False, 'needed_by': [['B-1.0_1', 'A-1.0_1']]}]
+X
+t 0 "$S --json list-pending"
+is <<'X'
+[]
+X
+t 64 $S --json search A
+has "search has no --json output"
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

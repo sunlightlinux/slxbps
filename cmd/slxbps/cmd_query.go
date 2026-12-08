@@ -193,6 +193,7 @@ func init() {
 			{"orphans", 'o', "", "Dependencies that nothing needs any more"},
 			{"repolocked", 0, "", "Packages locked to the repository they came from"},
 		},
+		json: true,
 		run: func(e *env, _ []string) int {
 			mode := passSwitches(e, nil, "manual", "-m", "hold", "-H", "orphans", "-O", "repolocked", "--list-repolock-pkgs")
 			switch len(mode) {
@@ -202,6 +203,9 @@ func init() {
 			default:
 				e.errorf("list-installed: only one of --manual, --hold, --orphans and --repolocked")
 				return exitUsage
+			}
+			if e.opts.has("json") {
+				return jsonInstalled(e, mode[0])
 			}
 			return e.run("xbps-query", e.toolArgs("xbps-query", mode...), nil)
 		},
@@ -223,12 +227,13 @@ func init() {
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
 		},
+		json: true,
 		run: func(e *env, _ []string) int {
 			lines, rv := upgrades(e)
 			if rv != 0 {
 				return rv
 			}
-			if len(lines) == 0 {
+			if len(lines) == 0 && !e.opts.has("json") {
 				e.printf("Every package is up to date.\n")
 				return exitOK
 			}
@@ -238,14 +243,20 @@ func init() {
 				return exitFailure
 			}
 			var rows [][]string
+			list := []jsonUpgrade{}
 			for _, f := range lines {
 				name, _ := xbps.PkgName(f[0])
 				ver, _ := xbps.PkgVersion(f[0])
-				old := "-"
+				old, installed := "-", ""
 				if p, ok := cur[name]; ok {
 					old, _ = xbps.PkgVersion(p.Pkgver)
+					installed = old
 				}
 				rows = append(rows, []string{name, old, ver, f[1], f[3]})
+				list = append(list, jsonUpgrade{name, installed, ver, f[1], f[3]})
+			}
+			if e.opts.has("json") {
+				return e.jsonOut(list)
 			}
 			e.table([]string{"PACKAGE", "INSTALLED", "NEW", "ACTION", "REPOSITORY"}, rows)
 			return exitOK
@@ -255,6 +266,7 @@ func init() {
 		summary: "List packages whose installation or removal did not finish",
 		long: "Lists the packages that are not in the installed state: unpacked and not\n" +
 			"configured, or half removed. \"configure-pending\" configures the first.",
+		json: true,
 		run: func(e *env, _ []string) int {
 			cur, _, err := e.snapshot()
 			if err != nil {
@@ -262,10 +274,15 @@ func init() {
 				return exitFailure
 			}
 			var rows [][]string
+			list := []jsonPkg{}
 			for _, name := range cur.Names() {
 				if p := cur[name]; p.State != "installed" {
 					rows = append(rows, []string{p.Pkgver, p.State})
+					list = append(list, toJSONPkg(name, p))
 				}
+			}
+			if e.opts.has("json") {
+				return e.jsonOut(list)
 			}
 			if len(rows) == 0 {
 				e.printf("No package is pending.\n")
@@ -355,4 +372,49 @@ func changeLines(c *history.Changes) []string {
 	add("removed", c.Removed, func(ch history.Change) string { return ch.Old })
 	add("marked", c.Marked, func(ch history.Change) string { return ch.New })
 	return out
+}
+
+func toJSONPkg(name string, p history.Pkg) jsonPkg {
+	version, _ := xbps.PkgVersion(p.Pkgver)
+	return jsonPkg{name, version, p.Pkgver, p.State, p.Auto, p.Hold, p.Repolock}
+}
+
+// jsonInstalled is list-installed --json: the packages of the package
+// database, or the subset that mode, an option of xbps-query, names.
+func jsonInstalled(e *env, mode string) int {
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	// What an orphan is, is xbps-query's to say.
+	orphans := map[string]bool{}
+	if mode == "-O" {
+		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-O"))
+		if rv != 0 {
+			return rv
+		}
+		for _, pkgver := range strings.Fields(out) {
+			orphans[pkgver] = true
+		}
+	}
+	list := []jsonPkg{}
+	for _, name := range cur.Names() {
+		p := cur[name]
+		keep := true
+		switch mode {
+		case "-m":
+			keep = !p.Auto
+		case "-H":
+			keep = p.Hold
+		case "-O":
+			keep = orphans[p.Pkgver]
+		case "--list-repolock-pkgs":
+			keep = p.Repolock
+		}
+		if keep {
+			list = append(list, toJSONPkg(name, p))
+		}
+	}
+	return e.jsonOut(list)
 }

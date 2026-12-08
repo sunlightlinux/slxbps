@@ -38,6 +38,7 @@ var globalFlags = []flag{
 	{"yes", 'y', "", "Assume yes for every question"},
 	{"dry-run", 'n', "", "Show what would be done and do nothing"},
 	{"no-history", 0, "", "Do not record this operation in the history"},
+	{"json", 0, "", "Give the result as JSON; for the lists, history and why"},
 	{"verbose", 'v', "", "Verbose messages"},
 	{"debug", 'd', "", "Debug messages on standard error"},
 	{"help", 'h', "", "Show help, for a command when one is named"},
@@ -77,7 +78,9 @@ type command struct {
 	flags []flag
 	// min and max bound the number of operands; max < 0 is no bound.
 	min, max int
-	run      func(e *env, args []string) int
+	// json says the command has a result to give with --json.
+	json bool
+	run  func(e *env, args []string) int
 }
 
 var groups = []string{"Packages", "Queries", "Repositories", "History", "Maintenance"}
@@ -205,6 +208,10 @@ func dispatch(e *env, args []string) int {
 			e.errorf("%s: too many arguments", c.name)
 		}
 		fmt.Fprintf(e.stderr, "Try \"slxbps help %s\".\n", c.name)
+		return exitUsage
+	}
+	if e.opts.has("json") && !c.json {
+		e.errorf("%s has no --json output", c.name)
 		return exitUsage
 	}
 	return c.run(e, operands)
