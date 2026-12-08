@@ -32,7 +32,9 @@ ones, `--ignore-conf-repos` leaves the configured ones out (the tools'
 `-i`: to install into a new root from one known repository),
 `--memory-sync` fetches the indexes of remote repositories into memory
 and writes none (the tools' `-M`: `slxbps --memory-sync search foo`
-asks what the repositories have now, as any user), `-y` answers yes, `-n` shows what would be done (a command that
+asks what the repositories have now, as any user; `update-repo` and
+`--sync` are refused with it and `upgrade` fetches no index, since the
+tools write what they are told to fetch), `-y` answers yes, `-n` shows what would be done (a command that
 changes something and cannot show it first refuses `-n`), `--no-history`
 keeps the operation out of the record, `--json` gives a list as JSON,
 `-v` and `-d` are the tools' verbose and debug.

@@ -211,7 +211,8 @@ func TestUpgradeUpdatesXbpsFirst(t *testing.T) {
 		out string
 		rv  int
 	}
-	f := &fake{answers: map[string]answer{"xbps-install --no-such": {}}}
+	probe := "xbps-install --repository=/r -y -u -n xbps"
+	f := &fake{answers: map[string]answer{probe: {out: "xbps-0.60_1 update x86_64 /r 1 2\n"}}}
 	busy := true
 	run := func(tool string, args []string, out io.Writer) int {
 		rv := f.run(tool, args, out)
@@ -226,9 +227,32 @@ func TestUpgradeUpdatesXbpsFirst(t *testing.T) {
 	if rv := dispatch(e, []string{"--no-history", "-R", "/r", "-y", "upgrade"}); rv != 0 {
 		t.Fatalf("status %d, stderr %q", rv, errb.String())
 	}
-	want := []string{"xbps-install --repository=/r -y -u -S", "xbps-install --repository=/r -y -u xbps", "xbps-install --repository=/r -y -u -S"}
+	want := []string{"xbps-install --repository=/r -y -u -S", probe, "xbps-install --repository=/r -y -u xbps", "xbps-install --repository=/r -y -u -S"}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Fatalf("ran %q", f.calls)
+	}
+	// How the packages are installed holds for the xbps package too.
+	how := "xbps-install --repository=/r -y -u -I -U --staging --reproducible"
+	f = &fake{answers: map[string]answer{how + " -n xbps": {out: "xbps-0.60_1 update x86_64 /r 1 2\n"}}}
+	busy = true
+	e = &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+		rv := f.run(tool, args, w)
+		if strings.HasSuffix(strings.Join(args, " "), "--reproducible") && busy {
+			busy = false
+			return 16
+		}
+		return rv
+	}}
+	if rv := dispatch(e, []string{"--no-history", "-R", "/r", "-y", "upgrade", "--no-sync", "--ignore-file-conflicts", "--unpack-only", "--staging", "--reproducible"}); rv != 0 ||
+		!reflect.DeepEqual(f.calls, []string{how, how + " -n xbps", how + " xbps", how}) {
+		t.Fatalf("status %d, ran %q", rv, f.calls)
+	}
+	// That status with no update of the xbps package is another
+	// failure of the tool: it stands, and nothing more is run.
+	f = &fake{answers: map[string]answer{"xbps-install --repository=/r -y -u": {rv: 16}}}
+	out.Reset()
+	if _, _, rv := slx(t, f, "--no-history", "-R", "/r", "-y", "upgrade", "--no-sync"); rv != 16 || len(f.calls) != 2 {
+		t.Fatalf("no update of xbps: status %d, ran %q", rv, f.calls)
 	}
 }
 
@@ -269,6 +293,9 @@ func TestListUpgrades(t *testing.T) {
 	os.WriteFile(db, []byte(sized), 0o644)
 	os.MkdirAll(filepath.Join(r, "var/cache/xbps"), 0o755)
 	os.WriteFile(filepath.Join(r, "var/cache/xbps/cached-1_1.noarch.xbps"), []byte("package"), 0o644)
+	os.WriteFile(filepath.Join(r, "var/cache/xbps/cached-1_1.noarch.xbps.sig2"), []byte("signature"), 0o644)
+	// Without its signature the tool fetches it again.
+	os.WriteFile(filepath.Join(r, "var/cache/xbps/nosig-1_1.noarch.xbps"), []byte("package"), 0o644)
 	for _, c := range []struct{ lines, sum string }{
 		{"foo-1.1_1 update noarch /repo 1024 0\n", "1 package; 0 B to download; 3.0 KB less on disk afterwards"},
 		{"foo-1.1_1 update noarch https://e.org/r 4096 2048\n", "1 package; 2.0 KB to download"},
@@ -277,6 +304,7 @@ func TestListUpgrades(t *testing.T) {
 		// cache has already.
 		{"foo-1.1_1 update noarch /repo 4096 2048\n", "1 package; 0 B to download"},
 		{"cached-1_1 install noarch https://e.org/r 5 2048\nnew-1_1 install noarch https://e.org/r 5 7\n", "2 packages; 7 B to download; 10 B more on disk afterwards"},
+		{"nosig-1_1 install noarch https://e.org/r 5 2048\n", "1 package; 2.0 KB to download; 5 B more on disk afterwards"},
 		{"foo-1.1_1 update noarch /repo\n", "1 package; 0 B to download; 4.0 KB less on disk afterwards"},
 		{"foo-1.1_1 update noarch /repo -99999 7\n", "1 package; 0 B to download; 4.0 KB less on disk afterwards"},
 		{"foo-1.0_1 hold noarch /repo 9999 9999\n", "1 package; 0 B to download"},

@@ -131,6 +131,12 @@ func runHistory(e *env, args []string) int {
 		if e.opts.has("dry-run") {
 			return exitOK
 		}
+		// As what records an operation: not with settings that
+		// cannot be understood, and nothing is recorded then.
+		set, rv := e.settings()
+		if rv != exitOK {
+			return rv
+		}
 		// On an empty record this snapshot is the first entry itself.
 		if ids, err := st.IDs(); err != nil || len(ids) > 0 {
 			if err == nil {
@@ -140,12 +146,6 @@ func runHistory(e *env, args []string) int {
 				e.errorf("history: %v", err)
 				return exitFailure
 			}
-		}
-		// As what records an operation: not with settings that
-		// cannot be understood.
-		set, rv := e.settings()
-		if rv != exitOK {
-			return rv
 		}
 		entry := &history.Entry{Date: time.Now(), Type: "snapshot", Command: redact(e.argv), State: cur}
 		if err := st.Add(entry); err != nil {

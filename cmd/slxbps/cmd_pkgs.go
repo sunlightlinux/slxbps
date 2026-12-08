@@ -44,14 +44,38 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 		e.errorf("the xbps package has an update, which XBPS wants installed before anything else, and it is on hold or excluded: nothing was upgraded\n\"slxbps unhold xbps\", or an upgrade without --exclude xbps, lets it through.")
 		return rv
 	}
+	// The tool ends with that status for other things too, a
+	// signature that cannot be fetched among them: when the xbps
+	// package has no update, what it said stands.
+	probe := append(selfUpdateArgs(e, args), "-n", "xbps")
+	if out, _ := e.capture("xbps-install", probe); strings.TrimSpace(out) == "" {
+		return rv
+	}
 	e.printf("\nThe xbps package is updated first, then the rest.\n\n")
-	self := e.toolArgs("xbps-install", "-u", "xbps")
+	self := append(selfUpdateArgs(e, args), "xbps")
 	before(self)
 	if rv := e.run("xbps-install", self, nil); rv != 0 {
 		return rv
 	}
 	before(args)
 	return e.run("xbps-install", args, nil)
+}
+
+// selfUpdateArgs starts the arguments of the run that updates the
+// xbps package ahead of a run with args: what that run was told about
+// how packages are installed holds for this one.
+func selfUpdateArgs(e *env, args []string) []string {
+	self := e.toolArgs("xbps-install", "-u")
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		switch a {
+		case "-I", "-U", "--staging", "--reproducible":
+			self = append(self, a)
+		}
+	}
+	return self
 }
 
 func init() {
@@ -387,6 +411,10 @@ const maxExcludes = 1 << 20
 
 // readExcludes reads the patterns of a file for --exclude-from.
 func readExcludes(file string) ([]string, error) {
+	// Asked before it is opened: opening a FIFO waits for a writer.
+	if fi, err := os.Stat(file); err == nil && !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", file)
+	}
 	f, err := os.Open(file)
 	if err != nil {
 		return nil, err

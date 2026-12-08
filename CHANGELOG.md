@@ -111,11 +111,17 @@ All notable changes to slxbps are documented here. Format follows
   columns: the descriptions of options and commands are folded.
 - `slxbps install` and `upgrade` take `--unpack-only`, `--staging` and
   `--reproducible`, the `-U`, `--staging` and `--reproducible` of
-  `xbps-install`.
+  `xbps-install`. The run that updates the `xbps` package first is
+  given them too, and `--ignore-file-conflicts`, which it was not.
+- When `xbps-install` ends with status 16 and the `xbps` package has
+  no update, `slxbps` no longer tries to update it: the tool's own
+  error stands (a signature that cannot be fetched ends that way).
 - `slxbps --ignore-conf-repos` and `--memory-sync`, the `-i` and `-M`
   of `xbps-install` and `xbps-query`: only the repositories given
   with `-R`, and remote indexes fetched into memory without being
-  written. What slxbps reads itself follows them too.
+  written. What slxbps reads itself follows them too. `--memory-sync`
+  is refused with `update-repo` and `--sync`, which write the indexes,
+  and `--ignore-conf-repos` with `delete-cache`.
 - `slxbps check --reinstall` installs again the packages whose files
   are missing or not what the package had, at the version and in the
   build that is installed, from the repositories, a signed package of

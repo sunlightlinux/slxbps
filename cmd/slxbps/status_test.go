@@ -251,3 +251,20 @@ func TestStatusToMerge(t *testing.T) {
 		t.Fatalf("one file, two versions waiting:\n%s\n%s", out, got)
 	}
 }
+
+// A snapshot with settings that cannot be read records nothing: not
+// the change made outside that it would have caught up with either.
+func TestSnapshotReadsSettingsFirst(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	setPkgdb(t, r, "a-1.0_1", "b-1.0_1")
+	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
+	os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte("history-keep=zzz\n"), 0o644)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv == 0 || !strings.Contains(stderr, "slxbps.conf") {
+		t.Fatalf("status %d, %q", rv, stderr)
+	}
+	entries, _ := os.ReadDir(filepath.Join(r, "var/db/slxbps/history"))
+	if len(entries) != 1 {
+		t.Fatalf("%d entries recorded", len(entries))
+	}
+}

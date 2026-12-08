@@ -235,6 +235,24 @@ func dispatch(e *env, args []string) int {
 		e.errorf("%s has no --json output", c.name)
 		return exitUsage
 	}
+	if e.opts.has("memory-sync") {
+		// The tools write the indexes they are told to fetch, -M or
+		// not: what is to write none does not fetch them. An upgrade
+		// fetches them unless told otherwise, and is told.
+		if e.opts.has("sync") || c.name == "update-repo" {
+			e.errorf("%s: --memory-sync reads the indexes the repositories have now and writes none: not with what fetches and writes them", c.name)
+			return exitUsage
+		}
+		if c.name == "upgrade" {
+			e.opts["no-sync"] = []string{""}
+		}
+	}
+	// What the cache may lose is judged by the repositories of the
+	// system, as xbps-remove -O judges it.
+	if e.opts.has("ignore-conf-repos") && c.name == "delete-cache" {
+		e.errorf("delete-cache: not with --ignore-conf-repos: what the configured repositories still have stays in the cache")
+		return exitUsage
+	}
 	return c.run(e, operands)
 }
 

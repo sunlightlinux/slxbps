@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -415,8 +416,14 @@ func init() {
 				case "install", "update", "downgrade", "reinstall":
 					// Fetched is what comes from a remote repository
 					// and is not in the cache already.
-					if !xbps.IsRemote(f[3]) || cachedPackage(h, f[0]) != "" {
+					// (In the cache with its signature: the tool
+					// fetches again one that has none.)
+					if !xbps.IsRemote(f[3]) {
 						dsize = 0
+					} else if c := cachedPackage(h, f[0]); c != "" {
+						if _, err := os.Stat(c + ".sig2"); err == nil {
+							dsize = 0
+						}
 					}
 					download += dsize
 					disk += isize - was

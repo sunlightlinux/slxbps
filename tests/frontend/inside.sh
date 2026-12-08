@@ -1424,6 +1424,14 @@ is <<'X'
 [-] P-1.0_1 to repack
 0
 X
+# With what fetches and writes the indexes it is refused; an upgrade
+# with it reads the repository and leaves no index either.
+t 64 slxbps -r $d/memroot --ignore-conf-repos --memory-sync -R http://127.0.0.1:18473 update-repo
+has "not with what fetches and writes them"
+t 0 "slxbps -r $d/memroot --ignore-conf-repos --memory-sync -R http://127.0.0.1:18473 -y upgrade >/dev/null 2>&1; find memroot -name '*repodata*' | wc -l"
+is <<'X'
+0
+X
 kill $srv 2>/dev/null
 
 if [ $fails = 0 ]; then

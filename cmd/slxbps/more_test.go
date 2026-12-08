@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
@@ -378,9 +379,9 @@ func TestSelfUpdateOnHold(t *testing.T) {
 		t.Fatalf("status %d, stderr %q\n ran %q\nwant %q", rv, errb.String(), f.calls, want)
 	}
 	// Not on hold, it is updated first and the rest follows.
-	f = &fake{answers: map[string]answer{up: {rv: 16}}}
+	f = &fake{answers: map[string]answer{up: {rv: 16}, strings.TrimSuffix(up, " -S") + " -n xbps": {out: "xbps-0.60_1 update x86_64 /repo 1 2\n"}}}
 	slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade")
-	if len(f.calls) != 3 || !strings.HasSuffix(f.calls[1], " -u xbps") {
+	if len(f.calls) != 4 || !strings.HasSuffix(f.calls[2], " -u xbps") {
 		t.Fatalf("ran %q", f.calls)
 	}
 }
@@ -416,6 +417,11 @@ func TestUpgradeExcludeFrom(t *testing.T) {
 	// before anything.
 	bad := filepath.Join(t.TempDir(), "bad")
 	os.WriteFile(bad, []byte("a\n[b\n"), 0o644)
+	// A FIFO is refused, not waited on.
+	fifo := filepath.Join(t.TempDir(), "fifo")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	big := filepath.Join(t.TempDir(), "big")
 	os.WriteFile(big, bytes.Repeat([]byte("a\n"), maxExcludes/2+1), 0o644)
 	for _, c := range []struct {
@@ -426,6 +432,7 @@ func TestUpgradeExcludeFrom(t *testing.T) {
 		{[]string{"-y", "upgrade", "--exclude-from", bad}, exitFailure, "bad: line 2: \"[b\" is not a pattern; nothing was changed"},
 		{[]string{"-y", "upgrade", "--exclude-from", bad + ".no"}, exitFailure, "no such file or directory"},
 		{[]string{"-y", "upgrade", "--exclude-from", filepath.Dir(bad)}, exitFailure, "not a regular file"},
+		{[]string{"-y", "upgrade", "--exclude-from", fifo}, exitFailure, "fifo: not a regular file"},
 		{[]string{"-y", "upgrade", "--exclude-from", big}, exitFailure, "larger than 1048576 bytes"},
 		{[]string{"-n", "upgrade", "--exclude-from", file}, exitUsage, "a dry run does not do"},
 	} {
@@ -434,5 +441,30 @@ func TestUpgradeExcludeFrom(t *testing.T) {
 		if rv != c.rv || len(f.calls) != 0 || !strings.Contains(stderr, c.msg) {
 			t.Errorf("%q: status %d, ran %q, stderr %q", c.args, rv, f.calls, stderr)
 		}
+	}
+}
+
+// --memory-sync writes no index: not with what fetches and writes
+// them, and an upgrade does not. --ignore-conf-repos is not for what
+// the cache may lose.
+func TestMemorySync(t *testing.T) {
+	for _, line := range []string{"--memory-sync update-repo", "--memory-sync -y install -S foo", "--memory-sync list-upgrades --sync"} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-R", "https://e.org/r"}, strings.Fields(line)...)...); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "not with what fetches and writes them") {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	f := &fake{}
+	if _, _, rv := slx(t, f, "--no-history", "-R", "https://e.org/r", "--memory-sync", "-y", "upgrade"); rv != 0 || !reflect.DeepEqual(f.calls, []string{"xbps-install --repository=https://e.org/r -M -y -u"}) {
+		t.Errorf("upgrade: status %d, ran %q", rv, f.calls)
+	}
+	// A dry run with it does read what the repositories have now.
+	f = &fake{}
+	if _, stderr, _ := slx(t, f, "-R", "https://e.org/r", "--memory-sync", "-n", "upgrade"); strings.Contains(stderr, "fetches nothing") || !reflect.DeepEqual(f.calls, []string{"xbps-install --repository=https://e.org/r -M -n -u"}) {
+		t.Errorf("dry run: ran %q, %q", f.calls, stderr)
+	}
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-R", "/r", "--ignore-conf-repos", "delete-cache"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "not with --ignore-conf-repos") {
+		t.Errorf("delete-cache: status %d, ran %q, %q", rv, f.calls, stderr)
 	}
 }

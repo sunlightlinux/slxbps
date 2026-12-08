@@ -70,6 +70,9 @@ of
 .Xr xbps-install 1
 and
 .Xr xbps-query 1 .
+Not with
+.Cm delete-cache ,
+which keeps what the configured repositories still have.
 .It Fl -memory-sync
 Fetch the indexes of remote repositories into memory for this run, and write
 none: what the repositories have now can then be asked without the right to
@@ -77,6 +80,14 @@ write under the root directory, and without changing what the next upgrade
 sees.
 It is the tools'
 .Fl M .
+The tools write the indexes they are told to fetch, with it or without:
+.Cm update-repo
+and
+.Fl -sync
+are refused with it, and
+.Cm upgrade
+fetches none, as with
+.Fl -no-sync .
 .It Fl y , Fl -yes
 Assume yes for every question.
 .It Fl n , Fl -dry-run
