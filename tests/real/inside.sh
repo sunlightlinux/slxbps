@@ -13,9 +13,10 @@ MIRROR="${MIRROR:-https://repo-default.voidlinux.org/current}"
     util-linux tar gzip xz zstd ncurses openssl ca-certificates curl git perl \
     python3 gcc make pkg-config vim nano dbus eudev kmod iproute2 openssh sudo man-db
 
-# Files whose contents are not the tools' doing: a random id, and
-# ldconfig's cache of the inodes and times it saw.
-RANDOM_FILES='\./var/lib/dbus/machine-id|\./var/cache/ldconfig/aux-cache'
+# Files whose contents are not the tools' doing: a random id,
+# ldconfig's cache of the inodes and times it saw, and the initramfs
+# dracut makes when a kernel is among the packages.
+RANDOM_FILES='\./var/lib/dbus/machine-id|\./var/cache/ldconfig/aux-cache|\./boot/initramfs-[^/]*\.img'
 
 fail=0
 
@@ -33,7 +34,8 @@ both() {
 
 compare() {
     for t in ref slx; do
-        (cd /r/$t && find . -printf '%M %u:%g %s %p -> %l\n' | sort -k4) >/tmp/$t.tree
+        (cd /r/$t && find . -printf '%M %u:%g %s %p -> %l\n' | sort -k4 |
+            sed -E "s#^(.*) [0-9]+ ($RANDOM_FILES) -> \$#\1 SIZE \2 -> #") >/tmp/$t.tree
         (cd /r/$t && find . -type f -print0 | sort -z | xargs -0 sha256sum |
             grep -Ev "  ($RANDOM_FILES|\./var/db/xbps/pkgdb-0\.38\.plist)\$") >/tmp/$t.sums
         # The package database without the minute each package was
@@ -41,8 +43,9 @@ compare() {
         sed '/<key>install-date<\/key>/{n;d}' /r/$t/var/db/xbps/pkgdb-0.38.plist 2>/dev/null |
             sha256sum | sed 's/-$/pkgdb, install-date left out/' >>/tmp/$t.sums
         # Download progress (how many lines of it depends on timing),
-        # rates and free space are not the tools'.
-        sed "s#/[rc]/$t#DIR#g;/: \[.*ETA: /d;s/\[avg rate: .*\]/RATE/;s/^Space available on disk: .*/FREE/" \
+        # rates and free space are not the tools'; nor the name
+        # mkstemp() gave a script, which sh prints with its errors.
+        sed "s#/[rc]/$t#DIR#g;s/\.xbps-script-[A-Za-z0-9]\{6\}/.xbps-script-XXXXXX/g;/: \[.*ETA: /d;s/\[avg rate: .*\]/RATE/;s/^Space available on disk: .*/FREE/" \
             /tmp/$t.out >/tmp/$t.log
     done
     for what in tree sums log; do
@@ -80,8 +83,8 @@ if grep -q '^exit status 0' /tmp/ref.out; then
     # packed again by both xbps-create, which must write the same bytes,
     # and the packages indexed by both xbps-rindex, which must write the
     # same index.
-    # tar needs the zstd program to read packages; the image has none.
-    command -v zstd >/dev/null || /ref/xbps-install -R "$MIRROR" -Sy zstd >/dev/null 2>&1
+    # tar needs the zstd and xz programs to read packages.
+    /ref/xbps-install -R "$MIRROR" -Sy zstd xz >/dev/null 2>&1
     n=0
     for p in /c/keep/*.xbps; do
         b=$(basename "$p" .xbps)

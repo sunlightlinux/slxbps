@@ -27,7 +27,8 @@ must be the same in
 - the contents of every file, which includes the package database and
   the files lists (two files are left out: `/var/lib/dbus/machine-id`,
   which is random, and ldconfig's `aux-cache`, which records inodes
-  and times; and in the package database the minute each package was
+  and times, and the initramfs dracut makes if a kernel is installed;
+  and in the package database the minute each package was
   installed in);
 - what the tools printed, download rates and free space masked, and
   their exit statuses.
@@ -65,3 +66,10 @@ the size and hash of the package files, whose compressed bytes differ.
 
 It takes some minutes and the network: a mirror, the void-packages
 tree, the sources of what is built.
+
+## Differences that are not the tools'
+
+The two installs are some seconds apart, and packages' scripts write
+what depends on when they ran. `/etc/shadow` holds the day a password
+was last changed: a run that crosses midnight UTC reports it, and only
+it. Run again.
