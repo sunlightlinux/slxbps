@@ -60,6 +60,8 @@ All notable changes to slxbps are documented here. Format follows
   changed, by the time its server gave it ("index of 2026-12-05
   10:00"; `dated` in `--json`): a mirror no longer kept up shows as
   an old date however often `update-repo` fetches it.
+- A long option mistyped is answered with the nearest one, as a
+  command is: `unknown option --dyr-run`, `Did you mean "--dry-run"?`.
 - On a terminal, an operation that slxbps records ends with a line
   that says its number and how to take it back ("Recorded as operation
   12: ... "slxbps history --undo" takes it back."); nothing is added

@@ -763,3 +763,21 @@ func TestDryRunPlan(t *testing.T) {
 		t.Errorf("failed: status %d, %q", rv, out)
 	}
 }
+
+// A long option mistyped is answered with the nearest one, of the
+// command or of all; a word too far from any, or too short, is not.
+func TestOptionSuggested(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	for args, want := range map[string]string{
+		"install --dyr-run foo":       "slxbps: install: unknown option --dyr-run\nDid you mean \"--dry-run\"?\nTry \"slxbps help install\".\n",
+		"--rootdri /x list-installed": "slxbps: unknown option --rootdri\nDid you mean \"--rootdir\"?\nTry \"slxbps help\".\n",
+		"install --x foo":             "slxbps: install: unknown option --x\nTry \"slxbps help install\".\n",
+		"install --frobnicate foo":    "slxbps: install: unknown option --frobnicate\nTry \"slxbps help install\".\n",
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(args)...)...)
+		if rv != exitUsage || stderr != want || len(f.calls) != 0 {
+			t.Errorf("%s: status %d, %q", args, rv, stderr)
+		}
+	}
+}

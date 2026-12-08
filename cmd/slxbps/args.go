@@ -64,6 +64,9 @@ func parse(args []string, flags []flag, opts options, stopAtOperand bool) (opera
 			name, val, hasVal := strings.Cut(a[2:], "=")
 			f := findLong(flags, name)
 			if f == nil {
+				if near := nearestLong(flags, name); near != "" {
+					return nil, nil, fmt.Errorf("unknown option --%s\nDid you mean \"--%s\"?", name, near)
+				}
 				return nil, nil, fmt.Errorf("unknown option --%s", name)
 			}
 			switch {
@@ -164,4 +167,20 @@ func wrap(text string, width int) []string {
 		}
 	}
 	return append(lines, line)
+}
+
+// nearestLong is the long option of flags nearest to name, a word
+// mistyped: within two edits, and less than half the word away, so
+// that a short one is not "corrected" into anything. "" when none is.
+func nearestLong(flags []flag, name string) string {
+	best, bestDist := "", 3
+	for _, f := range flags {
+		if f.long == "" {
+			continue
+		}
+		if d := distance(name, f.long); d < bestDist && 2*d < len(name) {
+			best, bestDist = f.long, d
+		}
+	}
+	return best
 }
