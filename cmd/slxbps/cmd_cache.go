@@ -80,8 +80,19 @@ func runDeleteCache(e *env, _ []string) int {
 		return exitFailure
 	}
 	recorded := map[string]bool{}
-	for _, p := range cur {
+	// The builds recorded of a version, where they are known.
+	builds := map[string]map[string]bool{}
+	note := func(p history.Pkg) {
 		recorded[p.Pkgver] = true
+		if p.Build != "" {
+			if builds[p.Pkgver] == nil {
+				builds[p.Pkgver] = map[string]bool{}
+			}
+			builds[p.Pkgver][p.Build] = true
+		}
+	}
+	for _, p := range cur {
+		note(p)
 	}
 	for _, id := range ids {
 		en, err := st.Load(id)
@@ -94,7 +105,7 @@ func runDeleteCache(e *env, _ []string) int {
 			return exitFailure
 		}
 		for _, p := range en.State {
-			recorded[p.Pkgver] = true
+			note(p)
 		}
 	}
 	ents, err := os.ReadDir(h.Cachedir)
@@ -123,12 +134,17 @@ func runDeleteCache(e *env, _ []string) int {
 		if d, _ := h.RpoolGetPkg(pkgver); d != nil && d.Str("pkgver") == pkgver {
 			// One that a repository has, as that repository has it,
 			// stays: installing it again needs no download. One that
-			// is not what the repository has is of no use to anybody,
-			// the history included, which would take the repository's.
+			// is not what the repository has is of use to the history
+			// alone, when it is a build that was recorded: going back
+			// takes that file and not the repository's.
 			switch rv := xbps.FileSHA256Check(file, d.Str("filename-sha256")); rv {
 			case 0:
 				continue
 			case syscall.ERANGE:
+				if b := buildOf(file); b != "" && builds[pkgver][b] {
+					kept++
+					continue
+				}
 			default:
 				e.errorf("%s: %s", file, xbps.Strerror(rv))
 				status = exitFailure

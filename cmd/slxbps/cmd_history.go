@@ -417,8 +417,10 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 			file = ""
 		}
 		kept := keptPackage(h, pkgver, build)
-		known := build != "" && ((file != "" && signedByTrustedKey(h, file)) || kept != "")
-		if !known {
+		known := build != "" && (kept != "" || (file != "" && (e.opts.has("unverified") || signedByTrustedKey(h, file))))
+		// A repository whose package is the file that was installed
+		// has the build that is there now, not the one to go back to.
+		if !known && !(build != "" && repoHasInstalledBuild(h, pkgver)) {
 			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", pkgver))
 			if rv == 0 && strings.TrimSpace(out) == pkgver {
 				continue
@@ -561,12 +563,28 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 			e.errorf("%v", err)
 			return exitFailure
 		}
+		// A version taken from the repositories is the build they
+		// have. Where that is not the one recorded, it is said: the
+		// versions are back and the files of these are not.
+		var other []string
+		for _, pkgver := range plan.Install {
+			name, _ := xbps.PkgName(pkgver)
+			if p := now[name]; p.Pkgver == pkgver && !p.SameBuild(history.Pkg{Build: plan.Builds[pkgver]}) {
+				other = append(other, pkgver)
+			}
+		}
 		modes := history.MakePlan(now, target.State).Modes
 		for _, m := range []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"} {
 			if rv := setMode(m, modes[m]); rv != 0 {
 				e.errorf("the versions are back; setting the marks failed with %d", rv)
 				return rv
 			}
+		}
+		if len(other) > 0 {
+			e.errorf("the versions are back, but what was installed of these is another build than the one\n"+
+				"operation %d had:\n  %s\nGoing back to a build needs a file of it, in the cache or kept by --repack.",
+				target.ID, strings.Join(other, "\n  "))
+			return exitFailure
 		}
 		return exitOK
 	})

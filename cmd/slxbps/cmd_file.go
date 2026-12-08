@@ -64,7 +64,10 @@ func keptName(name string) (pkgver, arch string, ok bool) {
 	if !ok {
 		return "", "", false
 	}
-	if i := strings.LastIndex(base, ".build-"); i > 0 && len(base)-i-len(".build-") == asideLen {
+	// What follows is a piece of a hash: a package named "x.build"
+	// has a version there, which is not all hexadecimal digits.
+	if i := strings.LastIndex(base, ".build-"); i > 0 && len(base)-i-len(".build-") == asideLen &&
+		strings.Trim(base[i+len(".build-"):], "0123456789abcdef") == "" {
 		base = base[:i]
 	}
 	return cachedName(base + ".xbps")
@@ -306,14 +309,49 @@ func plainName(s string) bool {
 // list beside the package database. Empty when the file cannot be
 // read as a package.
 func buildOf(file string) string {
-	// The reader complains aloud of a file that is not there.
 	if st, err := os.Lstat(file); err != nil || !st.Mode().IsRegular() {
 		return ""
 	}
-	d, err := xbps.ArchiveFetchPlist(file, "/files.plist")
+	// Read here and not with xbps.ArchiveFetchPlist, which complains
+	// aloud: a cache has files that are no packages, and that one of
+	// them is not this build is all there is to say.
+	a, err := xbps.OpenArchive(file)
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(plist.Externalize(d))
-	return hex.EncodeToString(sum[:])
+	defer a.Close()
+	for {
+		hdr, err := a.Next()
+		if err != nil {
+			return ""
+		}
+		if strings.TrimPrefix(hdr.Name, ".") != "/files.plist" {
+			continue
+		}
+		// A list of files is small; one that is not is no list.
+		b, err := io.ReadAll(io.LimitReader(a, 64<<20))
+		if err != nil {
+			return ""
+		}
+		d, err := plist.InternalizeDict(b)
+		if err != nil {
+			return ""
+		}
+		sum := sha256.Sum256(plist.Externalize(d))
+		return hex.EncodeToString(sum[:])
+	}
+}
+
+// repoHasInstalledBuild reports whether the repositories' package of
+// pkgver is the very file the installed package of that version was
+// unpacked from: then it is the build that is there now, and not
+// another one the record asks for.
+func repoHasInstalledBuild(h *xbps.Handle, pkgver string) bool {
+	name, _ := xbps.PkgName(pkgver)
+	inst := h.PkgdbGetPkg(name)
+	if inst == nil || inst.Str("pkgver") != pkgver || inst.Str("filename-sha256") == "" {
+		return false
+	}
+	d, _ := h.RpoolGetPkg(pkgver)
+	return d != nil && d.Str("pkgver") == pkgver && d.Str("filename-sha256") == inst.Str("filename-sha256")
 }

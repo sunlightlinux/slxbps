@@ -284,6 +284,14 @@ func TestCheckConfFiles(t *testing.T) {
 	if rv != 0 || out != "FILE         PACKAGE  STATE\n/etc/p.conf  p        changed\n" {
 		t.Fatalf("status %d: %q", rv, out)
 	}
+	// A link in its place is a change, and is not followed: this
+	// one leads to a file with the content of the package.
+	os.Remove(filepath.Join(r, "etc/p.conf"))
+	os.WriteFile(filepath.Join(r, "etc/same"), []byte("a=1\n"), 0o644)
+	os.Symlink("same", filepath.Join(r, "etc/p.conf"))
+	if out, _, _ := slx(t, &fake{}, "-r", r, "check", "--conf-files"); !strings.Contains(out, "/etc/p.conf  p        changed\n") {
+		t.Fatalf("a link: %q", out)
+	}
 	os.Remove(filepath.Join(r, "etc/p.conf"))
 	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "check", "--conf-files"))
 	if got != `[{"file":"/etc/p.conf","package":"p","pkgver":"p-1.0_1","state":"missing"}]` {
@@ -486,8 +494,11 @@ func TestRebuiltVersion(t *testing.T) {
 		t.Fatalf("kept files: %v", ents)
 	}
 	tl = &tools{}
-	if _, stderr, rv := slx2(t, tl, "-r", r, "-y", "--no-history", "history", "--undo"); rv != 0 || len(tl.calls) != 3 ||
-		!strings.HasPrefix(tl.calls[0], "xbps-rindex -a -- /tmp/slxbps-repo-") || !strings.HasSuffix(tl.calls[0], "/p-1.0_1.noarch.xbps") {
+	// The stand-in installs nothing: that the build is not back
+	// afterwards is seen and said, not passed for success.
+	if _, stderr, rv := slx2(t, tl, "-r", r, "-y", "--no-history", "history", "--undo"); rv != exitFailure || len(tl.calls) != 3 ||
+		!strings.HasPrefix(tl.calls[0], "xbps-rindex -a -- /tmp/slxbps-repo-") || !strings.HasSuffix(tl.calls[0], "/p-1.0_1.noarch.xbps") ||
+		!strings.Contains(stderr, "is another build than the one\noperation 1 had:\n  p-1.0_1\n") {
 		t.Fatalf("status %d, ran %q: %q", rv, tl.calls, stderr)
 	}
 	// "delete-cache" knows both for files of a recorded version.
@@ -521,7 +532,8 @@ func TestRebuiltVersion(t *testing.T) {
 	// The build of operation 1 there is, with --unverified.
 	os.WriteFile(filepath.Join(r, "var/cache/xbps/p-1.0_1.noarch.xbps"), first, 0o644)
 	tl = &tools{}
-	if dry, _, rv := slx(t, &fake{}, "-r", r, "-n", "history", "--undo", "--unverified"); rv != 0 || !strings.Contains(dry, "1 from the cache, 0 from the repositories.") {
+	// Taken before the repositories' package, which may be another.
+	if dry, _, rv := slx2(t, &tools{}, "-r", r, "-n", "history", "--undo", "--unverified"); rv != 0 || !strings.Contains(dry, "1 from the cache, 0 from the repositories.") {
 		t.Fatalf("the build cached: status %d: %q", rv, dry)
 	}
 	os.Remove(filepath.Join(r, "var/cache/xbps/p-1.0_1.noarch.xbps"))

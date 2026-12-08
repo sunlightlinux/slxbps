@@ -413,3 +413,20 @@ func TestInstalledFileSetsAsideOtherBuild(t *testing.T) {
 		t.Fatal("the files are not the two builds")
 	}
 }
+
+// The names of kept files: plain, set aside, and a package whose own
+// name has what a file set aside ends with.
+func TestKeptName(t *testing.T) {
+	for _, c := range []struct{ name, pkgver, arch string }{
+		{"a-1.0_1.x86_64.xbps", "a-1.0_1", "x86_64"},
+		{"a-1.0_1.noarch.build-0123456789abcdef.xbps", "a-1.0_1", "noarch"},
+		{"foo.build-1.2.3.4_1.x86_64.xbps", "foo.build-1.2.3.4_1", "x86_64"},
+		{"a-1.0_1.noarch.build-0123.xbps", "", ""},
+		{"a-1.0_1.x86_64", "", ""},
+	} {
+		pkgver, arch, ok := keptName(c.name)
+		if pkgver != c.pkgver || arch != c.arch || ok != (c.pkgver != "") {
+			t.Errorf("%s: %q %q %v", c.name, pkgver, arch, ok)
+		}
+	}
+}

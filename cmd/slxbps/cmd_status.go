@@ -180,6 +180,9 @@ func runStatus(e *env, _ []string) int {
 				return file != "" && (build == "" || buildOf(file) == build)
 			}
 			d, _ := h.RpoolGetPkg(pkgver)
+			if build != "" && repoHasInstalledBuild(h, pkgver) {
+				d = nil
+			}
 			file := cachedPackage(h, pkgver)
 			if (d == nil || d.Str("pkgver") != pkgver) && keptPackage(h, pkgver, build) == "" &&
 				(!usable(file) || !signedByTrustedKey(h, file)) {

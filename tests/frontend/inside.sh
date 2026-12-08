@@ -1217,6 +1217,36 @@ is <<'X'
 four
 Undo:  back to operation 7; every version it needs is at hand
 X
+# A repository that has the version, in the build that is installed
+# now, is not where the other build comes from. The cached file of the
+# recorded build is not what that repository has and stays all the
+# same; unsigned, it is taken when that is asked for.
+t 0 $S add-repo --priority 10 r3 $d/r3
+t 0 "mkdir -p root/var/cache/xbps && mv root/var/db/slxbps/files/P-1.0_1.noarch.build-*.xbps root/var/cache/xbps/P-1.0_1.noarch.xbps"
+t 0 "$S delete-cache >/dev/null && ls root/var/cache/xbps | grep -c '^P-1.0_1.noarch.xbps$'"
+is <<'X'
+1
+X
+t 1 $S -y history --undo
+has "these cached packages have no signature by a repository key you trust:"
+t 0 $S -n history --undo --unverified
+has "Every version is available: 1 from the cache, 0 from the repositories."
+t 0 $S -y history --undo --unverified
+t 0 "cat root/usr/bin/p && $S check P"
+is <<'X'
+one
+X
+# Without a file of the build, it is nowhere: the repository's package
+# is the one being left.
+t 0 $S -y history --undo --unverified
+t 0 "cat root/usr/bin/p && rm -f root/var/cache/xbps/P-1.0_1.noarch.xbps root/var/db/slxbps/files/P-1.0_1.noarch.build-*.xbps"
+is <<'X'
+four
+X
+t 1 $S -y history --undo
+has "these versions are neither in the repositories nor in the cache"
+t 0 "$S status | grep Undo"
+has "1 of the 1 version operation"
 
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"

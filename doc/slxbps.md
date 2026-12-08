@@ -357,7 +357,11 @@ another build of the version is passed over as if it were not there,
 and a file that is the build is taken before the repositories, whose
 package of that version cannot be looked into from here. Where no
 such file is, the repositories' package of the version is taken, as
-it always was. Kept files hold more than one build of a version: the
+it always was, unless it is the very file the installed build came
+from; and if what was installed turns out to be another build than
+the recorded one, slxbps says so and ends with a failure. `delete-cache`
+keeps a cached package that is a recorded build even where a
+repository now has another file under that name. Kept files hold more than one build of a version: the
 one kept last has the plain name, and one that made room for it is
 beside it as `pkgver.arch.build-HEX.xbps`. Repacking counts a file as
 there already only when it is this build, and `--repack` repacks

@@ -92,7 +92,11 @@ All notable changes to slxbps are documented here. Format follows
   `history --undo` and `--takeback` go back to the build that was
   there: a cached or kept file of another build is not taken for it,
   and the kept files hold more than one build of a version. Entries
-  written before this tell no builds apart.
+  written before this tell no builds apart. A going back that could
+  only install another build says so and fails; `delete-cache` keeps
+  cached packages of a recorded build.
+- `check --conf-files` does not follow a link, or wait on a pipe, put
+  in the place of a configuration file: it is reported as changed.
 - `slxbps status` says whether the last change can be undone: where
   `history --undo` would go and how many of the versions it needs are
   nowhere to be had (`history.undo` in the JSON).

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"sort"
 	"syscall"
@@ -59,7 +60,14 @@ func checkConfFiles(e *env, names []string) int {
 			}
 			file := fd.Str("file")
 			state := ""
-			switch rv := xbps.FileSHA256Check(filepath.Join(h.Rootdir, file), fd.Str("sha256")); rv {
+			path := filepath.Join(h.Rootdir, file)
+			// What is not a regular file is not read: a link would
+			// be followed, a pipe waited on.
+			if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
+				list = append(list, jsonConfFile{file, n, cur[n].Pkgver, "changed"})
+				continue
+			}
+			switch rv := xbps.FileSHA256Check(path, fd.Str("sha256")); rv {
 			case 0:
 				continue
 			case syscall.ERANGE:
