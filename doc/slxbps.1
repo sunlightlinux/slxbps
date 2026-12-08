@@ -109,6 +109,20 @@ A command that changes something and has no way to show it first refuses
 the option, with status 64, and changes nothing.
 .It Fl -no-history
 Do not record this operation in the history.
+.It Fl -no-color
+No colours on the terminal.
+On a terminal, as eopkg does,
+.Nm
+colours the headers of its tables, the actions of a plan, the states of
+.Cm check ,
+.Cm list-keys
+and
+.Cm list-pending ,
+the installed mark and what the patterns found in
+.Cm search ,
+and the
+.Ql slxbps:
+of its errors; what goes to a pipe or a file never has colours.
 .It Fl -json
 Give the result as one JSON document on standard output, in place of the
 table or sentences.
@@ -1218,6 +1232,13 @@ Without it they are looked for beside the
 .Nm
 binary, then in
 .Ev PATH .
+.It Ev NO_COLOR
+With any value, no colours on the terminal, as with
+.Fl -no-color .
+So does
+.Ev TERM
+set to
+.Ql dumb .
 .El
 .Sh FILES
 .Bl -tag -width Ds

@@ -39,6 +39,15 @@ changes something and cannot show it first refuses `-n`), `--no-history`
 keeps the operation out of the record, `--json` gives a list as JSON,
 `-v` and `-d` are the tools' verbose and debug.
 
+On a terminal, as eopkg does, slxbps colours what it prints: the
+headers of its tables, the actions of a plan (install, update, remove,
+downgrade), the states of `check`, `list-keys` and `list-pending`, the
+installed mark and what the patterns found in `search`, and the
+`slxbps:` of its errors. What goes to a pipe or a file is the text it
+always was. `--no-color`, `NO_COLOR` (any value) and `TERM=dumb` leave
+the terminal without colours. On a terminal `search` also cuts its
+lines to the width, as `xbps-query` does.
+
 A session, to show what there is:
 
 ```

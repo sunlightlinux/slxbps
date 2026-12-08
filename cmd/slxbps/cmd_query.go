@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"text/tabwriter"
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
@@ -20,16 +19,6 @@ func (e *env) capture(tool string, args []string) (string, int) {
 	var b bytes.Buffer
 	rv := e.run(tool, args, &b)
 	return b.String(), rv
-}
-
-// table writes rows in aligned columns.
-func (e *env) table(header []string, rows [][]string) {
-	w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, strings.Join(header, "\t"))
-	for _, r := range rows {
-		fmt.Fprintln(w, strings.Join(r, "\t"))
-	}
-	w.Flush()
 }
 
 // upgrades asks xbps-install what an upgrade would do. Its dry run
@@ -127,17 +116,26 @@ func init() {
 				}
 				return e.jsonOut(list)
 			}
-			if !e.opts.has("name") {
+			colored := e.colored(e.stdout) && !e.opts.has("property")
+			if !e.opts.has("name") && !colored {
 				return e.run("xbps-query", args, nil)
 			}
 			// The tool looks in the descriptions too, and for a short
 			// word most of what it finds is there. Its lines are
-			// "[*] pkgver description": those whose pkgver has the
-			// text stay, letters compared as the tool compares them.
+			// "[*] pkgver description": with --name those whose
+			// pkgver has the text stay, letters compared as the tool
+			// compares them. On a terminal the lines are cut to its
+			// width here, the tool writing to no terminal.
 			out, rv := e.capture("xbps-query", args)
 			want := strings.ToLower(a[0])
+			re := matcher(a, e.opts.has("regex"))
 			for _, l := range strings.SplitAfter(out, "\n") {
-				if f := strings.Fields(l); len(f) >= 2 && strings.Contains(strings.ToLower(f[1]), want) {
+				if f := strings.Fields(l); e.opts.has("name") && (len(f) < 2 || !strings.Contains(strings.ToLower(f[1]), want)) {
+					continue
+				}
+				if text, ok := strings.CutSuffix(l, "\n"); ok && text != "" {
+					e.printf("%s\n", e.foundLine(text, re))
+				} else {
 					e.printf("%s", l)
 				}
 			}
@@ -907,12 +905,13 @@ func searchEach(e *env, mode, patterns []string) int {
 	for _, f := range kept {
 		align = max(align, len(f.Pkgver))
 	}
+	re := matcher(patterns, e.opts.has("regex"))
 	for _, f := range kept {
 		mark := "-"
 		if f.Installed {
 			mark = "*"
 		}
-		e.printf("[%s] %-*s %s\n", mark, align, f.Pkgver, desc[f.Pkgver])
+		e.printf("%s\n", e.foundLine(fmt.Sprintf("[%s] %-*s %s", mark, align, f.Pkgver, desc[f.Pkgver]), re))
 	}
 	return exitOK
 }

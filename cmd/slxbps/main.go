@@ -40,6 +40,7 @@ var globalFlags = []flag{
 	{"yes", 'y', "", "Assume yes for every question"},
 	{"dry-run", 'n', "", "Show what would be done and do nothing; refused where that cannot be"},
 	{"no-history", 0, "", "Do not record this operation in the history"},
+	{"no-color", 0, "", "No colours on the terminal (as NO_COLOR=1 does)"},
 	{"json", 0, "", "Give the result as JSON; for the lists, search, info, files, depends, status, config, history and why"},
 	{"verbose", 'v', "", "Verbose messages"},
 	{"debug", 'd', "", "Debug messages on standard error"},
@@ -70,7 +71,7 @@ type env struct {
 }
 
 func (e *env) errorf(format string, a ...any) {
-	fmt.Fprintf(e.stderr, "slxbps: "+format+"\n", a...)
+	fmt.Fprintf(e.stderr, e.paint(e.stderr, sgrBold+sgrRed, "slxbps:")+" "+format+"\n", a...)
 }
 
 func (e *env) printf(format string, a ...any) {

@@ -14,6 +14,13 @@ All notable changes to slxbps are documented here. Format follows
   (`base-system`, `sunlight-base`, ...) with all they depend on,
   `xbps`, `slinit`, and the package of the kernel that runs. They say
   which and why; `--ignore-safety` removes them all the same.
+- Colours on the terminal, as eopkg has them: table headers, the
+  actions of a plan, the states of `check`, `list-keys` and
+  `list-pending`, the installed mark and the matches of `search`, the
+  `slxbps:` of errors. Never in a pipe or a file; `--no-color`,
+  `NO_COLOR` and `TERM=dumb` turn them off. On a terminal `search`
+  cuts its lines to the width as `xbps-query` does, with several
+  patterns too.
 
 ## [1.50.0] - 2026-12-08
 
