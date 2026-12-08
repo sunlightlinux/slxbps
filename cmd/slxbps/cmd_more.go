@@ -1,0 +1,171 @@
+package main
+
+import "syscall"
+
+// queryPackage runs xbps-query in a mode for one package: the installed
+// one, and the one of the repositories when it is not installed or
+// --available was given, as "info" does.
+func queryPackage(e *env, pkg string, mode ...string) int {
+	rv := int(syscall.ENOENT)
+	if !e.opts.has("available") {
+		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
+	}
+	if rv == int(syscall.ENOENT) {
+		args := append([]string{"-R"}, mode...)
+		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
+	}
+	if rv == int(syscall.ENOENT) {
+		e.errorf("no package %s, installed or in the repositories", pkg)
+	}
+	return rv
+}
+
+// noDryRun refuses --dry-run for a command whose tool has no such
+// option and would make the change.
+func noDryRun(e *env, what string) bool {
+	if e.opts.has("dry-run") {
+		e.errorf("%s: --dry-run is not supported here; nothing was changed", what)
+		return true
+	}
+	return false
+}
+
+func init() {
+	available := flag{"available", 'a', "", "Ask the repositories, installed or not"}
+	full := flag{"full", 0, "", "Follow the dependencies all the way down"}
+	register(&command{
+		name: "depends", alias: "deps", group: "Queries", operand: "PACKAGE",
+		summary: "List what a package depends on",
+		long: "Lists the dependencies of the package as it declares them (\"foo>=1.0\"):\n" +
+			"of the installed one, or of the one in the repositories when it is not\n" +
+			"installed or --available is given. With --full, lists the packages that\n" +
+			"satisfy them, and the dependencies of those in turn, by name and version;\n" +
+			"that fails when one of them is nowhere to be found.",
+		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE",
+		flags: []flag{available, full},
+		min:   1, max: 1,
+		run: func(e *env, a []string) int {
+			if e.opts.has("full") {
+				return queryPackage(e, a[0], "--fulldeptree", "-x")
+			}
+			return queryPackage(e, a[0], "-x")
+		},
+	}, &command{
+		name: "rdepends", alias: "rdeps", group: "Queries", operand: "PACKAGE",
+		summary: "List what depends on a package",
+		long: "Lists the installed packages that depend on the package; or, when it is\n" +
+			"not installed or --available is given, the packages of the repositories\n" +
+			"that do. Only those that name it themselves are listed, not those that\n" +
+			"need it through another package.",
+		// No --full: xbps-query takes --fulldeptree with -X and lists the
+		// same packages.
+		runs:  "xbps-query [-R] -X PACKAGE",
+		flags: []flag{available},
+		min:   1, max: 1,
+		run: func(e *env, a []string) int { return queryPackage(e, a[0], "-X") },
+	}, &command{
+		name: "files", alias: "fl", group: "Queries", operand: "PACKAGE",
+		summary: "List the files of a package",
+		long: "Lists the files and links of the package: of the installed one, or of the\n" +
+			"one in the repositories when it is not installed or --available is given,\n" +
+			"which reads the package itself and downloads what it needs of it.",
+		runs:  "xbps-query [-R] -f PACKAGE",
+		flags: []flag{available},
+		min:   1, max: 1,
+		run: func(e *env, a []string) int { return queryPackage(e, a[0], "-f") },
+	}, &command{
+		name: "show-file", alias: "cat", group: "Queries", operand: "PACKAGE FILE",
+		summary: "Print a file of a package",
+		long: "Prints a file as the package has it, named by its full path. It is read\n" +
+			"from the package in the repository, not from the disk: for an installed\n" +
+			"package that is the file as it was delivered, from the repository it was\n" +
+			"installed from. A path the package does not have prints nothing.",
+		runs:  "xbps-query [-R] --cat=FILE PACKAGE",
+		flags: []flag{available},
+		min:   2, max: 2,
+		run: func(e *env, a []string) int { return queryPackage(e, a[0], "--cat="+a[1]) },
+	})
+
+	// The modes of xbps-pkgdb change the package database: they are
+	// recorded, as hold and unhold are.
+	mode := func(e *env, kind, m string, pkgs []string) int {
+		args := append(e.toolArgs("xbps-pkgdb", "-m", m, "--"), pkgs...)
+		return e.recorded(kind, func() int { return e.run("xbps-pkgdb", args, nil) })
+	}
+	register(&command{
+		name: "mark", group: "Packages", operand: "auto|manual PACKAGE...",
+		summary: "Say whether packages were asked for or came as dependencies",
+		long: "Marks the installed packages named as installed automatically (\"auto\"),\n" +
+			"as dependencies are, or on request (\"manual\"). \"remove-orphans\" and\n" +
+			"\"autoremove\" take away automatic packages that nothing needs, and leave\n" +
+			"the manual ones.",
+		runs: "xbps-pkgdb -m auto|manual PACKAGE...",
+		min:  2, max: -1,
+		run: func(e *env, a []string) int {
+			if a[0] != "auto" && a[0] != "manual" {
+				e.errorf("mark: %q is neither auto nor manual", a[0])
+				return exitUsage
+			}
+			return mode(e, "mark", a[0], a[1:])
+		},
+	}, &command{
+		name: "repolock", group: "Packages", operand: "PACKAGE...",
+		summary: "Keep packages to the repository they were installed from",
+		long: "Locks the installed packages named to their repository: \"upgrade\" takes\n" +
+			"a newer version of them from that repository only, whatever the others\n" +
+			"have, until \"repounlock\".",
+		runs: "xbps-pkgdb -m repolock PACKAGE...",
+		min:  1, max: -1,
+		run: func(e *env, a []string) int { return mode(e, "repolock", "repolock", a) },
+	}, &command{
+		name: "repounlock", group: "Packages", operand: "PACKAGE...",
+		summary: "Let packages be upgraded from any repository again",
+		long:    "Takes the lock of \"repolock\" off the packages named.",
+		runs:    "xbps-pkgdb -m repounlock PACKAGE...",
+		min:     1, max: -1,
+		run: func(e *env, a []string) int { return mode(e, "repounlock", "repounlock", a) },
+	})
+
+	register(&command{
+		reads: true,
+		name:  "alternatives", alias: "alt", group: "Maintenance", operand: "[GROUP]",
+		summary: "List the alternatives, or choose a package for them",
+		long: "Packages that bring the same thing under different names, an editor as\n" +
+			"\"vi\" for one, register it as an alternative of a group; a symbolic link\n" +
+			"leads to the one that is current. Without an option, lists the groups, or\n" +
+			"the one named, with the installed packages of each and the current one.\n" +
+			"With --set, makes the package the current one of every group it is in,\n" +
+			"or of the one given with --group.",
+		runs: "xbps-alternatives -l [-g GROUP] | xbps-alternatives -s PACKAGE [-g GROUP]",
+		flags: []flag{
+			{"set", 's', "PACKAGE", "Make this package the current alternative"},
+			{"group", 'g', "GROUP", "With --set: only in this group"},
+		},
+		max: 1,
+		run: func(e *env, a []string) int {
+			if !e.opts.has("set") {
+				if e.opts.has("group") {
+					e.errorf("alternatives: --group goes with --set; to list a group, name it")
+					return exitUsage
+				}
+				args := []string{"-l"}
+				if len(a) > 0 {
+					args = append(args, "-g", a[0])
+				}
+				return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), nil)
+			}
+			if len(a) > 0 {
+				e.errorf("alternatives: with --set the group is given with --group")
+				return exitUsage
+			}
+			if noDryRun(e, "alternatives") {
+				return exitUsage
+			}
+			args := []string{"-s", e.opts.last("set", "")}
+			if e.opts.has("group") {
+				args = append(args, "-g", e.opts.last("group", ""))
+			}
+			return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), nil)
+		},
+	})
+}

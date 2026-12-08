@@ -24,10 +24,6 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	if e.opts.has("dry-run") {
-		e.errorf("%s: --dry-run is not supported here; nothing was changed", what)
-		return exitUsage
-	}
 	r, err := change(c)
 	if err != nil {
 		e.errorf("%s: %v", what, err)
@@ -53,7 +49,7 @@ func init() {
 		long: "Lists the repositories of the configuration: first the enabled ones in\n" +
 			"the order XBPS asks them for a package, then the disabled ones. With\n" +
 			"--verbose the file that holds each is shown.",
-		json: true,
+		json: true, reads: true,
 		run: func(e *env, _ []string) int {
 			c, err := e.repoConf()
 			if err != nil {
@@ -148,7 +144,9 @@ func init() {
 			"absolute directory. It is written to NN-repository-NAME.conf in the\n" +
 			"configuration directory, NN being the priority: files are read in the\n" +
 			"order of their names, and the first repository that has a package gives\n" +
-			"it. \"update-repo\" then fetches its index and asks about its key.",
+			"it. Repositories that packages declare, in the system directory, come\n" +
+			"after all of these whatever the number. \"update-repo\" then fetches the\n" +
+			"index and asks about the key.",
 		flags: []flag{
 			{"priority", 'p', "NN", "Priority, 0 to 99, lower comes first (default: 50)"},
 		},
@@ -199,9 +197,10 @@ func init() {
 		name: "repo-priority", alias: "rp", group: "Repositories", operand: "NAME|URL NN",
 		summary: "Change the place of a repository in the order",
 		long: "Gives a repository the priority NN, 0 to 99, lower first: its line moves\n" +
-			"to a file of the configuration directory named with that number. Files\n" +
-			"there are read before the system ones, so a repository moved out of a\n" +
-			"system file comes before all that stay in them.",
+			"to a file of the configuration directory named with that number. A\n" +
+			"repository that a package's file in the system directory declares keeps\n" +
+			"its place, after all the others: to have it earlier, disable it and add\n" +
+			"its URL under a name of your own.",
 		min: 2, max: 2,
 		run: func(e *env, a []string) int {
 			prio, ok := parsePriority(e, a[1])

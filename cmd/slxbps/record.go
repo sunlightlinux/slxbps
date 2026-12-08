@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,7 +33,10 @@ func (e *env) snapshot() (history.State, string, error) {
 func catchUp(st *history.Store, cur history.State) error {
 	last, err := st.Last()
 	if err != nil {
-		return err
+		// The newest entry cannot be read, so what changed since is
+		// not known. The state as it is goes into a new entry and the
+		// record carries on from there.
+		return st.Add(&history.Entry{Date: time.Now(), Type: "external", State: cur})
 	}
 	switch {
 	case last == nil:
@@ -73,9 +77,30 @@ func (e *env) recorded(kind string, op func() int) int {
 	if after.Equal(before) {
 		return rv
 	}
-	entry := &history.Entry{Date: time.Now(), Type: kind, Command: e.argv, Status: rv, State: after}
+	entry := &history.Entry{Date: time.Now(), Type: kind, Command: redact(e.argv), Status: rv, State: after}
 	if err := st.Add(entry); err != nil {
 		e.errorf("history: %v", err)
 	}
 	return rv
+}
+
+// redact returns the command line without the passwords a URL may
+// carry: the history is readable by everybody.
+func redact(argv []string) []string {
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		out[i] = a
+		scheme := strings.Index(a, "://")
+		if scheme < 0 {
+			continue
+		}
+		rest := a[scheme+3:]
+		if end := strings.IndexByte(rest, '/'); end >= 0 {
+			rest = rest[:end]
+		}
+		if at := strings.LastIndexByte(rest, '@'); at >= 0 {
+			out[i] = a[:scheme+3] + "***" + a[scheme+3+at:]
+		}
+	}
+	return out
 }

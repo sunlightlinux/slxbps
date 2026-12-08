@@ -73,6 +73,10 @@ func (c Conf) confFiles() ([]string, []bool) {
 			if seen[filepath.Base(f)] {
 				continue
 			}
+			// A directory of that name gives XBPS nothing to read.
+			if st, err := os.Stat(f); err != nil || st.IsDir() {
+				continue
+			}
 			seen[filepath.Base(f)] = true
 			files = append(files, f)
 			system = append(system, i == 1)
@@ -90,7 +94,9 @@ func repoLine(line string) (url string, disabled, ok bool) {
 		disabled = true
 		s = s[len(disabledPrefix):]
 	}
-	url, ok = xbps.ConfRepository(strings.TrimRight(s, "\r"))
+	// A carriage return at the end is part of the value for XBPS, and
+	// so it is here.
+	url, ok = xbps.ConfRepository(s)
 	if !ok {
 		return "", false, false
 	}
@@ -190,12 +196,12 @@ func ValidURL(url string) bool {
 			return false
 		}
 	}
-	for _, p := range []string{"http://", "https://", "ftp://", "/"} {
-		if strings.HasPrefix(url, p) && len(url) > len(p)-1 {
-			return true
+	for _, p := range []string{"http://", "https://", "ftp://"} {
+		if strings.HasPrefix(url, p) {
+			return len(url) > len(p)
 		}
 	}
-	return false
+	return url[0] == '/'
 }
 
 func (c Conf) fileFor(name string, prio int) string {
@@ -203,28 +209,57 @@ func (c Conf) fileFor(name string, prio int) string {
 }
 
 // writeFile replaces path with data, through a temporary file beside
-// it, so that a reader sees the old file or the new one.
+// it, so that a reader sees the old file or the new one. A file that
+// exists keeps its mode, which may be there to hide a password in a
+// URL; one that is a symbolic link is replaced where it points.
 func writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	mode := os.FileMode(0o644)
+	if st, err := os.Stat(path); err == nil {
+		mode = st.Mode().Perm()
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".slxbps-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Chmod(mode)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return err
 	}
-	if err := tmp.Chmod(0o644); err != nil {
-		tmp.Close()
+	if err := os.Rename(tmp.Name(), path); err != nil {
 		return err
 	}
-	if err := tmp.Close(); err != nil {
-		return err
+	if d, err := os.Open(filepath.Dir(path)); err == nil {
+		d.Sync()
+		d.Close()
 	}
-	return os.Rename(tmp.Name(), path)
+	return nil
+}
+
+// ofSystemFile reports whether r is declared by a file a package owns:
+// its line is in a system file, or in the file of the configuration
+// directory that stands in for one.
+func (c Conf) ofSystemFile(r Repo) bool {
+	if r.System {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(c.Sysconfdir, filepath.Base(r.File)))
+	return err == nil
 }
 
 // Add writes a new repository. The name and the URL must not be in use.
@@ -250,7 +285,16 @@ func (c Conf) Add(name, url string, prio int) error {
 			return fmt.Errorf("repository %s has that URL already", r.Name)
 		}
 	}
-	return writeFile(c.fileFor(name, prio), []byte("repository="+url+"\n"))
+	// A file of that name that has no repository line is not in the
+	// list above, and would be replaced; one in the system directory
+	// would be hidden.
+	dest := c.fileFor(name, prio)
+	for _, f := range []string{dest, filepath.Join(c.Sysconfdir, filepath.Base(dest))} {
+		if _, err := os.Lstat(f); err == nil {
+			return fmt.Errorf("%s exists", f)
+		}
+	}
+	return writeFile(dest, []byte("repository="+url+"\n"))
 }
 
 // rewrite changes the line of r in the file that holds it, or in a
@@ -317,11 +361,14 @@ func (c Conf) SetEnabled(nameOrURL string, on bool) (Repo, error) {
 	if r.Disabled != on {
 		return r, nil // already so
 	}
+	// The line keeps its spelling, so that enabling gives back the
+	// file as it was.
 	dest, err := c.rewrite(r, func(line string) (string, bool) {
+		line = strings.TrimLeft(line, " \t")
 		if on {
-			return "repository=" + r.URL, false
+			return strings.TrimPrefix(line, disabledPrefix), false
 		}
-		return disabledPrefix + "repository=" + r.URL, false
+		return disabledPrefix + line, false
 	})
 	if err != nil {
 		return r, err
@@ -338,11 +385,9 @@ func (c Conf) Remove(nameOrURL string) (Repo, error) {
 	if err != nil {
 		return r, err
 	}
-	if r.System {
-		return r, fmt.Errorf("%s comes from %s, which a package owns: disable it instead", r.Name, r.File)
-	}
-	if _, statErr := os.Stat(filepath.Join(c.Sysconfdir, filepath.Base(r.File))); statErr == nil {
-		return r, fmt.Errorf("%s comes from a system file that %s changes: disable it instead", r.Name, r.File)
+	if c.ofSystemFile(r) {
+		return r, fmt.Errorf("%s comes from %s, a file that a package owns: disable it instead",
+			r.Name, filepath.Join(c.Sysconfdir, filepath.Base(r.File)))
 	}
 	dest, err := c.rewrite(r, func(string) (string, bool) { return "", true })
 	if err != nil {
@@ -354,9 +399,9 @@ func (c Conf) Remove(nameOrURL string) (Repo, error) {
 
 // SetPriority gives a repository the priority prio: its line moves to
 // a file of the configuration directory whose name starts with that
-// number. Files of the configuration directory are read before the
-// system ones, so a repository that had its line in a system file comes
-// before every repository still there, whatever the number.
+// number. A repository that a system file declares stays where it is:
+// taking its line out of a copy of that file would leave the copy
+// standing in for the package's file for good.
 func (c Conf) SetPriority(nameOrURL string, prio int) (Repo, error) {
 	if prio < 0 || prio > 99 {
 		return Repo{}, fmt.Errorf("invalid priority: %d (0 to 99)", prio)
@@ -365,10 +410,12 @@ func (c Conf) SetPriority(nameOrURL string, prio int) (Repo, error) {
 	if err != nil {
 		return r, err
 	}
-	name := strings.SplitN(r.Name, "#", 2)[0]
-	if strings.Contains(r.Name, "#") {
-		name += "-" + strings.SplitN(r.Name, "#", 2)[1]
+	if c.ofSystemFile(r) {
+		return r, fmt.Errorf("%s comes from %s, a file that a package owns, and keeps its place: "+
+			"disable it and add the URL under a name of your own",
+			r.Name, filepath.Join(c.Sysconfdir, filepath.Base(r.File)))
 	}
+	name := strings.Replace(r.Name, "#", "-", 1)
 	if !ValidName(name) {
 		return r, fmt.Errorf("%s: cannot make a file name of that", r.Name)
 	}
@@ -376,8 +423,19 @@ func (c Conf) SetPriority(nameOrURL string, prio int) (Repo, error) {
 	if dest == r.File {
 		return r, nil
 	}
-	if _, err := os.Stat(dest); err == nil {
-		return r, fmt.Errorf("%s exists", dest)
+	repos, err := c.List()
+	if err != nil {
+		return r, err
+	}
+	for _, o := range repos {
+		if o.Name == name && o.URL != r.URL {
+			return r, fmt.Errorf("repository %s exists: %s", name, o.URL)
+		}
+	}
+	for _, f := range []string{dest, filepath.Join(c.Sysconfdir, filepath.Base(dest))} {
+		if _, err := os.Lstat(f); err == nil {
+			return r, fmt.Errorf("%s exists", f)
+		}
 	}
 	line := "repository=" + r.URL
 	if r.Disabled {
@@ -386,21 +444,12 @@ func (c Conf) SetPriority(nameOrURL string, prio int) (Repo, error) {
 	if err := writeFile(dest, []byte(line+"\n")); err != nil {
 		return r, err
 	}
-	// The old line: dropped from a file of the configuration directory,
-	// turned into a comment in the copy of a system file.
-	old, err := c.rewrite(r, func(string) (string, bool) {
-		if r.System {
-			return "#slxbps-moved repository=" + r.URL, false
-		}
-		return "", true
-	})
+	old, err := c.rewrite(r, func(string) (string, bool) { return "", true })
 	if err != nil {
 		os.Remove(dest)
 		return r, err
 	}
-	if !r.System {
-		c.tidy(old)
-	}
-	r.File, r.System, r.Priority, r.Name = dest, false, prio, name
+	c.tidy(old)
+	r.File, r.Priority, r.Name = dest, prio, name
 	return r, nil
 }

@@ -9,7 +9,7 @@ All notable changes to slxbps are documented here. Format follows
 ### Added
 - `slxbps`, a command in front of the tools, with the subcommands and
   short names of Solus's eopkg (`slxbps install`, `it`, `upgrade`,
-  `up`, `list-upgrades`, `lu`, ...): 32 commands, each naming the xbps
+  `up`, `list-upgrades`, `lu`, ...): 37 commands, each naming the xbps
   tool it runs in its help. It works over the C tools as well. The
   `xbps-*` tools themselves are unchanged. See doc/slxbps.md.
 - `slxbps history`: a record of the operations that changed the
@@ -21,9 +21,20 @@ All notable changes to slxbps are documented here. Format follows
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are
   overridden, not edited.
+- `slxbps depends`, `rdepends`, `files`, `show-file`: what
+  `xbps-query -x`, `-X`, `-f` and `--cat` give, of the installed
+  package or of the repositories' as `info` does. `mark auto|manual`,
+  `repolock`, `repounlock`: `xbps-pkgdb -m`, recorded in the history.
+  `alternatives`: lists the groups and with `--set` chooses the
+  current one.
 - `slxbps why PACKAGE`: whether a package was installed on request or
   as a dependency, and the requested packages that need it, each with
   the chain of dependencies.
+- `slxbps --dry-run` is honoured or refused: the commands that
+  install, remove, upgrade, fetch and clean the cache show what they
+  would do; one that changes something and cannot show it first
+  (`hold`, `mark`, `configure-pending`, the repository commands)
+  refuses the option instead of making the change.
 - `slxbps --json`: `list-installed`, `list-upgrades`, `list-pending`,
   `list-repo`, `history` and `why` give their result as a JSON
   document, for scripts; the tables are for people.

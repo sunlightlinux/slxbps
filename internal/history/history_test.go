@@ -42,6 +42,20 @@ func TestFromPkgdb(t *testing.T) {
 	if got := FromPkgdb(db); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
 	}
+	// What it returns can be written and read back: a package that
+	// is not under its own name is left out, as Load would refuse it.
+	db.Set("other", db.GetDict("dash"))
+	if got := FromPkgdb(db); !reflect.DeepEqual(got, want) {
+		t.Fatalf("with a package under another name: %+v", got)
+	}
+	st := Open(t.TempDir())
+	e := &Entry{Date: time.Now(), Type: "snapshot", State: FromPkgdb(db)}
+	if err := st.Add(e); err != nil {
+		t.Fatal(err)
+	}
+	if back, err := st.Load(e.ID); err != nil || !back.State.Equal(want) {
+		t.Fatalf("read back: %v %+v", err, back)
+	}
 	if got := FromPkgdb(nil); len(got) != 0 {
 		t.Fatalf("no database: %+v", got)
 	}
@@ -106,7 +120,7 @@ func TestLoadRefuses(t *testing.T) {
 	write := func(id int, body string) {
 		os.WriteFile(st.file(id), []byte(`<plist version="1.0"><dict>`+body+`</dict></plist>`), 0o644)
 	}
-	head := `<key>date</key><string>2026-12-08T10:00:00Z</string><key>type</key><string>install</string>`
+	head := `<key>format</key><integer>1</integer><key>date</key><string>2026-12-08T10:00:00Z</string><key>type</key><string>install</string>`
 	pkgs := func(name, pkgver string) string {
 		return `<key>packages</key><dict><key>` + name + `</key><dict><key>pkgver</key><string>` + pkgver + `</string></dict></dict>`
 	}
@@ -122,14 +136,17 @@ func TestLoadRefuses(t *testing.T) {
 		6: `<key>id</key><integer>6</integer>` + head + pkgs("--force", "-f"),    // not a pkgver
 		7: `<key>id</key><integer>7</integer>` + pkgs("foo", "foo-1.0_1"),        // no date
 		8: `<key>id</key><integer>8</integer>` + head + pkgs("-R", "-R-1.0_1x"),  // no revision
+		// no format, and one of a later version
+		9:  `<key>id</key><integer>9</integer><key>date</key><string>2026-12-08T10:00:00Z</string>` + pkgs("foo", "foo-1.0_1"),
+		10: `<key>id</key><integer>10</integer><key>format</key><integer>2</integer><key>date</key><string>2026-12-08T10:00:00Z</string>` + pkgs("foo", "foo-1.0_1"),
 	} {
 		write(id, body)
 		if e, err := st.Load(id); err == nil {
 			t.Errorf("entry %d accepted: %+v", id, e)
 		}
 	}
-	os.WriteFile(st.file(9), []byte("not a property list"), 0o644)
-	if _, err := st.Load(9); err == nil {
+	os.WriteFile(st.file(11), []byte("not a property list"), 0o644)
+	if _, err := st.Load(11); err == nil {
 		t.Error("garbage accepted")
 	}
 	if _, err := st.Load(99); err == nil || !strings.Contains(err.Error(), "no operation 99") {
@@ -140,7 +157,7 @@ func TestLoadRefuses(t *testing.T) {
 	os.WriteFile(filepath.Join(st.Dir, "0000000a.plist"), nil, 0o644)
 	os.WriteFile(filepath.Join(st.Dir, "00000000.plist"), nil, 0o644)
 	ids, _ := st.IDs()
-	if !reflect.DeepEqual(ids, []int{1, 2, 3, 4, 5, 6, 7, 8, 9}) {
+	if !reflect.DeepEqual(ids, []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}) {
 		t.Errorf("ids: %v", ids)
 	}
 }
@@ -184,6 +201,11 @@ func TestMakePlan(t *testing.T) {
 	}
 	if p.Empty() || !MakePlan(cur, cur).Empty() {
 		t.Error("Empty")
+	}
+	// A half-removed package of the target is not gone back to.
+	p = MakePlan(state("a-1.0_1"), State{"a": {Pkgver: "a-1.0_1", State: "installed"}, "h": {Pkgver: "h-1.0_1", State: "half-removed"}})
+	if !p.Empty() {
+		t.Errorf("half-removed in the target: %+v", p)
 	}
 	// Going to nothing removes everything and installs nothing.
 	p = MakePlan(cur, State{})

@@ -15,6 +15,7 @@ import (
 
 func init() {
 	register(&command{
+		dry:  true,
 		name: "history", alias: "hs", group: "History", operand: "[OPERATION]",
 		summary: "Show the operations done, or go back to the state after one",
 		long: "Without arguments, lists the operations recorded for this system, the\n" +
@@ -82,7 +83,7 @@ func runHistory(e *env, args []string) int {
 				return exitFailure
 			}
 		}
-		entry := &history.Entry{Date: time.Now(), Type: "snapshot", Command: e.argv, State: cur}
+		entry := &history.Entry{Date: time.Now(), Type: "snapshot", Command: redact(e.argv), State: cur}
 		if err := st.Add(entry); err != nil {
 			e.errorf("history: %v", err)
 			return exitFailure
@@ -108,16 +109,14 @@ func runHistory(e *env, args []string) int {
 }
 
 // previousState is the state before the entry at index i of ids: that
-// of the entry before it, or nothing for the first.
-func previousState(st *history.Store, ids []int, i int) (history.State, error) {
-	if i == 0 {
-		return history.State{}, nil
+// of the nearest entry before it that can be read, or nothing.
+func previousState(st *history.Store, ids []int, i int) history.State {
+	for i--; i >= 0; i-- {
+		if prev, err := st.Load(ids[i]); err == nil {
+			return prev.State
+		}
 	}
-	prev, err := st.Load(ids[i-1])
-	if err != nil {
-		return nil, err
-	}
-	return prev.State, nil
+	return history.State{}
 }
 
 func listHistory(e *env, st *history.Store, cur history.State) int {
@@ -148,14 +147,13 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 	for i := first; i < len(ids); i++ {
 		en, err := st.Load(ids[i])
 		if err != nil {
+			// One entry that cannot be read does not hide the others.
 			e.errorf("history: %v", err)
-			return exitFailure
+			rows = append(rows, []string{strconv.Itoa(ids[i]), "-", "unreadable", "-", "-"})
+			ops = append(ops, jsonOperation{ID: ids[i], Type: "unreadable", Command: []string{}})
+			continue
 		}
-		prev, err := previousState(st, ids, i)
-		if err != nil {
-			e.errorf("history: %v", err)
-			return exitFailure
-		}
+		prev := previousState(st, ids, i)
 		ops = append(ops, jsonOp(en, prev))
 		c := history.Diff(prev, en.State)
 		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded), len(c.Removed))
@@ -207,11 +205,7 @@ func showOperation(e *env, st *history.Store, id int) int {
 		e.errorf("history: %v", err)
 		return exitFailure
 	}
-	prev, err := previousState(st, ids, idx)
-	if err != nil {
-		e.errorf("history: %v", err)
-		return exitFailure
-	}
+	prev := previousState(st, ids, idx)
 	if e.opts.has("json") {
 		return e.jsonOut(jsonOp(en, prev))
 	}
@@ -345,26 +339,87 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 	return e.recorded("takeback", func() int {
 		// The packages are answered for above; the tools need not ask.
 		e.opts["yes"] = []string{""}
-		if len(plan.Install) > 0 {
-			args := e.toolArgs("xbps-install", "-f")
-			if len(fromCache) > 0 {
-				repo, err := cacheRepository(e, fromCache)
-				if repo != "" {
-					defer os.RemoveAll(repo)
-				}
-				if err != nil {
-					e.errorf("%v", err)
+		install := e.toolArgs("xbps-install", "-f")
+		if len(fromCache) > 0 {
+			repo, err := cacheRepository(e, fromCache)
+			if repo != "" {
+				defer os.RemoveAll(repo)
+			}
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			install = append(install, "--repository="+repo)
+		}
+		install = append(append(install, "--"), plan.Install...)
+		remove := append(e.toolArgs("xbps-remove", "--"), plan.Remove...)
+
+		// Which goes first depends on the packages. Installing first
+		// is refused when a package to be removed needs one of the
+		// newer versions; removing first, when one of the newer
+		// versions needs a package to be removed. A dry run of each
+		// says which can be done.
+		steps := []string{"xbps-install", "xbps-remove"}
+		if len(plan.Install) > 0 && len(plan.Remove) > 0 {
+			probe := func(tool string, args []string) (string, bool) {
+				var out both
+				rv := e.run(tool, append([]string{"-n"}, args...), &out)
+				return out.String(), rv == 0
+			}
+			if msg, ok := probe("xbps-install", install); !ok {
+				if _, ok := probe("xbps-remove", remove); !ok {
+					e.errorf("the old versions cannot be installed while the packages to remove are there,\n"+
+						"and those cannot be removed while the present versions are:\n%s\nNothing was changed.",
+						strings.TrimSpace(msg))
 					return exitFailure
 				}
-				args = append(args, "--repository="+repo)
-			}
-			if rv := e.run("xbps-install", append(append(args, "--"), plan.Install...), nil); rv != 0 {
-				return rv
+				steps = []string{"xbps-remove", "xbps-install"}
 			}
 		}
-		if len(plan.Remove) > 0 {
-			args := append(e.toolArgs("xbps-remove", "--"), plan.Remove...)
-			if rv := e.run("xbps-remove", args, nil); rv != 0 {
+
+		// A package on hold or locked to its repository is not put at
+		// another version by XBPS. Those marks are taken off the ones
+		// whose version changes; the marks of the target are set at the
+		// end, and these are put back if the way there fails.
+		var held, locked []string
+		for _, pkgver := range plan.Install {
+			name, _ := xbps.PkgName(pkgver)
+			if cur[name].Hold {
+				held = append(held, name)
+			}
+			if cur[name].Repolock {
+				locked = append(locked, name)
+			}
+		}
+		setMode := func(mode string, names []string) int {
+			if len(names) == 0 {
+				return 0
+			}
+			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
+		}
+		if rv := setMode("unhold", held); rv != 0 {
+			return rv
+		}
+		if rv := setMode("repounlock", locked); rv != 0 {
+			setMode("hold", held)
+			return rv
+		}
+
+		for i, tool := range steps {
+			args, n := install, len(plan.Install)
+			if tool == "xbps-remove" {
+				args, n = remove, len(plan.Remove)
+			}
+			if n == 0 {
+				continue
+			}
+			if rv := e.run(tool, args, nil); rv != 0 {
+				setMode("hold", held)
+				setMode("repolock", locked)
+				if i > 0 {
+					e.errorf("%s failed with %d after %s had been run: the packages are part of the way back.\n"+
+						"The state as it is now is recorded; \"slxbps history\" shows it.", tool, rv, steps[0])
+				}
 				return rv
 			}
 		}
@@ -376,11 +431,8 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		}
 		modes := history.MakePlan(now, target.State).Modes
 		for _, m := range []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"} {
-			if len(modes[m]) == 0 {
-				continue
-			}
-			args := append(e.toolArgs("xbps-pkgdb", "-m", m, "--"), modes[m]...)
-			if rv := e.run("xbps-pkgdb", args, nil); rv != 0 {
+			if rv := setMode(m, modes[m]); rv != 0 {
+				e.errorf("the versions are back; setting the marks failed with %d", rv)
 				return rv
 			}
 		}

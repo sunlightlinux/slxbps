@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // conf makes a configuration with one system file that has two
@@ -187,34 +189,139 @@ func TestSetPriority(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(c.Confdir, "60-repository-b.conf")); !os.IsNotExist(err) {
 		t.Fatal("the old file of b stayed")
 	}
-	// Out of a system file: the line there becomes a comment in a
-	// copy, the repository is listed once, and stays disabled if it was.
-	c.SetEnabled("main#2", false)
-	r, err := c.SetPriority("main#2", 5)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.Name != "main-2" || r.System {
-		t.Fatalf("moved repository: %+v", r)
-	}
-	if got := names(t, c); got != "main (main-2) b a" {
-		t.Fatalf("after moving main#2: %q", got)
-	}
-	repos, _ := c.List()
-	n := 0
-	for _, r := range repos {
-		if r.URL == "https://example.org/nonfree" {
-			n++
+	// A repository of a system file keeps its place, enabled, disabled
+	// or at the number its file already has: nothing is written.
+	for _, prio := range []int{0, 5} {
+		if _, err := c.SetPriority("main", prio); err == nil {
+			t.Fatalf("moved a repository of a system file to %d", prio)
 		}
 	}
-	if n != 1 {
-		t.Fatalf("the moved repository is listed %d times", n)
+	c.SetEnabled("main#2", false)
+	if _, err := c.SetPriority("main#2", 5); err == nil {
+		t.Fatal("moved a repository of a changed system file")
 	}
-	if _, err := c.SetPriority("a", 10); err != nil {
-		t.Fatal(err)
+	if got := names(t, c); got != "main (main#2) b a" {
+		t.Fatalf("after the refusals: %q", got)
+	}
+	c.SetEnabled("main#2", true)
+	if ents, _ := os.ReadDir(c.Confdir); len(ents) != 2 {
+		t.Fatalf("files in the configuration directory: %v", ents)
+	}
+	// A name that another repository has is not taken: "x#2" would
+	// become "x-2".
+	os.WriteFile(filepath.Join(c.Confdir, "70-repository-x.conf"), []byte("repository=/srv/x1\nrepository=/srv/x2\n"), 0o644)
+	c.Add("x-2", "/srv/other", 80)
+	if _, err := c.SetPriority("x#2", 30); err == nil {
+		t.Fatal("two repositories named x-2")
+	}
+	if r, err := c.SetPriority("a", 20); err != nil || r.Priority != 20 {
+		t.Fatalf("moving a: %+v %v", r, err)
+	}
+	if got := names(t, c); got != "b a x x#2 x-2 main main#2" {
+		t.Fatalf("at the end: %q", got)
 	}
 	if _, err := c.SetPriority("nothing", 10); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("moving what is not there: %v", err)
+	}
+}
+
+// The list is XBPS's own: the same URLs in the same order as a handle
+// initialised on the same directories ends up with.
+func TestListIsWhatXBPSReads(t *testing.T) {
+	c := conf(t)
+	c.Add("zz", "/srv/zz", 90)
+	c.Add("first", "https://example.org/first", 5)
+	c.Add("off", "/srv/off", 1)
+	c.SetEnabled("off", false)
+	c.SetEnabled("main", false)
+	os.WriteFile(filepath.Join(c.Confdir, "40-odd.conf"), []byte("  repo = /srv/abbrev  \nrepository=/srv/crlf\r\n# repository=/srv/comment\n"), 0o644)
+	os.Mkdir(filepath.Join(c.Confdir, "45-dir.conf"), 0o755)
+	h := &xbps.Handle{Rootdir: t.TempDir(), Confdir: c.Confdir, Sysconfdir: c.Sysconfdir}
+	if rv := h.Init(); rv != 0 {
+		t.Fatal(rv)
+	}
+	repos, err := c.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range repos {
+		if !r.Disabled {
+			got = append(got, r.URL)
+		}
+	}
+	if strings.Join(got, "|") != strings.Join(h.Repositories, "|") {
+		t.Fatalf("list %q\nxbps %q", got, h.Repositories)
+	}
+	if len(got) != 5 {
+		t.Fatalf("%d repositories: %q", len(got), got)
+	}
+}
+
+// A file is rewritten with the mode it had, a link where it points,
+// and enabling gives back the bytes that were there.
+func TestRewriteKeepsTheFile(t *testing.T) {
+	c := conf(t)
+	os.MkdirAll(c.Confdir, 0o755)
+	file := filepath.Join(c.Confdir, "50-repository-priv.conf")
+	orig := "repository = https://user:secret@example.org/a\n  repo=https://example.org/b\n"
+	os.WriteFile(file, []byte(orig), 0o600)
+	if _, err := c.SetEnabled("priv#2", false); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(file); st.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", st.Mode())
+	}
+	if _, err := c.SetEnabled("https://example.org/b", true); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(file); string(data) != "repository = https://user:secret@example.org/a\nrepo=https://example.org/b\n" {
+		t.Fatalf("after enabling: %q", data)
+	}
+	// A system file whose line is spelt with blanks: the copy made to
+	// disable it goes away when it is enabled.
+	os.WriteFile(filepath.Join(c.Sysconfdir, "10-spaced.conf"), []byte("repository = /srv/spaced\n"), 0o644)
+	c.SetEnabled("spaced", false)
+	c.SetEnabled("spaced", true)
+	if _, err := os.Stat(filepath.Join(c.Confdir, "10-spaced.conf")); !os.IsNotExist(err) {
+		t.Fatalf("the copy stayed: %v", err)
+	}
+	// Through a symbolic link.
+	target := filepath.Join(t.TempDir(), "real.conf")
+	os.WriteFile(target, []byte("repository=/srv/linked\n"), 0o644)
+	link := filepath.Join(c.Confdir, "60-repository-linked.conf")
+	os.Symlink(target, link)
+	if _, err := c.SetEnabled("linked", false); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Lstat(link); st.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("the link was replaced")
+	}
+	if data, _ := os.ReadFile(target); string(data) != "#slxbps-disabled repository=/srv/linked\n" {
+		t.Fatalf("the target: %q", data)
+	}
+}
+
+// add-repo does not replace a file that is there, with or without a
+// repository in it, and does not hide a system file.
+func TestAddKeepsFiles(t *testing.T) {
+	c := conf(t)
+	os.MkdirAll(c.Confdir, 0o755)
+	file := filepath.Join(c.Confdir, "50-repository-x.conf")
+	os.WriteFile(file, []byte("ignorepkg=foo\n"), 0o644)
+	os.WriteFile(filepath.Join(c.Sysconfdir, "50-repository-y.conf"), []byte("syslog=false\n"), 0o644)
+	for _, name := range []string{"x", "y"} {
+		if err := c.Add(name, "/srv/"+name, 50); err == nil {
+			t.Errorf("add %s replaced or hid a file", name)
+		}
+	}
+	if data, _ := os.ReadFile(file); string(data) != "ignorepkg=foo\n" {
+		t.Fatalf("the file: %q", data)
+	}
+	for _, u := range []string{"https://", "http://", "ftp://"} {
+		if ValidURL(u) {
+			t.Errorf("%s taken for a URL", u)
+		}
 	}
 }
 
@@ -234,7 +341,8 @@ func TestRepoLine(t *testing.T) {
 		{"#slxbps-moved repository=/srv/x", "", false, false},
 		{"repository=", "", false, false},
 		{"repositories=/srv/x", "", false, false},
-		{"repo=/srv/x", "/srv/x", false, true}, // XBPS takes the abbreviation
+		{"repo=/srv/x", "/srv/x", false, true},           // XBPS takes the abbreviation
+		{"repository=/srv/x\r", "/srv/x\r", false, true}, // and the carriage return
 		{"#slxbps-disabled repo = /srv/x", "/srv/x", true, true},
 		{"rootdir=/srv/x", "", false, false},
 		{"syslog=false", "", false, false},

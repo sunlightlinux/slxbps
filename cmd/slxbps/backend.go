@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -32,6 +35,11 @@ func toolPath(tool string) (string, error) {
 	return exec.LookPath(tool)
 }
 
+// both, as the output of a tool, takes its standard error too: for a
+// run made to find something out, whose complaints are not for the
+// user.
+type both struct{ bytes.Buffer }
+
 // runTool runs a tool with the terminal this command has, and returns
 // its exit status: 128 plus the signal for one that a signal ended, as
 // a shell reports it.
@@ -49,7 +57,35 @@ func runTool(tool string, args []string, out io.Writer) int {
 		cmd.Stdout = out
 	}
 	cmd.Stderr = os.Stderr
-	err = cmd.Run()
+	if b, ok := out.(*both); ok {
+		cmd.Stderr = b
+	}
+	// A signal meant for the operation is the tool's to act on: it is in
+	// the middle of a transaction and knows how to stop. This process
+	// goes on, to wait for it, record what it did and clean up. Ctrl-C
+	// on a terminal reaches the tool by itself; one sent to this
+	// process alone is passed on.
+	sigs := make(chan os.Signal, 4)
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+	defer signal.Stop(sigs)
+	if err = cmd.Start(); err == nil {
+		done := make(chan struct{})
+		go func() {
+			for {
+				select {
+				case s := <-sigs:
+					// From a terminal the whole foreground group has it
+					// already, and the tool gets it twice: the tools
+					// have no handlers, the first one ends them.
+					cmd.Process.Signal(s)
+				case <-done:
+					return
+				}
+			}
+		}()
+		err = cmd.Wait()
+		close(done)
+	}
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
@@ -73,6 +109,9 @@ var toolTakes = map[string]string{
 	"xbps-pkgdb":       "rCdv",
 	"xbps-reconfigure": "rCdv",
 	"xbps-rindex":      "dv",
+	// It has -R too, but --repository=URL there empties the list of the
+	// installed alternatives rather than adding to it.
+	"xbps-alternatives": "rCdv",
 }
 
 // toolArgs starts the arguments of a tool with the options this
@@ -87,9 +126,22 @@ func (e *env) toolArgs(tool string, more ...string) []string {
 		}
 		return false
 	}
+	// xbps-query takes a --repository as the request to look in the
+	// repositories and not at what is installed: it gets them only
+	// where that is what is asked.
+	repos := tool != "xbps-query"
+	for _, m := range more {
+		if m == "--" {
+			break
+		}
+		repos = repos || strings.HasPrefix(m, "-R")
+	}
 	var args []string
 	for _, f := range globalFlags {
 		if f.short == 0 || !has(f.short) || !e.opts.has(f.long) {
+			continue
+		}
+		if f.long == "repository" && !repos {
 			continue
 		}
 		switch {

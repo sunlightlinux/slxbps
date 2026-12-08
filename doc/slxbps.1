@@ -63,6 +63,11 @@ It may be repeated.
 Assume yes for every question.
 .It Fl n , Fl -dry-run
 Show what would be done and do nothing.
+The commands that install, remove, upgrade, fetch and clean the cache have
+it, and
+.Cm history Fl -takeback .
+A command that changes something and has no way to show it first refuses
+the option, with status 64, and changes nothing.
 .It Fl -no-history
 Do not record this operation in the history.
 .It Fl -json
@@ -151,6 +156,20 @@ Download the packages to the cache and install nothing.
 .Pp
 Runs
 .Ql xbps-install PACKAGE... .
+.It Cm mark Ar auto|manual Ar PACKAGE...
+Mark the installed packages named as installed automatically
+.Pq Ql auto ,
+as dependencies are, or on request
+.Pq Ql manual .
+.Cm remove-orphans
+and
+.Cm autoremove
+take away automatic packages that nothing needs, and leave the manual ones.
+.Fl -dry-run
+is refused, as the tool has no such option; nothing is changed.
+.Pp
+Runs
+.Ql xbps-pkgdb -m auto|manual PACKAGE... .
 .It Cm remove , Cm rm Ar PACKAGE...
 Remove the packages named.
 Their dependencies stay;
@@ -173,6 +192,26 @@ installed package depends on.
 .Pp
 Runs
 .Ql xbps-remove -o .
+.It Cm repolock Ar PACKAGE...
+Lock the installed packages named to their repository:
+.Cm upgrade
+takes a newer version of them from that repository only, whatever the others
+have, until
+.Cm repounlock .
+.Fl -dry-run
+is refused, as the tool has no such option; nothing is changed.
+.Pp
+Runs
+.Ql xbps-pkgdb -m repolock PACKAGE... .
+.It Cm repounlock Ar PACKAGE...
+Take the lock of
+.Cm repolock
+off the packages named.
+.Fl -dry-run
+is refused, as the tool has no such option; nothing is changed.
+.Pp
+Runs
+.Ql xbps-pkgdb -m repounlock PACKAGE... .
 .It Cm unhold Ar PACKAGE...
 Take the packages off hold.
 .Pp
@@ -231,6 +270,65 @@ List what depends on it instead.
 .Pp
 Runs
 .Ql xbps-query [-R] [-f|-x|-X] PACKAGE .
+.It Cm depends , Cm deps Ar PACKAGE
+List the dependencies of the package as it declares them
+.Pq Ql foo>=1.0 :
+of the installed one, or of the one in the repositories when it is not
+installed or
+.Fl -available
+is given.
+With
+.Fl -full ,
+list the packages that satisfy them, and the dependencies of those in turn,
+by name and version; that fails when one of them is nowhere to be found.
+.Bl -tag -width Ds
+.It Fl a , Fl -available
+Ask the repositories, installed or not.
+.It Fl -full
+Follow the dependencies all the way down.
+.El
+.Pp
+Runs
+.Ql xbps-query [-R] [--fulldeptree] -x PACKAGE .
+.It Cm rdepends , Cm rdeps Ar PACKAGE
+List the installed packages that depend on the package; or, when it is not
+installed or
+.Fl -available
+is given, the packages of the repositories that do.
+Only those that name it themselves are listed, not those that need it
+through another package.
+.Bl -tag -width Ds
+.It Fl a , Fl -available
+Ask the repositories, installed or not.
+.El
+.Pp
+Runs
+.Ql xbps-query [-R] -X PACKAGE .
+.It Cm files , Cm fl Ar PACKAGE
+List the files and links of the package: of the installed one, or of the one
+in the repositories when it is not installed or
+.Fl -available
+is given, which reads the package itself and downloads what it needs of it.
+.Bl -tag -width Ds
+.It Fl a , Fl -available
+Ask the repositories, installed or not.
+.El
+.Pp
+Runs
+.Ql xbps-query [-R] -f PACKAGE .
+.It Cm show-file , Cm cat Ar PACKAGE FILE
+Print a file as the package has it, named by its full path.
+It is read from the package in the repository, not from the disk: for an
+installed package that is the file as it was delivered, from the repository
+it was installed from.
+A path the package does not have prints nothing.
+.Bl -tag -width Ds
+.It Fl a , Fl -available
+Ask the repositories, installed or not.
+.El
+.Pp
+Runs
+.Ql xbps-query [-R] --cat=FILE PACKAGE .
 .It Cm list-available , Cm la
 List every package of the repositories;
 .Ql [*]
@@ -353,8 +451,9 @@ Give a repository the priority
 .Ar NN ,
 0 to 99, lower first: its line moves to a file of the configuration
 directory named with that number.
-Files there are read before the system ones, so a repository moved out of a
-system file comes before all that stay in them.
+A repository that a package's file in the system directory declares keeps
+its place, after all the others: to have it earlier, disable it and add its
+URL under a name of your own.
 .It Cm update-repo , Cm ur
 Fetch the index of every repository that changed.
 A repository whose key is not known yet shows its fingerprint and asks
@@ -396,6 +495,38 @@ accept cached packages that have no valid signature.
 .El
 .Ss Maintenance
 .Bl -tag -width Ds
+.It Cm alternatives , Cm alt Op Ar GROUP
+Packages that bring the same thing under different names, an editor as
+.Dq vi
+for one, register it as an alternative of a group; a symbolic link leads to
+the one that is current.
+Without an option, list the groups, or the one named, with the installed
+packages of each and the current one.
+With
+.Fl -set ,
+make the package the current one of every group it is in, or of the one given
+with
+.Fl -group ;
+the group is then not given as an operand, and
+.Fl -dry-run
+is refused, as the tool has no such option; nothing is changed.
+.Fl -group
+without
+.Fl -set
+is an error.
+.Bl -tag -width Ds
+.It Fl s , Fl -set Ar PACKAGE
+Make this package the current alternative.
+.It Fl g , Fl -group Ar GROUP
+With
+.Fl -set :
+only in this group.
+.El
+.Pp
+Runs
+.Ql xbps-alternatives -l [-g GROUP]
+or
+.Ql xbps-alternatives -s PACKAGE [-g GROUP] .
 .It Cm check Op Ar PACKAGE...
 Check the packages named, or all of them: that their files are there with
 the contents the package had, that their dependencies are installed, that
@@ -466,7 +597,9 @@ A repository declared there is changed by a file of the same name in the
 configuration directory, which XBPS then reads in its place.
 .Nm
 makes that copy.
-Such a repository can be disabled and moved, not removed.
+Such a repository can be disabled, not removed or moved.
+Repositories of the system directory come after all those of the
+configuration directory, whatever the numbers.
 .Sh ENVIRONMENT
 .Bl -tag -width Ds
 .It Ev SLXBPS_TOOLS
@@ -563,7 +696,14 @@ With
 it shows the plan and where each version would come from.
 All the versions go into one
 .Xr xbps-install 1
-transaction.
+transaction, run before the removals or after them, whichever XBPS accepts;
+when it accepts neither, because the packages to remove and the versions to
+replace need each other,
+.Nm
+says so and changes nothing.
+A package on hold or locked to its repository is freed for the way back and
+gets the marks it had after operation
+.Ar N .
 .Pp
 What is not taken back: configuration files and data.
 Only which packages are installed, at which version, and their marks, are.

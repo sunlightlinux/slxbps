@@ -43,7 +43,13 @@ func upgrades(e *env) ([][]string, int) {
 	}
 	var lines [][]string
 	for _, l := range strings.Split(out, "\n") {
-		if f := strings.Fields(l); len(f) >= 4 {
+		// Other lines come on standard output too, the one that says a
+		// repository is being updated among them.
+		f := strings.Fields(l)
+		if len(f) < 4 {
+			continue
+		}
+		if _, ok := xbps.PkgName(f[0]); ok {
 			lines = append(lines, f)
 		}
 	}
@@ -305,7 +311,8 @@ func init() {
 	})
 
 	register(&command{
-		name: "check", group: "Maintenance", operand: "[PACKAGE...]",
+		reads: true,
+		name:  "check", group: "Maintenance", operand: "[PACKAGE...]",
 		summary: "Verify the files of installed packages",
 		long: "Checks the packages named, or all of them: that their files are there\n" +
 			"with the contents the package had, that their dependencies are installed,\n" +
@@ -333,6 +340,7 @@ func init() {
 			return e.recorded("configure-pending", func() int { return e.run("xbps-reconfigure", args, nil) })
 		},
 	}, &command{
+		dry:  true,
 		name: "delete-cache", alias: "dc", group: "Maintenance",
 		summary: "Remove downloaded packages that are no longer of use",
 		long: "Removes from the cache the packages that no repository has any more.\n" +

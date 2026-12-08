@@ -37,6 +37,9 @@ hasnot() { grep -qF -- "$1" $O && fail "has: $1"; }
 
 # ---------------------------------------------------------------- repositories
 d=$(sh /ct/fixtures/txn-repo.sh); cd "$d"
+# Without a fixture the commands below would be given the container's
+# own root.
+[ -n "$d" ] || { echo "FAIL [$tools] no fixture"; exit 1; }
 S="slxbps -r $d/root"
 
 t 0 $S list-repo
@@ -110,6 +113,20 @@ syslog=false
 X
 t 0 $S enable-repo /srv/system
 t 2 ls root/etc/xbps.d/00-repository-main.conf
+# It keeps its place, at any number, its own included.
+t 1 $S repo-priority main 0
+has "keeps its place"
+t 1 $S repo-priority main 10
+t 0 ls root/etc/xbps.d
+is <<'X'
+50-repository-old.conf
+90-repository-new.conf
+X
+# A file that is there is not replaced by a new repository.
+echo "ignorepkg=foo" >root/etc/xbps.d/50-repository-keep.conf
+t 1 $S add-repo keep /srv/keep
+has "50-repository-keep.conf exists"
+rm root/etc/xbps.d/50-repository-keep.conf
 rm -r root/usr
 
 # ---------------------------------------------------------------- packages and their history
@@ -143,6 +160,12 @@ X
 t 0 $S -n upgrade
 t 0 $S history
 hasnot "upgrade"
+# A dry run of a command that has none is refused, not run.
+t 64 $S -n hold A
+has "hold: --dry-run is not supported here; nothing was changed"
+t 0 $S li -H
+is <<'X'
+X
 t 0 $S hold A
 t 0 $S li -H
 is <<'X'
@@ -251,10 +274,62 @@ t 0 "sed -i 's/B-1.0_1/X-1.0_1/' root/var/db/slxbps/history/00000001.plist"
 t 1 $S -y history -t 1
 has 'bad pkgver "X-1.0_1"'
 
+# ---------------------------------------------------------------- going back, the order of things
+# N is installed after the upgrade and needs the newer A: the old A
+# cannot be installed while N is there, so N is removed first.
+d=$(sh /ct/fixtures/txn-repo.sh); cd "$d"
+[ -n "$d" ] || { echo "FAIL [$tools] no fixture"; exit 1; }
+S="slxbps -r $d/root"
+mkdir repo3 n && (cd repo3 && /ref/xbps-create -q -A noarch -s "test package" -n N-1.0_1 -D "A>=1.1" ../n &&
+    /ref/xbps-rindex -a "$d"/repo3/N-1.0_1.noarch.xbps >/dev/null 2>&1)
+t 0 $S add-repo old $d/repo
+t 0 $S -y install B
+t 0 $S add-repo -p 10 new $d/repo2
+t 0 $S add-repo third $d/repo3
+t 0 $S -y upgrade
+t 0 $S -y install N
+t 0 $S -y history -t 1
+has "Removed \`N-1.0_1' successfully."
+hasnot "breaks installed pkg"
+t 0 $S list-installed
+is <<'X'
+ii A-1.0_1 test package
+ii B-1.0_1 test package
+X
+t 0 $S history -l 1
+is <<'X'
+NO  DATE  OPERATION  CHANGES   COMMAND
+4   DATE  takeback   +0 ~2 -1  -r DIR/root -y history -t 1
+X
+# Forward again, the other order: N is installed since, and needs the
+# newer A, which is installed first.
+t 0 $S -y history -t 3
+t 0 $S list-installed
+is <<'X'
+ii A-1.1_1 test package
+ii B-1.1_1 test package
+ii N-1.0_1 test package
+X
+# A package locked to its repository, and on hold, is freed for the
+# way back, and has the marks of the state gone back to.
+t 0 $S repolock A
+t 0 $S hold B
+t 0 $S -y history -t 1
+t 0 $S list-installed
+is <<'X'
+ii A-1.0_1 test package
+ii B-1.0_1 test package
+X
+t 0 "$S li --repolocked; $S li -H"
+is <<'X'
+X
+t 0 $S check
+
 # ---------------------------------------------------------------- going back with the cache
 # A signed remote repository that moves on: the old versions are only
 # in the cache, with the signatures they came with.
 d=$(sh /ct/fixtures/txn-remote.sh); cd "$d"; U=$(cat url)
+[ -n "$d" ] || { echo "FAIL [$tools] no fixture"; exit 1; }
 S="slxbps -r $d/root"
 t 0 $S add-repo remote $U
 t 0 "yes | $S update-repo"
@@ -315,6 +390,294 @@ NO  DATE  OPERATION  CHANGES   COMMAND
 2   DATE  upgrade    +0 ~2 -0  -r DIR/root -y upgrade
 3   DATE  takeback   +0 ~2 -0  -r DIR/root -y history -t 1
 X
+# --unverified takes a cached package as it is.
+t 0 $S -y upgrade
+mv root/var/cache/xbps/B-1.0_1.noarch.xbps.sig2 keep.sig2
+t 1 $S -y history -t 1
+t 0 $S -y history -t 1 --unverified
+has "B-1.0_1: installed successfully."
+mv keep.sig2 root/var/cache/xbps/B-1.0_1.noarch.xbps.sig2
+t 0 $S list-installed
+is <<'X'
+ii A-1.0_1 test package
+ii B-1.0_1 test package
+X
+
+# ---------------------------------------------------------------- dependencies, files, marks, alternatives
+# A fixture of its own; the section after this one goes on with the
+# one before. The repositories are configured, not given with -R:
+# xbps-query takes --repository=URL as -R too, and would show the
+# package of the repository where the installed one is asked for.
+d_keep=$d S_keep=$S
+d=$(sh /ct/fixtures/txn-repo.sh); cd "$d"
+S="slxbps -r $d/root"
+t 0 $S add-repo main $d/repo
+t 0 $S -y install C ALT1 ALT2
+# The later versions come first in the repositories from here on: what
+# is installed and what --available shows are not the same.
+t 0 $S add-repo --priority 10 later $d/repo2
+
+t 0 $S depends C
+is <<'X'
+B>=0
+X
+t 0 $S deps --full C
+is <<'X'
+B-1.0_1
+A-1.0_1
+X
+t 0 $S depends B
+is <<'X'
+A>=1.0
+X
+t 0 $S depends -a B
+is <<'X'
+A>=1.1
+X
+t 0 $S deps -a --full B
+is <<'X'
+A-1.1_1
+X
+# Not installed: the one of the repositories.
+t 0 $S depends D
+is <<'X'
+vp>=1
+X
+t 0 $S depends --full D
+is <<'X'
+V-1.0_1
+X
+t 0 $S depends E
+is <<'X'
+X
+# ENODEV, with nothing said, is how xbps-query ends a tree with a
+# dependency that no package satisfies.
+t 19 $S depends --full M
+is <<'X'
+X
+t 2 $S depends nothing
+is <<'X'
+slxbps: no package nothing, installed or in the repositories
+X
+t 0 $S rdepends A
+is <<'X'
+B-1.0_1
+X
+# Of every repository, not of the first one that has B.
+t 0 $S rdeps -a A
+is <<'X'
+B-1.1_1
+B-1.0_1
+X
+t 0 $S rdepends V
+is <<'X'
+D-1.0_1
+X
+t 0 $S rdepends C
+is <<'X'
+X
+t 2 $S rdepends nothing
+has "no package nothing, installed or in the repositories"
+t 64 $S rdepends --full A
+has "rdepends: unknown option --full"
+
+t 0 $S files A
+is <<'X'
+/etc/a.conf
+/usr/bin/a
+/usr/lib/a/h1
+/usr/lib/a/h2
+/usr/share/a/data/x
+/usr/share/a/old
+/usr/bin/alink -> /usr/bin/a
+X
+t 0 $S fl --available A
+is <<'X'
+/etc/a.conf
+/etc/a2.conf
+/usr/bin/a
+/usr/lib/a/h1
+/usr/lib/a/h2
+/usr/share/a/data
+/usr/share/a/new
+/usr/bin/alink -> /usr/bin/a
+X
+t 0 $S files D
+is <<'X'
+/usr/share/d/file
+X
+t 2 $S files nothing
+has "no package nothing, installed or in the repositories"
+
+# The file as the package has it, not the one on the disk.
+echo changed >root/etc/a.conf
+t 0 $S show-file A /etc/a.conf
+is <<'X'
+conf 1.0
+X
+t 0 $S cat -a A /etc/a.conf
+is <<'X'
+conf 1.1
+X
+t 0 $S show-file D /usr/share/d/file
+is <<'X'
+D-1.0_1
+X
+# xbps-query has nothing to say about a path the package lacks.
+t 0 $S show-file A /etc/nothing
+is <<'X'
+X
+t 2 $S show-file nothing /etc/a.conf
+has "no package nothing, installed or in the repositories"
+t 64 $S show-file A
+has "show-file: missing argument: PACKAGE FILE"
+
+t 0 $S li --manual
+is <<'X'
+ALT1-1.0_1
+ALT2-1.0_1
+C-1.0_1
+X
+t 0 $S mark auto C ALT2
+is <<'X'
+X
+t 0 $S li --manual
+is <<'X'
+ALT1-1.0_1
+X
+t 0 $S li --orphans
+is <<'X'
+ALT2-1.0_1
+C-1.0_1
+B-1.0_1
+A-1.0_1
+X
+t 0 $S mark manual C
+t 0 $S mark manual C
+t 0 $S li --manual
+is <<'X'
+ALT1-1.0_1
+C-1.0_1
+X
+t 1 $S mark manual nothing
+has "failed to change to manual mode to nothing: No such file or directory"
+t 64 $S mark hold C
+has 'mark: "hold" is neither auto nor manual'
+t 64 $S -n mark auto C
+has "mark: --dry-run is not supported here; nothing was changed"
+t 0 $S li --manual
+has "C-1.0_1"
+
+# What the lock is for: a package stays with the repository it came
+# from, where there is nothing newer.
+t 0 $S list-upgrades
+is <<'X'
+PACKAGE  INSTALLED  NEW    ACTION  REPOSITORY
+A        1.0_1      1.1_1  update  DIR/repo2
+B        1.0_1      1.1_1  update  DIR/repo2
+X
+t 0 $S repolock A B
+is <<'X'
+X
+t 0 $S li --repolocked
+is <<'X'
+A-1.0_1
+B-1.0_1
+X
+t 0 $S list-upgrades
+is <<'X'
+Every package is up to date.
+X
+t 0 $S repounlock A
+t 0 $S li --repolocked
+is <<'X'
+B-1.0_1
+X
+t 0 $S list-upgrades
+is <<'X'
+PACKAGE  INSTALLED  NEW    ACTION  REPOSITORY
+A        1.0_1      1.1_1  update  DIR/repo2
+X
+t 1 $S repolock nothing
+has "failed to change to repolock mode to nothing"
+t 64 $S -n repounlock B
+has "repounlock: --dry-run is not supported here"
+t 0 $S --no-history repounlock B
+t 0 $S li --repolocked
+is <<'X'
+X
+
+t 0 $S alternatives
+is <<'X'
+alt
+ - ALT1 (current)
+  - /usr/bin/alt:/usr/bin/alt1
+ - ALT2
+  - /usr/bin/alt:/usr/bin/alt2
+X
+t 0 $S alt alt
+has " - ALT1 (current)"
+# -R is not passed on: xbps-alternatives would list the group with no
+# package under it.
+t 0 $S -R $d/repo alt
+has " - ALT1 (current)"
+t 0 $S alternatives nothing
+is <<'X'
+X
+t 0 $S alternatives --set ALT2
+is <<'X'
+Removing 'alt' alternatives group symlink: /usr/bin/alt
+ALT2-1.0_1: applying 'alt' alternatives group
+Creating 'alt' alternatives group symlink: /usr/bin/alt -> /usr/bin/alt2
+X
+t 0 readlink root/usr/bin/alt
+is <<'X'
+alt2
+X
+t 0 $S alt
+is <<'X'
+alt
+ - ALT2 (current)
+  - /usr/bin/alt:/usr/bin/alt2
+ - ALT1
+  - /usr/bin/alt:/usr/bin/alt1
+X
+t 1 $S alt --set ALT1 --group nothing
+has "failed to update alternatives group: No such file or directory"
+t 0 $S alt -s ALT1 -g alt
+has "Creating 'alt' alternatives group symlink: /usr/bin/alt -> /usr/bin/alt1"
+t 0 readlink root/usr/bin/alt
+is <<'X'
+alt1
+X
+t 64 $S -n alt -s ALT2
+has "alternatives: --dry-run is not supported here"
+t 64 $S alt -g alt
+has "--group goes with --set"
+t 0 readlink root/usr/bin/alt
+is <<'X'
+alt1
+X
+t 0 $S check
+
+# Marks and locks are in the history; what failed, or changed nothing,
+# is not, and the unlock that was told to stay out of it is found.
+t 0 $S history
+is <<'X'
+NO  DATE  OPERATION   CHANGES      COMMAND
+1   DATE  install     +5 ~0 -0     -r DIR/root -y install C ALT1 ALT2
+2   DATE  mark        +0 ~0 -0 *2  -r DIR/root mark auto C ALT2
+3   DATE  mark        +0 ~0 -0 *1  -r DIR/root mark manual C
+4   DATE  repolock    +0 ~0 -0 *2  -r DIR/root repolock A B
+5   DATE  repounlock  +0 ~0 -0 *1  -r DIR/root repounlock A
+
+The packages have changed since operation 5, outside slxbps; the next operation records that.
+X
+t 0 $S history 4
+has "  marked     A-1.0_1"
+t 0 $S help alternatives
+has "Runs: xbps-alternatives -l [-g GROUP] | xbps-alternatives -s PACKAGE [-g GROUP]"
+d=$d_keep S=$S_keep; cd "$d"
 
 # ---------------------------------------------------------------- the rest
 t 0 $S info B

@@ -27,7 +27,8 @@ slxbps [OPTIONS] COMMAND [ARGUMENTS]
 Options may stand before or after the command. `-r DIR` works on the
 system under a directory, `-C DIR` and `-c DIR` name the configuration
 and cache directories, `-R URL` puts a repository before the configured
-ones, `-y` answers yes, `-n` shows what would be done, `--no-history`
+ones, `-y` answers yes, `-n` shows what would be done (a command that
+changes something and cannot show it first refuses `-n`), `--no-history`
 keeps the operation out of the record, `--json` gives a list as JSON, `-v` and `-d` are the tools'
 verbose and debug.
 
@@ -42,18 +43,25 @@ verbose and debug.
 | `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that |
 | `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory |
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
+| `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
+| `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
 | `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories |
 | `info` | `info` | `xbps-query`, of the repositories when not installed |
+| `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`) |
+| `rdepends` (`rdeps`) | — | `xbps-query -X` |
+| `files` (`fl`) | — | `xbps-query -f` |
+| `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
 | `why` | — | reads the package database: on request or as a dependency, and of what |
-| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O` |
+| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs` |
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''` |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a` |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named |
-| `delete-cache` (`dc`) | `delete-cache` (`dc`) | `xbps-remove -O`; `-a` also the packages of installed versions (`-OO`) |
+| `delete-cache` (`dc`) | `delete-cache` (`dc`) | `xbps-remove -O`; `-a` also the packages that are not installed (`-OO`) |
+| `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--set PACKAGE` runs `-s` |
 | `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S` |
 | `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
 | `add-repo` (`ar`) | `add-repo` (`ar`) | writes `xbps.d` |
@@ -117,6 +125,9 @@ gives it, whatever the version.
 
 `slxbps add-repo NAME URL` writes `/etc/xbps.d/NN-repository-NAME.conf`,
 `NN` being the priority (`-p`, 00 to 99, default 50; lower is earlier).
+That is the order among the files of `/etc/xbps.d`; XBPS reads all of
+them before those of `/usr/share/xbps.d`, so the repositories that
+packages declare come last whatever the numbers.
 The name of a repository is taken from the name of its file, without
 the number, `repository-` and `.conf`; a second line of one file is
 `NAME#2`. Every command takes the URL in place of the name.
@@ -131,12 +142,17 @@ the number, `repository-` and `.conf`; a second line of one file is
   `xbps.d(5)` describes: a file of the same name in `/etc/xbps.d`, which
   XBPS then reads in its place. slxbps makes that copy, and removes it
   once it says what the system file says. Such a repository can be
-  disabled and moved, not removed.
+  disabled, not removed or moved: to have it earlier or elsewhere,
+  disable it and add its URL under a name of your own. While the copy
+  is there the package's file is not read, a later version of it
+  included.
 - `repo-priority NAME NN` moves the line to a file of that priority.
+- `add-repo` and `repo-priority` do not replace a file that exists, and
+  a rewritten file keeps its mode.
 - What a repository line is, is asked of XBPS's own parser, so an
   abbreviated key (`repo=`) is seen too.
 
-The files are written whole, to a temporary name, and renamed.
+The files are written whole, to a temporary name, synced and renamed.
 
 ## History
 
@@ -145,7 +161,9 @@ recorded under `<rootdir>/var/db/slxbps/history`, one property list per
 operation: number, date, the command line, the status it ended with,
 and the packages afterwards with their version, state and marks
 (installed as a dependency, on hold, locked to a repository). The files
-are numbered and never rewritten.
+are numbered and never rewritten. They are readable by everybody, as
+the package database is; a password in a URL of the command line is
+replaced by `***`.
 
 Changes made otherwise, by `xbps-install` directly or by the C tools,
 are not missed: before recording an operation slxbps compares the
@@ -194,6 +212,23 @@ If one version cannot be had, slxbps says which and changes nothing.
 `-n` shows the plan and where each version would come from. All the
 versions go into one `xbps-install` transaction, because XBPS refuses
 to put back one package while another installed one needs the newer.
+
+The installation and the removals are two transactions, and XBPS
+checks each against what is installed. slxbps asks it, with a dry run
+of each, which can go first: the installation, unless a package to be
+removed needs one of the newer versions; then the removals, unless one
+of the newer versions needs a package to be removed. If neither can,
+it says so and changes nothing. If the second of the two fails after
+the first was done, it says that the packages are part of the way
+back; the record has the state as it is.
+
+A package on hold or locked to its repository would be left at its
+version by XBPS. For the packages whose version changes those marks
+are taken off first; at the end every package has the marks it had
+after operation N.
+
+An operation whose entry cannot be read is listed as `unreadable`, and
+cannot be gone back to; the others are not affected.
 
 What is not taken back: configuration files and data. XBPS keeps a
 changed configuration file across versions, and nothing here saves

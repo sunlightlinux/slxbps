@@ -34,6 +34,7 @@ func installWithSelfUpdate(e *env, args []string) int {
 
 func init() {
 	register(&command{
+		dry:  true,
 		name: "install", alias: "it", group: "Packages", operand: "PACKAGE...",
 		summary: "Install packages, with what they depend on",
 		long: "Installs the packages named and their dependencies. A package may be a\n" +
@@ -74,6 +75,7 @@ func init() {
 		}
 	}
 	register(&command{
+		dry:  true,
 		name: "remove", alias: "rm", group: "Packages", operand: "PACKAGE...",
 		summary: "Remove packages",
 		long: "Removes the packages named. Their dependencies stay; \"autoremove\" takes\n" +
@@ -83,6 +85,7 @@ func init() {
 		min:   1, max: -1,
 		run: remove("remove"),
 	}, &command{
+		dry:  true,
 		name: "autoremove", alias: "rmf", group: "Packages", operand: "PACKAGE...",
 		summary: "Remove packages and the dependencies only they needed",
 		long: "Removes the packages named and, with them, every package that was\n" +
@@ -92,6 +95,7 @@ func init() {
 		min:   1, max: -1,
 		run: remove("autoremove", "-R"),
 	}, &command{
+		dry:  true,
 		name: "remove-orphans", alias: "rmo", group: "Packages",
 		summary: "Remove dependencies that nothing needs any more",
 		long: "Removes every package that was installed as a dependency and that no\n" +
@@ -101,6 +105,7 @@ func init() {
 	})
 
 	register(&command{
+		dry:  true,
 		name: "upgrade", alias: "up", group: "Packages", operand: "[PACKAGE...]",
 		summary: "Update every package, or the ones named",
 		long: "Fetches the repository indexes and updates every installed package that\n" +
@@ -147,6 +152,7 @@ func init() {
 	})
 
 	register(&command{
+		dry:  true,
 		name: "fetch", alias: "fc", group: "Packages", operand: "PACKAGE...",
 		summary: "Download packages without installing them",
 		long: "Downloads the packages named, and what they depend on that is not\n" +

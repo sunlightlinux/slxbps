@@ -36,7 +36,7 @@ var globalFlags = []flag{
 	{"cachedir", 'c', "DIR", "Package cache instead of <rootdir>/var/cache/xbps"},
 	{"repository", 'R', "URL", "Use this repository before the configured ones; may be repeated"},
 	{"yes", 'y', "", "Assume yes for every question"},
-	{"dry-run", 'n', "", "Show what would be done and do nothing"},
+	{"dry-run", 'n', "", "Show what would be done and do nothing; refused where that cannot be"},
 	{"no-history", 0, "", "Do not record this operation in the history"},
 	{"json", 0, "", "Give the result as JSON; for the lists, history and why"},
 	{"verbose", 'v', "", "Verbose messages"},
@@ -80,7 +80,12 @@ type command struct {
 	min, max int
 	// json says the command has a result to give with --json.
 	json bool
-	run  func(e *env, args []string) int
+	// dry says the command honours --dry-run; reads says it changes
+	// nothing, so the option has nothing to hold back. With neither,
+	// --dry-run is refused: the tools behind most such commands have
+	// no dry run and would make the change.
+	dry, reads bool
+	run        func(e *env, args []string) int
 }
 
 var groups = []string{"Packages", "Queries", "Repositories", "History", "Maintenance"}
@@ -210,6 +215,10 @@ func dispatch(e *env, args []string) int {
 		fmt.Fprintf(e.stderr, "Try \"slxbps help %s\".\n", c.name)
 		return exitUsage
 	}
+	if e.opts.has("dry-run") && !c.dry && !c.reads && c.group != "Queries" {
+		e.errorf("%s: --dry-run is not supported here; nothing was changed", c.name)
+		return exitUsage
+	}
 	if e.opts.has("json") && !c.json {
 		e.errorf("%s has no --json output", c.name)
 		return exitUsage
@@ -260,7 +269,8 @@ func distance(a, b string) int {
 
 func init() {
 	register(&command{
-		name: "help", alias: "?", group: "Maintenance", operand: "[COMMAND]",
+		reads: true,
+		name:  "help", alias: "?", group: "Maintenance", operand: "[COMMAND]",
 		summary: "Describe the commands, or one of them",
 		long:    "Without an argument, lists the commands. With one, describes that command,\nits options and the xbps tool it runs.",
 		max:     1,

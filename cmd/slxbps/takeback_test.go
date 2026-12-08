@@ -1,0 +1,192 @@
+package main
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// setPkgdb replaces the package database of r with one of pkgs.
+func setPkgdb(t *testing.T, r string, pkgs ...string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root(t, pkgs...), "var/db/xbps/pkgdb-0.38.plist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tools is a stand-in for the xbps tools in a takeback: the
+// repositories have every version asked for, and the calls whose line
+// contains one of fail end with 19.
+type tools struct {
+	calls []string
+	fail  []string
+}
+
+func (f *tools) run(tool string, args []string, out io.Writer) int {
+	call := tool + " " + strings.Join(args, " ")
+	if tool == "xbps-query" {
+		if out != nil {
+			io.WriteString(out, args[len(args)-1]+"\n")
+		}
+		return 0
+	}
+	f.calls = append(f.calls, call)
+	for _, s := range f.fail {
+		if strings.Contains(call, s) {
+			if out != nil {
+				io.WriteString(out, "X in transaction breaks installed pkg `Y'\n")
+			}
+			return 19
+		}
+	}
+	return 0
+}
+
+func takebackRun(t *testing.T, f *tools, r string) (string, int) {
+	t.Helper()
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f.run}
+	rv := dispatch(e, []string{"-r", r, "-y", "history", "-t", "1"})
+	return errb.String(), rv
+}
+
+// The state after operation 1 is a-1.0 and b-1.0; now a and b are at
+// 1.1 and n is new.
+func takebackRoot(t *testing.T, now ...string) string {
+	t.Helper()
+	r := root(t, "a-1.0_1", "b-1.0_1 a")
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--snapshot"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	setPkgdb(t, r, now...)
+	return r
+}
+
+func TestTakebackOrder(t *testing.T) {
+	inst := "xbps-install -r R -y -f -- a-1.0_1 b-1.0_1"
+	rem := "xbps-remove -r R -y -- n"
+	for _, c := range []struct {
+		name string
+		fail []string
+		want []string
+		rv   int
+		msg  string
+	}{
+		{"install first when it can be", nil,
+			[]string{"xbps-install -n -r R -y -f -- a-1.0_1 b-1.0_1", inst, rem}, 0, ""},
+		{"remove first when a package to remove needs a newer version", []string{"xbps-install -n"},
+			[]string{"xbps-install -n -r R -y -f -- a-1.0_1 b-1.0_1", "xbps-remove -n -r R -y -- n", rem, inst}, 0, ""},
+		{"neither: nothing is run", []string{"xbps-install -n", "xbps-remove -n"},
+			[]string{"xbps-install -n -r R -y -f -- a-1.0_1 b-1.0_1", "xbps-remove -n -r R -y -- n"}, 1, "Nothing was changed."},
+		{"the second step fails: said so", []string{"xbps-remove -r"},
+			[]string{"xbps-install -n -r R -y -f -- a-1.0_1 b-1.0_1", inst, rem}, 19, "part of the way back"},
+		{"the first step fails: nothing more", []string{"xbps-install -r"},
+			[]string{"xbps-install -n -r R -y -f -- a-1.0_1 b-1.0_1", inst}, 19, ""},
+	} {
+		r := takebackRoot(t, "a-1.1_1", "b-1.1_1 a", "n-1.0_1 a")
+		f := &tools{fail: c.fail}
+		stderr, rv := takebackRun(t, f, r)
+		for i := range f.calls {
+			f.calls[i] = strings.ReplaceAll(f.calls[i], r, "R")
+		}
+		if rv != c.rv || !reflect.DeepEqual(f.calls, c.want) || !strings.Contains(stderr, c.msg) ||
+			(c.msg == "" && strings.Contains(stderr, "part of the way")) {
+			t.Errorf("%s: status %d, stderr %q\n ran %q\nwant %q", c.name, rv, stderr, f.calls, c.want)
+		}
+	}
+}
+
+// A package on hold or locked to its repository is freed for the way
+// back, only if its version changes, and gets the mark back when the
+// way fails.
+func TestTakebackLiftsMarks(t *testing.T) {
+	// The fake tools change no database, so the marks cannot be
+	// written for real: what is checked is which are asked for.
+	mk := func() string {
+		r := takebackRoot(t, "a-1.1_1", "b-1.1_1 a", "keep-1.0_1")
+		db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+		data, _ := os.ReadFile(db)
+		s := string(data)
+		for _, pkgver := range []string{"a-1.1_1", "keep-1.0_1"} {
+			s = strings.Replace(s, "<key>pkgver</key><string>"+pkgver, "<key>hold</key><true/><key>repolock</key><true/><key>pkgver</key><string>"+pkgver, 1)
+		}
+		os.WriteFile(db, []byte(s), 0o644)
+		return r
+	}
+	r := mk()
+	f := &tools{}
+	if stderr, rv := takebackRun(t, f, r); rv != 0 {
+		t.Fatal(stderr)
+	}
+	want := []string{
+		"xbps-install -n -r R -y -f -- a-1.0_1 b-1.0_1",
+		"xbps-pkgdb -r R -m unhold -- a",
+		"xbps-pkgdb -r R -m repounlock -- a",
+		"xbps-install -r R -y -f -- a-1.0_1 b-1.0_1",
+		"xbps-remove -r R -y -- keep",
+		// The database is as it was for the fake: the marks of the
+		// target are asked for from that. keep is removed, and its
+		// marks with it.
+		"xbps-pkgdb -r R -m unhold -- a",
+		"xbps-pkgdb -r R -m repounlock -- a",
+	}
+	for i := range f.calls {
+		f.calls[i] = strings.ReplaceAll(f.calls[i], r, "R")
+	}
+	if !reflect.DeepEqual(f.calls, want) {
+		t.Errorf("ran %q\nwant %q", f.calls, want)
+	}
+	r = mk()
+	f = &tools{fail: []string{"xbps-install -r"}}
+	if _, rv := takebackRun(t, f, r); rv != 19 {
+		t.Fatal(rv)
+	}
+	tail := []string{"xbps-pkgdb -r " + r + " -m hold -- a", "xbps-pkgdb -r " + r + " -m repolock -- a"}
+	if n := len(f.calls); n < 2 || !reflect.DeepEqual(f.calls[n-2:], tail) {
+		t.Errorf("after a failure ran %q", f.calls)
+	}
+}
+
+// An entry that cannot be read is shown as such and the others with
+// it; the next operation starts again from the state as it is.
+func TestUnreadableEntry(t *testing.T) {
+	r := takebackRoot(t, "a-1.1_1", "b-1.1_1 a")
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	dir := filepath.Join(r, "var/db/slxbps/history")
+	os.WriteFile(filepath.Join(dir, "00000003.plist"), []byte("<plist"), 0o644)
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "history")
+	if rv != 0 || !strings.Contains(stderr, "00000003.plist") || strings.Count(out, "\n") < 4 ||
+		!strings.Contains(out, "unreadable") || !strings.Contains(out, "external") {
+		t.Fatalf("status %d, stderr %q\n%s", rv, stderr, out)
+	}
+	list := jsonOf(t, &fake{}, 0, "-r", r, "history").([]any)
+	if len(list) != 3 || list[2].(map[string]any)["type"] != "unreadable" {
+		t.Fatalf("json: %s", compact(list))
+	}
+	// The record goes on: a new entry, readable, with the state.
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	list = jsonOf(t, &fake{}, 0, "-r", r, "history", "-l", "2").([]any)
+	if got := []any{list[0].(map[string]any)["type"], list[1].(map[string]any)["type"]}; !reflect.DeepEqual(got, []any{"external", "snapshot"}) {
+		t.Fatalf("after the unreadable one: %v", got)
+	}
+	// Going back to it is refused.
+	if stderr, rv := takebackRun(t, &tools{}, r); rv != 0 {
+		t.Fatalf("takeback to a readable entry: %s", stderr)
+	}
+	var out2, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out2, stderr: &errb, run: (&tools{}).run}
+	if rv := dispatch(e, []string{"-r", r, "-y", "history", "-t", "3"}); rv != exitFailure {
+		t.Fatalf("takeback to the unreadable entry: status %d", rv)
+	}
+}

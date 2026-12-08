@@ -100,8 +100,8 @@ func TestCommandsRun(t *testing.T) {
 		{"-n -R /repo remove foo", []string{"xbps-remove -n -- foo"}},
 		{"-n upgrade", []string{"xbps-install -n -u -S"}},
 		{"-n up --no-sync foo", []string{"xbps-install -n -u -- foo"}},
-		{"-n hold foo bar", []string{"xbps-pkgdb -m hold -- foo bar"}},
-		{"-n unhold foo", []string{"xbps-pkgdb -m unhold -- foo"}},
+		{"--no-history hold foo bar", []string{"xbps-pkgdb -m hold -- foo bar"}},
+		{"--no-history unhold foo", []string{"xbps-pkgdb -m unhold -- foo"}},
 		{"update-repo", []string{"xbps-install -S"}},
 		{"ur -y", []string{"xbps-install -y -S"}},
 		{"search foo", []string{"xbps-query -Rs foo"}},
@@ -117,8 +117,19 @@ func TestCommandsRun(t *testing.T) {
 		{"la -R /repo", []string{"xbps-query --repository=/repo -Rs "}},
 		{"check", []string{"xbps-pkgdb -a"}},
 		{"check -r /mnt foo bar", []string{"xbps-pkgdb -r /mnt -- foo bar"}},
-		{"-n cp", []string{"xbps-reconfigure -a"}},
-		{"-n configure-pending -f", []string{"xbps-reconfigure -a -f"}},
+		{"cp", []string{"xbps-reconfigure -a"}},
+		{"configure-pending -f", []string{"xbps-reconfigure -a -f"}},
+		// A repository of the command line is for what asks the
+		// repositories: given to xbps-query otherwise, it would answer
+		// from them and not from what is installed.
+		{"-R /repo info foo", []string{"xbps-query -- foo"}},
+		{"-R /repo info -a foo", []string{"xbps-query --repository=/repo -R -- foo"}},
+		{"-R /repo li", []string{"xbps-query -l"}},
+		{"-R /repo search -i foo", []string{"xbps-query -s foo"}},
+		{"-R /repo search foo", []string{"xbps-query --repository=/repo -Rs foo"}},
+		{"-R /repo sf /bin/sh", []string{"xbps-query -o /bin/sh"}},
+		{"-n search foo", []string{"xbps-query -Rs foo"}},
+		{"-n dc", []string{"xbps-remove -n -O"}},
 		{"delete-cache", []string{"xbps-remove -O"}},
 		{"dc -a -n", []string{"xbps-remove -n -OO"}},
 	} {
@@ -206,20 +217,30 @@ func TestListUpgrades(t *testing.T) {
 		out string
 		rv  int
 	}
+	// A root of its own: the installed versions are read from it, not
+	// from the machine the test runs on.
+	r := root(t, "foo-1.0_1")
 	f := &fake{answers: map[string]answer{
-		"xbps-install -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
+		"xbps-install -r " + r + " -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
 	}}
-	out, _, rv := slx(t, f, "list-upgrades")
+	out, _, rv := slx(t, f, "-r", r, "list-upgrades")
 	if rv != 0 {
 		t.Fatal(rv)
 	}
 	want := "PACKAGE  INSTALLED  NEW    ACTION   REPOSITORY\n" +
-		"foo      -          1.1_1  update   /repo\n" +
+		"foo      1.0_1      1.1_1  update   /repo\n" +
 		"newdep   -          0.3_2  install  /repo\n"
 	if out != want {
 		t.Fatalf("got:\n%s", out)
 	}
-	out, _, _ = slx(t, &fake{}, "lu", "--sync")
+	// The line that says a repository is updated is not a package.
+	f = &fake{answers: map[string]answer{
+		"xbps-install -r " + r + " -u -n -S": {out: "[*] Updating repository `https://e.org/current/x86_64-repodata' ...\nfoo-1.1_1 update noarch /repo 10 20\n"},
+	}}
+	if out, _, _ := slx(t, f, "-r", r, "lu", "-S"); strings.Count(out, "\n") != 2 || !strings.Contains(out, "foo ") {
+		t.Fatalf("with --sync:\n%s", out)
+	}
+	out, _, _ = slx(t, &fake{}, "-r", r, "lu", "--sync")
 	if out != "Every package is up to date.\n" {
 		t.Fatalf("nothing to do: %q", out)
 	}
@@ -315,5 +336,55 @@ func TestHelp(t *testing.T) {
 	v, _, rv := slx(t, &fake{}, "-V")
 	if rv != 0 || !strings.HasPrefix(v, "slxbps ") || !strings.Contains(v, "XBPS: ") {
 		t.Errorf("version: %q", v)
+	}
+}
+
+// --dry-run is honoured or refused, never ignored: a command whose
+// tool has no dry run would make the change.
+func TestDryRunIsNotIgnored(t *testing.T) {
+	for _, c := range commands {
+		f := &fake{}
+		// As many operands as the command takes, so that this is the
+		// only thing wrong with the line.
+		n := c.min
+		if n == 0 && c.max != 0 {
+			n = 1
+		}
+		args := append([]string{"-r", t.TempDir(), "-n", c.name}, []string{"1", "2", "3"}[:n]...)
+		_, stderr, rv := slx(t, f, args...)
+		refused := rv == exitUsage && strings.Contains(stderr, "--dry-run is not supported here")
+		switch {
+		case c.dry:
+			for _, call := range f.calls {
+				tool := strings.Fields(call)[0]
+				if (tool == "xbps-install" || tool == "xbps-remove") && !strings.Contains(call, " -n") {
+					t.Errorf("%s: ran %q without -n", c.name, call)
+				}
+				if tool != "xbps-install" && tool != "xbps-remove" && tool != "xbps-query" {
+					t.Errorf("%s: a dry run ran %q", c.name, call)
+				}
+			}
+		case c.reads || c.group == "Queries":
+			if refused {
+				t.Errorf("%s changes nothing and refused --dry-run", c.name)
+			}
+		default:
+			if !refused || len(f.calls) != 0 {
+				t.Errorf("%s: status %d, ran %q, stderr %q", c.name, rv, f.calls, stderr)
+			}
+		}
+	}
+	for _, name := range []string{"hold", "unhold", "configure-pending", "update-repo", "add-repo", "mark", "repolock"} {
+		if c := lookup(name); c == nil || c.dry || c.reads {
+			t.Errorf("%s must refuse --dry-run", name)
+		}
+	}
+}
+
+func TestRedact(t *testing.T) {
+	got := redact([]string{"slxbps", "-R", "https://user:secret@example.org/a@b", "--repository=http://u@h/x", "install", "a@b", "/srv/x"})
+	want := []string{"slxbps", "-R", "https://***@example.org/a@b", "--repository=http://***@h/x", "install", "a@b", "/srv/x"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q", got)
 	}
 }

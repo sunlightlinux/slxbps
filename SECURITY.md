@@ -81,6 +81,10 @@ tools. Three things are its own.
   that only the user running it can write to. `--unverified` skips the check and says so in
   its name. Somebody who can write to the cache directory between the
   check and the installation is root already.
+  When the installation and the removals cannot be ordered, or a
+  version cannot be had, nothing is changed; a signal sent while a
+  tool runs is left to the tool, and slxbps waits for it, records the
+  state and removes the temporary repository.
   An old version is an old version: going back can reinstall a package
   with a vulnerability that an update had fixed. Nothing warns of that.
 - **Repository files**: a name becomes part of a file name and a URL a
@@ -88,7 +92,11 @@ tools. Three things are its own.
   starting with a letter or a digit; a URL is `http://`, `https://`, `ftp://`
   or an absolute path, without blanks or control characters, so it
   cannot carry a second configuration line. Files of
-  `/usr/share/xbps.d` are never written.
+  `/usr/share/xbps.d` are never written, a file that exists is not
+  replaced by a new repository, and a rewritten file keeps its mode,
+  which may be what hides a password in a URL. The history, which
+  everybody can read, has such a password replaced in the command
+  lines it keeps.
 
 ### Scripts
 

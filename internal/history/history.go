@@ -89,7 +89,9 @@ func FromPkgdb(db *plist.Dict) State {
 		p.Auto, _ = d.GetBool("automatic-install")
 		p.Hold, _ = d.GetBool("hold")
 		p.Repolock, _ = d.GetBool("repolock")
-		if p.Pkgver == "" {
+		// What Load asks of an entry is asked here, so that nothing is
+		// written that cannot be read back: a package is under its name.
+		if n, ok := xbps.PkgName(p.Pkgver); !ok || n != name {
 			continue
 		}
 		st[name] = p
@@ -113,6 +115,7 @@ type Entry struct {
 
 func (e *Entry) dict() *plist.Dict {
 	d := plist.NewDict()
+	d.Set("format", plist.Int(Format))
 	d.Set("id", plist.Int(int64(e.ID)))
 	d.SetString("date", e.Date.UTC().Format(time.RFC3339))
 	d.SetString("type", e.Type)
@@ -144,6 +147,9 @@ func (e *Entry) dict() *plist.Dict {
 
 func entryFromDict(d *plist.Dict) (*Entry, error) {
 	e := &Entry{Type: d.Str("type"), State: State{}}
+	if f, ok := d.GetNumber("format"); !ok || f.Int64() < 1 || f.Int64() > Format {
+		return nil, errors.New("not in a format this version reads")
+	}
 	id, ok := d.GetNumber("id")
 	if !ok {
 		return nil, errors.New("no id")
@@ -363,18 +369,31 @@ type Plan struct {
 	Modes map[string][]string
 }
 
+// Format is the version of the entries' layout, written in each. A
+// later one may add to an entry; a release reads every format up to
+// its own.
+const Format = 1
+
 // Empty reports whether there is nothing to do.
 func (p *Plan) Empty() bool {
 	return len(p.Install)+len(p.Remove)+len(p.Modes) == 0
 }
 
-// MakePlan compares cur with target. A package that the target has in
-// another state than "installed" is brought to its version all the
-// same: a half-done state is not something to go back to. The modes
+// MakePlan compares cur with target. A package that the target has
+// unpacked and not configured is brought to its version all the same,
+// and one it has half removed counts as not there: a half-done state
+// is not something to go back to. The modes
 // are those that differ now; installing changes some, so the caller
 // makes a second plan after it has installed and removed.
 func MakePlan(cur, target State) *Plan {
 	p := &Plan{Modes: map[string][]string{}}
+	want := State{}
+	for name, t := range target {
+		if t.State != "half-removed" {
+			want[name] = t
+		}
+	}
+	target = want
 	for _, name := range target.Names() {
 		t := target[name]
 		c, have := cur[name]

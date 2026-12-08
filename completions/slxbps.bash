@@ -26,7 +26,9 @@ _slxbps() {
 		list-upgrades lu search sr search-file sf add-repo ar
 		disable-repo dr enable-repo er list-repo lr remove-repo rr
 		repo-priority rp update-repo ur history hs check
-		configure-pending cp delete-cache dc help ?'
+		configure-pending cp delete-cache dc depends deps rdepends rdeps
+		files fl show-file cat mark repolock repounlock alternatives alt
+		help ?'
 
 	# The command is the first word that is not an option or the
 	# argument of one.
@@ -49,7 +51,12 @@ _slxbps() {
 			COMPREPLY=($(compgen -d -- "$cur"))
 			return
 		fi ;;
-	-R|--repository|-p|--priority|-l|--last|-t|--takeback)
+	-R|--repository|-p|--priority|-l|--last|-t|--takeback|-g|--group)
+		return ;;
+	-s|--set)
+		if [[ $cmd == alternatives || $cmd == alt ]]; then
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
+		fi
 		return ;;
 	esac
 
@@ -79,6 +86,9 @@ _slxbps() {
 		history|hs) opts='-l --last -s --snapshot -t --takeback --unverified' ;;
 		configure-pending|cp) opts='-f --force' ;;
 		delete-cache|dc) opts='-a --all' ;;
+		depends|deps) opts='-a --available --full' ;;
+		rdepends|rdeps|files|fl|show-file|cat) opts='-a --available' ;;
+		alternatives|alt) opts='-s --set -g --group' ;;
 		esac
 		COMPREPLY=($(compgen -W "$opts $global_opts" -- "$cur"))
 		return
@@ -87,6 +97,18 @@ _slxbps() {
 	case $cmd in
 	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
+	depends|deps|rdepends|rdeps|files|fl|repolock|repounlock)
+		[[ $COMP_CWORD -le $((i + 1)) ]] &&
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
+	show-file|cat)
+		[[ $COMP_CWORD -le $((i + 1)) ]] &&
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
+	mark)
+		if [[ $COMP_CWORD -le $((i + 1)) ]]; then
+			COMPREPLY=($(compgen -W 'auto manual' -- "$cur"))
+		else
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
+		fi ;;
 	remove-repo|rr|repo-priority|rp)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
 	enable-repo|er)

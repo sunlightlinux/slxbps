@@ -90,6 +90,19 @@ _slxbps() {
 		'cp:configure packages that were unpacked and not configured'
 		'delete-cache:remove downloaded packages that are no longer of use'
 		'dc:remove downloaded packages that are no longer of use'
+		'depends:list what a package depends on'
+		'deps:list what a package depends on'
+		'rdepends:list what depends on a package'
+		'rdeps:list what depends on a package'
+		'files:list the files of a package'
+		'fl:list the files of a package'
+		'show-file:print a file of a package'
+		'cat:print a file of a package'
+		'mark:say whether packages were asked for or came as dependencies'
+		'repolock:keep packages to the repository they were installed from'
+		'repounlock:let packages be upgraded from any repository again'
+		'alternatives:list the alternatives, or choose a package for them'
+		'alt:list the alternatives, or choose a package for them'
 		'help:describe the commands, or one of them'
 		'?:describe the commands, or one of them'
 	)
@@ -112,7 +125,7 @@ _slxbps() {
 			_arguments $global \
 				'(-o --output)'{-o,--output}'[directory for the packages]:directory:_files -/' \
 				'*:package:' ;;
-		hold|unhold|check)
+		hold|unhold|check|repolock|repounlock)
 			_arguments $global '*:package:_slxbps_installed' ;;
 		install|it)
 			_arguments $global \
@@ -181,6 +194,27 @@ _slxbps() {
 		delete-cache|dc)
 			_arguments $global \
 				'(-a --all)'{-a,--all}'[also remove packages that are not installed]' ;;
+		depends|deps)
+			_arguments $global \
+				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
+				'--full[follow the dependencies all the way down]' \
+				'1:package:_slxbps_installed' ;;
+		rdepends|rdeps|files|fl)
+			_arguments $global \
+				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
+				'1:package:_slxbps_installed' ;;
+		show-file|cat)
+			_arguments $global \
+				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
+				'1:package:_slxbps_installed' '2:file in the package:' ;;
+		mark)
+			_arguments $global \
+				'1:kind:(auto manual)' '*:package:_slxbps_installed' ;;
+		alternatives|alt)
+			_arguments $global \
+				'(-s --set)'{-s,--set}'[make this package the current alternative]:package:_slxbps_installed' \
+				'(-g --group)'{-g,--group}'[with --set: only in this group]:group:' \
+				'1:group:' ;;
 		help|\?)
 			_describe -t commands 'slxbps command' commands ;;
 		*)
