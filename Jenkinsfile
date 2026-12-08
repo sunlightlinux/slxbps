@@ -64,6 +64,13 @@ pipeline {
             }
         }
 
+        stage('Build for the other architectures') {
+            steps {
+                // 386 and arm are where a C type's width differs from x86_64.
+                sh 'for a in 386 arm arm64 riscv64 ppc64le; do CGO_ENABLED=0 GOARCH=$a go build -trimpath -o /dev/null ./... || exit 1; done'
+            }
+        }
+
         stage('Unit tests with the race detector') {
             steps {
                 sh 'go test -race -count=1 -timeout 10m ./...'
