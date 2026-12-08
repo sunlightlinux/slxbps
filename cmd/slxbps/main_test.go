@@ -125,8 +125,8 @@ func TestCommandsRun(t *testing.T) {
 		{"la -R /repo", []string{"xbps-query --repository=/repo -Rs "}},
 		{"check", []string{"xbps-pkgdb -a"}},
 		{"check -r /mnt foo bar", []string{"xbps-pkgdb -r /mnt -- foo bar"}},
-		{"cp", []string{"xbps-reconfigure -a"}},
-		{"configure-pending -f", []string{"xbps-reconfigure -a -f"}},
+		{"-r ROOT cp", []string{"xbps-reconfigure -r ROOT -a"}},
+		{"-r ROOT configure-pending -f", []string{"xbps-reconfigure -r ROOT -a -f"}},
 		// A repository of the command line is for what asks the
 		// repositories: given to xbps-query otherwise, it would answer
 		// from them and not from what is installed.
@@ -146,17 +146,26 @@ func TestCommandsRun(t *testing.T) {
 		{"sr -i -e -p maintainer @example", []string{"xbps-query -s --regex --property=maintainer -- @example"}},
 		{"info -p pkgver,short_desc foo", []string{"xbps-query -p pkgver,short_desc -- foo"}},
 		{"info -a --property=license foo", []string{"xbps-query -R -p license -- foo"}},
-		{"configure-pending", []string{"xbps-reconfigure -a"}},
-		{"cp -f", []string{"xbps-reconfigure -a -f"}},
-		{"cp -f foo bar", []string{"xbps-reconfigure -f -- foo bar"}},
+		{"-r ROOT configure-pending", []string{"xbps-reconfigure -r ROOT -a"}},
+		{"-r ROOT cp -f", []string{"xbps-reconfigure -r ROOT -a -f"}},
+		{"-r ROOT cp -f foo bar", []string{"xbps-reconfigure -r ROOT -f -- foo bar"}},
 		{"-r /mnt configure-pending foo", []string{"xbps-reconfigure -r /mnt -- foo"}},
 		{"-n dc -a", []string{"xbps-remove -n -O"}},
 		{"delete-cache --all", []string{"xbps-remove -O"}},
 		{"dc -a -n", []string{"xbps-remove -n -O"}},
 	} {
+		// What changes packages records them, in the history of the
+		// root: an empty one, as "/" of the machine that runs the
+		// tests may have packages, and no right to write there.
+		root := t.TempDir()
+		line := strings.ReplaceAll(c.line, "ROOT", root)
+		want := make([]string, len(c.want))
+		for i, w := range c.want {
+			want[i] = strings.ReplaceAll(w, "ROOT", root)
+		}
 		f := &fake{}
-		_, stderr, rv := slx(t, f, strings.Fields(c.line)...)
-		if rv != 0 || stderr != "" || !reflect.DeepEqual(f.calls, c.want) {
+		_, stderr, rv := slx(t, f, strings.Fields(line)...)
+		if rv != 0 || stderr != "" || !reflect.DeepEqual(f.calls, want) {
 			t.Errorf("slxbps %s\n ran %q\nwant %q\n(status %d, stderr %q)", c.line, f.calls, c.want, rv, stderr)
 		}
 	}
