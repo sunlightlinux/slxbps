@@ -246,3 +246,39 @@ func TestOnlyRepository(t *testing.T) {
 		t.Errorf("two: status %d, %q", rv, stderr)
 	}
 }
+
+// On a terminal, an operation recorded says its number and the way
+// back; in a pipe, nothing is added to what the tools say.
+func TestRecordedSaysSo(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--snapshot"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	installs := func(pkgs ...string) func(string, []string, io.Writer) int {
+		return func(tool string, args []string, w io.Writer) int {
+			if tool == "xbps-install" && !strings.Contains(strings.Join(args, " "), " -n") {
+				setPkgdb(t, r, pkgs...)
+			}
+			return 0
+		}
+	}
+	run := func(f func(string, []string, io.Writer) int, args ...string) string {
+		var out, errb strings.Builder
+		if rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f}, args); rv != 0 {
+			t.Fatalf("%q: status %d, %s", args, rv, errb.String())
+		}
+		return out.String()
+	}
+	if out := run(installs("foo-1.0_1", "bar-1.0_1"), "-r", r, "-y", "install", "bar"); out != "" {
+		t.Errorf("in a pipe: %q", out)
+	}
+	onTerminal(t, 0)
+	want := "\033[2mRecorded as operation 3: \"slxbps history 3\" shows it, \"slxbps history --undo\" takes it back.\033[0m\n"
+	if out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1"), "-r", r, "-y", "install", "baz"); out != want {
+		t.Errorf("on a terminal: %q", out)
+	}
+	// Nothing changed, nothing recorded, nothing said.
+	if out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1"), "-r", r, "-y", "install", "baz"); out != "" {
+		t.Errorf("no change: %q", out)
+	}
+}

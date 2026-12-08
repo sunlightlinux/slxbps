@@ -25,6 +25,7 @@ const (
 	sgrYellow = "\033[33m"
 	sgrCyan   = "\033[36m"
 	sgrMatch  = "\033[1;31m"
+	sgrFaint  = "\033[2m"
 	sgrReset  = "\033[0m"
 )
 

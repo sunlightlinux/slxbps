@@ -587,7 +587,9 @@ which version.
 
 `--no-history` keeps an operation out of the record; so does
 running the xbps tools directly, until the next recorded operation
-notes the result as `external`.
+notes the result as `external`. On a terminal, an operation recorded
+ends with its number and how to take it back; in a pipe nothing is
+added to what the tools print.
 
 The manual page is [slxbps.1](slxbps.1); bash and zsh completions are
 in [completions/](../completions).

@@ -48,6 +48,10 @@ All notable changes to slxbps are documented here. Format follows
   `list-components`, `delta`, `build`, `emerge`, or a short name of
   one) is answered with why and what comes nearest, not with "unknown
   command".
+- On a terminal, an operation that slxbps records ends with a line
+  that says its number and how to take it back ("Recorded as operation
+  12: ... "slxbps history --undo" takes it back."); nothing is added
+  in a pipe.
 - `slxbps update-repo --force` (`-f`), as eopkg's: every index is
   fetched whole again, which mends a damaged copy; XBPS fetches only
   an index newer than the copy. A copy whose fetch fails is put back.
