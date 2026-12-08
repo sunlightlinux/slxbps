@@ -19,3 +19,16 @@ directory may change.
 go test ./tests/fuzz/ -run '^$' -fuzz FuzzArchive -fuzztime 60s
 go test ./pkg/xbps -run '^$' -fuzz FuzzExtractEntry -fuzztime 60s
 ```
+
+`FuzzRepoConf` and `FuzzHistoryEntry` are for what the `slxbps` command
+reads of its own: the repository lines of configuration files, which
+an administrator or a package wrote, and the entries of the record of
+operations. Whatever the files hold, nothing panics; a file of the
+system directory is never written; a repository disabled and enabled
+again leaves the repositories as they were; an entry that can be read
+can be written and read back the same.
+
+```bash
+go test ./tests/fuzz/ -run '^$' -fuzz FuzzRepoConf -fuzztime 60s
+go test ./tests/fuzz/ -run '^$' -fuzz FuzzHistoryEntry -fuzztime 60s
+```
