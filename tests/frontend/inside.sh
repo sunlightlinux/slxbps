@@ -1522,6 +1522,78 @@ is <<'X'
 X
 kill $srv 2>/dev/null
 
+# index: a directory of packages made a repository, and kept one.
+mkdir ix ixp
+mk() { (cd ix && /ref/xbps-create -q -A noarch -n "$1" -s "indexed" ../ixp); }
+mk I-1.0_1; mk I-1.1_1; mk J-2.0_1
+t 0 slxbps -r $d/root -n index ix
+is <<'X'
+to add:  I-1.1_1.noarch.xbps
+to add:  J-2.0_1.noarch.xbps
+Nothing was changed: this was a dry run.
+X
+t 0 "find ix -name '*repodata*' | wc -l"
+is <<'X'
+0
+X
+t 0 "slxbps -r $d/root index ix 2>&1 | grep -v -e '^index: ' | sed 's/index of [a-z0-9_]*/index of ARCH/'"
+is <<'X'
+to add:  I-1.1_1.noarch.xbps
+to add:  J-2.0_1.noarch.xbps
+DIR/ix: 2 packages in the index of ARCH; 2 files added
+X
+t 0 "slxbps -r $d/root --ignore-conf-repos -R $d/ix list-available | sort"
+is <<'X'
+[-] I-1.1_1 indexed
+[-] J-2.0_1 indexed
+X
+# Up to date: nothing is run. A newer file, one gone, an older one
+# left: added, dropped, and removed only when asked and confirmed.
+t 0 "slxbps -r $d/root index ix 2>&1 | sed 's/index of [a-z0-9_]*/index of ARCH/'"
+is <<'X'
+DIR/ix: 2 packages in the index of ARCH
+X
+mk J-2.1_1; rm ix/I-1.1_1.noarch.xbps
+t 0 "slxbps -r $d/root -n index --remove-obsolete ix"
+is <<'X'
+to add:  I-1.0_1.noarch.xbps
+to add:  J-2.1_1.noarch.xbps
+gone:  I-1.1_1
+obsolete:  J-2.0_1.noarch.xbps
+Nothing was changed: this was a dry run.
+X
+t 0 "slxbps -r $d/root index ix >/dev/null 2>&1; slxbps -r $d/root index ix 2>&1 | sed 's/index of [a-z0-9_]*/index of ARCH/'; slxbps -r $d/root --ignore-conf-repos -R $d/ix list-available | sort"
+is <<'X'
+DIR/ix: 2 packages in the index of ARCH
+[-] I-1.0_1 indexed
+[-] J-2.1_1 indexed
+X
+t 0 "echo n | slxbps -r $d/root index --remove-obsolete ix >/dev/null 2>&1; ls ix | grep -c xbps$"
+is <<'X'
+3
+X
+t 0 "slxbps -r $d/root -y index --remove-obsolete ix 2>&1 | grep -v -e '^index: ' -e '^Removed' | sed 's/index of [a-z0-9_]*/index of ARCH/'; ls ix | grep xbps$"
+is <<'X'
+obsolete:  J-2.0_1.noarch.xbps
+DIR/ix: 2 packages in the index of ARCH; 1 obsolete file removed
+I-1.0_1.noarch.xbps
+J-2.1_1.noarch.xbps
+X
+# Signed: the repository, and each package once.
+openssl genrsa -out $d/ixkey.pem 2048 2>/dev/null
+t 64 slxbps -r $d/root index --sign-key $d/ixkey.pem ix
+has "--sign-key and --signed-by go together"
+t 0 "slxbps -r $d/root index --sign-key $d/ixkey.pem --signed-by 'Me <me@example.org>' ix 2>&1 | tail -1 | sed 's/index of [a-z0-9_]*/index of ARCH/'; ls ix | grep -c sig2$"
+is <<'X'
+DIR/ix: 2 packages in the index of ARCH; signed by Me <me@example.org>, 2 package signatures made
+2
+X
+t 0 "slxbps -r $d/root index --sign-key $d/ixkey.pem --signed-by 'Me <me@example.org>' ix 2>&1 | tail -1 | sed 's/index of [a-z0-9_]*/index of ARCH/'; slxbps -r $d/root --ignore-conf-repos -R $d/ix status | grep -c ', signed'"
+is <<'X'
+DIR/ix: 2 packages in the index of ARCH; signed by Me <me@example.org>
+1
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

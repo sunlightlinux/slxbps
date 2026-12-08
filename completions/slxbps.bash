@@ -30,7 +30,7 @@ _slxbps() {
 		list-available la list-installed li list-pending lp
 		list-upgrades lu search sr search-file sf add-repo ar
 		disable-repo dr enable-repo er list-repo lr remove-repo rr
-		list-keys lk remove-key rk list-newest ln
+		list-keys lk remove-key rk list-newest ln index ix
 		repo-priority rp update-repo ur history hs check
 		configure-pending cp delete-cache dc depends deps rdepends rdeps
 		files fl show-file cat mark repolock repounlock alternatives alt
@@ -125,6 +125,16 @@ _slxbps() {
 			COMPREPLY=($(compgen -W 'auto manual' -- "$cur"))
 		else
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
+		fi ;;
+	index|ix)
+		case $prev in
+		--sign-key) _filedir; return ;;
+		--signed-by) return ;;
+		esac
+		if [[ $cur == -* ]]; then
+			COMPREPLY=($(compgen -W '--remove-obsolete --sign-key --signed-by' -- "$cur"))
+		else
+			_filedir -d
 		fi ;;
 	remove-key|rk)
 		COMPREPLY=($(compgen -W '$(_slxbps_keys)' -- "$cur")) ;;

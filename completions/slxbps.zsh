@@ -89,6 +89,8 @@ _slxbps() {
 		'lr:list the repositories, in the order they are used'
 		'list-keys:list the repository keys that were accepted'
 		'lk:list the repository keys that were accepted'
+		'index:make or bring up to date the index of a directory of packages'
+		'ix:make or bring up to date the index of a directory of packages'
 		'remove-key:stop trusting a repository key'
 		'rk:stop trusting a repository key'
 		'remove-repo:remove a repository'
@@ -243,6 +245,12 @@ _slxbps() {
 			_arguments $global '1:repository:_slxbps_repos' ;;
 		remove-key|rk)
 			_arguments $global '1:fingerprint:_slxbps_keys' ;;
+		index|ix)
+			_arguments $global \
+				'--remove-obsolete[remove the files of versions the index does not name]' \
+				'--sign-key[sign with this private RSA key]:key:_files' \
+				'--signed-by[who signs, as the repository is to say]:name:' \
+				'1:directory:_files -/' ;;
 		repo-priority|rp)
 			_arguments $global '1:repository:_slxbps_repos' '2:priority:' ;;
 		history|hs)

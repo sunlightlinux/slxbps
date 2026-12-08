@@ -95,6 +95,14 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps index [DIRECTORY]`, as eopkg has: one command that makes or
+  brings up to date the index of a directory of package files, in
+  front of the modes of `xbps-rindex`. It adds the files that are new
+  or newer, drops from the index what is no longer there, with
+  `--remove-obsolete` removes the files of older versions after a
+  question, and with `--sign-key FILE --signed-by NAME` signs the
+  repository and the packages that have no signature. `-n` shows what
+  would be done.
 - A dry run (`-n`) of `install`, `upgrade`, `remove`, `autoremove`,
   `remove-orphans` and `fetch` shows what would be done as
   `list-upgrades` does, a table and the sum of what is downloaded and

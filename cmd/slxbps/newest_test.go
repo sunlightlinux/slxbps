@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
 	for _, p := range pkgvers {
 		d := plist.NewDict()
 		d.SetString("pkgver", p)
+		d.SetString("architecture", "noarch")
 		d.SetString("short_desc", "a package")
 		index.Set(p[:strings.LastIndexByte(p, '-')], d)
 	}
@@ -257,5 +259,97 @@ func TestListNewestArch(t *testing.T) {
 	os.Unsetenv("XBPS_TARGET_ARCH")
 	if out := run(); !strings.HasPrefix(out, "Nothing new was noticed") {
 		t.Fatalf("back:\n%s", out)
+	}
+}
+
+// index: what is run, in which order, for what the directory has;
+// nothing in a dry run or when the index is up to date.
+func TestIndex(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	dir := filepath.Join(t.TempDir(), "repo")
+	writeRepo(t, dir, "a-1.0_1", "gone-1_1", "kept-2_1")
+	touch := func(names ...string) {
+		for _, n := range names {
+			os.WriteFile(filepath.Join(dir, n), nil, 0o644)
+		}
+	}
+	// a has an older file, the one indexed and two newer ones; gone
+	// has none; kept has its own; new is not in the index; and there
+	// are files that are no packages of this architecture.
+	touch("a-0.9_1.noarch.xbps", "a-1.0_1.noarch.xbps", "a-1.2_1.noarch.xbps", "a-1.10_1.noarch.xbps",
+		"kept-2_1.noarch.xbps", "kept-2_1.noarch.xbps.sig2", "new-1_1.noarch.xbps", "other-1_1.nosucharch.xbps", "README", "x.xbps")
+	add := dir + "/a-1.10_1.noarch.xbps " + dir + "/new-1_1.noarch.xbps"
+	want := "to add:    a-1.10_1.noarch.xbps\nto add:    new-1_1.noarch.xbps\ngone:      gone-1_1\n"
+	obsolete := "obsolete:  a-0.9_1.noarch.xbps\nobsolete:  a-1.0_1.noarch.xbps\nobsolete:  a-1.2_1.noarch.xbps\n"
+
+	f := &fake{}
+	out, _, rv := slx(t, f, "-r", r, "-n", "index", "--remove-obsolete", dir)
+	if rv != 0 || len(f.calls) != 0 || out != want+obsolete+"Nothing was changed: this was a dry run.\n" {
+		t.Fatalf("dry: status %d, ran %q\n%s", rv, f.calls, out)
+	}
+	// The tools here do nothing, so the directory is as it was after
+	// them: said, with status 1.
+	f = &fake{}
+	out, stderr, rv := slx(t, f, "-r", r, "index", dir)
+	calls := []string{"xbps-rindex -c " + dir, "xbps-rindex -a -- " + add}
+	if rv != exitFailure || !reflect.DeepEqual(f.calls, calls) || !strings.HasPrefix(out, want+dir+": 3 packages in the index of ") ||
+		!strings.Contains(stderr, "2 files still not in the index, 1 package still named and gone") {
+		t.Fatalf("status %d, ran %q\n%s%s", rv, f.calls, out, stderr)
+	}
+	// Obsolete files go after a yes only; signing comes last, the
+	// repository and the packages that have no signature and stay.
+	key := filepath.Join(t.TempDir(), "key.pem")
+	os.WriteFile(key, []byte("k"), 0o600)
+	f = &fake{}
+	slx(t, f, "-r", r, "index", "--remove-obsolete", "--sign-key", key, "--signed-by", "Me <m@e>", dir)
+	if len(f.calls) != 4 || f.calls[2] != "xbps-rindex --privkey "+key+" --signedby Me <m@e> -s "+dir ||
+		f.calls[3] != "xbps-rindex --privkey "+key+" --signedby Me <m@e> -S -- "+add {
+		t.Fatalf("no answer: ran %q", f.calls)
+	}
+	f = &fake{}
+	slx(t, f, "-r", r, "-y", "index", "--remove-obsolete", dir)
+	if len(f.calls) != 3 || f.calls[2] != "xbps-rindex -r "+dir {
+		t.Fatalf("yes: ran %q", f.calls)
+	}
+	// A failing step ends it with its status.
+	f = &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{calls[0]: {rv: 7}}}
+	if _, _, rv := slx(t, f, "-r", r, "index", dir); rv != 7 || len(f.calls) != 1 {
+		t.Fatalf("failing: status %d, ran %q", rv, f.calls)
+	}
+	// Up to date: nothing is run.
+	up := filepath.Join(t.TempDir(), "up")
+	writeRepo(t, up, "a-1.0_1")
+	os.WriteFile(filepath.Join(up, "a-1.0_1.noarch.xbps"), nil, 0o644)
+	f = &fake{}
+	if out, _, rv := slx(t, f, "-r", r, "index", up); rv != 0 || len(f.calls) != 0 || !strings.HasPrefix(out, up+": 1 package in the index of ") {
+		t.Fatalf("up to date: status %d, ran %q\n%s", rv, f.calls, out)
+	}
+	// Versions are compared as versions, 1.10 after 1.9; and when
+	// the file the index names is gone, the newest that is left is
+	// the one to name, an older one too.
+	odd := filepath.Join(t.TempDir(), "odd")
+	writeRepo(t, odd, "v-1.9_1", "back-2_1")
+	for _, n := range []string{"v-1.9_1", "v-1.10_1", "back-1_1", "back-0.5_1"} {
+		os.WriteFile(filepath.Join(odd, n+".noarch.xbps"), nil, 0o644)
+	}
+	out, _, rv = slx(t, &fake{}, "-r", r, "-n", "index", "--remove-obsolete", odd)
+	if rv != 0 || out != "to add:    back-1_1.noarch.xbps\nto add:    v-1.10_1.noarch.xbps\ngone:      back-2_1\n"+
+		"obsolete:  back-0.5_1.noarch.xbps\nobsolete:  v-1.9_1.noarch.xbps\nNothing was changed: this was a dry run.\n" {
+		t.Errorf("versions: status %d\n%s", rv, out)
+	}
+	// Usage, and what is not there.
+	for _, args := range [][]string{{"--sign-key", key, dir}, {"--signed-by", "x", dir}} {
+		if _, _, rv := slx(t, &fake{}, append([]string{"-r", r, "index"}, args...)...); rv != exitUsage {
+			t.Errorf("%q: status %d", args, rv)
+		}
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "index", "--sign-key", key+".no", "--signed-by", "x", dir); rv != exitFailure || !strings.Contains(stderr, "not a file that can be read") {
+		t.Errorf("no key: status %d, %q", rv, stderr)
+	}
+	if _, _, rv := slx(t, &fake{}, "-r", r, "index", dir+".no"); rv != exitFailure {
+		t.Errorf("no directory: status %d", rv)
 	}
 }

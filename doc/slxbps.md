@@ -103,6 +103,7 @@ $ slxbps --json status | jq .upgrades
 | `repo-priority` (`rp`) | `repo-priority` (`rp`) | writes `xbps.d` |
 | `list-keys` (`lk`) | — | reads `/var/db/xbps/keys`: the repository keys that were accepted, and which repositories each signs |
 | `remove-key` (`rk`) | — | removes a file of `/var/db/xbps/keys` |
+| `index` (`ix`) | `index` (`ix`) | `xbps-rindex -c`, `-a`, and with `--remove-obsolete` `-r`, with `--sign-key` `-s` and `-S`: one command for a directory of packages |
 | `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m` |
 | `config` (`cfg`) | — | reads `xbps.d` as XBPS does, and shows what it comes to: directories, architecture, `syslog`, `bestmatching`, `keepconf`, the repositories in order, `ignorepkg`, `noextract`, `preserve` |
 | `status` (`st`) | — | reads the package database, the indexes, the cache and the record; `xbps-install -un` for the upgrades |
@@ -110,12 +111,38 @@ $ slxbps --json status | jq .upgrades
 
 What eopkg has and this command does not, because XBPS has nothing
 under it: components (`list-components`, `-c`), delta packages
-(`delta`), building (`build`, `emerge`: that is `xbps-src`), `index`
-(use `xbps-rindex -a`), `rebuild-db` (the package database is one file;
+(`delta`), building (`build`, `emerge`: that is `xbps-src`), `rebuild-db` (the package database is one file;
 `check` reports what is wrong with it).
 
 A mistyped command is answered with the nearest one, a prefix with the
 commands it begins.
+
+## A repository of one's own
+
+`eopkg index` makes the index of a directory of packages. XBPS has
+`xbps-rindex`, with a mode for each step: add files, drop from the
+index what is gone, remove the files the index left behind, sign the
+repository, sign packages. `slxbps index DIR` looks at the directory
+and does what it needs:
+
+```
+$ slxbps -n index /srv/repo            # what would be added and dropped
+$ slxbps index /srv/repo               # add what is new or newer, drop what is gone
+$ slxbps index --remove-obsolete /srv/repo
+$ slxbps index --sign-key key.pem --signed-by "Me <me@example.org>" /srv/repo
+# slxbps add-repo mine /srv/repo
+```
+
+A file is added when it is the newest of its package in the directory
+and newer than what the index has; the files of older versions are
+"obsolete", and `--remove-obsolete` removes them after a question.
+The index is that of the system's architecture or of
+`XBPS_TARGET_ARCH`, one run for each architecture the directory has
+packages of. Nothing of the system is touched: no lock is taken, no
+operation is recorded, and a user who can write to the directory can
+run it. When `xbps-rindex` puts a package aside in the stage (a
+shared library other packages still need in the old version), the
+command says what is still not in the index and ends with status 1.
 
 ## Package files
 

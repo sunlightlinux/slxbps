@@ -730,6 +730,32 @@ one that cannot be read
 .Ql unreadable ,
 and the command then ends with status 1.
 XBPS does not compare them: it verifies with the key the file has.
+.It Cm index , Cm ix Op Ar DIRECTORY
+Make a repository of a directory of package files, the current one or the
+one given, or bring its index up to date.
+Files that are new, or newer than what the index has, are added; what the
+index names and is no longer there is dropped from it.
+The index is that of this system's architecture, or of
+.Ev XBPS_TARGET_ARCH ,
+with the packages of it and those of none.
+The system is not changed, and the right to write to the directory is all
+that is needed.
+With
+.Fl n
+what would be added and dropped is shown, and nothing done.
+.Bl -tag -width Ds
+.It Fl -remove-obsolete
+Remove, after a question, the files of versions the index does not name:
+older ones of packages it has.
+.It Fl -sign-key Ar FILE
+Sign the repository with this private RSA key, in PEM, and every package
+that has no signature yet.
+Needs
+.Fl -signed-by .
+.It Fl -signed-by Ar NAME
+Who signs, as the repository is to say it:
+.Ql name <address> .
+.El
 .It Cm remove-key , Cm rk Ar FINGERPRINT
 Remove an accepted key.
 Of a local repository XBPS asks no signature.
