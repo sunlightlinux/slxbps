@@ -6,6 +6,13 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-12-08
+
+The first release: all 16 tools of XBPS 0.60.7. `xbps-uhelper -V`
+reports the XBPS version, as scripts expect, and this release after
+`GIT:`. What the tools have and have not been tried on is in
+[SECURITY.md](SECURITY.md#what-has-not-been-done).
+
 ### Security
 - Hardening beyond xbps 0.60.7, each in doc/divergences.md: nothing
   outside the root directory is removed or changed on the way to

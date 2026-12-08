@@ -40,12 +40,13 @@ XBPS, and what it promises is that they stay the ones XBPS has.
 - **The Go packages under `pkg/` are not a public API.** Import them at
   your own risk; they change with the port.
 
-## What is not promised yet
+## Releases
 
-slxbps has no release. Until the first one nothing here is a commitment
-to users, only the rule contributors work by. The first release will say
-which tools it covers; a tool that is not ported is not installed, so
-that the C one stays in place.
+The first release, 1.49.0, covers all 16 tools. From it on what is
+above holds for every release; `main` between two releases is work in
+progress. A release number says nothing about where the tools have been
+used: [SECURITY.md](SECURITY.md#what-has-not-been-done) says that, and
+it still asks for a root directory given with `-r`.
 
 ## Following upstream
 
