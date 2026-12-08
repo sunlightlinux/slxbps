@@ -811,6 +811,21 @@ t 0 "$S --json list-pending"
 is <<'X'
 []
 X
+# status: the same facts once more, in one place.
+t 0 "$S status | sed 's/[0-9.]* KB/SIZE/'"
+is <<'X'
+Packages:  4 installed, 2 of them on request
+Orphans:  1, dependencies that nothing needs any more ("slxbps remove-orphans")
+Repositories:  1 in use
+  URL/repo: 20 packages, signed
+Upgrades:  2 packages would change ("slxbps list-upgrades")
+Cache:  6 packages, SIZE
+History:  9 operations; the last is 9, configure-pending; the packages have changed since, outside slxbps
+X
+t 0 "$S --json status | $J '(d[\"packages\"], d[\"repositories\"], d[\"upgrades\"], d[\"history\"][\"unrecorded_changes\"])'"
+is <<'X'
+({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'remote': True, 'packages': 20}], 2, True)
+X
 # info: the record as XBPS keeps it, of the installed package or of
 # the one the repository has.
 t 0 "$S --json info A | $J '[(p[\"pkgver\"], p[\"source\"], p[\"properties\"][\"state\"], p[\"properties\"][\"automatic-install\"]) for p in d]'"
@@ -929,6 +944,15 @@ has "several repositories have that URL (main, second): give the name"
 t 0 $S enable-repo main
 t 1 $S enable-repo second
 has "repository main has that URL already"
+t 0 "$S status | sed 's/[0-9.]* K*B/SIZE/g'"
+is <<'X'
+Packages:  2 installed, 1 of them on request
+Repositories:  1 in use
+  DIR/repo: 20 packages, local and unsigned
+Upgrades:  none, by the indexes as they were last fetched
+Cache:  1 package, SIZE; 3 package files kept from installations, SIZE
+History:  7 operations; the last is 7, takeback
+X
 # With the record shortened, the files only older states had go.
 t 0 $S history --keep 1
 t 0 "$S delete-cache | sed 's/([0-9.]* KB)/(SIZE)/' && ls root/var/db/slxbps/files"

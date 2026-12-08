@@ -38,7 +38,7 @@ var globalFlags = []flag{
 	{"yes", 'y', "", "Assume yes for every question"},
 	{"dry-run", 'n', "", "Show what would be done and do nothing; refused where that cannot be"},
 	{"no-history", 0, "", "Do not record this operation in the history"},
-	{"json", 0, "", "Give the result as JSON; for the lists, info, history and why"},
+	{"json", 0, "", "Give the result as JSON; for the lists, info, status, history and why"},
 	{"verbose", 'v', "", "Verbose messages"},
 	{"debug", 'd', "", "Debug messages on standard error"},
 	{"help", 'h', "", "Show help, for a command when one is named"},

@@ -46,6 +46,10 @@ All notable changes to slxbps are documented here. Format follows
   one, or asks for the name; `history --undo` passes over entries it
   has nothing to do for; `-n upgrade` and `-n install --sync` say
   that a dry run fetches no index.
+- `slxbps status`: the packages, pending ones and orphans, the
+  repositories with whether each is indexed and signed, the upgrades
+  waiting, the cache and the last operation, in a few lines or as
+  JSON. It changes nothing and fetches nothing.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

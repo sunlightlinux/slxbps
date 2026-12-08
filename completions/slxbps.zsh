@@ -103,6 +103,8 @@ _slxbps() {
 		'repounlock:let packages be upgraded from any repository again'
 		'alternatives:list the alternatives, or choose a package for them'
 		'alt:list the alternatives, or choose a package for them'
+		'status:show the state of the system'"'"'s packages at a glance'
+		'st:show the state of the system'"'"'s packages at a glance'
 		'help:describe the commands, or one of them'
 		'?:describe the commands, or one of them'
 	)

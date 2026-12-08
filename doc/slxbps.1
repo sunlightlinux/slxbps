@@ -85,6 +85,7 @@ The commands
 .Cm list-repo ,
 .Cm info
 (the properties),
+.Cm status ,
 .Cm history
 (the list, or one operation) and
 .Cm why
@@ -622,6 +623,18 @@ runs
 without it the files are removed by
 .Nm
 itself.
+.It Cm status , Cm st
+Show the state of the system's packages in a few lines: how many are
+installed and how many of them on request, on hold, not fully installed or
+orphans; the repositories in use, and of each whether its index was fetched
+and is signed; how many packages an upgrade would change, by the indexes as
+they were last fetched; what the cache holds; and the last operation of the
+history.
+It changes nothing and fetches nothing.
+.Pp
+Runs
+.Ql xbps-install -un ,
+for the upgrades.
 .It Cm help , Cm \&? Op Ar COMMAND
 Without an argument, list the commands.
 With one, describe that command, its options and the xbps tool it runs.

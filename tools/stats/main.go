@@ -78,6 +78,14 @@ func main() {
 			}
 		})
 	}
+	// The steps of the slxbps command's suite: lines that run
+	// something and check its exit status.
+	var steps int
+	lines("tests/frontend/inside.sh", func(l string) {
+		if len(l) > 2 && l[0] == 't' && l[1] == ' ' && l[2] >= '0' && l[2] <= '9' {
+			steps++
+		}
+	})
 	man, _ := filepath.Glob("doc/man/*.[0-9]")
 	fmt.Printf("cmd/ directories:        %d\n", dirs("cmd"))
 	fmt.Printf("pkg/ directories:        %d\n", dirs("pkg"))
@@ -85,5 +93,6 @@ func main() {
 	fmt.Printf("test functions:          %d in %d files\n", tests, testFiles)
 	fmt.Printf("fuzz targets:            %d\n", fuzz)
 	fmt.Printf("container cases:         %d in %d files (%d documented divergences)\n", cases, len(files), divergences)
+	fmt.Printf("front-end steps:         %d\n", steps)
 	fmt.Printf("man pages:               %d\n", len(man))
 }

@@ -28,7 +28,7 @@ _slxbps() {
 		repo-priority rp update-repo ur history hs check
 		configure-pending cp delete-cache dc depends deps rdepends rdeps
 		files fl show-file cat mark repolock repounlock alternatives alt
-		help ?'
+		status st help ?'
 
 	# The command is the first word that is not an option or the
 	# argument of one.

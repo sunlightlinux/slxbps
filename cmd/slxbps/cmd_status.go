@@ -1,0 +1,237 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+func init() {
+	register(&command{
+		reads: true,
+		name:  "status", alias: "st", group: "Maintenance",
+		summary: "Show the state of the system's packages at a glance",
+		long: "Shows, in a few lines, what the other commands would be asked one by one:\n" +
+			"how many packages are installed and how many of them on request, on hold,\n" +
+			"not fully installed or orphans; the repositories in use, and of each\n" +
+			"whether its index was fetched and is signed; how many packages an upgrade\n" +
+			"would change, by the indexes as they were last fetched; what the cache\n" +
+			"holds; and the last operation of the history. It changes nothing and\n" +
+			"fetches nothing.",
+		runs: "xbps-install -un, for the upgrades",
+		json: true,
+		run:  runStatus,
+	})
+}
+
+type jsonStatus struct {
+	Packages struct {
+		Installed int `json:"installed"`
+		Requested int `json:"requested"`
+		Hold      int `json:"hold"`
+		Repolock  int `json:"repolock"`
+		Pending   int `json:"pending"`
+		Orphans   int `json:"orphans"`
+	} `json:"packages"`
+	Repositories []jsonStatusRepo `json:"repositories"`
+	// Upgrades is null when it could not be worked out.
+	Upgrades  *int          `json:"upgrades"`
+	Cache     jsonFiles     `json:"cache"`
+	KeptFiles jsonFiles     `json:"kept_files"`
+	History   jsonStatusLog `json:"history"`
+}
+
+type jsonStatusRepo struct {
+	URL string `json:"url"`
+	// Indexed is false when the repository has no index here: it was
+	// never fetched, or the directory has none.
+	Indexed  bool `json:"indexed"`
+	Signed   bool `json:"signed"`
+	Remote   bool `json:"remote"`
+	Packages int  `json:"packages"`
+}
+
+type jsonFiles struct {
+	Packages int   `json:"packages"`
+	Bytes    int64 `json:"bytes"`
+}
+
+type jsonStatusLog struct {
+	Operations int            `json:"operations"`
+	Last       *jsonOperation `json:"last"`
+	// Unrecorded says the packages are not as the last operation
+	// left them: something changed them without slxbps.
+	Unrecorded bool `json:"unrecorded_changes"`
+}
+
+// countPackages counts the binary packages of a directory.
+func countPackages(dir string) jsonFiles {
+	var f jsonFiles
+	ents, _ := os.ReadDir(dir)
+	for _, de := range ents {
+		if _, _, ok := cachedName(de.Name()); !ok {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(dir, de.Name())); err == nil && fi.Mode().IsRegular() {
+			f.Packages++
+			f.Bytes += fi.Size()
+		}
+	}
+	return f
+}
+
+func runStatus(e *env, _ []string) int {
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	var s jsonStatus
+	for _, p := range cur {
+		if p.State != "installed" {
+			s.Packages.Pending++
+			continue
+		}
+		s.Packages.Installed++
+		if !p.Auto {
+			s.Packages.Requested++
+		}
+		if p.Hold {
+			s.Packages.Hold++
+		}
+		if p.Repolock {
+			s.Packages.Repolock++
+		}
+	}
+	if rv := h.PkgdbInit(); rv == 0 {
+		s.Packages.Orphans = h.FindPkgOrphans(nil).Len()
+	}
+
+	// RpoolForeach drops from the list what it cannot open.
+	uris := append([]string{}, h.Repositories...)
+	h.RpoolForeach(func(*xbps.Repo, *bool) int { return 0 })
+	s.Repositories = []jsonStatusRepo{}
+	for _, uri := range uris {
+		jr := jsonStatusRepo{URL: redactURL(uri), Remote: xbps.IsRemote(uri)}
+		if r := h.RpoolGetRepo(uri); r != nil {
+			jr.Indexed, jr.Signed, jr.Packages = true, r.IsSigned, r.Idx.Len()
+		}
+		s.Repositories = append(s.Repositories, jr)
+	}
+
+	if len(uris) > 0 {
+		if lines, rv := upgrades(e); rv == 0 {
+			n := len(lines)
+			s.Upgrades = &n
+		}
+	}
+	s.Cache = countPackages(h.Cachedir)
+	s.KeptFiles = countPackages(keptDir(h))
+
+	st := history.Open(h.Rootdir)
+	ids, err := st.IDs()
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	s.History.Operations = len(ids)
+	for i := len(ids) - 1; i >= 0; i-- {
+		en, err := st.Load(ids[i])
+		if err != nil {
+			continue
+		}
+		prev, known := previousState(st, ids, i, en)
+		op := jsonOp(en, prev, known)
+		s.History.Last = &op
+		s.History.Unrecorded = !en.State.Equal(cur)
+		break
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(s)
+	}
+
+	p := s.Packages
+	e.printf("Packages:      %d installed, %d of them on request", p.Installed, p.Requested)
+	if p.Hold > 0 {
+		e.printf("; %d on hold", p.Hold)
+	}
+	if p.Repolock > 0 {
+		e.printf("; %d kept to their repository", p.Repolock)
+	}
+	e.printf("\n")
+	if p.Pending > 0 {
+		e.printf("Pending:       %d not fully installed or removed (\"slxbps list-pending\", \"slxbps configure-pending\")\n", p.Pending)
+	}
+	if p.Orphans > 0 {
+		e.printf("Orphans:       %d, dependencies that nothing needs any more (\"slxbps remove-orphans\")\n", p.Orphans)
+	}
+	switch {
+	case len(s.Repositories) == 0:
+		e.printf("Repositories:  none enabled (\"slxbps add-repo NAME URL\")\n")
+	default:
+		e.printf("Repositories:  %d in use\n", len(s.Repositories))
+		for _, r := range s.Repositories {
+			var what string
+			switch {
+			case !r.Indexed && r.Remote:
+				what = "its index was never fetched (\"slxbps update-repo\")"
+			case !r.Indexed:
+				what = "no index there"
+			case r.Signed:
+				what = plural(r.Packages, "package") + ", signed"
+			case r.Remote:
+				what = plural(r.Packages, "package") + ", NOT SIGNED: nothing can be installed from it"
+			default:
+				what = plural(r.Packages, "package") + ", local and unsigned"
+			}
+			e.printf("  %s: %s\n", r.URL, what)
+		}
+		switch {
+		case s.Upgrades == nil:
+			e.printf("Upgrades:      could not be worked out (\"slxbps list-upgrades\" says why)\n")
+		case *s.Upgrades == 0:
+			e.printf("Upgrades:      none, by the indexes as they were last fetched\n")
+		default:
+			e.printf("Upgrades:      %s would change (\"slxbps list-upgrades\")\n", plural(*s.Upgrades, "package"))
+		}
+	}
+	e.printf("Cache:         %s, %s", plural(s.Cache.Packages, "package"), size(s.Cache.Bytes))
+	if s.KeptFiles.Packages > 0 {
+		e.printf("; %s kept from installations, %s", plural(s.KeptFiles.Packages, "package file"), size(s.KeptFiles.Bytes))
+	}
+	e.printf("\n")
+	switch l := s.History.Last; {
+	case s.History.Operations == 0:
+		e.printf("History:       nothing recorded yet\n")
+	case l == nil:
+		e.printf("History:       %s, none of which can be read\n", plural(s.History.Operations, "operation"))
+	default:
+		e.printf("History:       %s; the last is %d, %s", plural(s.History.Operations, "operation"), l.ID, l.Type)
+		if l.Status != 0 {
+			e.printf(" (failed with %d)", l.Status)
+		}
+		if s.History.Unrecorded {
+			e.printf("; the packages have changed since, outside slxbps")
+		}
+		e.printf("\n")
+	}
+	return exitOK
+}
+
+func plural(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return strconv.Itoa(n) + " " + what + "s"
+}
+
+// redactURL hides a password in a URL, as the history does.
+func redactURL(u string) string { return redact([]string{u})[0] }

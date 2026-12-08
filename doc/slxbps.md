@@ -69,6 +69,7 @@ verbose and debug.
 | `enable-repo` (`er`), `disable-repo` (`dr`) | the same | write `xbps.d` |
 | `repo-priority` (`rp`) | `repo-priority` (`rp`) | writes `xbps.d` |
 | `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m` |
+| `status` (`st`) | — | reads the package database, the indexes, the cache and the record; `xbps-install -un` for the upgrades |
 | `help` (`?`) | `help` (`?`) | |
 
 What eopkg has and this command does not, because XBPS has nothing
@@ -139,6 +140,7 @@ removed once released; new ones may be added.
 | `history`, `history -l N` | list of operations |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `removed`, `marked` of `{name, old, new}` |
 | `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed` or `repository`, and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
+| `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, remote, packages}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes}}`; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null |
 | `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
 
 The other commands refuse `--json` with status 64: what they print is
