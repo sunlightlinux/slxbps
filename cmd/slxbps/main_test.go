@@ -631,3 +631,52 @@ func TestSearchName(t *testing.T) {
 		}
 	}
 }
+
+// A dry run of what installs or removes shows what would be done as
+// list-upgrades does, and passes on what else the tool printed; a
+// real run leaves the tool its output.
+func TestDryRunPlan(t *testing.T) {
+	type answers = map[string]struct {
+		out string
+		rv  int
+	}
+	r := root(t, "foo-1.0_1", "old-1.0_1")
+	in := "xbps-install -r " + r + " -n -- foo new"
+	f := &fake{answers: answers{in: {out: "foo-1.1_1 update noarch https://e.org/r 4096 2048\nnew-0.3_2 install x86_64 https://e.org/r 100 7\nA note of the tool.\n"}}}
+	out, _, rv := slx(t, f, "-r", r, "-n", "install", "foo", "new")
+	want := "A note of the tool.\n" +
+		"PACKAGE  INSTALLED  NEW    ACTION   REPOSITORY\n" +
+		"foo      1.0_1      1.1_1  update   https://e.org/r\n" +
+		"new      -          0.3_2  install  https://e.org/r\n" +
+		"\n2 packages; 2.0 KB to download; 4.1 KB more on disk afterwards\n" +
+		"Nothing was changed: this was a dry run.\n"
+	if rv != 0 || out != want {
+		t.Errorf("install: status %d\n%s\n%s", rv, out, want)
+	}
+	rm := "xbps-remove -r " + r + " -n -- old"
+	f = &fake{answers: answers{rm: {out: "old-1.0_1 remove noarch /repo 0 0\n"}}}
+	out, _, rv = slx(t, f, "-r", r, "-n", "remove", "old")
+	if rv != 0 || !strings.Contains(out, "old      1.0_1      1.0_1  remove  /repo\n\n1 package; 0 B to download\nNothing was changed") {
+		t.Errorf("remove: status %d\n%s", rv, out)
+	}
+	// The status is the tool's, with a plan too.
+	f = &fake{answers: answers{rm: {out: "old-1.0_1 remove noarch /repo 0 0\n", rv: 5}}}
+	if _, _, rv = slx(t, f, "-r", r, "-n", "remove", "old"); rv != 5 {
+		t.Errorf("remove, failing: status %d", rv)
+	}
+	// A real run: the tool writes where it writes, nothing is read.
+	read := false
+	var o, eb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &o, stderr: &eb, run: func(tool string, args []string, w io.Writer) int {
+		read = read || (w != nil && tool != "xbps-query")
+		return 0
+	}}
+	if rv := dispatch(e, []string{"-r", r, "--no-history", "-y", "remove", "old"}); rv != 0 || read {
+		t.Errorf("a real run: status %d, output read %v", rv, read)
+	}
+	// Nothing to do, and a failure: what the tool gave, and its status.
+	f = &fake{answers: answers{in: {rv: 19}}}
+	if out, _, rv = slx(t, f, "-r", r, "-n", "install", "foo", "new"); rv != 19 || out != "" {
+		t.Errorf("failed: status %d, %q", rv, out)
+	}
+}

@@ -159,7 +159,15 @@ B        1.0_1      1.1_1  update  DIR/repo2
 
 2 packages; SIZE to download; SIZE more on disk afterwards
 X
-t 0 $S -n upgrade
+t 0 "$S -n upgrade 2>/dev/null"
+is <<'X'
+PACKAGE  INSTALLED  NEW  ACTION  REPOSITORY
+A  1.0_1  1.1_1  update  DIR/repo2
+B  1.0_1  1.1_1  update  DIR/repo2
+
+2 packages; 0 B to download; 18 B more on disk afterwards
+Nothing was changed: this was a dry run.
+X
 t 0 $S history
 hasnot "upgrade"
 # A dry run of a command that has none is refused, not run.
@@ -1040,8 +1048,8 @@ is <<'X'
 slxbps: A-1.1_1 is installed, which is newer than DIR/repo/A-1.0_1.noarch.xbps (A-1.0_1); --force installs the older one
 X
 t 0 $S -n install -f $d/repo/A-1.0_1.noarch.xbps
-has "A-1.0_1 "
-hasnot "A-1.1_1"
+has "A  1.1_1  1.0_1  reinstall"
+has "Nothing was changed: this was a dry run."
 t 0 $S -y install -f $d/repo/A-1.0_1.noarch.xbps
 t 0 $S list-installed
 is <<'X'

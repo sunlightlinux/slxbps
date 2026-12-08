@@ -53,18 +53,9 @@ func upgrades(e *env) ([][]string, int) {
 		// The xbps package comes first and alone; show that.
 		out, rv = e.capture("xbps-install", append(args, "xbps"))
 	}
-	var lines [][]string
-	for _, l := range strings.Split(out, "\n") {
-		// Other lines come on standard output too, the one that says a
-		// repository is being updated among them.
-		f := strings.Fields(l)
-		if len(f) < 4 {
-			continue
-		}
-		if _, ok := xbps.PkgName(f[0]); ok {
-			lines = append(lines, f)
-		}
-	}
+	// Other lines come on standard output too, the one that says a
+	// repository is being updated among them.
+	lines, _ := planLines(out)
 	return lines, rv
 }
 
@@ -376,78 +367,14 @@ func init() {
 				e.printf("Every package is up to date.\n")
 				return exitOK
 			}
-			cur, _, err := e.snapshot()
-			if err != nil {
-				e.errorf("%v", err)
-				return exitFailure
-			}
-			h, err := e.handle()
-			if err != nil {
-				e.errorf("%v", err)
-				return exitFailure
-			}
-			var rows [][]string
-			list := []jsonUpgrade{}
-			// What is fetched, and what the disk has more (or less)
-			// afterwards: the new sizes less those of the versions
-			// that go.
-			var download, disk int64
-			for _, f := range lines {
-				name, _ := xbps.PkgName(f[0])
-				ver, _ := xbps.PkgVersion(f[0])
-				old, installed := "-", ""
-				if p, ok := cur[name]; ok {
-					old, _ = xbps.PkgVersion(p.Pkgver)
-					installed = old
-				}
-				// The line is "pkgver action arch repository
-				// installed-size download-size".
-				var isize, dsize int64
-				if len(f) >= 6 {
-					isize, _ = strconv.ParseInt(f[4], 10, 64)
-					dsize, _ = strconv.ParseInt(f[5], 10, 64)
-				}
-				if isize < 0 || dsize < 0 {
-					isize, dsize = 0, 0
-				}
-				var was int64
-				if d := h.PkgdbGetPkg(name); d != nil {
-					if n, ok := d.GetNumber("installed_size"); ok {
-						was = n.Int64()
-					}
-				}
-				switch f[1] {
-				case "install", "update", "downgrade", "reinstall":
-					// Fetched is what comes from a remote repository
-					// and is not in the cache already.
-					// (In the cache with its signature: the tool
-					// fetches again one that has none.)
-					if !xbps.IsRemote(f[3]) {
-						dsize = 0
-					} else if c := cachedPackage(h, f[0]); c != "" {
-						if _, err := os.Stat(c + ".sig2"); err == nil {
-							dsize = 0
-						}
-					}
-					download += dsize
-					disk += isize - was
-				case "remove":
-					disk -= was
-				}
-				rows = append(rows, []string{name, old, ver, f[1], f[3]})
-				list = append(list, jsonUpgrade{name, installed, ver, f[1], f[3], dsize, isize})
+			rows, list, sum, rv := plan(e, lines)
+			if rv != exitOK {
+				return rv
 			}
 			if e.opts.has("json") {
 				return e.jsonOut(list)
 			}
-			e.table([]string{"PACKAGE", "INSTALLED", "NEW", "ACTION", "REPOSITORY"}, rows)
-			sum := plural(len(rows), "package") + "; " + size(download) + " to download"
-			switch {
-			case disk > 0:
-				sum += "; " + size(disk) + " more on disk afterwards"
-			case disk < 0:
-				sum += "; " + size(-disk) + " less on disk afterwards"
-			}
+			e.table(planHeader, rows)
 			e.printf("\n%s\n", sum)
 			return exitOK
 		},
@@ -651,6 +578,101 @@ func installedBySize(e *env, mode string) int {
 	e.table([]string{"PACKAGE", "SIZE"}, rows)
 	e.printf("\n%s, %s\n", plural(len(list), "package"), size(total))
 	return exitOK
+}
+
+// planHeader heads the table of what a transaction would do.
+var planHeader = []string{"PACKAGE", "INSTALLED", "NEW", "ACTION", "REPOSITORY"}
+
+// planLines takes, out of what a tool printed in a dry run, the lines
+// that say what it would do, "pkgver action arch repository
+// installed-size download-size", and gives back the others.
+func planLines(out string) (lines [][]string, rest []string) {
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Fields(l)
+		if len(f) >= 4 {
+			if _, ok := xbps.PkgName(f[0]); ok {
+				lines = append(lines, f)
+				continue
+			}
+		}
+		if l != "" {
+			rest = append(rest, l)
+		}
+	}
+	return lines, rest
+}
+
+// plan makes of such lines the rows of a table, the same as a
+// document, and the sentence that sums them up.
+func plan(e *env, lines [][]string) (rows [][]string, list []jsonUpgrade, sum string, rv int) {
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, nil, "", exitFailure
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, nil, "", exitFailure
+	}
+	list = []jsonUpgrade{}
+	// What is fetched, and what the disk has more (or less)
+	// afterwards: the new sizes less those of the versions
+	// that go.
+	var download, disk int64
+	for _, f := range lines {
+		name, _ := xbps.PkgName(f[0])
+		ver, _ := xbps.PkgVersion(f[0])
+		old, installed := "-", ""
+		if p, ok := cur[name]; ok {
+			old, _ = xbps.PkgVersion(p.Pkgver)
+			installed = old
+		}
+		// The line is "pkgver action arch repository
+		// installed-size download-size".
+		var isize, dsize int64
+		if len(f) >= 6 {
+			isize, _ = strconv.ParseInt(f[4], 10, 64)
+			dsize, _ = strconv.ParseInt(f[5], 10, 64)
+		}
+		if isize < 0 || dsize < 0 {
+			isize, dsize = 0, 0
+		}
+		var was int64
+		if d := h.PkgdbGetPkg(name); d != nil {
+			if n, ok := d.GetNumber("installed_size"); ok {
+				was = n.Int64()
+			}
+		}
+		switch f[1] {
+		case "install", "update", "downgrade", "reinstall":
+			// Fetched is what comes from a remote repository
+			// and is not in the cache already.
+			// (In the cache with its signature: the tool
+			// fetches again one that has none.)
+			if !xbps.IsRemote(f[3]) {
+				dsize = 0
+			} else if c := cachedPackage(h, f[0]); c != "" {
+				if _, err := os.Stat(c + ".sig2"); err == nil {
+					dsize = 0
+				}
+			}
+			download += dsize
+			disk += isize - was
+		case "remove":
+			disk -= was
+		}
+		rows = append(rows, []string{name, old, ver, f[1], f[3]})
+		list = append(list, jsonUpgrade{name, installed, ver, f[1], f[3], dsize, isize})
+	}
+	sum = plural(len(rows), "package") + "; " + size(download) + " to download"
+	switch {
+	case disk > 0:
+		sum += "; " + size(disk) + " more on disk afterwards"
+	case disk < 0:
+		sum += "; " + size(-disk) + " less on disk afterwards"
+	}
+	return rows, list, sum, exitOK
 }
 
 // jsonDated is a package of list-installed --date.

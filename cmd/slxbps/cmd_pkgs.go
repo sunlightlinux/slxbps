@@ -35,7 +35,7 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 		before = func([]string) {}
 	}
 	before(args)
-	rv := e.run("xbps-install", args, nil)
+	rv := runChange(e, "xbps-install", args)
 	if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
 		return rv
 	}
@@ -83,6 +83,32 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	}
 	before(args)
 	return e.run("xbps-install", args, nil)
+}
+
+// runChange runs a tool that installs or removes packages. In a dry
+// run the tool prints a line a package, for a program to read; what
+// it would do is shown here as "list-upgrades" shows it, with what is
+// to be downloaded and what the disk gains or loses. Whatever else
+// the tool printed is passed on first.
+func runChange(e *env, tool string, args []string) int {
+	if !e.opts.has("dry-run") {
+		return e.run(tool, args, nil)
+	}
+	out, rv := e.capture(tool, args)
+	lines, rest := planLines(out)
+	for _, l := range rest {
+		e.printf("%s\n", l)
+	}
+	if len(lines) == 0 {
+		return rv
+	}
+	rows, _, sum, prv := plan(e, lines)
+	if prv != exitOK {
+		return prv
+	}
+	e.table(planHeader, rows)
+	e.printf("\n%s\nNothing was changed: this was a dry run.\n", sum)
+	return rv
 }
 
 // selfUpdateArgs starts the arguments of the run that updates the
@@ -236,7 +262,7 @@ func init() {
 				if repacking && !e.opts.has("dry-run") {
 					repackBefore(e, "xbps-remove", args)
 				}
-				return e.run("xbps-remove", args, nil)
+				return runChange(e, "xbps-remove", args)
 			})
 		}
 	}
@@ -425,7 +451,7 @@ func init() {
 			// speaks of installing, is answered here.
 			e.opts["yes"] = []string{""}
 			args := append(e.toolArgs("xbps-install", "-D", "--"), pkgs...)
-			return e.run("xbps-install", args, nil)
+			return runChange(e, "xbps-install", args)
 		},
 	})
 }
