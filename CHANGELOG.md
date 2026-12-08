@@ -14,6 +14,8 @@ All notable changes to slxbps are documented here. Format follows
   refused.
 
 ### Fixed
+- The tools build for 32-bit targets (i686, armv7); `pkg/xbps` did not
+  compile there.
 - A pax global header in a package or an index is read past, as
   libarchive does; it was reported as an invalid member.
 - HTTP requests carry the headers libfetch sends: `User-Agent:

@@ -328,7 +328,7 @@ func isXdigit(c byte) bool {
 // fileAtime is st_atime, in seconds.
 func fileAtime(st os.FileInfo) int64 {
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
-		return sys.Atim.Sec
+		return int64(sys.Atim.Sec)
 	}
 	return st.ModTime().Unix()
 }
