@@ -6,6 +6,9 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/internal/reponews"
 )
 
 // lockPath is, under the root directory, the file one slxbps holds a
@@ -31,7 +34,7 @@ func (e *env) lock(rootdir string) func() {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return func() {}
 	}
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o644)
 	if err != nil {
 		return func() {}
 	}
@@ -79,6 +82,41 @@ func (e *env) writable(dir string) int {
 		return exitOK
 	}
 	return exitFailure
+}
+
+// asRoot says whether slxbps runs as root; the tests replace it.
+var asRoot = func() bool { return os.Geteuid() == 0 }
+
+// stateLinks are the paths of slxbps's own state under a root
+// directory, from the directories down: none may be a symbolic link.
+var stateLinks = []string{
+	"var", "var/db", "var/db/slxbps",
+	history.Path, keptPath, lockPath, heldNotePath, reponews.StatePath, reponews.NewsPath,
+}
+
+// stateIsSafe refuses, to root, a root directory where a path of
+// slxbps's state is a symbolic link. Root writes there: under a root
+// directory that another user may write, a link would have it create
+// or truncate files wherever it points. The tools have that exposure
+// too; what slxbps writes itself does not add to it. (A user who may
+// write there can still swap a directory between this look and the
+// write: a root directory is root's to keep.)
+func (e *env) stateIsSafe() int {
+	if !asRoot() {
+		return exitOK
+	}
+	h, err := e.handle()
+	if err != nil {
+		return exitOK
+	}
+	for _, p := range stateLinks {
+		path := filepath.Join(h.Rootdir, p)
+		if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			e.errorf("%s is a symbolic link: slxbps does not write its state through one; nothing was done", path)
+			return exitFailure
+		}
+	}
+	return exitOK
 }
 
 // lockForChange takes the lock of the root directory this command

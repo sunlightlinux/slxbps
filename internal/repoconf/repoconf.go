@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -56,6 +57,9 @@ type Repo struct {
 type Conf struct {
 	Confdir    string // /etc/xbps.d
 	Sysconfdir string // /usr/share/xbps.d
+	// Rootdir is the root directory they belong to: a file that is a
+	// link out of it is not written through. "" is "/".
+	Rootdir string
 }
 
 // confFiles lists the files XBPS reads, in its order.
@@ -234,15 +238,23 @@ func (c Conf) fileFor(name string, prio int) string {
 // writeFile replaces path with data, through a temporary file beside
 // it, so that a reader sees the old file or the new one. A file that
 // exists keeps its mode, which may be there to hide a password in a
-// URL; one that is a symbolic link is replaced where it points.
-func writeFile(path string, data []byte) error {
+// URL; one that is a symbolic link is replaced where it points, when
+// that is in the root directory. A new file that has a password in a
+// URL ("https://user:secret@host/") is readable by its owner alone.
+func (c Conf) writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	if real, err := filepath.EvalSymlinks(path); err == nil {
+		if !c.inRoot(real) {
+			return fmt.Errorf("%s is a link out of the root directory, to %s: not written through", path, real)
+		}
 		path = real
 	}
 	mode := os.FileMode(0o644)
+	if credentialsRE.Match(data) {
+		mode = 0o600
+	}
 	if st, err := os.Stat(path); err == nil {
 		mode = st.Mode().Perm()
 	}
@@ -320,7 +332,7 @@ func (c Conf) Add(name, url string, prio int) error {
 			return fmt.Errorf("%s exists", f)
 		}
 	}
-	return writeFile(dest, []byte("repository="+url+"\n"))
+	return c.writeFile(dest, []byte("repository="+url+"\n"))
 }
 
 // rewrite changes the line of r in the file that holds it, or in a
@@ -354,7 +366,7 @@ func (c Conf) rewrite(r Repo, edit func(line string) (repl string, drop bool)) (
 	if r.System {
 		dest = filepath.Join(c.Confdir, filepath.Base(r.File))
 	}
-	return dest, writeFile(dest, []byte(strings.Join(out, "\n")))
+	return dest, c.writeFile(dest, []byte(strings.Join(out, "\n")))
 }
 
 // tidy removes a file of the configuration directory that says nothing
@@ -479,7 +491,7 @@ func (c Conf) SetPriority(nameOrURL string, prio int) (Repo, error) {
 	if r.Disabled {
 		line = disabledPrefix + line
 	}
-	if err := writeFile(dest, []byte(line+"\n")); err != nil {
+	if err := c.writeFile(dest, []byte(line+"\n")); err != nil {
 		return r, err
 	}
 	old, err := c.rewrite(r, func(string) (string, bool) { return "", true })
@@ -490,4 +502,20 @@ func (c Conf) SetPriority(nameOrURL string, prio int) (Repo, error) {
 	c.tidy(old)
 	r.File, r.Priority, r.Name = dest, prio, name
 	return r, nil
+}
+
+// credentialsRE finds a URL with a user and password in it.
+var credentialsRE = regexp.MustCompile(`://[^/@\s]*:[^/@\s]*@`)
+
+// inRoot says whether path, links resolved, is in the root directory
+// of the configuration.
+func (c Conf) inRoot(path string) bool {
+	if c.Rootdir == "" || c.Rootdir == "/" {
+		return true
+	}
+	root, err := filepath.EvalSymlinks(c.Rootdir)
+	if err != nil {
+		return false
+	}
+	return path == root || strings.HasPrefix(path, root+"/")
 }

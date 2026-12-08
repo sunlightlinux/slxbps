@@ -387,3 +387,43 @@ func TestRepoLine(t *testing.T) {
 		}
 	}
 }
+
+// A file of the configuration that is a link out of the root
+// directory is not written through; a new file with a password in its
+// URL is its owner's alone.
+func TestWriteStaysInRoot(t *testing.T) {
+	c := conf(t)
+	c.Rootdir = filepath.Dir(c.Confdir)
+	os.MkdirAll(c.Confdir, 0o755)
+	host := filepath.Join(t.TempDir(), "00-repository-main.conf")
+	os.WriteFile(host, []byte("repository=https://host.example.org/\n"), 0o644)
+	os.Symlink(host, filepath.Join(c.Confdir, "10-repository-x.conf"))
+	if _, err := c.SetEnabled("x", false); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
+		t.Errorf("disable through a link out: %v", err)
+	}
+	if b, _ := os.ReadFile(host); string(b) != "repository=https://host.example.org/\n" {
+		t.Errorf("the file out of the root is %q", b)
+	}
+	// In the root, a link is written through, as before.
+	in := filepath.Join(c.Rootdir, "kept.conf")
+	os.WriteFile(in, []byte("repository=https://in.example.org/\n"), 0o644)
+	os.Symlink(in, filepath.Join(c.Confdir, "20-repository-y.conf"))
+	if _, err := c.SetEnabled("y", false); err != nil {
+		t.Errorf("disable through a link in: %v", err)
+	}
+	if b, _ := os.ReadFile(in); !strings.HasPrefix(string(b), "#") {
+		t.Errorf("the file in the root is %q", b)
+	}
+
+	if err := c.Add("secret", "https://me:pw@example.org/r", 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Add("open", "https://example.org/open", 40); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]os.FileMode{"30-repository-secret.conf": 0o600, "40-repository-open.conf": 0o644} {
+		if fi, err := os.Stat(filepath.Join(c.Confdir, name)); err != nil || fi.Mode().Perm() != want {
+			t.Errorf("%s: %v, %v", name, fi.Mode(), err)
+		}
+	}
+}

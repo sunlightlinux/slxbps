@@ -6,6 +6,23 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Security
+
+- As root, slxbps writes nothing of its own through a symbolic link
+  under the root directory: a command is refused when a path of its
+  state (`var/db/slxbps` and what is in it) is a link, and the note of
+  what `upgrade --exclude` holds is opened with `O_NOFOLLOW`, as is the
+  lock. Under a root directory that another user may write, a link
+  there had root create or truncate files wherever it pointed.
+- `--purge` takes no path of the package database out of the root
+  directory, by `..` or through a directory that is a link.
+- A repository file that is a link out of the root directory is not
+  written through by `disable-repo`, `enable-repo`, `remove-repo` or
+  `repo-priority`; a new repository file with a password in its URL
+  is made readable by its owner alone (0600).
+- A FIFO in place of `/etc/slxbps.conf` is refused instead of waited
+  on.
+
 ### Added
 
 - `slxbps check --only CHECKS`: some of the checks of xbps-pkgdb,

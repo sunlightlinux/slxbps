@@ -279,6 +279,11 @@ func dispatch(e *env, args []string) int {
 		e.errorf("delete-cache: not with --ignore-conf-repos: what the configured repositories still have stays in the cache")
 		return exitUsage
 	}
+	if c.name != "help" {
+		if rv := e.stateIsSafe(); rv != exitOK {
+			return rv
+		}
+	}
 	rv := c.run(e, operands)
 	// A command that fetched the indexes: what came new with them is
 	// written down, however it ended.

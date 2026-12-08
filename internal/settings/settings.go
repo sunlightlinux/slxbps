@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Path of the file under the root directory.
@@ -79,7 +80,8 @@ func Parse(text string) (Settings, error) {
 // zero value. An error names the file.
 func Read(rootdir string) (Settings, error) {
 	path := filepath.Join(rootdir, Path)
-	f, err := os.Open(path)
+	// O_NONBLOCK: a FIFO put there is not waited on, only refused.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		return Settings{}, nil
 	}

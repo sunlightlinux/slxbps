@@ -16,7 +16,7 @@ func (e *env) repoConf() (repoconf.Conf, error) {
 	if err != nil {
 		return repoconf.Conf{}, err
 	}
-	return repoconf.Conf{Confdir: h.Confdir, Sysconfdir: h.Sysconfdir}, nil
+	return repoconf.Conf{Confdir: h.Confdir, Sysconfdir: h.Sysconfdir, Rootdir: h.Rootdir}, nil
 }
 
 // repoChange runs one change of the repository configuration.

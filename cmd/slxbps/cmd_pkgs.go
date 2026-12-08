@@ -126,6 +126,12 @@ func purgeTargets(e *env, gone []string) (changed []string, leftover map[string]
 					continue
 				}
 				file := fd.Str("file")
+				// A path of the package database is absolute and
+				// has no "..": one that climbs out of the root
+				// directory is no file of the package.
+				if !strings.HasPrefix(file, "/") || filepath.Clean(file) != file {
+					continue
+				}
 				path := filepath.Join(h.Rootdir, file)
 				if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() &&
 					xbps.FileSHA256Check(path, fd.Str("sha256")) == syscall.ERANGE {
@@ -172,7 +178,7 @@ func purgeLeftover(e *env, leftover map[string][]string) int {
 			continue
 		}
 		for _, f := range leftover[name] {
-			if fi, err := os.Lstat(f); err != nil || !fi.Mode().IsRegular() {
+			if fi, err := os.Lstat(f); err != nil || !fi.Mode().IsRegular() || !inRoot(e, f) {
 				continue
 			}
 			if err := os.Remove(f); err != nil {
@@ -849,5 +855,34 @@ func writeNote(note string, names []string) error {
 		}
 		return nil
 	}
-	return os.WriteFile(note, []byte(strings.Join(names, "\n")+"\n"), 0o644)
+	// Not through a link: under a root directory another user may
+	// write, it could point at any file root has.
+	f, err := os.OpenFile(note, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(strings.Join(names, "\n") + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// inRoot says whether path, its directories' links resolved, is under
+// the root directory of this command: a directory of the root that is
+// a link out of it does not take a removal elsewhere.
+func inRoot(e *env, path string) bool {
+	h, err := e.handle()
+	if err != nil {
+		return false
+	}
+	root, err := filepath.EvalSymlinks(h.Rootdir)
+	if err != nil {
+		return false
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	return root == "/" || dir == root || strings.HasPrefix(dir, root+"/")
 }

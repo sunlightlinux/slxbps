@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestParse(t *testing.T) {
@@ -76,5 +78,24 @@ func TestRead(t *testing.T) {
 	os.Symlink(filepath.Join(r, "etc"), path)
 	if _, err := Read(r); err == nil {
 		t.Fatal("a link to a directory was read")
+	}
+}
+
+// A FIFO where the settings file goes is refused, not waited on.
+func TestReadFIFO(t *testing.T) {
+	r := t.TempDir()
+	os.MkdirAll(filepath.Join(r, filepath.Dir(Path)), 0o755)
+	if err := syscall.Mkfifo(filepath.Join(r, Path), 0o644); err != nil {
+		t.Skip(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := Read(r); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Errorf("%v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Read waits on a FIFO")
 	}
 }
