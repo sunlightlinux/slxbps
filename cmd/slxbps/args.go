@@ -64,6 +64,9 @@ func parse(args []string, flags []flag, opts options, stopAtOperand bool) (opera
 			name, val, hasVal := strings.Cut(a[2:], "=")
 			f := findLong(flags, name)
 			if f == nil {
+				if ours, ok := eopkgOptions[name]; ok && findLong(flags, ours) != nil {
+					return nil, nil, fmt.Errorf("unknown option --%s\n--%s is eopkg's; here it is \"--%s\"", name, name, ours)
+				}
 				if near := nearestLong(flags, name); near != "" {
 					return nil, nil, fmt.Errorf("unknown option --%s\nDid you mean \"--%s\"?", name, near)
 				}
@@ -167,6 +170,17 @@ func wrap(text string, width int) []string {
 		}
 	}
 	return append(lines, line)
+}
+
+// eopkgOptions are long options of eopkg that slxbps has under
+// another name: one who knows eopkg types them. Each is said where the
+// command has the option it stands for.
+var eopkgOptions = map[string]string{
+	"reinstall":          "force",
+	"bypass-update-repo": "no-sync",
+	"fetch-only":         "download-only",
+	"destdir":            "rootdir",
+	"yes-all":            "yes",
 }
 
 // nearestLong is the long option of flags nearest to name, a word

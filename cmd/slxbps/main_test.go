@@ -772,7 +772,11 @@ func TestOptionSuggested(t *testing.T) {
 		"install --dyr-run foo":       "slxbps: install: unknown option --dyr-run\nDid you mean \"--dry-run\"?\nTry \"slxbps help install\".\n",
 		"--rootdri /x list-installed": "slxbps: unknown option --rootdri\nDid you mean \"--rootdir\"?\nTry \"slxbps help\".\n",
 		"install --x foo":             "slxbps: install: unknown option --x\nTry \"slxbps help install\".\n",
-		"install --ye foo":            "slxbps: install: unknown option --ye\nDid you mean \"--yes\"?\nTry \"slxbps help install\".\n",
+		"install --reinstall foo":     "slxbps: install: unknown option --reinstall\n--reinstall is eopkg's; here it is \"--force\"\nTry \"slxbps help install\".\n",
+		"--destdir /x list-installed": "slxbps: unknown option --destdir\n--destdir is eopkg's; here it is \"--rootdir\"\nTry \"slxbps help\".\n",
+		// Where the command has no such option, it is not offered.
+		"remove --fetch-only foo": "slxbps: remove: unknown option --fetch-only\nTry \"slxbps help remove\".\n",
+		"install --ye foo":        "slxbps: install: unknown option --ye\nDid you mean \"--yes\"?\nTry \"slxbps help install\".\n",
 		// Two edits from --sync, of two letters: too far.
 		"install --sy foo":         "slxbps: install: unknown option --sy\nTry \"slxbps help install\".\n",
 		"install --frobnicate foo": "slxbps: install: unknown option --frobnicate\nTry \"slxbps help install\".\n",

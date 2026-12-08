@@ -66,6 +66,10 @@ All notable changes to slxbps are documented here. Format follows
   one, or not there. In a pipe the output is the tool's alone.
 - A long option mistyped is answered with the nearest one, as a
   command is: `unknown option --dyr-run`, `Did you mean "--dry-run"?`.
+  An option of eopkg's that slxbps has under another name is answered
+  with that name: `--reinstall` is `--force`, `--bypass-update-repo`
+  `--no-sync`, `--fetch-only` `--download-only`, `--destdir`
+  `--rootdir`, `--yes-all` `--yes`.
 - On a terminal, an operation that slxbps records ends with a line
   that says its number and how to take it back ("Recorded as operation
   12: ... "slxbps history --undo" takes it back."); nothing is added
