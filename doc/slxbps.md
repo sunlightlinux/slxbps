@@ -105,7 +105,7 @@ removed once released; new ones may be added.
 | `list-upgrades` | list of `{name, installed, new, action, repository}`; `installed` is empty for a package that would be installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
-| `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` with the lists `installed`, `upgraded`, `downgraded`, `removed`, `marked` of `{name, old, new}` |
+| `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `removed`, `marked` of `{name, old, new}` |
 | `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
 
 The other commands refuse `--json` with status 64: what they print is
@@ -190,6 +190,11 @@ Packages:  2 afterwards
 
 ### Going back
 
+`slxbps history --undo` goes back to the state before the last change:
+to the newest recorded state that is not the present one, which is the
+last entry itself when the packages were changed since without a
+record. It is `--takeback` with the number found for you.
+
 `slxbps history --takeback N` brings the packages to what they were
 after operation N: what was installed since is removed, what was
 removed is installed, the rest returns to its version, and the marks
@@ -229,6 +234,12 @@ after operation N.
 
 An operation whose entry cannot be read is listed as `unreadable`, and
 cannot be gone back to; the others are not affected.
+
+Every entry holds the whole list of packages, some hundred bytes a
+package. `slxbps history --keep N` removes the oldest entries and
+leaves the newest N; the others keep their numbers. For the oldest
+entry left, what it changed is no longer known: the list shows how
+many packages it has, and its `changes` in JSON is `null`.
 
 What is not taken back: configuration files and data. XBPS keeps a
 changed configuration file across versions, and nothing here saves

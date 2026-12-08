@@ -186,7 +186,9 @@ _slxbps() {
 				'(-l --last)'{-l,--last}'[list only the last N operations]:count:' \
 				'(-s --snapshot)'{-s,--snapshot}'[record the present state as an operation]' \
 				'(-t --takeback)'{-t,--takeback}'[go back to the state after an operation]:operation:' \
-				'--unverified[with --takeback, accept cached packages that have no valid signature]' \
+				'(-u --undo)'{-u,--undo}'[go back to the state before the last change]' \
+				'(-k --keep)'{-k,--keep}'[remove all but the newest operations from the record]:number:' \
+				'--unverified[with --takeback or --undo, accept cached packages that have no valid signature]' \
 				'1:operation:' ;;
 		configure-pending|cp)
 			_arguments $global \

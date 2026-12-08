@@ -268,7 +268,9 @@ func TestUsageErrors(t *testing.T) {
 		{"history -l 0", ""}, // nothing recorded: no number is looked at
 		{"history x", `invalid operation number "x"`},
 		{"history -t 0", `invalid operation number "0"`},
-		{"history -s 3", "one of --snapshot, --takeback and an operation number"},
+		{"history -s 3", "one of --snapshot, --takeback, --undo, --keep and an operation number"},
+		{"history -u -t 1", "one of --snapshot"},
+		{"history -k 0", `invalid number "0"`},
 	} {
 		f := &fake{}
 		args := append([]string{"-r", t.TempDir()}, strings.Fields(c.line)...)

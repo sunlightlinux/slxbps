@@ -229,6 +229,30 @@ func (s *Store) IDs() ([]int, error) {
 	return ids, nil
 }
 
+// Prune removes the oldest entries so that keep are left, and returns
+// the numbers of those removed. The numbers of the others stay, and a
+// new entry still gets the one after the highest.
+func (s *Store) Prune(keep int) ([]int, error) {
+	if keep < 1 {
+		return nil, errors.New("at least one entry is kept")
+	}
+	ids, err := s.IDs()
+	if err != nil || len(ids) <= keep {
+		return nil, err
+	}
+	gone := ids[:len(ids)-keep]
+	for i, id := range gone {
+		if err := os.Remove(s.file(id)); err != nil {
+			return gone[:i], err
+		}
+	}
+	if d, err := os.Open(s.Dir); err == nil {
+		d.Sync()
+		d.Close()
+	}
+	return gone, nil
+}
+
 // Load reads one entry.
 func (s *Store) Load(id int) (*Entry, error) {
 	d, err := plist.DictFromFile(s.file(id))

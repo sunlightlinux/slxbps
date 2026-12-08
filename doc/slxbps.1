@@ -487,9 +487,20 @@ Record the present state as an operation of its own.
 .It Fl t , Fl -takeback Ar N
 Go back to the state after operation
 .Ar N .
+.It Fl u , Fl -undo
+Go back to the state before the last change: to the newest recorded state
+that is not the present one.
+.It Fl k , Fl -keep Ar N
+Remove all but the newest
+.Ar N
+operations from the record.
+Every entry holds the whole list of packages; the states removed cannot be
+gone back to.
 .It Fl -unverified
 With
-.Fl -takeback :
+.Fl -takeback
+or
+.Fl -undo :
 accept cached packages that have no valid signature.
 .El
 .El

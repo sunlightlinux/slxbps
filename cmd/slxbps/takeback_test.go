@@ -190,3 +190,80 @@ func TestUnreadableEntry(t *testing.T) {
 		t.Fatalf("takeback to the unreadable entry: status %d", rv)
 	}
 }
+
+// --undo goes to the newest recorded state that is not the present
+// one: the entry before the last when nothing changed since, the last
+// one when something did.
+func TestUndo(t *testing.T) {
+	undo := func(r string) (string, []string, int) {
+		f := &tools{}
+		var out, errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f.run}
+		rv := dispatch(e, []string{"-r", r, "-y", "history", "--undo"})
+		return out.String() + errb.String(), f.calls, rv
+	}
+	// One entry, and the packages are as it says.
+	r := root(t, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	if out, calls, rv := undo(r); rv != exitFailure || len(calls) != 0 || !strings.Contains(out, "nothing to undo") {
+		t.Fatalf("one entry: status %d, ran %q, %s", rv, calls, out)
+	}
+	// Changed since, without a record: back to the last entry.
+	setPkgdb(t, r, "a-1.1_1")
+	out, calls, rv := undo(r)
+	if rv != 0 || !strings.Contains(out, "after operation 1 ") || len(calls) != 1 || !strings.HasSuffix(calls[0], "-f -- a-1.0_1") {
+		t.Fatalf("unrecorded change: status %d, ran %q, %s", rv, calls, out)
+	}
+	// Recorded as 2 (the fake tools changed nothing, so the state is
+	// still the new one): now the entry before the last.
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	out, calls, rv = undo(r)
+	if rv != 0 || !strings.Contains(out, "after operation 1 ") || len(calls) != 1 {
+		t.Fatalf("recorded change: status %d, ran %q, %s", rv, calls, out)
+	}
+	// Entries with the present state are passed over.
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	if out, _, _ = undo(r); !strings.Contains(out, "after operation 1 ") {
+		t.Fatalf("two entries alike: %s", out)
+	}
+}
+
+func TestKeep(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	for i := 0; i < 5; i++ {
+		slx(t, &fake{}, "-r", r, "history", "-s")
+	}
+	dir := filepath.Join(r, "var/db/slxbps/history")
+	count := func() int { ents, _ := os.ReadDir(dir); return len(ents) }
+	out, _, rv := slx(t, &fake{}, "-r", r, "-n", "history", "--keep", "2")
+	if rv != 0 || count() != 5 || !strings.Contains(out, "Operations 1 to 3 would be removed") {
+		t.Fatalf("dry run: status %d, %d entries, %s", rv, count(), out)
+	}
+	out, _, rv = slx(t, &fake{}, "-r", r, "history", "-k", "2")
+	if rv != 0 || count() != 2 || !strings.Contains(out, "Removed operations 1 to 3") {
+		t.Fatalf("status %d, %d entries, %s", rv, count(), out)
+	}
+	if out, _, _ := slx(t, &fake{}, "-r", r, "history", "-k", "2"); !strings.Contains(out, "nothing to remove") {
+		t.Fatalf("again: %s", out)
+	}
+	// The numbers stay, the next entry is 6, and the oldest one left
+	// does not claim to have installed everything.
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	list := jsonOf(t, &fake{}, 0, "-r", r, "history").([]any)
+	var ids []float64
+	for _, o := range list {
+		ids = append(ids, o.(map[string]any)["id"].(float64))
+	}
+	if !reflect.DeepEqual(ids, []float64{4, 5, 6}) {
+		t.Fatalf("ids %v", ids)
+	}
+	if first := list[0].(map[string]any); first["changes"] != nil {
+		t.Fatalf("the oldest entry: %s", compact(first))
+	}
+	if second := list[1].(map[string]any); second["changes"] == nil {
+		t.Fatalf("the second entry: %s", compact(second))
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "history", "-t", "2"); rv != exitFailure || !strings.Contains(stderr, "no operation 2") {
+		t.Fatalf("takeback to a removed entry: status %d, %s", rv, stderr)
+	}
+}

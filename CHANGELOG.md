@@ -17,6 +17,9 @@ All notable changes to slxbps are documented here. Format follows
   to bring the packages back to the state after an operation. Old
   versions come from the repositories or from the package cache, there
   only with a signature that verifies.
+- `slxbps history --undo` goes back to the state before the last
+  change; `history --keep N` removes all but the newest N entries of
+  the record.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

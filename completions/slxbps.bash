@@ -51,7 +51,7 @@ _slxbps() {
 			COMPREPLY=($(compgen -d -- "$cur"))
 			return
 		fi ;;
-	-R|--repository|-p|--priority|-l|--last|-t|--takeback|-g|--group)
+	-R|--repository|-p|--priority|-l|--last|-t|--takeback|-k|--keep|-g|--group)
 		return ;;
 	-s|--set)
 		if [[ $cmd == alternatives || $cmd == alt ]]; then
@@ -83,7 +83,7 @@ _slxbps() {
 		search|sr) opts='-i --installed' ;;
 		search-file|sf) opts='-a --available' ;;
 		add-repo|ar) opts='-p --priority' ;;
-		history|hs) opts='-l --last -s --snapshot -t --takeback --unverified' ;;
+		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --unverified' ;;
 		configure-pending|cp) opts='-f --force' ;;
 		delete-cache|dc) opts='-a --all' ;;
 		depends|deps) opts='-a --available --full' ;;

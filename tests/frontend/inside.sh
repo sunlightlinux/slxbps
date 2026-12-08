@@ -324,6 +324,22 @@ t 0 "$S li --repolocked; $S li -H"
 is <<'X'
 X
 t 0 $S check
+# Undo: back to before that, with the marks there were.
+t 0 $S -y history --undo
+t 0 "$S list-installed; $S li --repolocked; $S li -H"
+is <<'X'
+ii A-1.1_1 test package
+ii B-1.1_1 test package
+ii N-1.0_1 test package
+A-1.1_1
+B-1.1_1
+X
+t 0 $S history --keep 3
+has "are kept"
+t 0 "$S history | wc -l"
+is <<'X'
+4
+X
 
 # ---------------------------------------------------------------- going back with the cache
 # A signed remote repository that moves on: the old versions are only

@@ -29,17 +29,24 @@ func init() {
 			"\n" +
 			"--takeback N brings the packages back to what they were after operation N:\n" +
 			"packages installed since are removed, packages removed since are installed,\n" +
-			"and the others return to the version they had. The old versions are taken\n" +
+			"and the others return to the version they had. --undo does that for the\n" +
+			"last change: it goes back to the newest recorded state that is not the\n" +
+			"present one. The old versions are taken\n" +
 			"from the package cache, where a signature made by a repository key you\n" +
 			"trust still stands for each, or from the repositories when they still have\n" +
 			"them. If one version cannot be had, nothing is changed. Configuration files\n" +
 			"and data are not part of this: only which packages are installed, at\n" +
-			"which version, and their marks.",
+			"which version, and their marks.\n" +
+			"\n" +
+			"Every entry holds the whole list of packages. --keep N removes the oldest\n" +
+			"entries and leaves N; the states removed cannot be gone back to.",
 		flags: []flag{
 			{"last", 'l', "N", "List only the last N operations"},
 			{"snapshot", 's', "", "Record the present state as an operation of its own"},
 			{"takeback", 't', "N", "Go back to the state after operation N"},
-			{"unverified", 0, "", "With --takeback: accept cached packages that have no valid signature"},
+			{"undo", 'u', "", "Go back to the state before the last change"},
+			{"keep", 'k', "N", "Remove all but the newest N operations from the record"},
+			{"unverified", 0, "", "With --takeback or --undo: accept cached packages that have no valid signature"},
 		},
 		max:  1,
 		json: true,
@@ -55,13 +62,13 @@ func runHistory(e *env, args []string) int {
 	}
 	st := history.Open(rootdir)
 	n := 0
-	for _, o := range []string{"snapshot", "takeback"} {
+	for _, o := range []string{"snapshot", "takeback", "undo", "keep"} {
 		if e.opts.has(o) {
 			n++
 		}
 	}
 	if n+len(args) > 1 {
-		e.errorf("history: one of --snapshot, --takeback and an operation number")
+		e.errorf("history: one of --snapshot, --takeback, --undo, --keep and an operation number")
 		return exitUsage
 	}
 	if e.opts.has("json") && n > 0 {
@@ -90,6 +97,51 @@ func runHistory(e *env, args []string) int {
 		}
 		e.printf("Recorded the present state as operation %d: %d packages.\n", entry.ID, len(cur))
 		return exitOK
+	case e.opts.has("undo"):
+		// The last change is the last operation, or what was done
+		// since without a record.
+		ids, err := st.IDs()
+		if err != nil {
+			e.errorf("history: %v", err)
+			return exitFailure
+		}
+		for i := len(ids) - 1; i >= 0; i-- {
+			en, err := st.Load(ids[i])
+			if err != nil {
+				continue
+			}
+			if !en.State.Equal(cur) {
+				return takeback(e, st, cur, en.ID)
+			}
+		}
+		e.errorf("history: nothing to undo: the record has no state other than the present one")
+		return exitFailure
+	case e.opts.has("keep"):
+		keep, err := strconv.Atoi(e.opts.last("keep", ""))
+		if err != nil || keep < 1 {
+			e.errorf("history: invalid number %q", e.opts.last("keep", ""))
+			return exitUsage
+		}
+		ids, err := st.IDs()
+		if err != nil {
+			e.errorf("history: %v", err)
+			return exitFailure
+		}
+		if len(ids) <= keep {
+			e.printf("The record has %d operations: nothing to remove.\n", len(ids))
+			return exitOK
+		}
+		if e.opts.has("dry-run") {
+			e.printf("Operations %d to %d would be removed from the record.\n", ids[0], ids[len(ids)-keep-1])
+			return exitOK
+		}
+		gone, err := st.Prune(keep)
+		if err != nil {
+			e.errorf("history: %v", err)
+			return exitFailure
+		}
+		e.printf("Removed operations %d to %d from the record; %d are kept.\n", gone[0], gone[len(gone)-1], keep)
+		return exitOK
 	case e.opts.has("takeback"):
 		id, err := strconv.Atoi(e.opts.last("takeback", ""))
 		if err != nil || id < 1 {
@@ -108,15 +160,18 @@ func runHistory(e *env, args []string) int {
 	return listHistory(e, st, cur)
 }
 
-// previousState is the state before the entry at index i of ids: that
-// of the nearest entry before it that can be read, or nothing.
-func previousState(st *history.Store, ids []int, i int) history.State {
-	for i--; i >= 0; i-- {
-		if prev, err := st.Load(ids[i]); err == nil {
-			return prev.State
+// previousState is the state before the entry en, at index i of ids:
+// that of the nearest entry before it that can be read. For the first
+// entry of a record that is nothing, the root having been empty,
+// unless the entry is a snapshot of what was there. For the oldest
+// entry left after others were removed it is not known.
+func previousState(st *history.Store, ids []int, i int, en *history.Entry) (history.State, bool) {
+	for j := i - 1; j >= 0; j-- {
+		if prev, err := st.Load(ids[j]); err == nil {
+			return prev.State, true
 		}
 	}
-	return history.State{}
+	return history.State{}, ids[0] == 1 && i == 0 && en.Type != "snapshot"
 }
 
 func listHistory(e *env, st *history.Store, cur history.State) int {
@@ -153,14 +208,14 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 			ops = append(ops, jsonOperation{ID: ids[i], Type: "unreadable", Command: []string{}})
 			continue
 		}
-		prev := previousState(st, ids, i)
-		ops = append(ops, jsonOp(en, prev))
+		prev, known := previousState(st, ids, i, en)
+		ops = append(ops, jsonOp(en, prev, known))
 		c := history.Diff(prev, en.State)
 		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded), len(c.Removed))
 		if len(c.Marked) > 0 {
 			changes += fmt.Sprintf(" *%d", len(c.Marked))
 		}
-		if en.Type == "snapshot" {
+		if en.Type == "snapshot" || !known {
 			changes = fmt.Sprintf("%d packages", len(en.State))
 		}
 		what := en.Type
@@ -205,9 +260,9 @@ func showOperation(e *env, st *history.Store, id int) int {
 		e.errorf("history: %v", err)
 		return exitFailure
 	}
-	prev := previousState(st, ids, idx)
+	prev, known := previousState(st, ids, idx, en)
 	if e.opts.has("json") {
-		return e.jsonOut(jsonOp(en, prev))
+		return e.jsonOut(jsonOp(en, prev, known))
 	}
 	e.printf("Operation %d: %s, %s\n", en.ID, en.Type, en.Date.Local().Format("2006-01-02 15:04:05"))
 	if len(en.Command) > 0 {
@@ -217,8 +272,8 @@ func showOperation(e *env, st *history.Store, id int) int {
 		e.printf("Status:    failed with %d\n", en.Status)
 	}
 	e.printf("Packages:  %d afterwards\n", len(en.State))
-	if en.Type == "snapshot" && idx == 0 {
-		e.printf("\nThe first entry: it records the packages that were there.\n")
+	if !known {
+		e.printf("\nThe oldest entry of the record: it has the packages that were there, not what changed.\n")
 		return exitOK
 	}
 	lines := changeLines(history.Diff(prev, en.State))

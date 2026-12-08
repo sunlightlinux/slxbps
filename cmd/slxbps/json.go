@@ -92,19 +92,25 @@ func jsonChangeList(cs []history.Change) []jsonChange {
 	return out
 }
 
-func jsonOp(en *history.Entry, prev history.State) jsonOperation {
-	c := history.Diff(prev, en.State)
+// jsonOp describes an entry; known says whether prev is the state
+// before it. For the oldest entry of a record nothing is before it,
+// and what it changed is not known: changes is null.
+func jsonOp(en *history.Entry, prev history.State, known bool) jsonOperation {
 	cmd := en.Command
 	if cmd == nil {
 		cmd = []string{}
 	}
-	return jsonOperation{
+	op := jsonOperation{
 		ID: en.ID, Date: en.Date.UTC().Format("2006-01-02T15:04:05Z"), Type: en.Type, Status: en.Status,
 		Command: cmd, Packages: len(en.State),
-		Changes: &jsonChanges{
+	}
+	if known {
+		c := history.Diff(prev, en.State)
+		op.Changes = &jsonChanges{
 			Installed: jsonChangeList(c.Installed), Upgraded: jsonChangeList(c.Upgraded),
 			Downgraded: jsonChangeList(c.Downgraded), Removed: jsonChangeList(c.Removed),
 			Marked: jsonChangeList(c.Marked),
-		},
+		}
 	}
+	return op
 }
