@@ -1,23 +1,60 @@
 package main
 
-import "syscall"
+import (
+	"bytes"
+	"io"
+	"strings"
+	"syscall"
+)
 
 // queryPackage runs xbps-query in a mode for one package: the installed
 // one, and the one of the repositories when it is not installed or
-// --available was given, as "info" does.
-func queryPackage(e *env, pkg string, mode ...string) int {
+// --available was given, as "info" does. With --json, where the
+// command has that, the lines it prints are given as a list: of what
+// line makes of each.
+func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int {
+	var out io.Writer
+	var buf bytes.Buffer
+	if e.opts.has("json") {
+		out = &buf
+	}
 	rv := int(syscall.ENOENT)
 	if !e.opts.has("available") {
-		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
+		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), out)
 	}
 	if rv == int(syscall.ENOENT) {
+		buf.Reset()
 		args := append([]string{"-R"}, mode...)
-		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
+		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), out)
 	}
 	if rv == int(syscall.ENOENT) {
 		e.errorf("no package %s, installed or in the repositories", pkg)
 	}
-	return rv
+	if out == nil || rv != 0 {
+		return rv
+	}
+	list := []any{}
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if l != "" {
+			list = append(list, line(l))
+		}
+	}
+	return e.jsonOut(list)
+}
+
+// asIs is a line of the tool as an element of a list.
+func asIs(l string) any { return l }
+
+// jsonFile is a file of a package: a line of xbps-query -f, which
+// writes a link as "path -> target".
+type jsonFile struct {
+	Path   string `json:"path"`
+	Target string `json:"target,omitempty"`
+}
+
+func fileLine(l string) any {
+	path, target, _ := strings.Cut(l, " -> ")
+	return jsonFile{path, target}
 }
 
 // noDryRun refuses --dry-run for a command whose tool has no such
@@ -43,12 +80,13 @@ func init() {
 			"that fails when one of them is nowhere to be found.",
 		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE",
 		flags: []flag{available, full},
+		json:  true,
 		min:   1, max: 1,
 		run: func(e *env, a []string) int {
 			if e.opts.has("full") {
-				return queryPackage(e, a[0], "--fulldeptree", "-x")
+				return queryPackage(e, a[0], asIs, "--fulldeptree", "-x")
 			}
-			return queryPackage(e, a[0], "-x")
+			return queryPackage(e, a[0], asIs, "-x")
 		},
 	}, &command{
 		name: "rdepends", alias: "rdeps", group: "Queries", operand: "PACKAGE",
@@ -61,8 +99,9 @@ func init() {
 		// same packages.
 		runs:  "xbps-query [-R] -X PACKAGE",
 		flags: []flag{available},
+		json:  true,
 		min:   1, max: 1,
-		run: func(e *env, a []string) int { return queryPackage(e, a[0], "-X") },
+		run: func(e *env, a []string) int { return queryPackage(e, a[0], asIs, "-X") },
 	}, &command{
 		name: "files", alias: "fl", group: "Queries", operand: "PACKAGE",
 		summary: "List the files of a package",
@@ -71,8 +110,9 @@ func init() {
 			"which reads the package itself and downloads what it needs of it.",
 		runs:  "xbps-query [-R] -f PACKAGE",
 		flags: []flag{available},
+		json:  true,
 		min:   1, max: 1,
-		run: func(e *env, a []string) int { return queryPackage(e, a[0], "-f") },
+		run: func(e *env, a []string) int { return queryPackage(e, a[0], fileLine, "-f") },
 	}, &command{
 		name: "show-file", alias: "cat", group: "Queries", operand: "PACKAGE FILE",
 		summary: "Print a file of a package",
@@ -83,7 +123,7 @@ func init() {
 		runs:  "xbps-query [-R] --cat=FILE PACKAGE",
 		flags: []flag{available},
 		min:   2, max: 2,
-		run: func(e *env, a []string) int { return queryPackage(e, a[0], "--cat="+a[1]) },
+		run: func(e *env, a []string) int { return queryPackage(e, a[0], nil, "--cat="+a[1]) },
 	})
 
 	// The modes of xbps-pkgdb change the package database: they are

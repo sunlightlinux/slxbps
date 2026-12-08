@@ -97,6 +97,8 @@ All notable changes to slxbps are documented here. Format follows
   cached packages of a recorded build.
 - `slxbps --json search` and `--json list-available`: the packages
   found as `{name, version, pkgver, installed, description}`.
+  `--json depends`, `rdepends` and `files`: their lines as a list,
+  a file as `{path, target}`.
 - `slxbps search --name`, as eopkg has: only the packages that have
   the text in their name or version, not those that have it in the
   description alone.

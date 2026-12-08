@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -177,7 +178,7 @@ func TestJSONHistory(t *testing.T) {
 // before anything runs.
 func TestJSONRefused(t *testing.T) {
 	r := root(t, "app-1.0_1")
-	for _, line := range []string{"install foo", "search -p license foo", "depends foo", "info -x app", "add-repo x /srv/x", "history -s", "history -t 1", "history -u", "history -k 2", "help"} {
+	for _, line := range []string{"install foo", "search -p license foo", "show-file foo /x", "info -x app", "add-repo x /srv/x", "history -s", "history -t 1", "history -u", "history -k 2", "help"} {
 		f := &fake{}
 		out, stderr, rv := slx(t, f, append([]string{"-r", r, "--json"}, strings.Fields(line)...)...)
 		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "--json") {
@@ -397,5 +398,41 @@ func TestJSONFound(t *testing.T) {
 	}
 	if _, stderr, rv := slx(t, &fake{}, "--json", "search", "-p", "license", "MIT"); rv != exitUsage || !strings.Contains(stderr, "not with --property") {
 		t.Errorf("--property: status %d, %q", rv, stderr)
+	}
+}
+
+// depends, rdepends and files as documents: the lines of the tool as
+// a list, of the installed package or of the repositories' one.
+func TestJSONQueryPackage(t *testing.T) {
+	type answers = map[string]struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: answers{"xbps-query -x -- app": {out: "libc>=2.39\nzlib>=1.3_1\n"}}}
+	if got := compact(jsonOf(t, f, 0, "depends", "app")); got != `["libc\u003e=2.39","zlib\u003e=1.3_1"]` { // compact() writes > so
+		t.Errorf("depends: %s", got)
+	}
+	// Not installed: what the first run printed is not in the list.
+	f = &fake{answers: answers{"xbps-query -X -- app": {out: "stale-1_1\n", rv: 2}, "xbps-query -R -X -- app": {out: "user-1.0_1\n"}}}
+	if got := compact(jsonOf(t, f, 0, "rdepends", "app")); got != `["user-1.0_1"]` || len(f.calls) != 2 {
+		t.Errorf("rdepends: %s, ran %q", got, f.calls)
+	}
+	f = &fake{answers: answers{"xbps-query -R -f -- app": {out: "/usr/bin/app\n/usr/bin/a -> app\n/usr/share/a b -> c\n"}}}
+	if got := compact(jsonOf(t, f, 0, "files", "-a", "app")); got != `[{"path":"/usr/bin/app"},{"path":"/usr/bin/a","target":"app"},{"path":"/usr/share/a b","target":"c"}]` {
+		t.Errorf("files: %s", got)
+	}
+	// Nothing listed is an empty list; no such package and a tool
+	// that failed give no document.
+	f = &fake{}
+	if got := compact(jsonOf(t, f, 0, "depends", "--full", "app")); got != "[]" || !reflect.DeepEqual(f.calls, []string{"xbps-query --fulldeptree -x -- app"}) {
+		t.Errorf("nothing: %s, ran %q", got, f.calls)
+	}
+	f = &fake{answers: answers{"xbps-query -f -- app": {rv: 2}, "xbps-query -R -f -- app": {out: "x\n", rv: 2}}}
+	if out, stderr, rv := slx(t, f, "--json", "files", "app"); rv != 2 || out != "" || !strings.Contains(stderr, "no package app") {
+		t.Errorf("no package: status %d, %q, %q", rv, out, stderr)
+	}
+	f = &fake{answers: answers{"xbps-query --fulldeptree -x -- app": {out: "a-1_1\n", rv: 19}}}
+	if out, _, rv := slx(t, f, "--json", "depends", "--full", "app"); rv != 19 || out != "" {
+		t.Errorf("failed: status %d, %q", rv, out)
 	}
 }

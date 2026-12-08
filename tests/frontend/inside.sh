@@ -485,6 +485,13 @@ t 0 $S depends B
 is <<'X'
 A>=1.0
 X
+t 0 "$S --json depends B | tr -d ' \n'; echo; $S --json rdepends A | tr -d ' \n'; echo; $S --json files A | tr -d ' \n'; echo; $S --json depends E"
+is <<'X'
+["A>=1.0"]
+["B-1.0_1"]
+[{"path":"/etc/a.conf"},{"path":"/usr/bin/a"},{"path":"/usr/lib/a/h1"},{"path":"/usr/lib/a/h2"},{"path":"/usr/share/a/data/x"},{"path":"/usr/share/a/old"},{"path":"/usr/bin/alink","target":"/usr/bin/a"}]
+[]
+X
 t 0 $S depends -a B
 is <<'X'
 A>=1.1
@@ -939,8 +946,8 @@ t 2 $S --json info A nothere
 is <<'X'
 slxbps: no package nothere, installed or in the repositories
 X
-t 64 $S --json depends A
-has "depends has no --json output"
+t 64 $S --json show-file A /usr/bin/a
+has "show-file has no --json output"
 
 # Packages left out of an upgrade: on hold for the run, free after it.
 # B-1.1 needs A>=1.1, so leaving out A alone cannot be done.
