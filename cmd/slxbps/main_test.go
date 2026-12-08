@@ -656,8 +656,20 @@ func TestDryRunPlan(t *testing.T) {
 	rm := "xbps-remove -r " + r + " -n -- old"
 	f = &fake{answers: answers{rm: {out: "old-1.0_1 remove noarch /repo 0 0\n"}}}
 	out, _, rv = slx(t, f, "-r", r, "-n", "remove", "old")
-	if rv != 0 || !strings.Contains(out, "old      1.0_1      1.0_1  remove  /repo\n\n1 package; 0 B to download\nNothing was changed") {
+	if rv != 0 || !strings.Contains(out, "old      1.0_1      -    remove  /repo\n\n1 package; 0 B to download\nNothing was changed") {
 		t.Errorf("remove: status %d\n%s", rv, out)
+	}
+	// What is only fetched is not installed: no word of the disk,
+	// and the action is what happens.
+	fa := &fake{}
+	slx(t, fa, "-r", r, "-n", "fetch", "-o", "/out", "new")
+	if len(fa.calls) != 1 || !strings.Contains(fa.calls[0], " -D ") {
+		t.Fatalf("fetch ran %q", fa.calls)
+	}
+	fa = &fake{answers: answers{fa.calls[0]: {out: "new-0.3_2 install x86_64 https://e.org/r 100 7\n"}}}
+	out, _, rv = slx(t, fa, "-r", r, "-n", "fetch", "-o", "/out", "new")
+	if rv != 0 || !strings.Contains(out, "new      -          0.3_2  download  https://e.org/r\n\n1 package; 7 B to download\nNothing was changed") {
+		t.Errorf("fetch: status %d\n%s", rv, out)
 	}
 	// The status is the tool's, with a plan too.
 	f = &fake{answers: answers{rm: {out: "old-1.0_1 remove noarch /repo 0 0\n", rv: 5}}}

@@ -63,8 +63,8 @@ func TestUpdate(t *testing.T) {
 	t1 := t0.Add(2 * time.Hour)
 	now := []Repo{repo("/a", &loads, "x-2_1", "y-1_1", "z-1_1"), repo("/b", &loads, "q-1_1")}
 	want := []Change{
-		{Time: t1.Truncate(time.Second), Repository: "/a", Name: "x", Pkgver: "x-2_1", Old: "x-1_1"},
-		{Time: t1.Truncate(time.Second), Repository: "/a", Name: "z", Pkgver: "z-1_1"},
+		{Time: t1, Repository: "/a", Name: "x", Pkgver: "x-2_1", Old: "x-1_1"},
+		{Time: t1, Repository: "/a", Name: "z", Pkgver: "z-1_1"},
 	}
 	if c, err := Update(r, now, t1, false); err != nil || !reflect.DeepEqual(c, want) {
 		t.Fatalf("not saved: %+v, %v", c, err)
@@ -85,7 +85,7 @@ func TestUpdate(t *testing.T) {
 	if err != nil || len(c) != 1 || c[0].Repository != "/b" || c[0].Pkgver != "w-3_1" {
 		t.Fatalf("second: %+v, %v", c, err)
 	}
-	if news, _ := News(r); len(news) != 3 || news[2].Pkgver != "w-3_1" || !news[0].Time.Equal(t1.Truncate(time.Second)) {
+	if news, _ := News(r); len(news) != 3 || news[2].Pkgver != "w-3_1" || !news[0].Time.Equal(t1) {
 		t.Fatalf("news: %+v", news)
 	}
 	// An index that cannot be read: said, the others looked at, and
@@ -106,6 +106,58 @@ func TestUpdate(t *testing.T) {
 	}
 	if c, _ := Update(r, []Repo{repo("/a", nil, "x-9_1"), repo("/b", nil, "q-2_1", "w-3_1")}, late.Add(time.Minute), true); c != nil {
 		t.Fatalf("forgotten: %+v", c)
+	}
+}
+
+// A repository has an index for each architecture: what one had is
+// not compared with another's. A null entry in the state is none.
+// News that cannot be read are not written over.
+func TestArchAndDamage(t *testing.T) {
+	r := t.TempDir()
+	t0 := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	x86, arm := repo("/a", nil, "lib-1.0_1", "onlyx86-1_1"), repo("/a", nil, "lib-1.1_1", "onlyarm-1_1")
+	x86.Arch, arm.Arch = "x86_64", "aarch64"
+	for i, look := range []Repo{x86, arm, x86, arm} {
+		if c, err := Update(r, []Repo{look}, t0.Add(time.Duration(i)*time.Minute), true); err != nil || c != nil {
+			t.Fatalf("look %d: %+v, %v", i, c, err)
+		}
+	}
+	// Two looks have two times, however near.
+	arm2 := repo("/a", nil, "lib-1.2_1", "onlyarm-1_1")
+	arm2.Arch = "aarch64"
+	c1, _ := Update(r, []Repo{arm2}, t0.Add(time.Hour), true)
+	arm3 := repo("/a", nil, "lib-1.3_1", "onlyarm-1_1")
+	arm3.Arch = "aarch64"
+	c2, _ := Update(r, []Repo{arm3}, t0.Add(time.Hour+time.Millisecond), true)
+	if len(c1) != 1 || len(c2) != 1 || c1[0].Time.Equal(c2[0].Time) {
+		t.Fatalf("two looks: %+v %+v", c1, c2)
+	}
+	if news, err := News(r); err != nil || len(news) != 2 || !news[0].Time.Equal(c1[0].Time) || !news[1].Time.Equal(c2[0].Time) {
+		t.Fatalf("news: %+v, %v", news, err)
+	}
+
+	// Damaged news stay as they are, and so does the state: the
+	// change is found again once they are read.
+	good, _ := os.ReadFile(filepath.Join(r, NewsPath))
+	bad := append(append([]byte{}, good...), "garbage\n"...)
+	os.WriteFile(filepath.Join(r, NewsPath), bad, 0o644)
+	arm4 := repo("/a", nil, "lib-1.4_1", "onlyarm-1_1")
+	arm4.Arch = "aarch64"
+	c, err := Update(r, []Repo{arm4}, t0.Add(2*time.Hour), true)
+	if err == nil || !strings.Contains(err.Error(), "line 3") || len(c) != 1 {
+		t.Fatalf("damaged: %+v, %v", c, err)
+	}
+	if now, _ := os.ReadFile(filepath.Join(r, NewsPath)); string(now) != string(bad) {
+		t.Fatalf("damaged news were written over:\n%s", now)
+	}
+	os.WriteFile(filepath.Join(r, NewsPath), good, 0o644)
+	if c, err := Update(r, []Repo{arm4}, t0.Add(3*time.Hour), true); err != nil || len(c) != 1 || c[0].Old != "lib-1.3_1" {
+		t.Fatalf("after repair: %+v, %v", c, err)
+	}
+
+	os.WriteFile(filepath.Join(r, StatePath), []byte(`{"format":1,"repositories":{"x86_64 /gone":null}}`), 0o644)
+	if c, err := Update(r, []Repo{x86}, t0.Add(4*time.Hour), true); err != nil || c != nil {
+		t.Fatalf("null entry: %+v, %v", c, err)
 	}
 }
 

@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,5 +197,65 @@ func TestStatusLocalSigned(t *testing.T) {
 	out, _, rv := slx(t, &fake{}, "-r", r, "-R", repo, "status")
 	if rv != 0 || !strings.Contains(out, repo+": 1 package, signed\n") || strings.Contains(out, "NOT ACCEPTED") {
 		t.Fatalf("status %d\n%s", rv, out)
+	}
+}
+
+// An index that cannot be read: list-newest says so once, in its own
+// words, the library's line is not shown, and nothing is said after
+// a command that fetched (the tool that fetched has said it).
+func TestListNewestBrokenIndex(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	repo := filepath.Join(t.TempDir(), "repo")
+	writeRepo(t, repo, "a-1.0_1")
+	if _, _, rv := slx(t, &fake{}, "-r", r, "-R", repo, "list-newest"); rv != 0 {
+		t.Fatalf("first: status %d", rv)
+	}
+	h := &xbps.Handle{Rootdir: r}
+	h.Init()
+	os.WriteFile(filepath.Join(repo, h.Arch()+"-repodata"), []byte("not an archive, and longer than it was before"), 0o644)
+	var seen bytes.Buffer
+	defer func(w io.Writer) { xbps.Stderr = w }(xbps.Stderr)
+	xbps.Stderr = &seen
+	_, stderr, rv := slx(t, &fake{}, "-r", r, "-R", repo, "list-newest")
+	if rv != 0 || strings.Count(stderr, "list-newest: ") != 1 || !strings.Contains(stderr, repo+": ") || seen.Len() != 0 {
+		t.Errorf("list-newest: status %d, %q, library said %q", rv, stderr, seen.String())
+	}
+	seen.Reset()
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-R", repo, "update-repo"); rv != 0 || stderr != "" || seen.Len() != 0 {
+		t.Errorf("update-repo: status %d, %q, library said %q", rv, stderr, seen.String())
+	}
+}
+
+// The index of another architecture is another index: looking at it
+// does not make news of the difference between the two.
+func TestListNewestArch(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	repo := filepath.Join(t.TempDir(), "repo")
+	writeRepo(t, repo, "a-1.0_1", "native-1_1")
+	run := func() string {
+		out, stderr, rv := slx(t, &fake{}, "-r", r, "-R", repo, "list-newest")
+		if rv != 0 || stderr != "" {
+			t.Fatalf("status %d, %q", rv, stderr)
+		}
+		return out
+	}
+	run()
+	other := "aarch64"
+	if h := (&xbps.Handle{Rootdir: r}); h.Init() == 0 && h.Arch() == other {
+		other = "x86_64"
+	}
+	t.Setenv("XBPS_TARGET_ARCH", other)
+	writeRepo(t, repo, "a-1.1_1", "foreign-1_1")
+	if _, err := os.Stat(filepath.Join(repo, other+"-repodata")); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if out := run(); !strings.HasPrefix(out, "Nothing new was noticed") {
+			t.Fatalf("the other architecture, look %d:\n%s", i, out)
+		}
+	}
+	os.Unsetenv("XBPS_TARGET_ARCH")
+	if out := run(); !strings.HasPrefix(out, "Nothing new was noticed") {
+		t.Fatalf("back:\n%s", out)
 	}
 }

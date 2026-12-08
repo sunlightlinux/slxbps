@@ -1048,7 +1048,8 @@ is <<'X'
 slxbps: A-1.1_1 is installed, which is newer than DIR/repo/A-1.0_1.noarch.xbps (A-1.0_1); --force installs the older one
 X
 t 0 $S -n install -f $d/repo/A-1.0_1.noarch.xbps
-has "A  1.1_1  1.0_1  reinstall"
+has "A  1.1_1  1.0_1  reinstall  (package file)"
+hasnot "slxbps-repo-"
 has "Nothing was changed: this was a dry run."
 t 0 $S -y install -f $d/repo/A-1.0_1.noarch.xbps
 t 0 $S list-installed

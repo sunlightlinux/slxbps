@@ -170,7 +170,8 @@ func FuzzSettings(f *testing.F) {
 // by root, and may be damaged or put there by somebody else. Whatever
 // is in them nothing panics, a look ends, the next finds nothing new
 // in a repository that did not change, and a change is written down
-// and read back.
+// and read back, or said and not written over news that cannot be
+// read.
 func FuzzRepoNews(f *testing.F) {
 	f.Add([]byte(`{"format":1,"repositories":{"/r":{"stamp":"1","seen":"2026-12-08T10:00:00Z","packages":{"a":"a-1_1"}}}}`),
 		[]byte(`{"time":"2026-12-08T10:00:00Z","repository":"/r","name":"a","pkgver":"a-1_1","old":""}`+"\n"))
@@ -194,17 +195,26 @@ func FuzzRepoNews(f *testing.F) {
 		if c, err := reponews.Update(dir, repos, now.Add(time.Minute), true); err != nil || len(c) != 0 {
 			t.Fatalf("the next look: %d new, %v", len(c), err)
 		}
-		// News that cannot be read stay so until there is something
-		// to write; then the file is this look's, and is read back.
+		// A change is found, written down and read back; where the
+		// news cannot be read it is found and said, and they are left
+		// as they are.
+		was, _ := os.ReadFile(filepath.Join(dir, reponews.NewsPath))
+		_, damaged := reponews.News(dir)
 		repos[0].Stamp = "3"
 		repos[0].Load = func() (map[string]string, error) { return map[string]string{"a": "a-3_1", "b": "b-1_1"}, nil }
 		c, err := reponews.Update(dir, repos, now.Add(time.Hour), true)
-		if err != nil || len(c) != 1 || c[0].Pkgver != "a-3_1" || c[0].Old != "a-2_1" {
+		if len(c) != 1 || c[0].Pkgver != "a-3_1" || c[0].Old != "a-2_1" {
 			t.Fatalf("a change: %+v, %v", c, err)
 		}
-		got, err := reponews.News(dir)
-		if err != nil || len(got) == 0 || got[len(got)-1] != c[0] {
-			t.Fatalf("the news it wrote: %+v, %v", got, err)
+		if damaged != nil {
+			if is, _ := os.ReadFile(filepath.Join(dir, reponews.NewsPath)); err == nil || string(is) != string(was) {
+				t.Fatalf("damaged news: %v, written over: %v", err, string(is) != string(was))
+			}
+			return
+		}
+		got, err2 := reponews.News(dir)
+		if err != nil || err2 != nil || len(got) == 0 || got[len(got)-1] != c[0] {
+			t.Fatalf("the news it wrote: %+v, %v, %v", got, err, err2)
 		}
 	})
 }

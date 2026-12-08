@@ -56,9 +56,12 @@ type Change struct {
 
 // Repo is a repository as it is now. Stamp changes when its index
 // does; Load reads the index, name to pkgver, and is called only
-// when the stamp is not the one remembered.
+// when the stamp is not the one remembered. A repository has an index
+// for each architecture, and what it had is remembered for each: Arch
+// is the one looked at.
 type Repo struct {
 	URL   string
+	Arch  string
 	Stamp string
 	Load  func() (map[string]string, error)
 }
@@ -155,8 +158,11 @@ func readState(rootdir string) (*state, error) {
 	if got.Format != format {
 		return st, fmt.Errorf("%s: format %d is not one this slxbps reads", StatePath, got.Format)
 	}
-	if got.Repositories != nil {
-		st.Repositories = got.Repositories
+	// An entry that says nothing ("null") is none.
+	for key, k := range got.Repositories {
+		if k != nil {
+			st.Repositories[key] = k
+		}
 	}
 	return st, nil
 }
@@ -206,8 +212,12 @@ func Update(rootdir string, repos []Repo, now time.Time, save bool) ([]Change, e
 	var changes []Change
 	dirty := false
 	var loadErr error
+	// The time is the look's own: what was found in one look has one
+	// time, and two looks never the same.
+	when := now.UTC()
 	for _, r := range repos {
-		k := st.Repositories[r.URL]
+		key := r.Arch + " " + r.URL
+		k := st.Repositories[key]
 		if k != nil && k.Stamp == r.Stamp {
 			// Kept from being forgotten, without a write a call.
 			if now.Sub(k.Seen) > 24*time.Hour {
@@ -222,11 +232,11 @@ func Update(rootdir string, repos []Repo, now time.Time, save bool) ([]Change, e
 		}
 		if k != nil {
 			for _, c := range Diff(k.Pkgs, pkgs) {
-				c.Time, c.Repository = now.UTC().Truncate(time.Second), r.URL
+				c.Time, c.Repository = when, r.URL
 				changes = append(changes, c)
 			}
 		}
-		st.Repositories[r.URL] = &known{Stamp: r.Stamp, Seen: now, Pkgs: pkgs}
+		st.Repositories[key] = &known{Stamp: r.Stamp, Seen: now, Pkgs: pkgs}
 		dirty = true
 	}
 	for url, k := range st.Repositories {
@@ -239,11 +249,13 @@ func Update(rootdir string, repos []Repo, now time.Time, save bool) ([]Change, e
 		return changes, loadErr
 	}
 	// The news first: were the state written and the news not, what
-	// came new would never be told.
+	// came new would never be told. News that cannot be read are not
+	// written over, and the state stays too: what is new now is found
+	// again when they can be.
 	if len(changes) > 0 {
 		news, err := News(rootdir)
 		if err != nil {
-			news = nil
+			return changes, err
 		}
 		news = append(news, changes...)
 		if len(news) > MaxNews {

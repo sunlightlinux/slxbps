@@ -623,6 +623,7 @@ func linkRepository(e *env, named [][2]string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	e.tempRepos = append(e.tempRepos, dir)
 	var links []string
 	for _, n := range named {
 		l := filepath.Join(dir, n[0])

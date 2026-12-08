@@ -1,11 +1,15 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/reponews"
@@ -42,8 +46,14 @@ func lookAtRepos(e *env, h *xbps.Handle, now time.Time, save bool) ([]reponews.C
 		}
 		repos = append(repos, reponews.Repo{
 			URL:   redactURL(uri),
+			Arch:  h.Arch(),
 			Stamp: fmt.Sprintf("%d-%d", fi.ModTime().UnixNano(), fi.Size()),
 			Load: func() (map[string]string, error) {
+				// What the library has to say of an index it cannot
+				// read was said by the tool that fetched it, or is
+				// said here as this function's error.
+				defer func(w io.Writer) { xbps.Stderr = w }(xbps.Stderr)
+				xbps.Stderr = io.Discard
 				r, rv := h.RepoOpen(uri)
 				if rv != 0 {
 					return nil, fmt.Errorf("%s", xbps.Strerror(rv))
@@ -134,18 +144,15 @@ func init() {
 				return exitFailure
 			}
 			// What is found now is shown whether or not it can be
-			// written down, which only root can.
-			now := time.Now()
-			pending, err := lookAtRepos(e, h, now, false)
-			if err != nil {
+			// written down, which only root can: that it cannot is
+			// not said. It is written also when nothing is new: a
+			// repository seen for the first time is remembered from
+			// now.
+			pending, err := lookAtRepos(e, h, time.Now(), !e.opts.has("dry-run"))
+			if err != nil && !errors.Is(err, fs.ErrPermission) && !errors.Is(err, syscall.EROFS) {
 				e.errorf("list-newest: %v", err)
 			}
 			news = append(news, pending...)
-			// Also when nothing is new: a repository seen for the
-			// first time is remembered from now.
-			if !e.opts.has("dry-run") {
-				lookAtRepos(e, h, now, true)
-			}
 			// The last times, the latest first; within one, as written.
 			var times []time.Time
 			for i := len(news) - 1; i >= 0; i-- {

@@ -56,6 +56,9 @@ type env struct {
 	stderr io.Writer
 	// locked says this command holds the lock of the root directory.
 	locked bool
+	// tempRepos are the repositories made for this run out of package
+	// files: directories that are gone when it ends.
+	tempRepos []string
 	// run runs one of the xbps-* tools and returns its exit status.
 	// A nil out means the tool writes to standard output itself.
 	run func(tool string, args []string, out io.Writer) int

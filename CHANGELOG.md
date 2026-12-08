@@ -98,7 +98,11 @@ All notable changes to slxbps are documented here. Format follows
 - A dry run (`-n`) of `install`, `upgrade`, `remove`, `autoremove`,
   `remove-orphans` and `fetch` shows what would be done as
   `list-upgrades` does, a table and the sum of what is downloaded and
-  what the disk gains or loses, in place of the tool's lines.
+  what the disk gains or loses, in place of the tool's lines. A run
+  that only downloads (`fetch`, `--download-only`) says "download" and
+  nothing of the disk; a package that goes has no new version; a
+  package file is named as such, not by the temporary repository made
+  for it.
 - `slxbps list-newest`, as eopkg has: the packages that came new to
   the repositories, or at a new version, since their indexes were
   fetched before. An index of XBPS has no dates, so slxbps remembers

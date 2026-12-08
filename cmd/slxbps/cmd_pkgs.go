@@ -42,13 +42,8 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	// A run that only downloads is not stopped for the xbps package:
 	// that status is then a download that failed, and nothing is to
 	// be installed, the xbps package least of all.
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		if a == "-D" {
-			return rv
-		}
+	if downloadOnly(args) {
+		return rv
 	}
 	// On hold, the xbps package is not updated, and XBPS does nothing
 	// else until it is.
@@ -85,6 +80,20 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	return e.run("xbps-install", args, nil)
 }
 
+// downloadOnly says whether the arguments of xbps-install have the
+// option to download and install nothing.
+func downloadOnly(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "-D" {
+			return true
+		}
+	}
+	return false
+}
+
 // runChange runs a tool that installs or removes packages. In a dry
 // run the tool prints a line a package, for a program to read; what
 // it would do is shown here as "list-upgrades" shows it, with what is
@@ -102,7 +111,7 @@ func runChange(e *env, tool string, args []string) int {
 	if len(lines) == 0 {
 		return rv
 	}
-	rows, _, sum, prv := plan(e, lines)
+	rows, _, sum, prv := plan(e, lines, downloadOnly(args))
 	if prv != exitOK {
 		return prv
 	}

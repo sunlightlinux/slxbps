@@ -367,7 +367,7 @@ func init() {
 				e.printf("Every package is up to date.\n")
 				return exitOK
 			}
-			rows, list, sum, rv := plan(e, lines)
+			rows, list, sum, rv := plan(e, lines, false)
 			if rv != exitOK {
 				return rv
 			}
@@ -604,7 +604,10 @@ func planLines(out string) (lines [][]string, rest []string) {
 
 // plan makes of such lines the rows of a table, the same as a
 // document, and the sentence that sums them up.
-func plan(e *env, lines [][]string) (rows [][]string, list []jsonUpgrade, sum string, rv int) {
+//
+// With fetchOnly the packages are downloaded and not installed: the
+// disk of the system gains nothing.
+func plan(e *env, lines [][]string, fetchOnly bool) (rows [][]string, list []jsonUpgrade, sum string, rv int) {
 	cur, _, err := e.snapshot()
 	if err != nil {
 		e.errorf("%v", err)
@@ -662,11 +665,27 @@ func plan(e *env, lines [][]string) (rows [][]string, list []jsonUpgrade, sum st
 		case "remove":
 			disk -= was
 		}
-		rows = append(rows, []string{name, old, ver, f[1], f[3]})
+		// In the table: a package that goes has no new version, one
+		// that is only fetched is not installed, and a repository
+		// made for this run of package files is no place to name.
+		action, newver, from := f[1], ver, f[3]
+		if action == "remove" {
+			newver = "-"
+		}
+		if fetchOnly && action != "hold" {
+			action = "download"
+		}
+		for _, t := range e.tempRepos {
+			if from == t {
+				from = "(package file)"
+			}
+		}
+		rows = append(rows, []string{name, old, newver, action, from})
 		list = append(list, jsonUpgrade{name, installed, ver, f[1], f[3], dsize, isize})
 	}
 	sum = plural(len(rows), "package") + "; " + size(download) + " to download"
 	switch {
+	case fetchOnly:
 	case disk > 0:
 		sum += "; " + size(disk) + " more on disk afterwards"
 	case disk < 0:
