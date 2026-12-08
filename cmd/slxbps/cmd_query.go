@@ -384,10 +384,26 @@ func init() {
 		long: "Checks the packages named, or all of them: that their files are there\n" +
 			"with the contents the package had, that their dependencies are installed,\n" +
 			"that their alternatives point where they should. Says nothing when all\n" +
-			"is well.",
+			"is well.\n" +
+			"\n" +
+			"With --conf-files it lists instead the configuration files that are not\n" +
+			"as their package brought them: changed, or missing. That is no fault:\n" +
+			"XBPS keeps a changed configuration file through upgrades. It is what\n" +
+			"was configured on this system, and the packages \"repack\" refuses.",
 		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE...",
+		flags: []flag{
+			{"conf-files", 0, "", "List the configuration files changed since they were installed"},
+		},
+		json: true,
 		max:  -1,
 		run: func(e *env, pkgs []string) int {
+			if e.opts.has("conf-files") {
+				return checkConfFiles(e, pkgs)
+			}
+			if e.opts.has("json") {
+				e.errorf("check: --json is for --conf-files")
+				return exitUsage
+			}
 			if len(pkgs) == 0 {
 				return e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", "-a"), nil)
 			}

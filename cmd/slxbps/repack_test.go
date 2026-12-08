@@ -257,3 +257,38 @@ func TestRemoveAndInstallRepack(t *testing.T) {
 		t.Errorf("ran %q\nwant %q", f.calls, want)
 	}
 }
+
+// check --conf-files: the configuration files that are not as the
+// package has them, and nothing of the other files.
+func TestCheckConfFiles(t *testing.T) {
+	r := installedPkg(t, nil)
+	f := &fake{}
+	out, _, rv := slx(t, f, "-r", r, "check", "--conf-files")
+	if rv != 0 || out != "Every configuration file is as its package has it.\n" || len(f.calls) != 0 {
+		t.Fatalf("status %d, ran %q: %q", rv, f.calls, out)
+	}
+	os.WriteFile(filepath.Join(r, "etc/p.conf"), []byte("a=2\n"), 0o644)
+	os.WriteFile(filepath.Join(r, "usr/bin/p"), []byte("other\n"), 0o644)
+	out, _, rv = slx(t, &fake{}, "-r", r, "check", "--conf-files", "p")
+	if rv != 0 || out != "FILE         PACKAGE  STATE\n/etc/p.conf  p        changed\n" {
+		t.Fatalf("status %d: %q", rv, out)
+	}
+	os.Remove(filepath.Join(r, "etc/p.conf"))
+	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "check", "--conf-files"))
+	if got != `[{"file":"/etc/p.conf","package":"p","pkgver":"p-1.0_1","state":"missing"}]` {
+		t.Fatalf("%s", got)
+	}
+	for _, c := range []struct {
+		line string
+		rv   int
+		msg  string
+	}{
+		{"check --conf-files nothere", 2, "nothere is not installed"},
+		{"--json check", exitUsage, "--json is for --conf-files"},
+	} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...); rv != c.rv || !strings.Contains(stderr, c.msg) || len(f.calls) != 0 {
+			t.Errorf("%s: status %d, ran %q: %q", c.line, rv, f.calls, stderr)
+		}
+	}
+}

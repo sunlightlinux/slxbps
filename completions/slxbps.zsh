@@ -132,7 +132,11 @@ _slxbps() {
 			_arguments $global \
 				'(-o --output)'{-o,--output}'[directory for the packages]:directory:_files -/' \
 				'*:package:' ;;
-		hold|unhold|check|repolock|repounlock)
+		check)
+			_arguments $global \
+				'--conf-files[list the configuration files changed since they were installed]' \
+				'*:package:_slxbps_installed' ;;
+		hold|unhold|repolock|repounlock)
 			_arguments $global '*:package:_slxbps_installed' ;;
 		install|it)
 			_arguments $global \

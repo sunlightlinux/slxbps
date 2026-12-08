@@ -1137,10 +1137,19 @@ t 1 $S repack P
 is <<'X'
 slxbps: P: not repacked: /etc/p.conf: the configuration file was changed since the installation
 X
+t 0 $S check --conf-files
+is <<'X'
+FILE  PACKAGE  STATE
+/etc/p.conf  P  changed
+X
 echo "a=1" >root/etc/p.conf; echo three >root/usr/bin/p
 t 1 $S repack P
 is <<'X'
 slxbps: P: not repacked: /usr/bin/p: is not the file that was installed
+X
+t 0 $S check --conf-files
+is <<'X'
+Every configuration file is as its package has it.
 X
 t 0 "ls -A $d/root/var/db/slxbps/files | wc -l"
 is <<'X'

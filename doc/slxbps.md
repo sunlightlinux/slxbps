@@ -80,7 +80,7 @@ $ slxbps --json status | jq .upgrades
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
-| `check` | `check` | `xbps-pkgdb -a`, or the packages named |
+| `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`) |
 | — | `repack` | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--set PACKAGE` runs `-s` |
@@ -169,6 +169,7 @@ removed once released; new ones may be added.
 | `list-upgrades` | list of `{name, installed, new, action, repository}`; `installed` is empty for a package that would be installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
+| `check --conf-files` | list of `{file, package, pkgver, state}`, `state` being `changed`, `missing` or `unreadable` |
 | `history --since N` | `{installed, upgraded, downgraded, removed, marked}`: what changed between the state after operation N and now |
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `removed`, `marked` of `{name, old, new}` |
@@ -326,6 +327,10 @@ given to `upgrade`, `install`, `remove`, `autoremove` or
 `remove-orphans` does that for every version the operation is about to
 replace or remove and that has no kept file and no signed package in
 the cache. Going back then works whatever the repositories have.
+
+`slxbps check --conf-files` lists the configuration files that differ
+from their packages, which is to say the packages that cannot be
+repacked.
 
 A package is repacked only when it is provably the one installed:
 the list of its files must have the hash the package database
