@@ -85,7 +85,7 @@ _slxbps() {
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps' ;;
 		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date' ;;
 		list-upgrades|lu) opts='-S --sync' ;;
-		search|sr) opts='-i --installed -e --regex -p --property' ;;
+		search|sr) opts='--name -i --installed -e --regex -p --property' ;;
 		search-file|sf) opts='-a --available' ;;
 		add-repo|ar) opts='-p --priority' ;;
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack' ;;

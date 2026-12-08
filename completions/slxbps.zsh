@@ -207,6 +207,7 @@ _slxbps() {
 				'(-i --installed)'{-i,--installed}'[search the installed packages]' \
 				'(-e --regex)'{-e,--regex}'[the pattern is an extended regular expression]' \
 				'(-p --property)'{-p,--property}'[search this property instead]:property:' \
+				'--name[only the packages that have the text in their name or version]' \
 				'1:pattern:' ;;
 		search-file|sf)
 			_arguments $global \

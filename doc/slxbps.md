@@ -70,7 +70,7 @@ $ slxbps --json status | jq .upgrades
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
 | `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
-| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property |
+| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property, `--name` not in the descriptions (eopkg: `--name`) |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories |
 | `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only |
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`) |

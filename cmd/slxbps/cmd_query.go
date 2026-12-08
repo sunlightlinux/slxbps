@@ -76,15 +76,21 @@ func init() {
 			"installed packages are searched. The pattern is a piece of text, a shell\n" +
 			"pattern, or with --regex an extended regular expression. --property\n" +
 			"searches one property of the packages in place of name and description,\n" +
-			"and prints its value: \"search -p maintainer @example.org\".",
+			"and prints its value: \"search -p maintainer @example.org\". --name leaves\n" +
+			"out the packages that have the text in their description only.",
 		runs: "xbps-query -Rs PATTERN [--regex] [-p PROPERTY]",
 		flags: []flag{
 			{"installed", 'i', "", "Search the installed packages, not the repositories"},
 			{"regex", 'e', "", "The pattern is an extended regular expression"},
 			{"property", 'p', "PROPERTY", "Search this property instead (run_depends, maintainer, license, ...)"},
+			{"name", 0, "", "Only the packages that have the text in their name or version"},
 		},
 		min: 1, max: 1,
 		run: func(e *env, a []string) int {
+			if e.opts.has("name") && (e.opts.has("regex") || e.opts.has("property")) {
+				e.errorf("search: --name takes a piece of text: not with --regex or --property")
+				return exitUsage
+			}
 			mode := []string{"-Rs"}
 			if e.opts.has("installed") {
 				mode[0] = "-s"
@@ -94,7 +100,22 @@ func init() {
 				mode = append(mode, "--property="+e.opts.last("property", ""))
 			}
 			// The pattern after "--": it may begin with a dash.
-			return e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", a[0])...), nil)
+			args := e.toolArgs("xbps-query", append(mode, "--", a[0])...)
+			if !e.opts.has("name") {
+				return e.run("xbps-query", args, nil)
+			}
+			// The tool looks in the descriptions too, and for a short
+			// word most of what it finds is there. Its lines are
+			// "[*] pkgver description": those whose pkgver has the
+			// text stay, letters compared as the tool compares them.
+			out, rv := e.capture("xbps-query", args)
+			want := strings.ToLower(a[0])
+			for _, l := range strings.SplitAfter(out, "\n") {
+				if f := strings.Fields(l); len(f) >= 2 && strings.Contains(strings.ToLower(f[1]), want) {
+					e.printf("%s", l)
+				}
+			}
+			return rv
 		},
 	}, &command{
 		name: "search-file", alias: "sf", group: "Queries", operand: "PATH|PATTERN",

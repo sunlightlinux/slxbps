@@ -752,6 +752,16 @@ has "A-1.0_1: /usr/bin/a (regular file)"
 t 0 $S search A
 has "[-] A-1.1_1"
 has "[-] C-1.0_1"
+# In the names only: the others had it in "test package".
+t 0 "$S search A | wc -l; $S search --name A"
+is <<'X'
+20
+[-] A-1.1_1  test package
+[-] ALT1-1.0_1  test package
+[-] ALT2-1.0_1  test package
+[-] FAIL-1.0_1  test package
+[-] PREFAIL-1.0_1 test package
+X
 t 0 $S list-pending
 is <<'X'
 No package is pending.

@@ -593,6 +593,13 @@ The pattern is an extended regular expression.
 Search this property of the packages in place of name and description, and
 print its value:
 .Ql search -p maintainer @example.org .
+.It Fl -name
+Only the packages that have the text in their name or version: those that
+have it in the description alone are left out.
+Not with
+.Fl -regex
+or
+.Fl -property .
 .El
 .Pp
 Runs

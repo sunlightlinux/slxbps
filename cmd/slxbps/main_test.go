@@ -548,3 +548,38 @@ func TestHelpFits(t *testing.T) {
 		}
 	}
 }
+
+// search --name: of what the tool found, the packages that have the
+// text in their name or version.
+func TestSearchName(t *testing.T) {
+	found := "[*] git-2.45_1        Fast version control\n" +
+		"[-] tig-2.5_1         Text interface for Git\n" +
+		"[-] LibGit2-1.7_1     The Git linkable library\n" +
+		"[-] cgit-1.2_3        A web interface\n" +
+		"[-] other-1_1         a digit counter\n"
+	f := &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{"xbps-query --repository=/r -Rs -- GIT": {out: found}}}
+	out, _, rv := slx(t, f, "-R", "/r", "search", "--name", "GIT")
+	want := "[*] git-2.45_1        Fast version control\n" +
+		"[-] LibGit2-1.7_1     The Git linkable library\n" +
+		"[-] cgit-1.2_3        A web interface\n"
+	if rv != 0 || out != want || !reflect.DeepEqual(f.calls, []string{"xbps-query --repository=/r -Rs -- GIT"}) {
+		t.Errorf("status %d, ran %q\n%s", rv, f.calls, out)
+	}
+	// The tool's status is the command's.
+	f = &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{"xbps-query -s -- zzz": {out: found, rv: 2}}}
+	if _, _, rv := slx(t, f, "search", "-i", "--name", "zzz"); rv != 2 || !reflect.DeepEqual(f.calls, []string{"xbps-query -s -- zzz"}) {
+		t.Errorf("status %d, ran %q", rv, f.calls)
+	}
+	for _, with := range []string{"--regex", "--property=license"} {
+		f = &fake{}
+		if _, stderr, rv := slx(t, f, "search", "--name", with, "git"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "not with --regex or --property") {
+			t.Errorf("%s: status %d, ran %q, %q", with, rv, f.calls, stderr)
+		}
+	}
+}
