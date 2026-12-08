@@ -362,7 +362,8 @@ func TestUsageErrors(t *testing.T) {
 		{"list", "Did you mean one of: list-available, list-installed, list-keys, list-newest, list-pending, list-repo, list-upgrades?"},
 		{"install", "install: missing argument: PACKAGE..."},
 		{"rmo foo", "remove-orphans takes no arguments"},
-		{"search a b", "search: too many arguments"},
+		{"search -p license a b", "search: --property takes one pattern"},
+		{"search --name a b*", "nor a pattern"},
 		{"install --frob x", "install: unknown option --frob"},
 		{"--frob install x", "unknown option --frob"},
 		{"info -f -x foo", "only one of --files, --deps, --revdeps and --property"},
@@ -629,6 +630,46 @@ func TestSearchName(t *testing.T) {
 		if _, stderr, rv := slx(t, f, "search", "--name", pattern); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "nor a pattern") {
 			t.Errorf("%s: status %d, ran %q, %q", pattern, rv, f.calls, stderr)
 		}
+	}
+}
+
+// Several patterns list what each of them finds, the tool asked as
+// for each alone, in the order of the first answer.
+func TestSearchEach(t *testing.T) {
+	type answers = map[string]struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: answers{
+		"xbps-query -Rs -- font": {out: "[-] font-mono-1_1         A mono font\n[*] font-sans-2_1         A sans font\n[-] fontconfig-2.15_1      Fonts, configured\n"},
+		"xbps-query -Rs -- MONO": {out: "[-] monodevelop-8_1   An IDE\n[-] font-mono-1_1     A mono font\n[*] fontconfig-2.15_1 Mono and others\n"},
+	}}
+	out, _, rv := slx(t, f, "search", "font", "MONO")
+	want := "[-] font-mono-1_1     A mono font\n" +
+		"[-] fontconfig-2.15_1 Fonts, configured\n"
+	if rv != 0 || out != want || !reflect.DeepEqual(f.calls, []string{"xbps-query -Rs -- font", "xbps-query -Rs -- MONO"}) {
+		t.Errorf("status %d, ran %q\n%s", rv, f.calls, out)
+	}
+	if got := compact(jsonOf(t, f, 0, "search", "font", "MONO")); got != `[{"description":"A mono font","installed":false,"name":"font-mono","pkgver":"font-mono-1_1","version":"1_1"},{"description":"Fonts, configured","installed":false,"name":"fontconfig","pkgver":"fontconfig-2.15_1","version":"2.15_1"}]` {
+		t.Errorf("--json: %s", got)
+	}
+	// --name keeps of each answer what has the text in its name.
+	out, _, rv = slx(t, f, "search", "--name", "font", "MONO")
+	if rv != 0 || out != "[-] font-mono-1_1 A mono font\n" {
+		t.Errorf("--name: status %d\n%s", rv, out)
+	}
+	// Nothing in common: nothing, and no failure; an answer that
+	// failed is the command's status.
+	out, _, rv = slx(t, f, "search", "font", "zzz")
+	if rv != 0 || out != "" {
+		t.Errorf("nothing in common: status %d\n%s", rv, out)
+	}
+	if got := compact(jsonOf(t, f, 0, "search", "font", "zzz")); got != "[]" {
+		t.Errorf("nothing, --json: %s", got)
+	}
+	f = &fake{answers: answers{"xbps-query -s -- b": {rv: 2}}}
+	if _, _, rv := slx(t, f, "search", "-i", "a", "b", "c"); rv != 2 || len(f.calls) != 2 {
+		t.Errorf("failed answer: status %d, ran %q", rv, f.calls)
 	}
 }
 

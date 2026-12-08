@@ -61,7 +61,7 @@ func upgrades(e *env) ([][]string, int) {
 
 func init() {
 	register(&command{
-		name: "search", alias: "sr", group: "Queries", operand: "PATTERN",
+		name: "search", alias: "sr", group: "Queries", operand: "PATTERN...",
 		summary: "Search packages by name and description",
 		long: "Lists the packages of the repositories whose name or description has the\n" +
 			"pattern; \"[*]\" marks the installed ones. With --installed only the\n" +
@@ -70,8 +70,11 @@ func init() {
 			"searches one property of the packages in place of name and description,\n" +
 			"and prints its value: \"search -p maintainer @example.org\". --name takes a\n" +
 			"piece of text and lists the packages that have it in their name or\n" +
-			"version, not those found by their description or by what they provide.",
-		runs: "xbps-query -Rs PATTERN [--regex] [-p PROPERTY]",
+			"version, not those found by their description or by what they provide.\n" +
+			"\n" +
+			"With several patterns, as with eopkg, only the packages that each of them\n" +
+			"finds are listed: \"search font mono\". Each is looked for as alone.",
+		runs: "xbps-query -Rs PATTERN [--regex] [-p PROPERTY], once a pattern",
 		flags: []flag{
 			{"installed", 'i', "", "Search the installed packages, not the repositories"},
 			{"regex", 'e', "", "The pattern is an extended regular expression"},
@@ -79,13 +82,19 @@ func init() {
 			{"name", 0, "", "Only the packages that have the text in their name or version"},
 		},
 		json: true,
-		min:  1, max: 1,
+		min:  1, max: -1,
 		run: func(e *env, a []string) int {
 			// The tool also finds a package by a pattern its name and
 			// version match ("foo>=1.0", "fo*"): the text is not in the
 			// name then, and --name would leave out what was found.
-			if e.opts.has("name") && (e.opts.has("regex") || e.opts.has("property") || strings.ContainsAny(a[0], "*?[]<>")) {
-				e.errorf("search: --name takes a piece of text: not with --regex or --property, nor a pattern")
+			for _, p := range a {
+				if e.opts.has("name") && (e.opts.has("regex") || e.opts.has("property") || strings.ContainsAny(p, "*?[]<>")) {
+					e.errorf("search: --name takes a piece of text: not with --regex or --property, nor a pattern")
+					return exitUsage
+				}
+			}
+			if len(a) > 1 && e.opts.has("property") {
+				e.errorf("search: --property takes one pattern")
 				return exitUsage
 			}
 			if e.opts.has("json") && e.opts.has("property") {
@@ -99,6 +108,9 @@ func init() {
 			mode = passSwitches(e, mode, "regex", "--regex")
 			if e.opts.has("property") {
 				mode = append(mode, "--property="+e.opts.last("property", ""))
+			}
+			if len(a) > 1 {
+				return searchEach(e, mode, a)
 			}
 			// The pattern after "--": it may begin with a dash.
 			args := e.toolArgs("xbps-query", append(mode, "--", a[0])...)
@@ -824,4 +836,54 @@ func installedSubset(e *env, mode string) ([]jsonPkg, int) {
 		}
 	}
 	return list, exitOK
+}
+
+// searchEach is search with several patterns: the tool is asked
+// once for each, as it would be for that pattern alone, and the
+// packages every answer has are listed, in the order of the first,
+// as the tool lists them: "[*] pkgver description", the versions
+// padded to the longest. --name keeps of each answer the packages
+// whose name or version has the text.
+func searchEach(e *env, mode, patterns []string) int {
+	var kept []jsonFound
+	for i, p := range patterns {
+		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", append(append([]string{}, mode...), "--", p)...))
+		if rv != 0 {
+			return rv
+		}
+		found := map[string]bool{}
+		for _, f := range parseFound(out) {
+			if !e.opts.has("name") || strings.Contains(strings.ToLower(f.Pkgver), strings.ToLower(p)) {
+				found[f.Pkgver] = true
+				if i == 0 {
+					kept = append(kept, f)
+				}
+			}
+		}
+		k := kept[:0]
+		for _, f := range kept {
+			if found[f.Pkgver] {
+				k = append(k, f)
+			}
+		}
+		kept = k
+	}
+	if kept == nil {
+		kept = []jsonFound{}
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(kept)
+	}
+	align := 0
+	for _, f := range kept {
+		align = max(align, len(f.Pkgver))
+	}
+	for _, f := range kept {
+		mark := "-"
+		if f.Installed {
+			mark = "*"
+		}
+		e.printf("[%s] %-*s %s\n", mark, align, f.Pkgver, f.Description)
+	}
+	return exitOK
 }

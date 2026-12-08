@@ -1777,6 +1777,14 @@ Removed 1 file left beside configuration files.
 0
 X
 
+# search with several patterns: what each of them finds.
+t 0 "$S -R $d/pg search pg 1.1; $S -R $d/pg search PURGED zzz; echo ---; $S -R $d/pg --json search pg PURGED | grep pkgver"
+is <<'X'
+[-] PG-1.1_1 purged
+---
+    "pkgver": "PG-1.1_1",
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

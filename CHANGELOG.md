@@ -13,6 +13,8 @@ All notable changes to slxbps are documented here. Format follows
   tool's `-f`), and so do the files `<file>.new-<version>` XBPS left
   beside them at upgrades, which belong to no package and which nothing
   removed. `-n` names them.
+- `slxbps search` takes several patterns, as eopkg's does: the
+  packages each of them finds, each looked for as it would be alone.
 - `slxbps`, a command in front of the tools, with the subcommands and
   short names of Solus's eopkg (`slxbps install`, `it`, `upgrade`,
   `up`, `list-upgrades`, `lu`, ...): 38 commands, each naming the xbps

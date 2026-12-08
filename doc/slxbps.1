@@ -661,7 +661,7 @@ after
 with
 .Fl -sync :
 a dry run fetches no index.
-.It Cm search , Cm sr Ar PATTERN
+.It Cm search , Cm sr Ar PATTERN...
 List the packages of the repositories whose name or description has the
 pattern;
 .Ql [*]
@@ -672,6 +672,10 @@ only the installed packages are searched.
 The pattern is a piece of text, a shell pattern, or with
 .Fl -regex
 an extended regular expression.
+With several patterns only the packages that each of them finds are
+listed:
+.Ql search font mono .
+Each is looked for as it would be alone.
 .Bl -tag -width Ds
 .It Fl i , Fl -installed
 Search the installed packages, not the repositories.
