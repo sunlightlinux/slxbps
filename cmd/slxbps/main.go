@@ -1,0 +1,279 @@
+// slxbps is one command over the tools of XBPS, with subcommands in the
+// manner of eopkg, and with what XBPS does not have: a history of the
+// operations with a way back, and commands for the repositories of
+// xbps.d.
+//
+// It is not a port of anything, and it is the one place where slxbps
+// has an interface of its own. The xbps-* tools stay what the C ones
+// are; this command runs them for everything they can do, with the
+// options it was given, so that an operation done through it is the
+// operation xbps-install or xbps-remove would have done. The tools are
+// taken from the directory this command is in, then from PATH: the C
+// tools serve as well.
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+// Exit statuses of slxbps itself. A tool's own status, an errno for
+// most failures, is passed on as it is.
+const (
+	exitOK      = 0
+	exitFailure = 1
+	exitUsage   = 64 // EX_USAGE: no errno of the tools is that high
+)
+
+var globalFlags = []flag{
+	{"rootdir", 'r', "DIR", "Work on the system under DIR"},
+	{"config", 'C', "DIR", "Configuration directory instead of <rootdir>/etc/xbps.d"},
+	{"cachedir", 'c', "DIR", "Package cache instead of <rootdir>/var/cache/xbps"},
+	{"repository", 'R', "URL", "Use this repository before the configured ones; may be repeated"},
+	{"yes", 'y', "", "Assume yes for every question"},
+	{"dry-run", 'n', "", "Show what would be done and do nothing"},
+	{"no-history", 0, "", "Do not record this operation in the history"},
+	{"verbose", 'v', "", "Verbose messages"},
+	{"debug", 'd', "", "Debug messages on standard error"},
+	{"help", 'h', "", "Show help, for a command when one is named"},
+	{"version", 'V', "", "Show the version"},
+}
+
+// env is what a command works with.
+type env struct {
+	opts   options
+	argv   []string // the command line, for the history
+	stdin  io.Reader
+	stdout io.Writer
+	stderr io.Writer
+	// run runs one of the xbps-* tools and returns its exit status.
+	// A nil out means the tool writes to standard output itself.
+	run func(tool string, args []string, out io.Writer) int
+}
+
+func (e *env) errorf(format string, a ...any) {
+	fmt.Fprintf(e.stderr, "slxbps: "+format+"\n", a...)
+}
+
+func (e *env) printf(format string, a ...any) {
+	fmt.Fprintf(e.stdout, format, a...)
+}
+
+// command is one subcommand.
+type command struct {
+	name    string
+	alias   string
+	group   string
+	operand string // operands, for the usage line
+	summary string
+	long    string
+	// runs names the tool invocation behind the command, for the help.
+	runs  string
+	flags []flag
+	// min and max bound the number of operands; max < 0 is no bound.
+	min, max int
+	run      func(e *env, args []string) int
+}
+
+var groups = []string{"Packages", "Queries", "Repositories", "History", "Maintenance"}
+
+// commands is filled by the init functions of the cmd_*.go files.
+var commands []*command
+
+func register(c ...*command) { commands = append(commands, c...) }
+
+func lookup(name string) *command {
+	for _, c := range commands {
+		if c.name == name || (c.alias != "" && c.alias == name) {
+			return c
+		}
+	}
+	return nil
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, "Usage: slxbps [OPTIONS] COMMAND [ARGUMENTS]\n")
+	for _, g := range groups {
+		fmt.Fprintf(w, "\n%s:\n", g)
+		var list []*command
+		for _, c := range commands {
+			if c.group == g {
+				list = append(list, c)
+			}
+		}
+		sort.Slice(list, func(i, j int) bool { return list[i].name < list[j].name })
+		for _, c := range list {
+			name := c.name
+			if c.alias != "" {
+				name += " (" + c.alias + ")"
+			}
+			fmt.Fprintf(w, "  %-24s %s\n", name, c.summary)
+		}
+	}
+	fmt.Fprintf(w, "\nOptions, before or after the command:\n%s", flagHelp(globalFlags))
+	fmt.Fprint(w, "\n\"slxbps help COMMAND\" describes a command and names the xbps tool behind it.\n")
+}
+
+func commandHelp(w io.Writer, c *command) {
+	fmt.Fprintf(w, "Usage: slxbps %s", c.name)
+	if len(c.flags) > 0 {
+		fmt.Fprint(w, " [OPTIONS]")
+	}
+	if c.operand != "" {
+		fmt.Fprintf(w, " %s", c.operand)
+	}
+	fmt.Fprintln(w)
+	if c.alias != "" {
+		fmt.Fprintf(w, "Short name: %s\n", c.alias)
+	}
+	fmt.Fprintf(w, "\n%s\n", c.long)
+	if len(c.flags) > 0 {
+		fmt.Fprintf(w, "\nOptions:\n%s", flagHelp(c.flags))
+	}
+	if c.runs != "" {
+		fmt.Fprintf(w, "\nRuns: %s\n", c.runs)
+	}
+}
+
+func version(w io.Writer) {
+	fmt.Fprintf(w, "slxbps %s\n%s\n", xbps.Revision, xbps.Relver())
+}
+
+// dispatch is main without the process: it reads the command line and
+// runs the command.
+func dispatch(e *env, args []string) int {
+	e.argv = append([]string{"slxbps"}, args...)
+	e.opts = options{}
+	_, rest, err := parse(args, globalFlags, e.opts, true)
+	if err != nil {
+		e.errorf("%v", err)
+		fmt.Fprint(e.stderr, "Try \"slxbps help\".\n")
+		return exitUsage
+	}
+	if e.opts.has("version") {
+		version(e.stdout)
+		return exitOK
+	}
+	if len(rest) == 0 {
+		if e.opts.has("help") {
+			usage(e.stdout)
+			return exitOK
+		}
+		usage(e.stderr)
+		return exitUsage
+	}
+	c := lookup(rest[0])
+	if c == nil {
+		e.errorf("unknown command %q", rest[0])
+		switch s := suggest(rest[0]); len(s) {
+		case 0:
+		case 1:
+			fmt.Fprintf(e.stderr, "Did you mean %q?\n", s[0])
+		default:
+			fmt.Fprintf(e.stderr, "Did you mean one of: %s?\n", strings.Join(s, ", "))
+		}
+		fmt.Fprint(e.stderr, "Try \"slxbps help\".\n")
+		return exitUsage
+	}
+	flags := append(append([]flag{}, globalFlags...), c.flags...)
+	operands, _, err := parse(rest[1:], flags, e.opts, false)
+	if err != nil {
+		e.errorf("%s: %v", c.name, err)
+		fmt.Fprintf(e.stderr, "Try \"slxbps help %s\".\n", c.name)
+		return exitUsage
+	}
+	if e.opts.has("help") {
+		commandHelp(e.stdout, c)
+		return exitOK
+	}
+	if e.opts.has("version") {
+		version(e.stdout)
+		return exitOK
+	}
+	if len(operands) < c.min || (c.max >= 0 && len(operands) > c.max) {
+		switch {
+		case c.max == 0:
+			e.errorf("%s takes no arguments", c.name)
+		case len(operands) < c.min:
+			e.errorf("%s: missing argument: %s", c.name, c.operand)
+		default:
+			e.errorf("%s: too many arguments", c.name)
+		}
+		fmt.Fprintf(e.stderr, "Try \"slxbps help %s\".\n", c.name)
+		return exitUsage
+	}
+	return c.run(e, operands)
+}
+
+// suggest returns the commands s may have been meant for: those whose
+// name s begins, or else the one a letter or two away.
+func suggest(s string) []string {
+	var begun []string
+	best, bestDist := "", 3
+	for _, c := range commands {
+		if len(s) >= 2 && strings.HasPrefix(c.name, s) {
+			begun = append(begun, c.name)
+		}
+		if d := distance(s, c.name); d < bestDist {
+			best, bestDist = c.name, d
+		}
+	}
+	sort.Strings(begun)
+	if len(begun) == 0 && best != "" {
+		return []string{best}
+	}
+	return begun
+}
+
+// distance is the edit distance between two short words.
+func distance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
+}
+
+func init() {
+	register(&command{
+		name: "help", alias: "?", group: "Maintenance", operand: "[COMMAND]",
+		summary: "Describe the commands, or one of them",
+		long:    "Without an argument, lists the commands. With one, describes that command,\nits options and the xbps tool it runs.",
+		max:     1,
+		run: func(e *env, args []string) int {
+			if len(args) == 0 {
+				usage(e.stdout)
+				return exitOK
+			}
+			c := lookup(args[0])
+			if c == nil {
+				e.errorf("unknown command %q", args[0])
+				return exitUsage
+			}
+			commandHelp(e.stdout, c)
+			return exitOK
+		},
+	})
+}
+
+func main() {
+	e := &env{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, run: runTool}
+	os.Exit(dispatch(e, os.Args[1:]))
+}

@@ -63,6 +63,33 @@ can propose a key. What makes a key trusted is the user:
 `TestTrustChainOverHTTP` in `pkg/xbps` runs this end to end, including
 the change of key.
 
+### The slxbps command
+
+`slxbps` verifies nothing and unpacks nothing itself: it runs the
+tools. Three things are its own.
+
+- **The history** (`<rootdir>/var/db/slxbps/history`) is written by
+  root and trusted as the package database is. An entry is still
+  validated when read, since what it says becomes arguments of
+  `xbps-install` and `xbps-remove`: every package name must be the name
+  of its version string, and names are passed after `--`.
+- **Going back** installs old versions. From a repository that is the
+  usual installation, with the usual verification. From the cache, a
+  package is used only when its `.sig2` verifies with the stored key of
+  a configured repository (`Repo.VerifyFileSignature`); it is then
+  installed through a temporary local repository, made in a directory
+  that only the user running it can write to. `--unverified` skips the check and says so in
+  its name. Somebody who can write to the cache directory between the
+  check and the installation is root already.
+  An old version is an old version: going back can reinstall a package
+  with a vulnerability that an update had fixed. Nothing warns of that.
+- **Repository files**: a name becomes part of a file name and a URL a
+  line of configuration. Names are letters, digits, `.`, `_`, `+`, `-`,
+  starting with a letter or a digit; a URL is `http://`, `https://`, `ftp://`
+  or an absolute path, without blanks or control characters, so it
+  cannot carry a second configuration line. Files of
+  `/usr/share/xbps.d` are never written.
+
 ### Scripts
 
 `xbps-reconfigure` runs the INSTALL script of a package, with the

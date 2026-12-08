@@ -6,6 +6,24 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+- `slxbps`, a command in front of the tools, with the subcommands and
+  short names of Solus's eopkg (`slxbps install`, `it`, `upgrade`,
+  `up`, `list-upgrades`, `lu`, ...): 31 commands, each naming the xbps
+  tool it runs in its help. It works over the C tools as well. The
+  `xbps-*` tools themselves are unchanged. See doc/slxbps.md.
+- `slxbps history`: a record of the operations that changed the
+  packages, changes made outside slxbps included, and `--takeback N`
+  to bring the packages back to the state after an operation. Old
+  versions come from the repositories or from the package cache, there
+  only with a signature that verifies.
+- `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
+  `repo-priority`, `list-repo`: repositories by name, kept as files of
+  `xbps.d` that XBPS reads as before; files a package owns are
+  overridden, not edited.
+- `tests/frontend`: the command tried in the Void container over both
+  sets of tools.
+
 ## [1.49.0] - 2026-12-08
 
 The first release: all 16 tools of XBPS 0.60.7. `xbps-uhelper -V`

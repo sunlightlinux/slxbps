@@ -12,3 +12,14 @@ needs from the ones before it.
 | 5 | builder side: `xbps-create`, `xbps-rindex`, `xbps-checkvers`, `xbps-dgraph`, `xbps-fbulk` | done |
 | 6 | `xbps-uchroot`, `xbps-uunshare` | done |
 | 7 | upstream's ATF/kyua suite run against the Go binaries; xbps-src building packages with them | done: the 295 tests end the same way with all 16 tools the Go ones; `xbps-src` builds `zlib`, `which` and `ncurses` (10 packages) with the Go tools in place of the C ones on the host and inside the masterdir, through `xbps-uunshare` and through the setuid `xbps-uchroot`, natively and cross for aarch64, and the packages are the ones the C tools give, member for member (`tests/real/src.sh`) |
+
+## After the port
+
+The seven phases are XBPS as it is. What slxbps adds is kept out of the
+`xbps-*` tools, in the `slxbps` command ([slxbps.md](slxbps.md)).
+
+| Addition | State |
+|----------|-------|
+| `slxbps`: one front end with eopkg's subcommands, running the tools | done: 31 commands, over the Go tools and the C ones |
+| history of operations, `--takeback` to an earlier state | done: versions from the repositories or, signature verified, from the cache |
+| repositories by name: add, remove, enable, disable, priority | done: files of `xbps.d`, system files overridden and not edited |

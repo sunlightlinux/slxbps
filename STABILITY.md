@@ -37,6 +37,15 @@ XBPS, and what it promises is that they stay the ones XBPS has.
 - **The version follows upstream's.** `xbps-uhelper -V` reports the
   XBPS version being implemented, because `xbps-src` and scripts parse
   it; the slxbps revision is in the `GIT:` field.
+- **The `slxbps` command is the exception, and is slxbps's own.** It is
+  not part of XBPS and is compared with nothing. Its commands, options
+  and exit statuses ([doc/slxbps.md](doc/slxbps.md)) are new and may
+  still change between releases, each change in the CHANGELOG; what it
+  prints for people (tables, messages) is not an interface. Two things
+  about it are commitments: it changes the system only through the
+  `xbps-*` tools and through files of `xbps.d` that XBPS reads as
+  configuration, so the C tools go on working beside it; and the
+  history under `var/db/slxbps` is read by every later release.
 - **The Go packages under `pkg/` are not a public API.** Import them at
   your own risk; they change with the port.
 

@@ -1,0 +1,205 @@
+package history
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+)
+
+func state(pkgs ...string) State {
+	st := State{}
+	for _, p := range pkgs {
+		auto := strings.HasSuffix(p, "+auto")
+		hold := strings.HasSuffix(p, "+hold")
+		p = strings.TrimSuffix(strings.TrimSuffix(p, "+auto"), "+hold")
+		name := p[:strings.LastIndexByte(p, '-')]
+		st[name] = Pkg{Pkgver: p, State: "installed", Auto: auto, Hold: hold}
+	}
+	return st
+}
+
+func TestFromPkgdb(t *testing.T) {
+	db, err := plist.InternalizeDict([]byte(`<plist version="1.0"><dict>
+<key>_XBPS_ALTERNATIVES_</key><dict><key>sh</key><array><string>dash</string></array></dict>
+<key>dash</key><dict><key>pkgver</key><string>dash-0.5_1</string><key>state</key><string>installed</string>
+  <key>automatic-install</key><true/><key>repolock</key><true/></dict>
+<key>vim</key><dict><key>pkgver</key><string>vim-9.1_2</string><key>state</key><string>unpacked</string>
+  <key>hold</key><true/></dict>
+<key>broken</key><dict><key>state</key><string>installed</string></dict>
+</dict></plist>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := State{
+		"dash": {Pkgver: "dash-0.5_1", State: "installed", Auto: true, Repolock: true},
+		"vim":  {Pkgver: "vim-9.1_2", State: "unpacked", Hold: true},
+	}
+	if got := FromPkgdb(db); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+	if got := FromPkgdb(nil); len(got) != 0 {
+		t.Fatalf("no database: %+v", got)
+	}
+}
+
+func TestStoreRoundTrip(t *testing.T) {
+	st := Open(t.TempDir())
+	if ids, err := st.IDs(); err != nil || len(ids) != 0 {
+		t.Fatalf("empty store: %v %v", ids, err)
+	}
+	if last, err := st.Last(); last != nil || err != nil {
+		t.Fatalf("Last of an empty store: %v %v", last, err)
+	}
+	when := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	a := &Entry{Date: when, Type: "install", Command: []string{"slxbps", "install", "a b"}, State: state("foo-1.0_1", "lib-2_1+auto")}
+	b := &Entry{Date: when.Add(time.Hour), Type: "remove", Status: 16, State: state("lib-2_1+hold")}
+	for _, e := range []*Entry{a, b} {
+		if err := st.Add(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.ID != 1 || b.ID != 2 {
+		t.Fatalf("ids %d %d", a.ID, b.ID)
+	}
+	for _, want := range []*Entry{a, b} {
+		got, err := st.Load(want.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Date.Equal(want.Date) {
+			t.Fatalf("date %v, want %v", got.Date, want.Date)
+		}
+		got.Date = want.Date
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("entry %d:\n got %+v\nwant %+v", want.ID, got, want)
+		}
+	}
+	if last, _ := st.Last(); last == nil || last.ID != 2 {
+		t.Fatalf("Last: %+v", last)
+	}
+	// Nothing but the entries is in the directory, and they are readable.
+	ents, _ := os.ReadDir(st.Dir)
+	if len(ents) != 2 {
+		t.Fatalf("files: %v", ents)
+	}
+	if fi, _ := os.Stat(filepath.Join(st.Dir, "00000001.plist")); fi.Mode().Perm() != 0o644 {
+		t.Fatalf("mode %v", fi.Mode())
+	}
+	// An entry is never replaced: the number after the highest is taken.
+	os.Remove(filepath.Join(st.Dir, "00000001.plist"))
+	c := &Entry{Date: when, Type: "snapshot", State: State{}}
+	if err := st.Add(c); err != nil || c.ID != 3 {
+		t.Fatalf("after a gap: id %d, %v", c.ID, err)
+	}
+}
+
+// A damaged or foreign file in the record is refused, not half-read:
+// what a state says is turned into commands.
+func TestLoadRefuses(t *testing.T) {
+	st := Open(t.TempDir())
+	os.MkdirAll(st.Dir, 0o755)
+	write := func(id int, body string) {
+		os.WriteFile(st.file(id), []byte(`<plist version="1.0"><dict>`+body+`</dict></plist>`), 0o644)
+	}
+	head := `<key>date</key><string>2026-12-08T10:00:00Z</string><key>type</key><string>install</string>`
+	pkgs := func(name, pkgver string) string {
+		return `<key>packages</key><dict><key>` + name + `</key><dict><key>pkgver</key><string>` + pkgver + `</string></dict></dict>`
+	}
+	write(1, `<key>id</key><integer>1</integer>`+head+pkgs("foo", "foo-1.0_1"))
+	if _, err := st.Load(1); err != nil {
+		t.Fatalf("a good entry: %v", err)
+	}
+	for id, body := range map[int]string{
+		2: `<key>id</key><integer>7</integer>` + head + pkgs("foo", "foo-1.0_1"), // another number
+		3: head + pkgs("foo", "foo-1.0_1"),                                       // no number
+		4: `<key>id</key><integer>4</integer>` + head,                            // no packages
+		5: `<key>id</key><integer>5</integer>` + head + pkgs("foo", "bar-1.0_1"), // name of another package
+		6: `<key>id</key><integer>6</integer>` + head + pkgs("--force", "-f"),    // not a pkgver
+		7: `<key>id</key><integer>7</integer>` + pkgs("foo", "foo-1.0_1"),        // no date
+		8: `<key>id</key><integer>8</integer>` + head + pkgs("-R", "-R-1.0_1x"),  // no revision
+	} {
+		write(id, body)
+		if e, err := st.Load(id); err == nil {
+			t.Errorf("entry %d accepted: %+v", id, e)
+		}
+	}
+	os.WriteFile(st.file(9), []byte("not a property list"), 0o644)
+	if _, err := st.Load(9); err == nil {
+		t.Error("garbage accepted")
+	}
+	if _, err := st.Load(99); err == nil || !strings.Contains(err.Error(), "no operation 99") {
+		t.Errorf("a missing entry: %v", err)
+	}
+	// Files that are not entries are not listed.
+	os.WriteFile(filepath.Join(st.Dir, "notes.txt"), nil, 0o644)
+	os.WriteFile(filepath.Join(st.Dir, "0000000a.plist"), nil, 0o644)
+	os.WriteFile(filepath.Join(st.Dir, "00000000.plist"), nil, 0o644)
+	ids, _ := st.IDs()
+	if !reflect.DeepEqual(ids, []int{1, 2, 3, 4, 5, 6, 7, 8, 9}) {
+		t.Errorf("ids: %v", ids)
+	}
+}
+
+func TestDiff(t *testing.T) {
+	old := state("a-1.0_1", "b-1.0_1", "c-2.0_1", "d-1.0_1", "e-1.0_1")
+	new := state("a-1.0_1", "b-1.1_1", "c-1.9_3", "e-1.0_1+hold", "f-0.1_1")
+	c := Diff(old, new)
+	want := &Changes{
+		Installed:  []Change{{Name: "f", New: "f-0.1_1"}},
+		Removed:    []Change{{Name: "d", Old: "d-1.0_1"}},
+		Upgraded:   []Change{{Name: "b", Old: "b-1.0_1", New: "b-1.1_1"}},
+		Downgraded: []Change{{Name: "c", Old: "c-2.0_1", New: "c-1.9_3"}},
+		Marked:     []Change{{Name: "e", Old: "e-1.0_1", New: "e-1.0_1"}},
+	}
+	if !reflect.DeepEqual(c, want) {
+		t.Fatalf("got %+v", c)
+	}
+	if !Diff(old, old).Empty() || c.Empty() {
+		t.Fatal("Empty")
+	}
+	// A revision counts.
+	if c := Diff(state("a-1.0_2"), state("a-1.0_1")); len(c.Downgraded) != 1 {
+		t.Fatalf("revision: %+v", c)
+	}
+}
+
+func TestMakePlan(t *testing.T) {
+	cur := state("a-1.1_1", "b-1.0_1+auto", "new-1.0_1", "keep-1.0_1+hold")
+	target := state("a-1.0_1", "b-1.0_1", "gone-3_1+auto", "keep-1.0_1")
+	p := MakePlan(cur, target)
+	if !reflect.DeepEqual(p.Install, []string{"a-1.0_1", "gone-3_1"}) {
+		t.Errorf("install: %v", p.Install)
+	}
+	if !reflect.DeepEqual(p.Remove, []string{"new"}) {
+		t.Errorf("remove: %v", p.Remove)
+	}
+	want := map[string][]string{"manual": {"b"}, "auto": {"gone"}, "unhold": {"keep"}}
+	if !reflect.DeepEqual(p.Modes, want) {
+		t.Errorf("modes: %v", p.Modes)
+	}
+	if p.Empty() || !MakePlan(cur, cur).Empty() {
+		t.Error("Empty")
+	}
+	// Going to nothing removes everything and installs nothing.
+	p = MakePlan(cur, State{})
+	if len(p.Install) != 0 || len(p.Remove) != 4 || len(p.Modes) != 0 {
+		t.Errorf("to the empty state: %+v", p)
+	}
+}
+
+func TestStateEqual(t *testing.T) {
+	a := state("a-1.0_1", "b-1.0_1+auto")
+	if !a.Equal(state("b-1.0_1+auto", "a-1.0_1")) {
+		t.Error("same packages")
+	}
+	for _, o := range []State{state("a-1.0_1"), state("a-1.0_1", "b-1.0_1"), state("a-1.0_2", "b-1.0_1+auto"), state("a-1.0_1", "c-1.0_1+auto")} {
+		if a.Equal(o) {
+			t.Errorf("equal to %+v", o)
+		}
+	}
+}

@@ -205,6 +205,26 @@ func setFlag(f *Flags, bit Flags, on bool) {
 	}
 }
 
+// ConfRepository reports whether a line of a configuration file is one
+// that xbps_conf_init() takes as repository=, and its value. It is not
+// part of libxbps: the slxbps command, which edits these files, has to
+// agree with the parser on what a repository line is, down to the
+// abbreviated keys.
+func ConfRepository(line string) (string, bool) {
+	if i := strings.IndexByte(line, 0); i >= 0 {
+		line = line[:i]
+	}
+	line = strings.TrimLeft(line, " \t")
+	if line == "" || line[0] == '#' {
+		return "", false
+	}
+	key, val := parseOption(line)
+	if key != keyRepository || val == "" {
+		return "", false
+	}
+	return val, true
+}
+
 func (h *Handle) parseFile(path string, nested bool) syscall.Errno {
 	f, err := os.Open(path)
 	if err != nil {

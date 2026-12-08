@@ -40,8 +40,11 @@ Before implementing:
 
 **Minimum code that solves the problem. Nothing speculative.**
 
-- No features beyond what XBPS has. A drop-in replacement cannot have
-  options the original lacks.
+- No features beyond what XBPS has in the `xbps-*` tools and in
+  `pkg/xbps`' behaviour. A drop-in replacement cannot have options the
+  original lacks. What XBPS lacks goes into the `slxbps` command
+  (`cmd/slxbps`, [doc/slxbps.md](doc/slxbps.md)), which runs the tools
+  and must work over the C ones too.
 - No abstractions for single-use code.
 - No error handling for impossible scenarios; validate at boundaries
   (files on disk, repository data, the command line).
@@ -112,6 +115,9 @@ The test: every changed line should trace directly to the user's request.
 - `go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 30s` — one
   fuzz target. A finding is first checked against the C binary: it may
   be upstream's behaviour, to pin rather than fix.
+- `./tests/frontend/run.sh` — the `slxbps` command in the container,
+  over the Go tools and over the C tools. There is no C original to
+  compare with: `inside.sh` says what each step prints and leaves.
 - `go run ./tools/stats` — the counts, before writing one into a
   document.
 

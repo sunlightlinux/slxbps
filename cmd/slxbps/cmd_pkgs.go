@@ -1,0 +1,175 @@
+package main
+
+import (
+	"path/filepath"
+	"syscall"
+)
+
+// passSwitches appends the tool's option for each switch of this
+// command that was given.
+func passSwitches(e *env, args []string, pairs ...string) []string {
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if e.opts.has(pairs[i]) {
+			args = append(args, pairs[i+1])
+		}
+	}
+	return args
+}
+
+// installWithSelfUpdate runs xbps-install, and when it stops because
+// the xbps package itself has an update (it refuses everything else
+// until that is installed, with EBUSY), installs that update and runs
+// it again.
+func installWithSelfUpdate(e *env, args []string) int {
+	rv := e.run("xbps-install", args, nil)
+	if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
+		return rv
+	}
+	e.printf("\nThe xbps package is updated first, then the rest.\n\n")
+	if rv := e.run("xbps-install", e.toolArgs("xbps-install", "-u", "xbps"), nil); rv != 0 {
+		return rv
+	}
+	return e.run("xbps-install", args, nil)
+}
+
+func init() {
+	register(&command{
+		name: "install", alias: "it", group: "Packages", operand: "PACKAGE...",
+		summary: "Install packages, with what they depend on",
+		long: "Installs the packages named and their dependencies. A package may be a\n" +
+			"name, a name with a version (foo-1.0_1) or a pattern (\"foo>=1.0\").\n" +
+			"The repository indexes are used as they were last fetched; --sync fetches\n" +
+			"them first.",
+		runs: "xbps-install PACKAGE...",
+		flags: []flag{
+			{"sync", 'S', "", "Fetch the repository indexes first"},
+			{"force", 'f', "", "Install again what is installed; twice, also unpack its configuration files again"},
+			{"automatic", 'A', "", "Mark the packages as installed automatically, as dependencies are"},
+			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
+		},
+		min: 1, max: -1,
+		run: func(e *env, pkgs []string) int {
+			args := e.toolArgs("xbps-install")
+			args = passSwitches(e, args, "sync", "-S", "automatic", "-A", "download-only", "-D")
+			for range e.opts["force"] {
+				args = append(args, "-f")
+			}
+			args = append(append(args, "--"), pkgs...)
+			return e.recorded("install", func() int { return installWithSelfUpdate(e, args) })
+		},
+	})
+
+	removeFlags := []flag{
+		{"force", 'f', "", "Remove files even when they were changed since the package was installed"},
+		{"force-revdeps", 'F', "", "Remove even when installed packages depend on these"},
+	}
+	remove := func(kind string, more ...string) func(e *env, pkgs []string) int {
+		return func(e *env, pkgs []string) int {
+			args := e.toolArgs("xbps-remove", more...)
+			args = passSwitches(e, args, "force", "-f", "force-revdeps", "-F")
+			if len(pkgs) > 0 {
+				args = append(append(args, "--"), pkgs...)
+			}
+			return e.recorded(kind, func() int { return e.run("xbps-remove", args, nil) })
+		}
+	}
+	register(&command{
+		name: "remove", alias: "rm", group: "Packages", operand: "PACKAGE...",
+		summary: "Remove packages",
+		long: "Removes the packages named. Their dependencies stay; \"autoremove\" takes\n" +
+			"those that nothing else needs along, and \"remove-orphans\" cleans up later.",
+		runs:  "xbps-remove PACKAGE...",
+		flags: removeFlags,
+		min:   1, max: -1,
+		run: remove("remove"),
+	}, &command{
+		name: "autoremove", alias: "rmf", group: "Packages", operand: "PACKAGE...",
+		summary: "Remove packages and the dependencies only they needed",
+		long: "Removes the packages named and, with them, every package that was\n" +
+			"installed as a dependency and that nothing else needs once they are gone.",
+		runs:  "xbps-remove -R PACKAGE...",
+		flags: removeFlags,
+		min:   1, max: -1,
+		run: remove("autoremove", "-R"),
+	}, &command{
+		name: "remove-orphans", alias: "rmo", group: "Packages",
+		summary: "Remove dependencies that nothing needs any more",
+		long: "Removes every package that was installed as a dependency and that no\n" +
+			"installed package depends on.",
+		runs: "xbps-remove -o",
+		run:  remove("remove-orphans", "-o"),
+	})
+
+	register(&command{
+		name: "upgrade", alias: "up", group: "Packages", operand: "[PACKAGE...]",
+		summary: "Update every package, or the ones named",
+		long: "Fetches the repository indexes and updates every installed package that\n" +
+			"has a newer version, or only the packages named. Packages on hold stay.\n" +
+			"When the xbps package itself has an update, XBPS wants it installed alone\n" +
+			"and first; that is done, and the upgrade goes on.",
+		runs: "xbps-install -Su [PACKAGE...]",
+		flags: []flag{
+			{"no-sync", 0, "", "Use the repository indexes as they were last fetched"},
+		},
+		max: -1,
+		run: func(e *env, pkgs []string) int {
+			args := e.toolArgs("xbps-install", "-u")
+			if !e.opts.has("no-sync") {
+				args = append(args, "-S")
+			}
+			if len(pkgs) > 0 {
+				args = append(append(args, "--"), pkgs...)
+			}
+			return e.recorded("upgrade", func() int { return installWithSelfUpdate(e, args) })
+		},
+	})
+
+	mode := func(m string) func(e *env, pkgs []string) int {
+		return func(e *env, pkgs []string) int {
+			args := append(e.toolArgs("xbps-pkgdb", "-m", m, "--"), pkgs...)
+			return e.recorded(m, func() int { return e.run("xbps-pkgdb", args, nil) })
+		}
+	}
+	register(&command{
+		name: "hold", group: "Packages", operand: "PACKAGE...",
+		summary: "Keep packages at their version when upgrading",
+		long:    "Puts the packages on hold: \"upgrade\" leaves them at the version they have\nuntil \"unhold\".",
+		runs:    "xbps-pkgdb -m hold PACKAGE...",
+		min:     1, max: -1,
+		run: mode("hold"),
+	}, &command{
+		name: "unhold", group: "Packages", operand: "PACKAGE...",
+		summary: "Let packages on hold be upgraded again",
+		long:    "Takes the packages off hold.",
+		runs:    "xbps-pkgdb -m unhold PACKAGE...",
+		min:     1, max: -1,
+		run: mode("unhold"),
+	})
+
+	register(&command{
+		name: "fetch", alias: "fc", group: "Packages", operand: "PACKAGE...",
+		summary: "Download packages without installing them",
+		long: "Downloads the packages named, and what they depend on that is not\n" +
+			"installed, into a directory: the current one, or the one given. Their\n" +
+			"signatures are verified as for an installation.",
+		runs: "xbps-install -D -y -c DIR PACKAGE...",
+		flags: []flag{
+			{"output", 'o', "DIR", "Directory for the packages (default: the current one)"},
+		},
+		min: 1, max: -1,
+		run: func(e *env, pkgs []string) int {
+			// The directory takes the cache's place for this run.
+			dir, err := filepath.Abs(e.opts.last("output", "."))
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			e.opts["cachedir"] = []string{dir}
+			// Nothing is installed: the question xbps-install asks, which
+			// speaks of installing, is answered here.
+			e.opts["yes"] = []string{""}
+			args := append(e.toolArgs("xbps-install", "-D", "--"), pkgs...)
+			return e.run("xbps-install", args, nil)
+		},
+	})
+}

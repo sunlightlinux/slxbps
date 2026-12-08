@@ -1,0 +1,357 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"syscall"
+	"text/tabwriter"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+// capture runs a tool and returns what it wrote to standard output.
+func (e *env) capture(tool string, args []string) (string, int) {
+	var b bytes.Buffer
+	rv := e.run(tool, args, &b)
+	return b.String(), rv
+}
+
+// table writes rows in aligned columns.
+func (e *env) table(header []string, rows [][]string) {
+	w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, strings.Join(header, "\t"))
+	for _, r := range rows {
+		fmt.Fprintln(w, strings.Join(r, "\t"))
+	}
+	w.Flush()
+}
+
+// upgrades asks xbps-install what an upgrade would do. Its dry run
+// prints a line for each package: pkgver, action, architecture,
+// repository, installed size, download size.
+func upgrades(e *env) ([][]string, int) {
+	args := e.toolArgs("xbps-install", "-u", "-n")
+	if e.opts.has("sync") {
+		args = append(args, "-S")
+	}
+	out, rv := e.capture("xbps-install", args)
+	if rv == int(syscall.EBUSY) {
+		// The xbps package comes first and alone; show that.
+		out, rv = e.capture("xbps-install", append(args, "xbps"))
+	}
+	var lines [][]string
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Fields(l); len(f) >= 4 {
+			lines = append(lines, f)
+		}
+	}
+	return lines, rv
+}
+
+func init() {
+	register(&command{
+		name: "search", alias: "sr", group: "Queries", operand: "PATTERN",
+		summary: "Search packages by name and description",
+		long: "Lists the packages of the repositories whose name or description has the\n" +
+			"pattern; \"[*]\" marks the installed ones. With --installed only the\n" +
+			"installed packages are searched.",
+		runs: "xbps-query -Rs PATTERN",
+		flags: []flag{
+			{"installed", 'i', "", "Search the installed packages, not the repositories"},
+		},
+		min: 1, max: 1,
+		run: func(e *env, a []string) int {
+			mode := "-Rs"
+			if e.opts.has("installed") {
+				mode = "-s"
+			}
+			return e.run("xbps-query", e.toolArgs("xbps-query", mode, a[0]), nil)
+		},
+	}, &command{
+		name: "search-file", alias: "sf", group: "Queries", operand: "PATH|PATTERN",
+		summary: "Find the package a file belongs to",
+		long: "Lists the installed packages that have the file: a full path, or a shell\n" +
+			"pattern (\"*/bin/tar\"). With --available the packages of the repositories\n" +
+			"are searched, which reads the file list of every one and takes long with\n" +
+			"a remote repository.",
+		runs: "xbps-query -o PATH",
+		flags: []flag{
+			{"available", 'a', "", "Search the packages of the repositories"},
+		},
+		min: 1, max: 1,
+		run: func(e *env, a []string) int {
+			mode := "-o"
+			if e.opts.has("available") {
+				mode = "-Ro"
+			}
+			return e.run("xbps-query", e.toolArgs("xbps-query", mode, a[0]), nil)
+		},
+	}, &command{
+		name: "info", group: "Queries", operand: "PACKAGE...",
+		summary: "Show what is known about packages",
+		long: "Shows the properties of each package: of the installed one, or of the one\n" +
+			"in the repositories when it is not installed or --available is given.",
+		runs: "xbps-query [-R] [-f|-x|-X] PACKAGE",
+		flags: []flag{
+			{"available", 'a', "", "Show the package of the repositories, installed or not"},
+			{"files", 'f', "", "List its files instead"},
+			{"deps", 'x', "", "List what it depends on instead"},
+			{"revdeps", 'X', "", "List what depends on it instead"},
+		},
+		min: 1, max: -1,
+		run: func(e *env, pkgs []string) int {
+			var mode []string
+			mode = passSwitches(e, mode, "files", "-f", "deps", "-x", "revdeps", "-X")
+			if len(mode) > 1 {
+				e.errorf("info: only one of --files, --deps and --revdeps")
+				return exitUsage
+			}
+			status := 0
+			for i, pkg := range pkgs {
+				if i > 0 && len(mode) == 0 {
+					e.printf("\n")
+				}
+				rv := int(syscall.ENOENT)
+				if !e.opts.has("available") {
+					rv = e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
+				}
+				if rv == int(syscall.ENOENT) {
+					args := append([]string{"-R"}, mode...)
+					rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
+				}
+				if rv == int(syscall.ENOENT) {
+					e.errorf("no package %s, installed or in the repositories", pkg)
+				}
+				if rv != 0 {
+					status = rv
+				}
+			}
+			return status
+		},
+	}, &command{
+		name: "blame", alias: "bl", group: "Queries", operand: "PACKAGE...",
+		summary: "Show who maintains a package and where it comes from",
+		long: "Shows, for each package, its maintainer, when and from which revision of\n" +
+			"the sources it was built, its home page and where its changes are listed.",
+		runs: "xbps-query [-R] -p maintainer,... PACKAGE",
+		flags: []flag{
+			{"available", 'a', "", "Show the package of the repositories, installed or not"},
+		},
+		min: 1, max: -1,
+		run: func(e *env, pkgs []string) int {
+			props := [][2]string{
+				{"pkgver", "Package"}, {"maintainer", "Maintainer"}, {"build-date", "Built"},
+				{"source-revisions", "Sources"}, {"repository", "Repository"},
+				{"homepage", "Home page"}, {"changelog", "Changes"},
+			}
+			status := 0
+			for i, pkg := range pkgs {
+				query := func(repo bool, prop string) (string, int) {
+					args := []string{"-p", prop, "--", pkg}
+					if repo {
+						args = append([]string{"-R"}, args...)
+					}
+					out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", args...))
+					return strings.TrimSpace(out), rv
+				}
+				repo := e.opts.has("available")
+				if !repo {
+					if _, rv := query(false, "pkgver"); rv != 0 {
+						repo = true
+					}
+				}
+				if _, rv := query(repo, "pkgver"); rv != 0 {
+					e.errorf("no package %s, installed or in the repositories", pkg)
+					status = int(syscall.ENOENT)
+					continue
+				}
+				if i > 0 {
+					e.printf("\n")
+				}
+				for _, p := range props {
+					if v, _ := query(repo, p[0]); v != "" {
+						e.printf("%-11s %s\n", p[1]+":", strings.ReplaceAll(v, "\n", "\n            "))
+					}
+				}
+			}
+			return status
+		},
+	})
+
+	register(&command{
+		name: "list-installed", alias: "li", group: "Queries",
+		summary: "List the installed packages",
+		long: "Lists the installed packages with their state (\"ii\" is installed) and\n" +
+			"description, or one of the subsets below, by name and version.",
+		runs: "xbps-query -l",
+		flags: []flag{
+			{"manual", 'm', "", "Packages installed on request, not as dependencies"},
+			{"hold", 'H', "", "Packages on hold"},
+			{"orphans", 'o', "", "Dependencies that nothing needs any more"},
+			{"repolocked", 0, "", "Packages locked to the repository they came from"},
+		},
+		run: func(e *env, _ []string) int {
+			mode := passSwitches(e, nil, "manual", "-m", "hold", "-H", "orphans", "-O", "repolocked", "--list-repolock-pkgs")
+			switch len(mode) {
+			case 0:
+				mode = []string{"-l"}
+			case 1:
+			default:
+				e.errorf("list-installed: only one of --manual, --hold, --orphans and --repolocked")
+				return exitUsage
+			}
+			return e.run("xbps-query", e.toolArgs("xbps-query", mode...), nil)
+		},
+	}, &command{
+		name: "list-available", alias: "la", group: "Queries",
+		summary: "List the packages of the repositories",
+		long:    "Lists every package of the repositories; \"[*]\" marks the installed ones.",
+		runs:    "xbps-query -Rs \"\"",
+		run: func(e *env, _ []string) int {
+			return e.run("xbps-query", e.toolArgs("xbps-query", "-Rs", ""), nil)
+		},
+	}, &command{
+		name: "list-upgrades", alias: "lu", group: "Queries",
+		summary: "List the packages an upgrade would change",
+		long: "Lists what \"upgrade\" would do, and changes nothing: each package with the\n" +
+			"version installed and the new one. The repository indexes are used as\n" +
+			"they were last fetched; --sync fetches them first.",
+		runs: "xbps-install -un",
+		flags: []flag{
+			{"sync", 'S', "", "Fetch the repository indexes first"},
+		},
+		run: func(e *env, _ []string) int {
+			lines, rv := upgrades(e)
+			if rv != 0 {
+				return rv
+			}
+			if len(lines) == 0 {
+				e.printf("Every package is up to date.\n")
+				return exitOK
+			}
+			cur, _, err := e.snapshot()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			var rows [][]string
+			for _, f := range lines {
+				name, _ := xbps.PkgName(f[0])
+				ver, _ := xbps.PkgVersion(f[0])
+				old := "-"
+				if p, ok := cur[name]; ok {
+					old, _ = xbps.PkgVersion(p.Pkgver)
+				}
+				rows = append(rows, []string{name, old, ver, f[1], f[3]})
+			}
+			e.table([]string{"PACKAGE", "INSTALLED", "NEW", "ACTION", "REPOSITORY"}, rows)
+			return exitOK
+		},
+	}, &command{
+		name: "list-pending", alias: "lp", group: "Queries",
+		summary: "List packages whose installation or removal did not finish",
+		long: "Lists the packages that are not in the installed state: unpacked and not\n" +
+			"configured, or half removed. \"configure-pending\" configures the first.",
+		run: func(e *env, _ []string) int {
+			cur, _, err := e.snapshot()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			var rows [][]string
+			for _, name := range cur.Names() {
+				if p := cur[name]; p.State != "installed" {
+					rows = append(rows, []string{p.Pkgver, p.State})
+				}
+			}
+			if len(rows) == 0 {
+				e.printf("No package is pending.\n")
+				return exitOK
+			}
+			e.table([]string{"PACKAGE", "STATE"}, rows)
+			return exitOK
+		},
+	})
+
+	register(&command{
+		name: "update-repo", alias: "ur", group: "Repositories",
+		summary: "Fetch the indexes of the repositories",
+		long: "Fetches the index of every repository that changed. A repository whose key\n" +
+			"is not known yet shows its fingerprint and asks whether to trust it.",
+		runs: "xbps-install -S",
+		run: func(e *env, _ []string) int {
+			return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
+		},
+	})
+
+	register(&command{
+		name: "check", group: "Maintenance", operand: "[PACKAGE...]",
+		summary: "Verify the files of installed packages",
+		long: "Checks the packages named, or all of them: that their files are there\n" +
+			"with the contents the package had, that their dependencies are installed,\n" +
+			"that their alternatives point where they should. Says nothing when all\n" +
+			"is well.",
+		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE...",
+		max:  -1,
+		run: func(e *env, pkgs []string) int {
+			if len(pkgs) == 0 {
+				return e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", "-a"), nil)
+			}
+			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "--"), pkgs...), nil)
+		},
+	}, &command{
+		name: "configure-pending", alias: "cp", group: "Maintenance",
+		summary: "Configure packages that were unpacked and not configured",
+		long: "Runs the configuration step of every package that still needs it; with\n" +
+			"--force, of every installed package.",
+		runs: "xbps-reconfigure -a",
+		flags: []flag{
+			{"force", 'f', "", "Configure every package again"},
+		},
+		run: func(e *env, _ []string) int {
+			args := passSwitches(e, e.toolArgs("xbps-reconfigure", "-a"), "force", "-f")
+			return e.recorded("configure-pending", func() int { return e.run("xbps-reconfigure", args, nil) })
+		},
+	}, &command{
+		name: "delete-cache", alias: "dc", group: "Maintenance",
+		summary: "Remove downloaded packages that are no longer of use",
+		long: "Removes from the cache the packages that no repository has any more.\n" +
+			"With --all, also those that are not installed. Packages of versions that\n" +
+			"were installed are what \"history --takeback\" goes back with: a cache\n" +
+			"emptied of them leaves only the versions the repositories still have.",
+		runs: "xbps-remove -O",
+		flags: []flag{
+			{"all", 'a', "", "Also remove packages that are not installed"},
+		},
+		run: func(e *env, _ []string) int {
+			mode := "-O"
+			if e.opts.has("all") {
+				mode = "-OO"
+			}
+			return e.run("xbps-remove", e.toolArgs("xbps-remove", mode), nil)
+		},
+	})
+}
+
+// changeLines formats a difference between two states for printing.
+func changeLines(c *history.Changes) []string {
+	var out []string
+	add := func(verb string, list []history.Change, f func(history.Change) string) {
+		for _, ch := range list {
+			out = append(out, fmt.Sprintf("  %-10s %s", verb, f(ch)))
+		}
+	}
+	arrow := func(ch history.Change) string {
+		ov, _ := xbps.PkgVersion(ch.Old)
+		nv, _ := xbps.PkgVersion(ch.New)
+		return fmt.Sprintf("%s %s -> %s", ch.Name, ov, nv)
+	}
+	add("installed", c.Installed, func(ch history.Change) string { return ch.New })
+	add("upgraded", c.Upgraded, arrow)
+	add("downgraded", c.Downgraded, arrow)
+	add("removed", c.Removed, func(ch history.Change) string { return ch.Old })
+	add("marked", c.Marked, func(ch history.Change) string { return ch.New })
+	return out
+}

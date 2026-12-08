@@ -1,7 +1,7 @@
 # slxbps: build, test, install. The Go toolchain does the work; this
 # file is the layout upstream's `make install` gives, for packaging.
 #
-#   make                 the 16 tools, static, in ./_build/bin
+#   make                 the 16 tools and slxbps, static, in ./_build/bin
 #   make check           go vet and the unit tests (with -race)
 #   make compare         the comparison with the C xbps (needs docker)
 #   make real            real packages with both (docker and the network)
@@ -40,6 +40,7 @@ compare:
 	./tests/container/run.sh
 	./tests/container/selftest.sh
 	./tests/upstream/run.sh
+	./tests/frontend/run.sh
 
 # Real packages from a Void mirror, with both sets of tools (network).
 .PHONY: real
@@ -55,7 +56,7 @@ real:
 .PHONY: install
 install: all
 	install -d $(DESTDIR)$(BINDIR)
-	for t in $(TOOLS); do install -m 755 $(BUILD)/$$t $(DESTDIR)$(BINDIR)/ || exit 1; done
+	for t in $(TOOLS) slxbps; do install -m 755 $(BUILD)/$$t $(DESTDIR)$(BINDIR)/ || exit 1; done
 	install -d $(DESTDIR)$(MANDIR)/man1 $(DESTDIR)$(MANDIR)/man5 $(DESTDIR)$(MANDIR)/man7
 	install -m 644 doc/man/*.1 $(DESTDIR)$(MANDIR)/man1
 	install -m 644 doc/man/xbps.d.5 $(DESTDIR)$(MANDIR)/man5

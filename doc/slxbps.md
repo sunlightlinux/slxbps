@@ -1,0 +1,185 @@
+# The slxbps command
+
+`slxbps` is one command in front of the sixteen `xbps-*` tools, with the
+subcommands and short names of Solus's
+[eopkg](https://github.com/getsolus/eopkg): `slxbps install`, `slxbps
+upgrade`, `slxbps history`. It is where slxbps adds to XBPS. The
+`xbps-*` tools take no additions ([STABILITY.md](../STABILITY.md)); this
+command is not a port of anything and has an interface of its own.
+
+It does two kinds of things:
+
+- **It runs the xbps tools.** Installing, removing, searching and the
+  rest are done by `xbps-install`, `xbps-remove`, `xbps-query`,
+  `xbps-pkgdb` and `xbps-reconfigure`, whose output is what you see.
+  `slxbps help COMMAND` names the tool and options behind a command.
+  The tools are looked for in `$SLXBPS_TOOLS`, then beside the `slxbps`
+  binary, then in `PATH`; the C ones serve as well as the Go ones, and
+  the suite runs over both.
+- **It does what XBPS has no tool for**: a record of the operations
+  with a way back to an earlier state, and repositories managed by
+  name.
+
+```
+slxbps [OPTIONS] COMMAND [ARGUMENTS]
+```
+
+Options may stand before or after the command. `-r DIR` works on the
+system under a directory, `-C DIR` and `-c DIR` name the configuration
+and cache directories, `-R URL` puts a repository before the configured
+ones, `-y` answers yes, `-n` shows what would be done, `--no-history`
+keeps the operation out of the record, `-v` and `-d` are the tools'
+verbose and debug.
+
+## Commands
+
+| slxbps | eopkg | What runs |
+|---|---|---|
+| `install` (`it`) | `install` (`it`) | `xbps-install`; `-S` syncs first, `-f` reinstalls, `-A` marks as dependency |
+| `remove` (`rm`) | `remove` (`rm`) | `xbps-remove` |
+| `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R` |
+| `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o` |
+| `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that |
+| `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory |
+| `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
+| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed |
+| `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories |
+| `info` | `info` | `xbps-query`, of the repositories when not installed |
+| `blame` (`bl`) | `blame` (`bl`) | maintainer, build date, source revisions, changelog |
+| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O` |
+| `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''` |
+| `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table |
+| `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
+| `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a` |
+| `check` | `check` | `xbps-pkgdb -a`, or the packages named |
+| `delete-cache` (`dc`) | `delete-cache` (`dc`) | `xbps-remove -O`; `-a` also the packages of installed versions (`-OO`) |
+| `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S` |
+| `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
+| `add-repo` (`ar`) | `add-repo` (`ar`) | writes `xbps.d` |
+| `remove-repo` (`rr`) | `remove-repo` (`rr`) | writes `xbps.d` |
+| `enable-repo` (`er`), `disable-repo` (`dr`) | the same | write `xbps.d` |
+| `repo-priority` (`rp`) | `repo-priority` (`rp`) | writes `xbps.d` |
+| `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m` |
+| `help` (`?`) | `help` (`?`) | |
+
+What eopkg has and this command does not, because XBPS has nothing
+under it: components (`list-components`, `-c`), delta packages
+(`delta`), building (`build`, `emerge`: that is `xbps-src`), `index`
+(use `xbps-rindex -a`), `rebuild-db` (the package database is one file;
+`check` reports what is wrong with it), `list-newest`.
+
+A mistyped command is answered with the nearest one, a prefix with the
+commands it begins.
+
+## Exit status
+
+`0` on success, `64` for a command line that is wrong (unknown command
+or option, a missing argument), `1` when slxbps itself fails. When a
+tool fails, its status is passed on unchanged: an `errno` value, as
+XBPS returns (`2` no such package, `19` unresolved dependencies, `16`
+the `xbps` package must be updated first, and so on).
+
+## Repositories
+
+XBPS has no names for repositories and no command for them: a
+repository is a `repository=URL` line in a file of `/etc/xbps.d` or
+`/usr/share/xbps.d`, and the order they are used in is the order the
+files and lines are read in. The first repository that has a package
+gives it, whatever the version.
+
+`slxbps add-repo NAME URL` writes `/etc/xbps.d/NN-repository-NAME.conf`,
+`NN` being the priority (`-p`, 00 to 99, default 50; lower is earlier).
+The name of a repository is taken from the name of its file, without
+the number, `repository-` and `.conf`; a second line of one file is
+`NAME#2`. Every command takes the URL in place of the name.
+
+- `list-repo` shows them in the order XBPS uses them, disabled ones
+  last; `-v` adds the file of each. Repositories that a file brought in
+  with `include=` are shown apart: slxbps does not edit those.
+- `disable-repo` turns the line into `#slxbps-disabled repository=URL`,
+  a comment for XBPS; `enable-repo` turns it back.
+- A file under `/usr/share/xbps.d` belongs to a package and is never
+  written to. Changing a repository declared there is done the way
+  `xbps.d(5)` describes: a file of the same name in `/etc/xbps.d`, which
+  XBPS then reads in its place. slxbps makes that copy, and removes it
+  once it says what the system file says. Such a repository can be
+  disabled and moved, not removed.
+- `repo-priority NAME NN` moves the line to a file of that priority.
+- What a repository line is, is asked of XBPS's own parser, so an
+  abbreviated key (`repo=`) is seen too.
+
+The files are written whole, to a temporary name, and renamed.
+
+## History
+
+Each operation done through slxbps that changes the packages is
+recorded under `<rootdir>/var/db/slxbps/history`, one property list per
+operation: number, date, the command line, the status it ended with,
+and the packages afterwards with their version, state and marks
+(installed as a dependency, on hold, locked to a repository). The files
+are numbered and never rewritten.
+
+Changes made otherwise, by `xbps-install` directly or by the C tools,
+are not missed: before recording an operation slxbps compares the
+package database with the last entry, and records the difference as an
+operation of type `external`. `slxbps history` says when there is such
+a difference waiting.
+
+```
+$ slxbps history
+NO  DATE              OPERATION  CHANGES   COMMAND
+1   2026-12-08 10:52  install    +2 ~0 -0  install B
+2   2026-12-08 10:53  upgrade    +0 ~2 -0  -y upgrade
+$ slxbps history 2
+Operation 2: upgrade, 2026-12-08 10:53:07
+Command:   slxbps -y upgrade
+Packages:  2 afterwards
+
+  upgraded   A 1.0_1 -> 1.1_1
+  upgraded   B 1.0_1 -> 1.1_1
+```
+
+`+` installed, `~` version changed, `-` removed, `*` marks changed.
+`history --snapshot` records the present state on request.
+
+### Going back
+
+`slxbps history --takeback N` brings the packages to what they were
+after operation N: what was installed since is removed, what was
+removed is installed, the rest returns to its version, and the marks
+are set as they were. It is a new operation in the record, so it can be
+taken back too.
+
+XBPS repositories keep one version of a package. The old versions come
+from:
+
+1. a configured repository, when it still has exactly that version;
+2. the package cache (`/var/cache/xbps`), where downloaded packages
+   stay until `delete-cache`. A cached package is used only if the
+   signature beside it (`.sig2`) verifies with the key of a configured
+   repository that you have accepted: the check an installation makes,
+   made again on a file that has been lying there. `--unverified`
+   accepts cached packages without it, for packages that came from a
+   local repository, which have no signatures.
+
+If one version cannot be had, slxbps says which and changes nothing.
+`-n` shows the plan and where each version would come from. All the
+versions go into one `xbps-install` transaction, because XBPS refuses
+to put back one package while another installed one needs the newer.
+
+What is not taken back: configuration files and data. XBPS keeps a
+changed configuration file across versions, and nothing here saves
+their contents. Takeback is about which packages are installed, at
+which version.
+
+`--no-history` (or `-n`) keeps an operation out of the record; so does
+running the xbps tools directly, until the next recorded operation
+notes the result as `external`.
+
+## Testing
+
+`go test ./cmd/slxbps ./internal/history ./internal/repoconf` and
+`./tests/frontend/run.sh`: the second runs the command in the Void
+container, over the Go tools and over the C tools, and checks what
+each step prints and leaves, a takeback through the cache with good,
+missing and bad signatures among them.

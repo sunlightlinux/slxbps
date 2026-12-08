@@ -1,0 +1,404 @@
+// Package history keeps a record of what was done to the packages of a
+// root directory, and works out how to go back to an earlier state.
+//
+// XBPS keeps no such record. The idea is eopkg's "history" with its
+// "takeback"; the form is another. Every entry holds the whole set of
+// installed packages as it was after the operation, not the operation's
+// changes. That costs some tens of kilobytes an entry, and buys three
+// things: an entry can be understood without the ones before it; a
+// change made behind the record's back, by xbps-install run directly or
+// by the C tools, shows as a difference between the last entry and the
+// package database and is recorded as "external", so that the record
+// has no holes; and going back is a comparison of two sets.
+//
+// The record lives beside the package database, not in it:
+// <rootdir>/var/db/slxbps/history, a property list per entry. The tools
+// of XBPS neither read nor write there.
+package history
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+// Path of the record under the root directory.
+const Path = "var/db/slxbps/history"
+
+// Pkg is what is recorded of an installed package.
+type Pkg struct {
+	Pkgver string
+	// State is the package's state in the database: "installed",
+	// "unpacked", "half-removed".
+	State    string
+	Auto     bool // installed as a dependency
+	Hold     bool
+	Repolock bool
+}
+
+// State is the set of packages of a root directory, by name.
+type State map[string]Pkg
+
+// Names returns the package names in byte order.
+func (s State) Names() []string {
+	names := make([]string, 0, len(s))
+	for n := range s {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// Equal reports whether two states have the same packages with the
+// same versions, states and marks.
+func (s State) Equal(o State) bool {
+	if len(s) != len(o) {
+		return false
+	}
+	for n, p := range s {
+		if q, ok := o[n]; !ok || p != q {
+			return false
+		}
+	}
+	return true
+}
+
+// FromPkgdb reads the state out of a package database dictionary.
+func FromPkgdb(db *plist.Dict) State {
+	st := State{}
+	if db == nil {
+		return st
+	}
+	for _, name := range db.Keys() {
+		if strings.HasPrefix(name, "_XBPS_") {
+			continue
+		}
+		d := db.GetDict(name)
+		if d == nil {
+			continue
+		}
+		p := Pkg{Pkgver: d.Str("pkgver"), State: d.Str("state")}
+		p.Auto, _ = d.GetBool("automatic-install")
+		p.Hold, _ = d.GetBool("hold")
+		p.Repolock, _ = d.GetBool("repolock")
+		if p.Pkgver == "" {
+			continue
+		}
+		st[name] = p
+	}
+	return st
+}
+
+// Entry is one record.
+type Entry struct {
+	ID   int
+	Date time.Time
+	// Type says what made the change: the name of a command
+	// ("install", "upgrade", "takeback"), "snapshot" for a state
+	// recorded on request or as the first entry, "external" for a
+	// change found, made by something that keeps no record.
+	Type    string
+	Command []string
+	Status  int
+	State   State
+}
+
+func (e *Entry) dict() *plist.Dict {
+	d := plist.NewDict()
+	d.Set("id", plist.Int(int64(e.ID)))
+	d.SetString("date", e.Date.UTC().Format(time.RFC3339))
+	d.SetString("type", e.Type)
+	cmd := plist.NewArray()
+	for _, a := range e.Command {
+		cmd.AddString(a)
+	}
+	d.Set("command", cmd)
+	d.Set("status", plist.Int(int64(e.Status)))
+	pkgs := plist.NewDict()
+	for name, p := range e.State {
+		pd := plist.NewDict()
+		pd.SetString("pkgver", p.Pkgver)
+		pd.SetString("state", p.State)
+		if p.Auto {
+			pd.SetBool("automatic-install", true)
+		}
+		if p.Hold {
+			pd.SetBool("hold", true)
+		}
+		if p.Repolock {
+			pd.SetBool("repolock", true)
+		}
+		pkgs.Set(name, pd)
+	}
+	d.Set("packages", pkgs)
+	return d
+}
+
+func entryFromDict(d *plist.Dict) (*Entry, error) {
+	e := &Entry{Type: d.Str("type"), State: State{}}
+	id, ok := d.GetNumber("id")
+	if !ok {
+		return nil, errors.New("no id")
+	}
+	e.ID = int(id.Int64())
+	t, err := time.Parse(time.RFC3339, d.Str("date"))
+	if err != nil {
+		return nil, err
+	}
+	e.Date = t
+	if a := d.GetArray("command"); a != nil && a.Len() > 0 {
+		e.Command = a.Strings()
+	}
+	if n, ok := d.GetNumber("status"); ok {
+		e.Status = int(n.Int64())
+	}
+	pkgs := d.GetDict("packages")
+	if pkgs == nil {
+		return nil, errors.New("no packages")
+	}
+	for _, name := range pkgs.Keys() {
+		pd := pkgs.GetDict(name)
+		if pd == nil {
+			return nil, fmt.Errorf("package %s: not a dictionary", name)
+		}
+		p := Pkg{Pkgver: pd.Str("pkgver"), State: pd.Str("state")}
+		p.Auto, _ = pd.GetBool("automatic-install")
+		p.Hold, _ = pd.GetBool("hold")
+		p.Repolock, _ = pd.GetBool("repolock")
+		// The name is used in commands and file names later: it has
+		// to be the name of its pkgver.
+		if n, ok := xbps.PkgName(p.Pkgver); !ok || n != name {
+			return nil, fmt.Errorf("package %s: bad pkgver %q", name, p.Pkgver)
+		}
+		e.State[name] = p
+	}
+	return e, nil
+}
+
+// Store is the record of one root directory.
+type Store struct {
+	Dir string
+}
+
+// Open returns the record of rootdir. Nothing is created until an
+// entry is added.
+func Open(rootdir string) *Store {
+	return &Store{Dir: filepath.Join(rootdir, Path)}
+}
+
+func (s *Store) file(id int) string {
+	return filepath.Join(s.Dir, fmt.Sprintf("%08d.plist", id))
+}
+
+// IDs lists the entries, oldest first.
+func (s *Store) IDs() ([]int, error) {
+	ents, err := os.ReadDir(s.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []int
+	for _, de := range ents {
+		name := de.Name()
+		if len(name) != len("00000000.plist") || !strings.HasSuffix(name, ".plist") {
+			continue
+		}
+		id, err := strconv.Atoi(name[:8])
+		if err != nil || id < 1 {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	return ids, nil
+}
+
+// Load reads one entry.
+func (s *Store) Load(id int) (*Entry, error) {
+	d, err := plist.DictFromFile(s.file(id))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("no operation %d in the history", id)
+		}
+		return nil, fmt.Errorf("%s: %w", s.file(id), err)
+	}
+	e, err := entryFromDict(d)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", s.file(id), err)
+	}
+	if e.ID != id {
+		return nil, fmt.Errorf("%s: holds operation %d", s.file(id), e.ID)
+	}
+	return e, nil
+}
+
+// Last returns the newest entry, or nil when there is none.
+func (s *Store) Last() (*Entry, error) {
+	ids, err := s.IDs()
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	return s.Load(ids[len(ids)-1])
+}
+
+// Add writes e as the newest entry and sets its ID. The file is
+// created with O_EXCL, so two writers cannot take one number, and is
+// complete before it has its name.
+func (s *Store) Add(e *Entry) error {
+	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+		return err
+	}
+	for try := 0; try < 100; try++ {
+		ids, err := s.IDs()
+		if err != nil {
+			return err
+		}
+		e.ID = 1
+		if len(ids) > 0 {
+			e.ID = ids[len(ids)-1] + 1
+		}
+		tmp, err := os.CreateTemp(s.Dir, ".new-*")
+		if err != nil {
+			return err
+		}
+		_, werr := tmp.Write(plist.Externalize(e.dict()))
+		if werr == nil {
+			werr = tmp.Chmod(0o644)
+		}
+		if werr == nil {
+			werr = tmp.Sync()
+		}
+		if cerr := tmp.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			os.Remove(tmp.Name())
+			return werr
+		}
+		// link(2) fails if the name is taken, where rename(2) would
+		// replace another writer's entry.
+		err = os.Link(tmp.Name(), s.file(e.ID))
+		os.Remove(tmp.Name())
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
+	return errors.New("history: cannot take a number for the entry")
+}
+
+// Change is what happened to one package between two states.
+type Change struct {
+	Name     string
+	Old, New string // pkgver; empty when absent
+}
+
+// Changes is the difference between two states.
+type Changes struct {
+	Installed  []Change
+	Removed    []Change
+	Upgraded   []Change
+	Downgraded []Change
+	// Marked are packages whose version stayed and whose state or
+	// marks (automatic, hold, repolock) changed.
+	Marked []Change
+}
+
+// Empty reports whether nothing changed.
+func (c *Changes) Empty() bool {
+	return len(c.Installed)+len(c.Removed)+len(c.Upgraded)+len(c.Downgraded)+len(c.Marked) == 0
+}
+
+// Diff compares two states.
+func Diff(old, new State) *Changes {
+	c := &Changes{}
+	for _, name := range new.Names() {
+		n := new[name]
+		o, had := old[name]
+		switch {
+		case !had:
+			c.Installed = append(c.Installed, Change{Name: name, New: n.Pkgver})
+		case o.Pkgver != n.Pkgver:
+			ch := Change{Name: name, Old: o.Pkgver, New: n.Pkgver}
+			ov, _ := xbps.PkgVersion(o.Pkgver)
+			nv, _ := xbps.PkgVersion(n.Pkgver)
+			if xbps.Cmpver(nv, ov) < 0 {
+				c.Downgraded = append(c.Downgraded, ch)
+			} else {
+				c.Upgraded = append(c.Upgraded, ch)
+			}
+		case o != n:
+			c.Marked = append(c.Marked, Change{Name: name, Old: o.Pkgver, New: n.Pkgver})
+		}
+	}
+	for _, name := range old.Names() {
+		if _, ok := new[name]; !ok {
+			c.Removed = append(c.Removed, Change{Name: name, Old: old[name].Pkgver})
+		}
+	}
+	return c
+}
+
+// Plan is what has to be done to get from one state to another.
+type Plan struct {
+	// Install are the pkgvers to install, as they are in the target:
+	// packages that are missing and packages at another version.
+	Install []string
+	// Remove are the names of packages the target does not have.
+	Remove []string
+	// Modes are xbps-pkgdb -m modes to set afterwards, with the
+	// package names for each.
+	Modes map[string][]string
+}
+
+// Empty reports whether there is nothing to do.
+func (p *Plan) Empty() bool {
+	return len(p.Install)+len(p.Remove)+len(p.Modes) == 0
+}
+
+// MakePlan compares cur with target. A package that the target has in
+// another state than "installed" is brought to its version all the
+// same: a half-done state is not something to go back to. The modes
+// are those that differ now; installing changes some, so the caller
+// makes a second plan after it has installed and removed.
+func MakePlan(cur, target State) *Plan {
+	p := &Plan{Modes: map[string][]string{}}
+	for _, name := range target.Names() {
+		t := target[name]
+		c, have := cur[name]
+		if !have || c.Pkgver != t.Pkgver {
+			p.Install = append(p.Install, t.Pkgver)
+		}
+		mode := func(now, want bool, on, off string) {
+			if now == want {
+				return
+			}
+			m := off
+			if want {
+				m = on
+			}
+			p.Modes[m] = append(p.Modes[m], name)
+		}
+		mode(c.Auto, t.Auto, "auto", "manual")
+		mode(c.Hold, t.Hold, "hold", "unhold")
+		mode(c.Repolock, t.Repolock, "repolock", "repounlock")
+	}
+	for _, name := range cur.Names() {
+		if _, ok := target[name]; !ok {
+			p.Remove = append(p.Remove, name)
+		}
+	}
+	return p
+}

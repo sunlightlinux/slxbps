@@ -1,0 +1,192 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/sunlightlinux/slxbps/internal/repoconf"
+)
+
+// repoConf returns the configuration directories this command was
+// pointed at.
+func (e *env) repoConf() (repoconf.Conf, error) {
+	h, err := e.handle()
+	if err != nil {
+		return repoconf.Conf{}, err
+	}
+	return repoconf.Conf{Confdir: h.Confdir, Sysconfdir: h.Sysconfdir}, nil
+}
+
+// repoChange runs one change of the repository configuration.
+func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo, error)) int {
+	c, err := e.repoConf()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	if e.opts.has("dry-run") {
+		e.errorf("%s: --dry-run is not supported here; nothing was changed", what)
+		return exitUsage
+	}
+	r, err := change(c)
+	if err != nil {
+		e.errorf("%s: %v", what, err)
+		return exitFailure
+	}
+	e.printf("%s: %s (%s)\n", what, r.Name, r.URL)
+	return exitOK
+}
+
+func parsePriority(e *env, s string) (int, bool) {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 || n > 99 {
+		e.errorf("invalid priority %q: a number from 0 to 99", s)
+		return 0, false
+	}
+	return n, true
+}
+
+func init() {
+	register(&command{
+		name: "list-repo", alias: "lr", group: "Repositories",
+		summary: "List the repositories, in the order they are used",
+		long: "Lists the repositories of the configuration: first the enabled ones in\n" +
+			"the order XBPS asks them for a package, then the disabled ones. With\n" +
+			"--verbose the file that holds each is shown.",
+		run: func(e *env, _ []string) int {
+			c, err := e.repoConf()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			repos, err := c.List()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			// What XBPS itself ends up with, without the repositories
+			// of this command line: a file brought in by include= has
+			// lines that are in no file of the two directories.
+			var included []string
+			saved := e.opts["repository"]
+			delete(e.opts, "repository")
+			h, err := e.handle()
+			e.opts["repository"] = saved
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			for _, url := range h.Repositories {
+				known := false
+				for _, r := range repos {
+					known = known || (r.URL == url && !r.Disabled)
+				}
+				if !known {
+					included = append(included, url)
+				}
+			}
+			if len(repos)+len(included) == 0 {
+				e.printf("No repository is configured.\n")
+				return exitOK
+			}
+			header := []string{"#", "NAME", "STATUS", "URL"}
+			if e.opts.has("verbose") {
+				header = append(header, "FILE")
+			}
+			var rows [][]string
+			n := 0
+			for _, disabled := range []bool{false, true} {
+				for _, r := range repos {
+					if r.Disabled != disabled {
+						continue
+					}
+					num, status := "-", "disabled"
+					if !disabled {
+						n++
+						num, status = strconv.Itoa(n), "enabled"
+					}
+					row := []string{num, r.Name, status, r.URL}
+					if e.opts.has("verbose") {
+						row = append(row, r.File)
+					}
+					rows = append(rows, row)
+				}
+			}
+			e.table(header, rows)
+			if len(included) > 0 {
+				e.printf("\nAlso used, from files that include= brings in, which slxbps does not manage:\n  %s\n",
+					strings.Join(included, "\n  "))
+			}
+			return exitOK
+		},
+	}, &command{
+		name: "add-repo", alias: "ar", group: "Repositories", operand: "NAME URL",
+		summary: "Add a repository",
+		long: "Adds a repository under a name of your choice: a URL (https://...) or an\n" +
+			"absolute directory. It is written to NN-repository-NAME.conf in the\n" +
+			"configuration directory, NN being the priority: files are read in the\n" +
+			"order of their names, and the first repository that has a package gives\n" +
+			"it. \"update-repo\" then fetches its index and asks about its key.",
+		flags: []flag{
+			{"priority", 'p', "NN", "Priority, 0 to 99, lower comes first (default: 50)"},
+		},
+		min: 2, max: 2,
+		run: func(e *env, a []string) int {
+			prio := repoconf.DefaultPriority
+			if e.opts.has("priority") {
+				var ok bool
+				if prio, ok = parsePriority(e, e.opts.last("priority", "")); !ok {
+					return exitUsage
+				}
+			}
+			return repoChange(e, "added", func(c repoconf.Conf) (repoconf.Repo, error) {
+				if err := c.Add(a[0], a[1], prio); err != nil {
+					return repoconf.Repo{}, err
+				}
+				return c.Find(a[0])
+			})
+		},
+	}, &command{
+		name: "remove-repo", alias: "rr", group: "Repositories", operand: "NAME|URL",
+		summary: "Remove a repository",
+		long: "Removes a repository from the configuration. One that a package's file in\n" +
+			"the system directory declares cannot be removed, only disabled.",
+		min: 1, max: 1,
+		run: func(e *env, a []string) int {
+			return repoChange(e, "removed", func(c repoconf.Conf) (repoconf.Repo, error) { return c.Remove(a[0]) })
+		},
+	}, &command{
+		name: "disable-repo", alias: "dr", group: "Repositories", operand: "NAME|URL",
+		summary: "Stop using a repository, and keep it configured",
+		long: "Disables a repository: its line stays in its file as a comment, and\n" +
+			"\"enable-repo\" brings it back. For a repository of a system file, a copy\n" +
+			"of the file in the configuration directory carries the change.",
+		min: 1, max: 1,
+		run: func(e *env, a []string) int {
+			return repoChange(e, "disabled", func(c repoconf.Conf) (repoconf.Repo, error) { return c.SetEnabled(a[0], false) })
+		},
+	}, &command{
+		name: "enable-repo", alias: "er", group: "Repositories", operand: "NAME|URL",
+		summary: "Use a disabled repository again",
+		long:    "Enables a repository that \"disable-repo\" disabled.",
+		min:     1, max: 1,
+		run: func(e *env, a []string) int {
+			return repoChange(e, "enabled", func(c repoconf.Conf) (repoconf.Repo, error) { return c.SetEnabled(a[0], true) })
+		},
+	}, &command{
+		name: "repo-priority", alias: "rp", group: "Repositories", operand: "NAME|URL NN",
+		summary: "Change the place of a repository in the order",
+		long: "Gives a repository the priority NN, 0 to 99, lower first: its line moves\n" +
+			"to a file of the configuration directory named with that number. Files\n" +
+			"there are read before the system ones, so a repository moved out of a\n" +
+			"system file comes before all that stay in them.",
+		min: 2, max: 2,
+		run: func(e *env, a []string) int {
+			prio, ok := parsePriority(e, a[1])
+			if !ok {
+				return exitUsage
+			}
+			return repoChange(e, "moved", func(c repoconf.Conf) (repoconf.Repo, error) { return c.SetPriority(a[0], prio) })
+		},
+	})
+}

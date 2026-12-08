@@ -1,0 +1,319 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// fake is a stand-in for the xbps-* tools: it notes what was run and
+// answers from a table.
+type fake struct {
+	calls   []string
+	answers map[string]struct {
+		out string
+		rv  int
+	}
+}
+
+func (f *fake) run(tool string, args []string, out io.Writer) int {
+	call := tool + " " + strings.Join(args, " ")
+	f.calls = append(f.calls, call)
+	a := f.answers[call]
+	if out != nil {
+		io.WriteString(out, a.out)
+	}
+	return a.rv
+}
+
+// slx runs one command line against a fake and an empty root.
+func slx(t *testing.T, f *fake, args ...string) (stdout, stderr string, rv int) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f.run}
+	rv = dispatch(e, args)
+	return out.String(), errb.String(), rv
+}
+
+func TestParse(t *testing.T) {
+	flags := []flag{{"yes", 'y', "", ""}, {"dry-run", 'n', "", ""}, {"rootdir", 'r', "DIR", ""}, {"last", 'l', "N", ""}}
+	for _, c := range []struct {
+		args     string
+		opts     options
+		operands []string
+		err      string
+	}{
+		{"a -y b", options{"yes": {""}}, []string{"a", "b"}, ""},
+		{"-yn -r /x a", options{"yes": {""}, "dry-run": {""}, "rootdir": {"/x"}}, []string{"a"}, ""},
+		{"-r/x --rootdir=/y --rootdir /z", options{"rootdir": {"/x", "/y", "/z"}}, nil, ""},
+		{"-yl5 a", options{"yes": {""}, "last": {"5"}}, []string{"a"}, ""},
+		{"a -- -y --b", options{}, []string{"a", "-y", "--b"}, ""},
+		{"- a", options{}, []string{"-", "a"}, ""},
+		{"--rootdir=", options{"rootdir": {""}}, nil, ""},
+		{"-x", nil, nil, "unknown option -x"},
+		{"-yx", nil, nil, "unknown option -x"},
+		{"--nope", nil, nil, "unknown option --nope"},
+		{"--yes=1", nil, nil, "option --yes takes no argument"},
+		{"-r", nil, nil, "option -r needs an argument"},
+		{"--last", nil, nil, "option --last needs an argument"},
+	} {
+		opts := options{}
+		operands, _, err := parse(strings.Fields(c.args), flags, opts, false)
+		if c.err != "" {
+			if err == nil || err.Error() != c.err {
+				t.Errorf("%q: error %v, want %q", c.args, err, c.err)
+			}
+			continue
+		}
+		if err != nil || !reflect.DeepEqual(opts, c.opts) || !reflect.DeepEqual(operands, c.operands) {
+			t.Errorf("%q: %v %v %v", c.args, opts, operands, err)
+		}
+	}
+	// Up to the first operand only.
+	opts := options{}
+	_, rest, err := parse([]string{"-y", "install", "-f", "x"}, flags, opts, true)
+	if err != nil || !opts.has("yes") || !reflect.DeepEqual(rest, []string{"install", "-f", "x"}) {
+		t.Errorf("stop at the operand: %v %v %v", opts, rest, err)
+	}
+}
+
+// What each command runs: the contract between this command and the
+// tools. --dry-run keeps the history out of it.
+func TestCommandsRun(t *testing.T) {
+	for _, c := range []struct {
+		line string
+		want []string
+	}{
+		{"-n install foo bar", []string{"xbps-install -n -- foo bar"}},
+		{"-n it -S -f -f -A foo", []string{"xbps-install -n -S -A -f -f -- foo"}},
+		{"-n install --download-only foo", []string{"xbps-install -n -D -- foo"}},
+		{"-n -r /mnt -C /c -c /cache -R /repo1 -R https://e.org/r -y -v -d install foo",
+			[]string{"xbps-install -r /mnt -C /c -c /cache --repository=/repo1 --repository=https://e.org/r -y -n -v -d -- foo"}},
+		{"install -n foo -r /mnt", []string{"xbps-install -r /mnt -n -- foo"}},
+		{"-n install -- -odd", []string{"xbps-install -n -- -odd"}},
+		{"-n remove foo", []string{"xbps-remove -n -- foo"}},
+		{"-n rm -f -F foo", []string{"xbps-remove -n -f -F -- foo"}},
+		{"-n autoremove foo", []string{"xbps-remove -n -R -- foo"}},
+		{"-n rmo", []string{"xbps-remove -n -o"}},
+		{"-n -R /repo remove foo", []string{"xbps-remove -n -- foo"}},
+		{"-n upgrade", []string{"xbps-install -n -u -S"}},
+		{"-n up --no-sync foo", []string{"xbps-install -n -u -- foo"}},
+		{"-n hold foo bar", []string{"xbps-pkgdb -m hold -- foo bar"}},
+		{"-n unhold foo", []string{"xbps-pkgdb -m unhold -- foo"}},
+		{"update-repo", []string{"xbps-install -S"}},
+		{"ur -y", []string{"xbps-install -y -S"}},
+		{"search foo", []string{"xbps-query -Rs foo"}},
+		{"sr -i foo", []string{"xbps-query -s foo"}},
+		{"search-file /bin/sh", []string{"xbps-query -o /bin/sh"}},
+		{"sf -a */bin/sh", []string{"xbps-query -Ro */bin/sh"}},
+		{"info -a -f foo", []string{"xbps-query -R -f -- foo"}},
+		{"list-installed", []string{"xbps-query -l"}},
+		{"li -m", []string{"xbps-query -m"}},
+		{"li --hold", []string{"xbps-query -H"}},
+		{"li -o", []string{"xbps-query -O"}},
+		{"li --repolocked", []string{"xbps-query --list-repolock-pkgs"}},
+		{"la -R /repo", []string{"xbps-query --repository=/repo -Rs "}},
+		{"check", []string{"xbps-pkgdb -a"}},
+		{"check -r /mnt foo bar", []string{"xbps-pkgdb -r /mnt -- foo bar"}},
+		{"-n cp", []string{"xbps-reconfigure -a"}},
+		{"-n configure-pending -f", []string{"xbps-reconfigure -a -f"}},
+		{"delete-cache", []string{"xbps-remove -O"}},
+		{"dc -a -n", []string{"xbps-remove -n -OO"}},
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, strings.Fields(c.line)...)
+		if rv != 0 || stderr != "" || !reflect.DeepEqual(f.calls, c.want) {
+			t.Errorf("slxbps %s\n ran %q\nwant %q\n(status %d, stderr %q)", c.line, f.calls, c.want, rv, stderr)
+		}
+	}
+}
+
+func TestFetchUsesTheDirectoryAsCache(t *testing.T) {
+	f := &fake{}
+	dir := t.TempDir()
+	if _, _, rv := slx(t, f, "fetch", "-o", dir, "foo"); rv != 0 {
+		t.Fatal(rv)
+	}
+	if want := []string{"xbps-install -c " + dir + " -y -D -- foo"}; !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("ran %q", f.calls)
+	}
+}
+
+// A tool's exit status is the command's.
+func TestStatusIsPassedOn(t *testing.T) {
+	f := &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{"xbps-query -Rs foo": {rv: 2}}}
+	if _, _, rv := slx(t, f, "search", "foo"); rv != 2 {
+		t.Fatalf("status %d", rv)
+	}
+}
+
+// info shows the installed package, and the repository's when there is
+// none installed.
+func TestInfoFallsBackToTheRepositories(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: map[string]answer{"xbps-query -- foo": {rv: 2}}}
+	if _, _, rv := slx(t, f, "info", "foo"); rv != 0 {
+		t.Fatalf("status %d", rv)
+	}
+	if want := []string{"xbps-query -- foo", "xbps-query -R -- foo"}; !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("ran %q", f.calls)
+	}
+	f = &fake{answers: map[string]answer{"xbps-query -- foo": {rv: 2}, "xbps-query -R -- foo": {rv: 2}}}
+	_, stderr, rv := slx(t, f, "info", "foo")
+	if rv != 2 || !strings.Contains(stderr, "no package foo") {
+		t.Fatalf("neither: status %d, stderr %q", rv, stderr)
+	}
+}
+
+// When xbps-install stops with EBUSY, the xbps package is updated and
+// the upgrade is run again; a dry run shows only what it was told.
+func TestUpgradeUpdatesXbpsFirst(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: map[string]answer{"xbps-install --no-such": {}}}
+	busy := true
+	run := func(tool string, args []string, out io.Writer) int {
+		rv := f.run(tool, args, out)
+		if strings.HasSuffix(strings.Join(args, " "), "-u -S") && busy {
+			busy = false
+			return 16
+		}
+		return rv
+	}
+	var out, errb bytes.Buffer
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}
+	if rv := dispatch(e, []string{"--no-history", "-y", "upgrade"}); rv != 0 {
+		t.Fatalf("status %d, stderr %q", rv, errb.String())
+	}
+	want := []string{"xbps-install -y -u -S", "xbps-install -y -u xbps", "xbps-install -y -u -S"}
+	if !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("ran %q", f.calls)
+	}
+}
+
+func TestListUpgrades(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: map[string]answer{
+		"xbps-install -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
+	}}
+	out, _, rv := slx(t, f, "list-upgrades")
+	if rv != 0 {
+		t.Fatal(rv)
+	}
+	want := "PACKAGE  INSTALLED  NEW    ACTION   REPOSITORY\n" +
+		"foo      -          1.1_1  update   /repo\n" +
+		"newdep   -          0.3_2  install  /repo\n"
+	if out != want {
+		t.Fatalf("got:\n%s", out)
+	}
+	out, _, _ = slx(t, &fake{}, "lu", "--sync")
+	if out != "Every package is up to date.\n" {
+		t.Fatalf("nothing to do: %q", out)
+	}
+}
+
+func TestUsageErrors(t *testing.T) {
+	for _, c := range []struct {
+		line string
+		want string
+	}{
+		{"", "Usage: slxbps"},
+		{"frobnicate", `unknown command "frobnicate"`},
+		{"instal", `Did you mean "install"?`},
+		{"upgrad", `Did you mean "upgrade"?`},
+		{"list", "Did you mean one of: list-available, list-installed, list-pending, list-repo, list-upgrades?"},
+		{"install", "install: missing argument: PACKAGE..."},
+		{"rmo foo", "remove-orphans takes no arguments"},
+		{"search a b", "search: too many arguments"},
+		{"install --frob x", "install: unknown option --frob"},
+		{"--frob install x", "unknown option --frob"},
+		{"info -f -x foo", "only one of --files, --deps and --revdeps"},
+		{"li -m -H", "only one of --manual"},
+		{"add-repo x /srv/x -p 100", "invalid priority"},
+		{"repo-priority x ten", "invalid priority"},
+		{"history -l 0", ""}, // nothing recorded: no number is looked at
+		{"history x", `invalid operation number "x"`},
+		{"history -t 0", `invalid operation number "0"`},
+		{"history -s 3", "one of --snapshot, --takeback and an operation number"},
+	} {
+		f := &fake{}
+		args := append([]string{"-r", t.TempDir()}, strings.Fields(c.line)...)
+		if c.line == "" || strings.HasPrefix(c.line, "--frob") {
+			args = strings.Fields(c.line)
+		}
+		_, stderr, rv := slx(t, f, args...)
+		if c.want == "" {
+			if rv != 0 {
+				t.Errorf("slxbps %s: status %d, stderr %q", c.line, rv, stderr)
+			}
+			continue
+		}
+		if rv != exitUsage || !strings.Contains(stderr, c.want) || len(f.calls) != 0 {
+			t.Errorf("slxbps %s: status %d, ran %q, stderr %q", c.line, rv, f.calls, stderr)
+		}
+	}
+}
+
+func TestHelp(t *testing.T) {
+	out, _, rv := slx(t, &fake{}, "help")
+	if rv != 0 {
+		t.Fatal(rv)
+	}
+	// Every command is listed, under a group that exists, and can be
+	// described; a short name leads to one command only.
+	seen := map[string]string{}
+	for _, c := range commands {
+		if !strings.Contains(out, "  "+c.name+" ") && !strings.Contains(out, "  "+c.name+" (") {
+			t.Errorf("%s is not in the help", c.name)
+		}
+		found := false
+		for _, g := range groups {
+			found = found || g == c.group
+		}
+		if !found {
+			t.Errorf("%s: no group %q", c.name, c.group)
+		}
+		for _, n := range []string{c.name, c.alias} {
+			if n == "" {
+				continue
+			}
+			if other, dup := seen[n]; dup {
+				t.Errorf("%q names both %s and %s", n, other, c.name)
+			}
+			seen[n] = c.name
+		}
+		if c.summary == "" || c.long == "" || c.run == nil {
+			t.Errorf("%s: incomplete", c.name)
+		}
+		for _, f := range c.flags {
+			if findLong(globalFlags, f.long) != nil || (f.short != 0 && findShort(globalFlags, f.short) != nil) {
+				t.Errorf("%s: option --%s or -%c is a global one", c.name, f.long, f.short)
+			}
+		}
+		h, _, rv := slx(t, &fake{}, "help", c.name)
+		h2, _, _ := slx(t, &fake{}, c.name, "--help")
+		if rv != 0 || h != h2 || !strings.HasPrefix(h, "Usage: slxbps "+c.name) {
+			t.Errorf("help %s: status %d\n%s", c.name, rv, h)
+		}
+	}
+	if out2, _, _ := slx(t, &fake{}, "--help"); out2 != out {
+		t.Error("--help is not help")
+	}
+	v, _, rv := slx(t, &fake{}, "-V")
+	if rv != 0 || !strings.HasPrefix(v, "slxbps ") || !strings.Contains(v, "XBPS: ") {
+		t.Errorf("version: %q", v)
+	}
+}

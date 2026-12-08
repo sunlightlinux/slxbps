@@ -1,0 +1,74 @@
+package main
+
+import (
+	"time"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
+)
+
+// snapshot reads the state of the packages as it is now.
+func (e *env) snapshot() (history.State, string, error) {
+	h, err := e.handle()
+	if err != nil {
+		return nil, "", err
+	}
+	// A root without a package database has no packages; that is not
+	// an error here, the tools say so themselves when it matters.
+	h.PkgdbInit()
+	return history.FromPkgdb(h.Pkgdb()), h.Rootdir, nil
+}
+
+// catchUp brings the record up to the state cur before something new
+// is recorded: the first entry of a root is a snapshot of what was
+// there, and a state that is not the one of the last entry was made by
+// something that keeps no record.
+func catchUp(st *history.Store, cur history.State) error {
+	last, err := st.Last()
+	if err != nil {
+		return err
+	}
+	switch {
+	case last == nil:
+		if len(cur) == 0 {
+			return nil
+		}
+		return st.Add(&history.Entry{Date: time.Now(), Type: "snapshot", State: cur})
+	case !last.State.Equal(cur):
+		return st.Add(&history.Entry{Date: time.Now(), Type: "external", State: cur})
+	}
+	return nil
+}
+
+// recorded runs an operation that changes the packages and records it
+// in the history, when it changed anything. A failure to record is
+// reported and does not change the status of the operation: the
+// packages matter more than their record, and the next operation finds
+// the change and records it as external.
+func (e *env) recorded(kind string, op func() int) int {
+	if e.opts.has("dry-run") || e.opts.has("no-history") {
+		return op()
+	}
+	before, rootdir, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	st := history.Open(rootdir)
+	if err := catchUp(st, before); err != nil {
+		e.errorf("history: %v", err)
+	}
+	rv := op()
+	after, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("history: %v", err)
+		return rv
+	}
+	if after.Equal(before) {
+		return rv
+	}
+	entry := &history.Entry{Date: time.Now(), Type: kind, Command: e.argv, Status: rv, State: after}
+	if err := st.Add(entry); err != nil {
+		e.errorf("history: %v", err)
+	}
+	return rv
+}

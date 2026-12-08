@@ -12,18 +12,24 @@ files on disk.
 | Project | Details |
 |---|---|
 | **Latest release** | v1.49.0 (2026-12-08), the first: all 16 tools — [CHANGELOG.md](CHANGELOG.md) |
-| **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, real packages of Void install, update and remove to the same root with both, and `xbps-src` builds the same packages with them, on the host and inside the masterdir — see [doc/roadmap.md](doc/roadmap.md) |
+| **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, real packages of Void install, update and remove to the same root with both, and `xbps-src` builds the same packages with them, on the host and inside the masterdir — see [doc/roadmap.md](doc/roadmap.md). Since the release: the `slxbps` front end ([doc/slxbps.md](doc/slxbps.md)) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
 | **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
 
 slxbps is a port of [XBPS](https://github.com/void-linux/xbps), the X
 Binary Package System of [Void Linux](https://voidlinux.org/), including
-the property-list library (proplib) it stores everything in. It adds
-nothing to XBPS and changes nothing about it: an installed system, its
-repositories, its scripts and `xbps-src` should not be able to tell
-which implementation they are talking to. Every ported command is
-compared with the C one, on stdout, stderr and exit status.
+the property-list library (proplib) it stores everything in. The ported
+tools add nothing to XBPS and change nothing about it: an installed
+system, its repositories, its scripts and `xbps-src` should not be able
+to tell which implementation they are talking to. Every ported command
+is compared with the C one, on stdout, stderr and exit status.
+
+What XBPS does not have is in a command of its own, **`slxbps`**: one
+front end with subcommands (`slxbps install`, `slxbps upgrade`), a
+history of operations with a way back to an earlier state, and
+repositories managed by name. It runs the `xbps-*` tools, the C ones
+as well as these — [doc/slxbps.md](doc/slxbps.md).
 
 **Not there yet:** use on real systems. Every tool is ported and
 released; none has been used outside containers.
@@ -33,8 +39,9 @@ with some hundreds of real ones, but they are new: try them on
 a root directory given with `-r`, not yet on the system you depend on
 ([SECURITY.md](SECURITY.md#what-has-not-been-done)).
 
-**Deliberately out of scope:** features XBPS does not have. A drop-in
-replacement cannot take options the original lacks.
+**Deliberately out of scope:** options and behaviour that XBPS does not
+have, in the `xbps-*` tools. A drop-in replacement cannot take options
+the original lacks; additions go into the `slxbps` command.
 
 > **Want to try it without touching a system?** `./demo/run.sh` opens a
 > shell in a Void Linux container with the Go tools first in `PATH` and
@@ -78,11 +85,12 @@ all three are upstream's files, unmodified.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); installed setuid root, as upstream's |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
+| `slxbps` | not part of XBPS: 31 commands in front of the tools above, the history with takeback, repository management — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 
 ```bash
-make                                # the 16 tools, static, in _build/bin
+make                                # the 16 tools and slxbps, static, in _build/bin
 make install DESTDIR=/tmp/slxbps    # upstream's layout: binaries, man pages, completions, data
 export PATH=$PWD/_build/bin:$PATH
 ```
@@ -114,6 +122,17 @@ mkdir -p dest/usr/bin && cp _build/bin/xbps-digest dest/usr/bin/
 xbps-create -A x86_64 -n hello-1.0_1 -s "An example" dest
 xbps-rindex -a $PWD/hello-1.0_1.x86_64.xbps
 xbps-install -r /tmp/root -R $PWD hello
+```
+
+The same through the front end, which keeps a record and can go back:
+
+```bash
+slxbps -r /tmp/root add-repo void https://repo-default.voidlinux.org/current
+slxbps -r /tmp/root install -S base-files      # or: slxbps it -S base-files
+slxbps -r /tmp/root list-upgrades
+slxbps -r /tmp/root history                    # the operations so far
+slxbps -r /tmp/root history --takeback 1       # the packages as they were after the first
+slxbps help                                    # every command; "slxbps help install" names the tool behind it
 ```
 
 They read `/etc/xbps.d`, `/usr/share/xbps.d` and `/var/db/xbps` as the
@@ -166,13 +185,15 @@ to the C one it stands for:
   `package_unpack.go`, `extract.go`)
 
 ```
-cmd/              16 binaries, named as upstream names them
+cmd/              16 binaries, named as upstream names them, and slxbps
 pkg/plist/        proplib: object model, XML reader and writer
 pkg/xbps/         libxbps: configuration, pkgdb, repositories, versions, archives,
                   downloads, signatures, transactions, unpacking, scripts
 internal/         what the tools share and libxbps does not have: getopt_long,
                   fnmatch, C's stdio buffering, syslog(3), execvp(3), the
-                  transaction's questions and tables (txn)
+                  transaction's questions and tables (txn); for slxbps, the
+                  record of operations (history) and the repository files
+                  (repoconf)
 completions/      bash and zsh completions (upstream's)
 data/             xbps.conf, repository configuration and key (upstream's)
 doc/man/          18 man pages (upstream's)
@@ -188,6 +209,7 @@ tools/stats/      the counts quoted in the documentation
 | Document | Contents |
 |---|---|
 | [doc/roadmap.md](doc/roadmap.md) | The seven phases and where the port is |
+| [doc/slxbps.md](doc/slxbps.md) | The `slxbps` command: its commands beside eopkg's and the xbps tools, repositories, the history and going back |
 | [doc/divergences.md](doc/divergences.md) | Every place slxbps knowingly differs from the C xbps, and why |
 | [doc/man/](doc/man) | 18 man pages — the tools, xbps.d(5) and xbps(7) |
 | [STABILITY.md](STABILITY.md) | What "drop-in" commits to, and when a difference is allowed |
@@ -198,10 +220,11 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 98 test functions, upstream's ATF cases among them
+go test ./...                             # 119 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 1560 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
+./tests/frontend/run.sh                   # the slxbps command, over the Go tools and over the C tools
 ./tests/real/run.sh                       # 135 real packages installed with both: the two roots must be the same
 ./tests/real/src.sh                       # xbps-src builds packages with both: the packages must be the same
 ./tests/real/builder.sh                   # checkvers, dgraph and rindex on real data, with both
