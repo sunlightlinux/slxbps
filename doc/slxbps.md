@@ -129,7 +129,8 @@ installed (`base-system`, `base-minimal`, `base-container`,
 `base-chroot`, `base-voidstrap`, `sunlight-base`) with everything they
 depend on, `xbps`, `slinit`, and on the running system the package of
 the kernel that runs. A package needed only as a provider of a virtual
-package (`awk`, by `gawk` or `mawk`) may go while another provides it.
+package (`awk`, by `gawk` or `mawk`) may go while another provides it,
+and so of each virtual package it provides.
 `--ignore-safety` removes them all the same. What would go is what a
 dry run of `xbps-remove` or `xbps-install` says; a root without
 any of these packages is not asked.
@@ -398,6 +399,29 @@ of a remote repository signed with it are refused from then on (of a
 local one XBPS asks no signature), those in the
 cache too (going back in the history with them needs `--unverified`),
 until the key is accepted again at a fetch of that repository's index.
+
+## Running as root
+
+slxbps runs the tools and adds what they do not do; as root it adds
+no way in:
+
+- What is installed from the cache (`history --takeback`, `check
+  --reinstall`) has a signature of an accepted key, but with
+  `--unverified`. A file of a cache another user may change (a `-c DIR`
+  of a user's) is copied into `var/db/slxbps` first and the copy's
+  signature checked, so that a file changed, or its signature taken
+  away, after it was looked at is not what is installed.
+- Nothing of slxbps's own state is written through a symbolic link
+  another user may have made under the root directory: the command is
+  refused. `--purge` removes nothing out of the root directory, and a
+  repository file that is a link out of it is not written through.
+- A tool in `SLXBPS_TOOLS` is run only when root alone may change it
+  and the directories above it (`sudo -E` keeps a user's environment).
+- A password in a repository URL is `***` in the history and in what
+  slxbps itself prints (the tools print it as it is); a repository
+  file made with one is `0600`.
+- A change the user may not make is refused before anything is asked
+  or run, with what to do: "run it as root".
 
 ## History
 

@@ -1292,7 +1292,8 @@ and, when the root directory is the running system, the package that has
 the modules of the kernel that runs.
 A package needed only because it provides a virtual package
 .Pq Ql awk , No by Ql gawk No or Ql mawk
-may go while another installed package provides it.
+may go while another installed package provides it, and so of each
+virtual package it provides.
 Nothing is changed then;
 .Fl -ignore-safety
 removes them all the same.
@@ -1302,6 +1303,47 @@ or
 .Ql xbps-install
 says, asked first; a root directory without any of these packages is not
 asked.
+.Sh SECURITY
+.Nm
+runs the tools and adds what they do not do; as root it adds no way in.
+.Bl -bullet
+.It
+What is installed from the cache, by
+.Cm history Fl -takeback
+or
+.Cm check Fl -reinstall ,
+has a signature of a key that was accepted
+.Pq but with Fl -unverified .
+A file of a cache that another user may change, a
+.Fl c Ar DIR
+of a user's, is copied first into
+.Pa var/db/slxbps ,
+and the signature of the copy checked: a file changed, or its signature
+taken away, after it was looked at is not what is installed.
+.It
+As root, nothing of
+.Nm Ns 's
+own state is written through a symbolic link that another user may have
+made: a command is refused when one of its paths under the root
+directory is such a link.
+.Fl -purge
+removes nothing out of the root directory, and a repository file that
+is a link out of it is not written through.
+.It
+As root, a tool in
+.Ev SLXBPS_TOOLS
+is run only when root alone may change it and the directories above it.
+.It
+A password in the URL of a repository is shown as
+.Ql *** ,
+in the history and in what
+.Nm
+itself prints (the tools print it as it is), and a repository file made
+with one is readable by its owner alone.
+.It
+A change that the user may not make is refused before anything is
+asked or run, with what to do: run it as root.
+.El
 .Sh REPOSITORIES
 XBPS has no names for repositories: a repository is a
 .Ql repository=URL
