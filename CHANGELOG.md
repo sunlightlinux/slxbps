@@ -9,7 +9,7 @@ All notable changes to slxbps are documented here. Format follows
 ### Added
 - `slxbps`, a command in front of the tools, with the subcommands and
   short names of Solus's eopkg (`slxbps install`, `it`, `upgrade`,
-  `up`, `list-upgrades`, `lu`, ...): 31 commands, each naming the xbps
+  `up`, `list-upgrades`, `lu`, ...): 32 commands, each naming the xbps
   tool it runs in its help. It works over the C tools as well. The
   `xbps-*` tools themselves are unchanged. See doc/slxbps.md.
 - `slxbps history`: a record of the operations that changed the
@@ -21,6 +21,9 @@ All notable changes to slxbps are documented here. Format follows
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are
   overridden, not edited.
+- `slxbps why PACKAGE`: whether a package was installed on request or
+  as a dependency, and the requested packages that need it, each with
+  the chain of dependencies.
 - `tests/frontend`: the command tried in the Void container over both
   sets of tools.
 

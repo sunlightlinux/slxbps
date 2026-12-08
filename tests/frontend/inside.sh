@@ -348,6 +348,25 @@ has "E-1.0_1.noarch.xbps"
 t 0 $S list-installed
 hasnot "E-1.0_1"
 t 0 $S delete-cache
+t 0 $S why A
+is <<'X'
+A-1.0_1 was installed as a dependency. It is needed by:
+  B-1.0_1 -> A-1.0_1
+X
+t 0 $S why B
+is <<'X'
+B-1.0_1 was installed on request. It is also needed by:
+  C-1.0_1 -> B-1.0_1
+X
+t 0 "/ref/xbps-install -r $d/root -yA E >/dev/null 2>&1 && $S why E C"
+is <<'X'
+E-1.0_1 was installed as a dependency, and nothing installed on request needs it any more.
+"slxbps remove-orphans" removes such packages.
+
+C-1.0_1 was installed on request.
+X
+t 2 $S why nothing
+has "nothing is not installed"
 t 64 $S instal B
 has 'Did you mean "install"?'
 t 0 $S help install

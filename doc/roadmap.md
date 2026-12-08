@@ -20,6 +20,6 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 
 | Addition | State |
 |----------|-------|
-| `slxbps`: one front end with eopkg's subcommands, running the tools | done: 31 commands, over the Go tools and the C ones |
+| `slxbps`: one front end with eopkg's subcommands, running the tools | done: 32 commands, over the Go tools and the C ones |
 | history of operations, `--takeback` to an earlier state | done: versions from the repositories or, signature verified, from the cache |
 | repositories by name: add, remove, enable, disable, priority | done: files of `xbps.d`, system files overridden and not edited |

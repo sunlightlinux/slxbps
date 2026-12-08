@@ -133,8 +133,9 @@ func init() {
 	}, &command{
 		name: "blame", alias: "bl", group: "Queries", operand: "PACKAGE...",
 		summary: "Show who maintains a package and where it comes from",
-		long: "Shows, for each package, its maintainer, when and from which revision of\n" +
-			"the sources it was built, its home page and where its changes are listed.",
+		long: "Shows, for each package, its maintainer, the revision of the sources it\n" +
+			"was built from, the repository it came from, when it was installed, its\n" +
+			"home page and where its changes are listed.",
 		runs: "xbps-query [-R] -p maintainer,... PACKAGE",
 		flags: []flag{
 			{"available", 'a', "", "Show the package of the repositories, installed or not"},
@@ -142,7 +143,7 @@ func init() {
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
 			props := [][2]string{
-				{"pkgver", "Package"}, {"maintainer", "Maintainer"}, {"build-date", "Built"},
+				{"pkgver", "Package"}, {"maintainer", "Maintainer"}, {"install-date", "Installed"},
 				{"source-revisions", "Sources"}, {"repository", "Repository"},
 				{"homepage", "Home page"}, {"changelog", "Changes"},
 			}

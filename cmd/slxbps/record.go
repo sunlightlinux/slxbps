@@ -1,9 +1,12 @@
 package main
 
 import (
+	"fmt"
+	"syscall"
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // snapshot reads the state of the packages as it is now.
@@ -13,8 +16,12 @@ func (e *env) snapshot() (history.State, string, error) {
 		return nil, "", err
 	}
 	// A root without a package database has no packages; that is not
-	// an error here, the tools say so themselves when it matters.
-	h.PkgdbInit()
+	// an error here, the tools say so themselves when it matters. One
+	// that cannot be read is: taken for empty, it would be recorded as
+	// every package having been removed.
+	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
+		return nil, "", fmt.Errorf("cannot read the package database: %s", xbps.Strerror(rv))
+	}
 	return history.FromPkgdb(h.Pkgdb()), h.Rootdir, nil
 }
 

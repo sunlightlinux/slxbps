@@ -45,7 +45,8 @@ verbose and debug.
 | `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories |
 | `info` | `info` | `xbps-query`, of the repositories when not installed |
-| `blame` (`bl`) | `blame` (`bl`) | maintainer, build date, source revisions, changelog |
+| `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
+| `why` | — | reads the package database: on request or as a dependency, and of what |
 | `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O` |
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''` |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table |
@@ -66,7 +67,8 @@ What eopkg has and this command does not, because XBPS has nothing
 under it: components (`list-components`, `-c`), delta packages
 (`delta`), building (`build`, `emerge`: that is `xbps-src`), `index`
 (use `xbps-rindex -a`), `rebuild-db` (the package database is one file;
-`check` reports what is wrong with it), `list-newest`.
+`check` reports what is wrong with it), `list-newest` (a repository
+index of XBPS does not say when a package was built).
 
 A mistyped command is answered with the nearest one, a prefix with the
 commands it begins.
