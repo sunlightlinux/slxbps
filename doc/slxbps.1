@@ -594,16 +594,21 @@ Write the whole tree as a graph in the dot language of Graphviz, which
 .Ql dot -Tsvg
 draws; from the configured repositories when the package is not installed.
 Not with
-.Fl -full
+.Fl -full ,
+.Fl -json ,
+.Fl -repository
 or
-.Fl -json .
+.Fl -ignore-conf-repos ;
+the colours and shapes are those
+.Xr xbps-dgraph 1
+has without a configuration file.
 .El
 .Pp
 Runs
 .Ql xbps-query [-R] [--fulldeptree] -x PACKAGE ;
 with
 .Fl -graph ,
-.Ql xbps-dgraph [-R] -f PACKAGE .
+.Ql xbps-dgraph -c /proc/self/nonexistent [-R] -f PACKAGE .
 .It Cm rdepends , Cm rdeps Ar PACKAGE
 List the installed packages that depend on the package; or, when it is not
 installed or

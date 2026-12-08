@@ -61,7 +61,15 @@ func dependencyGraph(e *env, pkg string) int {
 		e.errorf("depends: --graph is for a package installed or in the repositories, not a package file")
 		return exitUsage
 	}
-	args := []string{"-f"}
+	if e.opts.has("repository") || e.opts.has("ignore-conf-repos") {
+		e.errorf("depends: --graph takes the configured repositories: xbps-dgraph has no --repository")
+		return exitUsage
+	}
+	// xbps-dgraph reads ./xbps-dgraph.conf, of wherever it is run, when
+	// it is given none: what root draws is not for whoever may write
+	// the current directory to say. A file nobody can make leaves it
+	// to its defaults.
+	args := []string{"-c", "/proc/self/nonexistent", "-f"}
 	if e.opts.has("available") || !e.installed(pkg) {
 		args = append(args, "-R")
 	}
@@ -107,7 +115,7 @@ func init() {
 			"\n" +
 			"With --graph, writes that tree as a graph for Graphviz, which \"dot -Tsvg\"\n" +
 			"draws; the repositories are the configured ones.",
-		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE; with --graph, xbps-dgraph [-R] -f PACKAGE",
+		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE; with --graph, xbps-dgraph -c /proc/self/nonexistent [-R] -f PACKAGE",
 		flags: []flag{available, full, {"graph", 0, "", "Write the whole tree as a Graphviz graph"}},
 		json:  true,
 		min:   1, max: 1,

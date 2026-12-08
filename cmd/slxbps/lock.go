@@ -88,19 +88,22 @@ func (e *env) writable(dir string) int {
 var asRoot = func() bool { return os.Geteuid() == 0 }
 
 // stateLinks are the paths of slxbps's own state under a root
-// directory, from the directories down: none may be a symbolic link.
+// directory, from the directories down: none may be a symbolic link
+// that another user than root could have put there.
 var stateLinks = []string{
 	"var", "var/db", "var/db/slxbps",
 	history.Path, keptPath, lockPath, heldNotePath, reponews.StatePath, reponews.NewsPath,
 }
 
 // stateIsSafe refuses, to root, a root directory where a path of
-// slxbps's state is a symbolic link. Root writes there: under a root
-// directory that another user may write, a link would have it create
-// or truncate files wherever it points. The tools have that exposure
-// too; what slxbps writes itself does not add to it. (A user who may
-// write there can still swap a directory between this look and the
-// write: a root directory is root's to keep.)
+// slxbps's state is a symbolic link that another user may have made:
+// one that user owns, or one in a directory that user may write. Root
+// writes there: a link would have it create or truncate files
+// wherever it points. A link of root's own, /var to another disk say,
+// is root's choice and taken. The tools have that exposure too; what
+// slxbps writes itself does not add to it. (A user who may write
+// there can still swap a directory between this look and the write: a
+// root directory is root's to keep.)
 func (e *env) stateIsSafe() int {
 	if !asRoot() {
 		return exitOK
@@ -111,8 +114,13 @@ func (e *env) stateIsSafe() int {
 	}
 	for _, p := range stateLinks {
 		path := filepath.Join(h.Rootdir, p)
-		if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-			e.errorf("%s is a symbolic link: slxbps does not write its state through one; nothing was done", path)
+		fi, err := os.Lstat(path)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		dir, derr := os.Stat(filepath.Dir(path))
+		if !rootsOnly(fi) || derr != nil || !rootsOnly(dir) {
+			e.errorf("%s is a symbolic link that another user than root may have made: slxbps does not write its state through one; nothing was done", path)
 			return exitFailure
 		}
 	}

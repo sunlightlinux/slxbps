@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // check --only: some of the checks of xbps-pkgdb, each once, by the
@@ -123,16 +124,16 @@ func TestEopkgOnly(t *testing.T) {
 func TestDependencyGraph(t *testing.T) {
 	r := root(t, "vim-9.1_1")
 	for line, want := range map[string]string{
-		"depends --graph vim":    "xbps-dgraph -r " + r + " -f -- vim",
-		"depends --graph mpv":    "xbps-dgraph -r " + r + " -f -R -- mpv",
-		"depends -a --graph vim": "xbps-dgraph -r " + r + " -f -R -- vim",
+		"depends --graph vim":    "xbps-dgraph -r " + r + " -c /proc/self/nonexistent -f -- vim",
+		"depends --graph mpv":    "xbps-dgraph -r " + r + " -c /proc/self/nonexistent -f -R -- mpv",
+		"depends -a --graph vim": "xbps-dgraph -r " + r + " -c /proc/self/nonexistent -f -R -- vim",
 	} {
 		f := &fake{}
 		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...); rv != 0 || !reflect.DeepEqual(f.calls, []string{want}) {
 			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
 		}
 	}
-	for _, line := range []string{"depends --graph --full vim", "depends --graph --json vim", "depends --graph ./vim-9.1_1.x86_64.xbps"} {
+	for _, line := range []string{"depends --graph --full vim", "depends --graph --json vim", "depends --graph ./vim-9.1_1.x86_64.xbps", "depends --graph -R /srv/r vim", "depends --graph --ignore-conf-repos -R /srv/r vim"} {
 		f := &fake{}
 		if _, _, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...); rv != exitUsage || len(f.calls) != 0 {
 			t.Errorf("%s: status %d, ran %q", line, rv, f.calls)
@@ -153,15 +154,22 @@ func TestUpdateRepoForce(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := repodataPath(h, uri)
+	was := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	epoch := func() bool {
+		fi, err := os.Stat(path)
+		return err == nil && fi.ModTime().Equal(time.Unix(0, 0))
+	}
 	for _, fetched := range []bool{true, false} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		os.WriteFile(path, []byte("old"), 0o644)
+		os.Chtimes(path, was, was)
+		// During the run the copy is there, of the epoch, which
+		// XBPS fetches whole over.
 		var during []bool
 		run := func(tool string, args []string, w io.Writer) int {
-			_, err := os.Lstat(path)
-			during = append(during, err == nil)
+			during = append(during, epoch())
 			if fetched {
 				os.WriteFile(path, []byte("new"), 0o644)
 				return 0
@@ -171,21 +179,20 @@ func TestUpdateRepoForce(t *testing.T) {
 		var out, errb strings.Builder
 		rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}, []string{"-r", r, "-R", uri, "update-repo", "-f"})
 		got, _ := os.ReadFile(path)
-		left, _ := filepath.Glob(filepath.Dir(path) + "/*.slxbps-aside")
+		fi, _ := os.Stat(path)
 		want := map[bool]string{true: "new", false: "old"}[fetched]
-		if (rv == 0) != fetched || string(got) != want || len(left) != 0 || !reflect.DeepEqual(during, []bool{false}) {
-			t.Errorf("fetched %v: status %d, index %q, left %q, there during the run %v, %q", fetched, rv, got, left, during, errb.String())
+		if (rv == 0) != fetched || string(got) != want || fi.ModTime().Equal(was) == fetched || !reflect.DeepEqual(during, []bool{true}) {
+			t.Errorf("fetched %v: status %d, index %q of %v, of the epoch during the run %v, %q", fetched, rv, got, fi.ModTime(), during, errb.String())
 		}
 	}
-	// Without --force the copy stays where it is.
+	// Without --force the copy keeps its date.
 	var during []bool
 	run := func(string, []string, io.Writer) int {
-		_, err := os.Lstat(path)
-		during = append(during, err == nil)
+		during = append(during, epoch())
 		return 0
 	}
 	dispatch(&env{stdin: strings.NewReader(""), stdout: &strings.Builder{}, stderr: &strings.Builder{}, run: run}, []string{"-r", r, "-R", uri, "update-repo"})
-	if !reflect.DeepEqual(during, []bool{true}) {
+	if !reflect.DeepEqual(during, []bool{false}) {
 		t.Errorf("without --force: %v", during)
 	}
 }

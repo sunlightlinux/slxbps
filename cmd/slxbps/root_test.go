@@ -42,10 +42,10 @@ func TestWritable(t *testing.T) {
 	}
 	lock(".", "etc", "var/cache/xbps", "var/db/xbps")
 	for line, dir := range map[string]string{
-		"-y install vim":    r,
-		"-y remove foo":     r,
-		"hold foo":          r,
-		"-y history --undo": r,
+		"-y install vim":    r + "/var/db/xbps",
+		"-y remove foo":     r + "/var/db/xbps",
+		"hold foo":          r + "/var/db/xbps",
+		"-y history --undo": r + "/var/db/xbps",
 		"add-repo x /srv/x": r + "/etc",
 		"-y delete-cache":   r + "/var/cache/xbps",
 		"remove-key " + strings.Repeat("00:", 15) + "00": r + "/var/db/xbps",
@@ -63,5 +63,14 @@ func TestWritable(t *testing.T) {
 		if _, stderr, rv := slx(t, &fake{}, append([]string{"-r", r}, strings.Fields(line)...)...); strings.Contains(stderr, "cannot write") || rv == exitUsage {
 			t.Errorf("%s: status %d, %q", line, rv, stderr)
 		}
+	}
+	// A download into a cache of the user's own needs no root, as
+	// with XBPS; into the system's cache it does.
+	mine := t.TempDir()
+	if _, stderr, _ := slx(t, &fake{}, "-r", r, "-c", mine, "-y", "install", "--download-only", "vim"); strings.Contains(stderr, "cannot write") {
+		t.Errorf("download into the user's cache: %q", stderr)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "install", "--download-only", "vim"); rv != exitFailure || !strings.Contains(stderr, "changes "+r+"/var/cache/xbps, which this user cannot write") {
+		t.Errorf("download into the system's cache: %d %q", rv, stderr)
 	}
 }

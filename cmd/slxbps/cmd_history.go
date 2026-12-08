@@ -461,7 +461,7 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		e.printf("Nothing was changed.\n")
 		return exitOK
 	}
-	if rv := e.writable(h.Rootdir); rv != exitOK {
+	if rv := e.writable(h.Metadir); rv != exitOK {
 		return rv
 	}
 	if !confirm(e, "Do you want to go back?") {
@@ -473,8 +473,8 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		// The packages are answered for above; the tools need not ask.
 		e.opts["yes"] = []string{""}
 		install := e.toolArgs("xbps-install", "-f")
-		if fromCache = append(fromCache, fromKept...); len(fromCache) > 0 {
-			repo, err := cacheRepository(e, fromCache)
+		if len(fromCache)+len(fromKept) > 0 {
+			repo, err := cacheRepository(e, fromCache, fromKept)
 			if repo != "" {
 				defer os.RemoveAll(repo)
 			}
@@ -614,12 +614,14 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 // cacheRepository makes a repository of package files of the cache
 // and of those slxbps kept, for xbps-install to install them from. A
 // repository of a directory is not verified by XBPS: what is in it is
-// what gets installed. So the files are copied, into a directory of
-// slxbps's own under the root directory, and a copy of a file that
-// had its signature checked is checked again: whoever may write the
-// cache (a -c DIR of a user's, say) cannot put another file in its
-// place between the check and the installation.
-func cacheRepository(e *env, files []string) (string, error) {
+// what gets installed. A file of the cache that root alone may change
+// is linked to, as a kept file is (they are root's, under
+// var/db/slxbps). One another user may change (a -c DIR of a user's,
+// say) is copied, and the signature of the copy checked again: that
+// user cannot put another file in its place, nor take its signature
+// away, between the check and the installation. With --unverified no
+// signature is asked of the cache.
+func cacheRepository(e *env, fromCache, fromKept []string) (string, error) {
 	h, err := e.handle()
 	if err != nil {
 		return "", err
@@ -633,8 +635,8 @@ func cacheRepository(e *env, files []string) (string, error) {
 		return "", err
 	}
 	e.tempRepos = append(e.tempRepos, dir)
-	var copies []string
-	for _, f := range files {
+	var files []string
+	add := func(f string, copied bool) error {
 		// A kept file of a build set aside goes by the plain name
 		// of its version, which is what XBPS looks for.
 		name := filepath.Base(f)
@@ -642,20 +644,35 @@ func cacheRepository(e *env, files []string) (string, error) {
 			name = pkgver + "." + arch + ".xbps"
 		}
 		dest := filepath.Join(dir, name)
+		files = append(files, dest)
+		if !copied {
+			return os.Symlink(f, dest)
+		}
 		if err := copyAs(dir, f, dest); err != nil {
+			return err
+		}
+		if e.opts.has("unverified") {
+			return nil
+		}
+		if err := copyAs(dir, f+".sig2", dest+".sig2"); err != nil {
+			return fmt.Errorf("%s: its signature is gone: it was changed while it was used", f)
+		}
+		if !signedByTrustedKey(h, dest) {
+			return fmt.Errorf("%s: its signature does not stand any more: it was changed while it was used", f)
+		}
+		return nil
+	}
+	for _, f := range fromCache {
+		if err := add(f, rootsAlone(f) != nil); err != nil {
 			return dir, err
 		}
-		if _, err := os.Lstat(f + ".sig2"); err == nil {
-			if err := copyAs(dir, f+".sig2", dest+".sig2"); err != nil {
-				return dir, err
-			}
-			if !e.opts.has("unverified") && !signedByTrustedKey(h, dest) {
-				return dir, fmt.Errorf("%s: its signature does not stand any more: it was changed while it was used", f)
-			}
-		}
-		copies = append(copies, dest)
 	}
-	if out, rv := e.capture("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), copies...)); rv != 0 {
+	for _, f := range fromKept {
+		if err := add(f, false); err != nil {
+			return dir, err
+		}
+	}
+	if out, rv := e.capture("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), files...)); rv != 0 {
 		return dir, fmt.Errorf("xbps-rindex failed with %d: %s", rv, strings.TrimSpace(out))
 	}
 	return dir, nil

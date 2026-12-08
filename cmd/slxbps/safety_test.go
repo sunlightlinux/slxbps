@@ -256,6 +256,28 @@ func TestSafetyOfProviders(t *testing.T) {
 		t.Errorf("sole provider of vi: status %d\n%s", rv, stderr)
 	}
 
+	// With another provider of each, it may go; not with the other
+	// provider of one of them, though one of the other stays.
+	r = root(t, "base-system-0.114_1 vi", "mawk-1.3_1 +auto", "gawk-5.3_1 +auto", "nvi-1.8_1 +auto")
+	db = filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	b, _ = os.ReadFile(db)
+	s = strings.Replace(string(b), "<key>run_depends</key><array><string>vi&gt;=0</string>", "<key>run_depends</key><array><string>vi&gt;=0</string><string>awk&gt;=0</string>", 1)
+	s = strings.Replace(s, "<key>pkgver</key><string>mawk-", "<key>provides</key><array><string>awk-0_1</string><string>vi-0_1</string></array><key>pkgver</key><string>mawk-", 1)
+	s = strings.Replace(s, "<key>pkgver</key><string>gawk-", "<key>provides</key><array><string>awk-0_1</string></array><key>pkgver</key><string>gawk-", 1)
+	s = strings.Replace(s, "<key>pkgver</key><string>nvi-", "<key>provides</key><array><string>vi-0_1</string></array><key>pkgver</key><string>nvi-", 1)
+	os.WriteFile(db, []byte(s), 0o644)
+	for names, refused := range map[string]bool{"mawk": false, "mawk nvi": true} {
+		var plan string
+		for _, n := range strings.Fields(names) {
+			plan += map[string]string{"mawk": "mawk-1.3_1", "nvi": "nvi-1.8_1"}[n] + " remove x86_64 /r 1 0\n"
+		}
+		f := &fake{answers: map[string]answer{"xbps-remove -r " + r + " -y -n -- " + names: {out: plan}}}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-y", "remove"}, strings.Fields(names)...)...)
+		if refused != (rv == exitFailure && strings.Contains(stderr, "mawk-1.3_1 (needed by base-system)")) {
+			t.Errorf("%s: status %d\n%s", names, rv, stderr)
+		}
+	}
+
 	// A package that a dependency names stays, though it provides
 	// what another package provides too.
 	r = root(t, "base-system-0.114_1 bash sh", "bash-5.3_1 +auto", "dash-0.5_1 +auto")

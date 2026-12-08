@@ -1110,13 +1110,20 @@ func parseChecks(e *env, values []string) (string, bool) {
 	return strings.Join(list, ","), true
 }
 
-// setIndexesAside moves the copies of the indexes of the remote
-// repositories out of the way, so that the next fetch takes each whole
-// whatever its date, and returns what ends that: a copy whose index
-// was fetched again is removed, one whose fetch failed is put back.
+// setIndexesAside dates the copies of the indexes of the remote
+// repositories to the epoch, so that the next fetch takes each whole
+// whatever the date of the server's (XBPS fetches when the server's
+// is newer, and asks nothing of a file of the epoch), and returns what
+// ends that: a copy whose fetch failed gets its date back. Each copy
+// stays where it is meanwhile, for whatever else reads it; one that a
+// killed run left of the epoch is fetched whole next time, no more.
 func setIndexesAside(e *env, h *xbps.Handle) func() {
-	type moved struct{ path, aside string }
-	var list []moved
+	type dated struct {
+		path         string
+		atime, mtime time.Time
+	}
+	var list []dated
+	epoch := time.Unix(0, 0)
 	for _, uri := range h.Repositories {
 		if !xbps.IsRemote(uri) {
 			continue
@@ -1125,21 +1132,27 @@ func setIndexesAside(e *env, h *xbps.Handle) func() {
 		if path == "" {
 			continue
 		}
-		aside := path + ".slxbps-aside"
-		if err := os.Rename(path, aside); err != nil {
+		fi, err := os.Stat(path)
+		if err != nil {
 			if !os.IsNotExist(err) {
 				e.errorf("%v", err)
 			}
 			continue
 		}
-		list = append(list, moved{path, aside})
+		atime := fi.ModTime()
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+			atime = time.Unix(st.Atim.Unix())
+		}
+		if err := os.Chtimes(path, epoch, epoch); err != nil {
+			e.errorf("%v", err)
+			continue
+		}
+		list = append(list, dated{path, atime, fi.ModTime()})
 	}
 	return func() {
-		for _, m := range list {
-			if _, err := os.Lstat(m.path); err == nil {
-				os.Remove(m.aside)
-			} else if err := os.Rename(m.aside, m.path); err != nil {
-				e.errorf("%v", err)
+		for _, d := range list {
+			if fi, err := os.Stat(d.path); err == nil && fi.ModTime().Equal(epoch) {
+				os.Chtimes(d.path, d.atime, d.mtime)
 			}
 		}
 	}

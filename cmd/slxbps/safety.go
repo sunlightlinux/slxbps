@@ -39,10 +39,12 @@ var ignoreSafetyInstallFlag = flag{"ignore-safety", 0, "", "Go on even when a ne
 // protection is what the system needs to work, by package name: why
 // each is needed, and, for one needed only as a provider of a virtual
 // package (awk, by gawk or mawk), the other installed packages that
-// provide it, any of which lets it go.
+// provide it, any of which lets it go. A package that provides
+// several has a list of others for each, and one of every list has to
+// stay.
 type protection struct {
 	why    map[string]string
-	others map[string][]string
+	others map[string][][]string
 }
 
 // protected says, of the installed packages, which ones the system
@@ -51,7 +53,7 @@ type protection struct {
 // keptAlone, and, when the root directory is the running system, the
 // package of the kernel that runs.
 func protected(e *env, h *xbps.Handle) protection {
-	p := protection{why: map[string]string{}, others: map[string][]string{}}
+	p := protection{why: map[string]string{}, others: map[string][][]string{}}
 	var deps []string // run_depends of the metas and their trees
 	tree := map[string]bool{}
 	depsOf := func(name string) {
@@ -98,7 +100,7 @@ func protected(e *env, h *xbps.Handle) protection {
 		if byName[name] || d == nil {
 			continue
 		}
-		var others []string
+		var others [][]string
 		for _, dep := range deps {
 			if !xbps.MatchVirtualPkgInDict(d, dep) {
 				continue
@@ -108,7 +110,7 @@ func protected(e *env, h *xbps.Handle) protection {
 				others = nil
 				break
 			}
-			others = append(others, alt...)
+			others = append(others, alt)
 		}
 		if len(others) > 0 {
 			p.others[name] = others
@@ -278,9 +280,15 @@ func refuseProtected(e *env, p protection, gone []string) int {
 			continue
 		}
 		if others := p.others[name]; len(others) > 0 {
-			stays := false
-			for _, o := range others {
-				stays = stays || !going[o]
+			// Each of what it provides has another provider that
+			// stays.
+			stays := true
+			for _, alt := range others {
+				one := false
+				for _, o := range alt {
+					one = one || !going[o]
+				}
+				stays = stays && one
 			}
 			if stays {
 				continue

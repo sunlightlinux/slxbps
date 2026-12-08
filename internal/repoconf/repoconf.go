@@ -245,8 +245,12 @@ func (c Conf) writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
+	// A link of a directory under the root directory may not lead
+	// out of it. A configuration directory given elsewhere (-C) is
+	// whoever gave it's to answer for.
+	dir, derr := filepath.EvalSymlinks(filepath.Dir(path))
 	if real, err := filepath.EvalSymlinks(path); err == nil {
-		if !c.inRoot(real) {
+		if derr == nil && c.inRoot(dir) && !c.inRoot(real) {
 			return fmt.Errorf("%s is a link out of the root directory, to %s: not written through", path, real)
 		}
 		path = real

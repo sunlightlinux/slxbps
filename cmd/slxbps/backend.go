@@ -24,8 +24,10 @@ func toolPath(tool string) (string, error) {
 		p := filepath.Join(dir, tool)
 		// Root runs what the variable names, and "sudo -E" keeps a
 		// user's environment: a tool another user may replace is not
-		// run as root.
-		if asRoot() {
+		// run as root. The root of a user namespace a user made
+		// ("unshare -r", xbps-src) has no more power than that user,
+		// and sees the files of the system's root as nobody's.
+		if asRoot() && !inUserNamespace() {
 			if err := rootsAlone(p); err != nil {
 				return "", fmt.Errorf("SLXBPS_TOOLS: %v: not run as root", err)
 			}
@@ -54,18 +56,44 @@ func rootsAlone(path string) error {
 		if err != nil {
 			return err
 		}
-		st, ok := fi.Sys().(*syscall.Stat_t)
-		if !ok {
-			return fmt.Errorf("%s: cannot tell its owner", p)
-		}
-		sticky := fi.IsDir() && fi.Mode()&os.ModeSticky != 0
-		if st.Uid != 0 || (fi.Mode().Perm()&0o022 != 0 && !sticky) {
+		if !rootsOnly(fi) {
 			return fmt.Errorf("%s may be changed by another user than root", p)
 		}
 		if p == "/" {
 			return nil
 		}
 	}
+}
+
+// inUserNamespace says whether slxbps runs in a user namespace other
+// than the system's: whose map of user ids is not the whole range
+// mapped to itself. The tests replace it.
+var inUserNamespace = func() bool {
+	b, err := os.ReadFile("/proc/self/uid_map")
+	if err != nil {
+		return false
+	}
+	f := strings.Fields(string(b))
+	return !(len(f) == 3 && f[0] == "0" && f[1] == "0" && f[2] == "4294967295")
+}
+
+// rootUID is root's; the tests make it theirs.
+var rootUID uint32 = 0
+
+// rootsOnly says whether a file, or what is in a directory, may be
+// changed by root alone: it is root's, and nobody else may write it,
+// but in a directory with the sticky bit (/tmp), where others cannot
+// replace what root has. A symbolic link is root's if root owns it.
+func rootsOnly(fi os.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || (st.Uid != 0 && st.Uid != rootUID) {
+		return false
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		return true
+	}
+	sticky := fi.IsDir() && fi.Mode()&os.ModeSticky != 0
+	return fi.Mode().Perm()&0o022 == 0 || sticky
 }
 
 // both, as the output of a tool, takes its standard error too: for a

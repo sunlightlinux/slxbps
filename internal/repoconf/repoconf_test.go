@@ -426,4 +426,18 @@ func TestWriteStaysInRoot(t *testing.T) {
 			t.Errorf("%s: %v, %v", name, fi.Mode(), err)
 		}
 	}
+	// A configuration directory out of the root directory (-C) is
+	// written in, its links followed, as the one who named it wants.
+	out := conf(t)
+	out.Rootdir = t.TempDir()
+	if err := out.Add("z", "https://example.org/z", 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := out.SetEnabled("z", false); err != nil {
+		t.Errorf("-C out of the root: %v", err)
+	}
+	os.Symlink(host, filepath.Join(out.Confdir, "60-repository-h.conf"))
+	if _, err := out.SetEnabled("h", false); err != nil {
+		t.Errorf("-C out of the root, through a link: %v", err)
+	}
 }

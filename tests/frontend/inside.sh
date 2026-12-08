@@ -1035,6 +1035,17 @@ t 0 "$S --json status | $J '(d[\"packages\"], [dict(r, dated=r[\"dated\"] == sys
 is <<'X'
 ({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'key_accepted': True, 'remote': True, 'packages': 20, 'dated': True}], 2, True)
 X
+# update-repo --force: a copy of an index damaged, of the server's
+# date, is not fetched again by update-repo, and is by --force; the
+# copy that comes is the server's, of its date.
+t 0 "ix=\$(ls root/var/db/xbps/*/\$(uname -m)-repodata); cp \$ix ix.sav; : >\$ix; touch -r repo/\$(uname -m)-repodata \$ix; $S update-repo >/dev/null 2>&1; wc -c <\$ix; $S update-repo -f >/dev/null 2>&1; cmp -s \$ix repo/\$(uname -m)-repodata && echo same; [ \$(date -r \$ix +%s) = \$(date -r repo/\$(uname -m)-repodata +%s) ] && echo dated; find root/var/db/xbps -name '*aside*' | wc -l"
+is <<'X'
+0
+same
+dated
+0
+X
+
 # One package configured again; that changes no package, and the
 # record gets what was found changed before it, no more.
 t 0 $S configure-pending -f A

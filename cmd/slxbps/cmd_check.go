@@ -275,8 +275,8 @@ func checkReinstall(e *env, pkgs []string) int {
 		// The packages are answered for above; the tools need not ask.
 		e.opts["yes"] = []string{""}
 		install := e.toolArgs("xbps-install", "-f")
-		if files := append(src.fromCache, src.fromKept...); len(files) > 0 {
-			repo, err := cacheRepository(e, files)
+		if len(src.fromCache)+len(src.fromKept) > 0 {
+			repo, err := cacheRepository(e, src.fromCache, src.fromKept)
 			if repo != "" {
 				defer os.RemoveAll(repo)
 			}

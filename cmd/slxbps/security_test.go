@@ -23,7 +23,7 @@ func TestStateLinks(t *testing.T) {
 		}
 		f := &fake{}
 		_, stderr, rv := slx(t, f, "-r", r, "hold", "foo")
-		if rv != exitFailure || len(f.calls) != 0 || stderr != "slxbps: "+filepath.Join(r, p)+" is a symbolic link: slxbps does not write its state through one; nothing was done\n" {
+		if rv != exitFailure || len(f.calls) != 0 || stderr != "slxbps: "+filepath.Join(r, p)+" is a symbolic link that another user than root may have made: slxbps does not write its state through one; nothing was done\n" {
 			t.Errorf("%s: status %d, ran %q, %q", p, rv, f.calls, stderr)
 		}
 		if _, _, rv := slx(t, &fake{}, "-r", r, "help"); rv != 0 {
@@ -38,6 +38,25 @@ func TestStateLinks(t *testing.T) {
 	if ents, _ := os.ReadDir(elsewhere); len(ents) != 0 {
 		t.Errorf("written through the link: %v", ents)
 	}
+
+	// A link of root's, in a directory only root may write, is root's
+	// choice: /var on another disk.
+	t.Cleanup(func() { rootUID = 0 })
+	rootUID = uint32(os.Getuid())
+	r := root(t, "foo-1.0_1")
+	other := t.TempDir()
+	os.Rename(filepath.Join(r, "var"), filepath.Join(other, "var"))
+	os.Symlink(filepath.Join(other, "var"), filepath.Join(r, "var"))
+	os.Chmod(r, 0o755)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "hold", "foo"); rv != 0 {
+		t.Errorf("a link of root's: status %d, %s", rv, stderr)
+	}
+	// In a directory another user may write, it may be that user's.
+	os.Chmod(r, 0o777)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "hold", "foo"); rv != exitFailure || !strings.Contains(stderr, "another user than root may have made") {
+		t.Errorf("in a directory others write: status %d, %s", rv, stderr)
+	}
+	os.Chmod(r, 0o755)
 
 	// The note of what is held for an upgrade is not written through
 	// a link, whatever made it.
@@ -98,8 +117,9 @@ func TestPurgeStaysInRoot(t *testing.T) {
 }
 
 // The repository installed from at a takeback has copies of the
-// cached files, in slxbps's own directory, not links to the cache;
-// a copy whose signature does not stand is refused.
+// cached files another user may change, in slxbps's own directory, not
+// links to them; a copy without a signature that stands is refused.
+// What root alone may change is linked to.
 func TestCacheRepositoryCopies(t *testing.T) {
 	r := root(t, "p-1.0_1")
 	cache := t.TempDir()
@@ -107,8 +127,8 @@ func TestCacheRepositoryCopies(t *testing.T) {
 	os.WriteFile(f, []byte("package"), 0o644)
 	tl := &tools{}
 	e := &env{stdin: strings.NewReader(""), stdout: &strings.Builder{}, stderr: &strings.Builder{}, run: tl.run}
-	e.opts = options{"rootdir": {r}}
-	dir, err := cacheRepository(e, []string{f})
+	e.opts = options{"rootdir": {r}, "unverified": {""}}
+	dir, err := cacheRepository(e, []string{f}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,20 +141,41 @@ func TestCacheRepositoryCopies(t *testing.T) {
 	if b, _ := os.ReadFile(copy); string(b) != "package" {
 		t.Errorf("the copy follows the cache: %q", b)
 	}
+	delete(e.opts, "unverified")
+	// Its signature taken away since it was checked.
+	if _, err := cacheRepository(e, []string{f}, nil); err == nil || !strings.Contains(err.Error(), "its signature is gone") {
+		t.Errorf("no signature: %v", err)
+	}
 	// A signature beside it that no accepted key made.
 	os.WriteFile(f+".sig2", []byte("not a signature"), 0o644)
-	if _, err := cacheRepository(e, []string{f}); err == nil || !strings.Contains(err.Error(), "its signature does not stand any more") {
+	if _, err := cacheRepository(e, []string{f}, nil); err == nil || !strings.Contains(err.Error(), "its signature does not stand any more") {
 		t.Errorf("unsigned copy: %v", err)
 	}
-	e.opts["unverified"] = []string{""}
-	if _, err := cacheRepository(e, []string{f}); err != nil {
-		t.Errorf("--unverified: %v", err)
+	// Kept files, and a cache root alone may change, are linked to.
+	t.Cleanup(func() { rootUID = 0 })
+	rootUID = uint32(os.Getuid())
+	if rootsAlone(f) != nil {
+		t.Skip("the test's directories are not the test's alone")
+	}
+	kept := filepath.Join(t.TempDir(), "q-1.0_1.noarch.xbps")
+	os.WriteFile(kept, []byte("kept"), 0o644)
+	dir, err = cacheRepository(e, []string{f}, []string{kept})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"p-1.0_1.noarch.xbps", "q-1.0_1.noarch.xbps"} {
+		if fi, err := os.Lstat(filepath.Join(dir, n)); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s: %v, %v", n, fi, err)
+		}
 	}
 }
 
 // As root, a tool of SLXBPS_TOOLS that another user may replace is
 // not run.
 func TestToolsForRoot(t *testing.T) {
+	oldNS0 := inUserNamespace
+	inUserNamespace = func() bool { return false }
+	t.Cleanup(func() { inUserNamespace = oldNS0 })
 	old := asRoot
 	asRoot = func() bool { return true }
 	t.Cleanup(func() { asRoot = old })
@@ -156,5 +197,13 @@ func TestToolsForRoot(t *testing.T) {
 	asRoot = func() bool { return false }
 	if p, err := toolPath("xbps-query"); err != nil || p != filepath.Join(mine, "xbps-query") {
 		t.Errorf("as a user: %q, %v", p, err)
+	}
+	// The root of a user namespace of a user's is that user.
+	asRoot = func() bool { return true }
+	oldNS := inUserNamespace
+	inUserNamespace = func() bool { return true }
+	t.Cleanup(func() { inUserNamespace = oldNS })
+	if p, err := toolPath("xbps-query"); err != nil || p != filepath.Join(mine, "xbps-query") {
+		t.Errorf("in a user namespace: %q, %v", p, err)
 	}
 }

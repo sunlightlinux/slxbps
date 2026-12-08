@@ -61,8 +61,15 @@ func (e *env) recorded(kind string, op func() int) int {
 	if e.opts.has("dry-run") {
 		return op()
 	}
+	// What a change writes is the package database; a download
+	// writes the cache alone, which may be the user's own (-c), and
+	// XBPS lets anybody do it.
 	if h, err := e.handle(); err == nil {
-		if rv := e.writable(h.Rootdir); rv != exitOK {
+		dir := h.Metadir
+		if e.opts.has("download-only") {
+			dir = h.Cachedir
+		}
+		if rv := e.writable(dir); rv != exitOK {
 			return rv
 		}
 	}

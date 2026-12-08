@@ -9,8 +9,10 @@ All notable changes to slxbps are documented here. Format follows
 ### Security
 
 - As root, slxbps writes nothing of its own through a symbolic link
-  under the root directory: a command is refused when a path of its
-  state (`var/db/slxbps` and what is in it) is a link, and the note of
+  under the root directory that another user may have made: a command
+  is refused when a path of its state (`var`, `var/db/slxbps` and what
+  is in it) is a link that user owns or in a directory that user may
+  write (a `/var` of root's on another disk is taken), and the note of
   what `upgrade --exclude` holds is opened with `O_NOFOLLOW`, as is the
   lock. Under a root directory that another user may write, a link
   there had root create or truncate files wherever it pointed.
@@ -25,12 +27,15 @@ All notable changes to slxbps are documented here. Format follows
 - As root, a tool in `SLXBPS_TOOLS` is run only when it and every
   directory above it may be changed by root alone: `sudo -E` keeps a
   user's environment, and the variable would have root run what that
-  user put there.
-- `history --takeback`/`--undo` and `check --reinstall` install from
-  copies of the cached files, made in slxbps's own directory, whose
-  signatures are checked again, instead of links to the cache: a file
-  of the cache changed between the check and the installation (in a
-  `-c DIR` another user may write) is not what gets installed.
+  user put there. The root of a user namespace (`unshare -r`) is not
+  asked it: it is the user who made it.
+- `history --takeback`/`--undo` and `check --reinstall` install a file
+  of the cache that another user may change (a `-c DIR` of a user's)
+  from a copy, made in slxbps's own directory, whose signature must
+  still be there and stand: a file changed, or its signature taken
+  away, between the check and the installation is not what gets
+  installed. A cache that root alone may change is linked to, as
+  before.
 
 ### Added
 
@@ -58,15 +63,20 @@ All notable changes to slxbps are documented here. Format follows
   in a pipe.
 - `slxbps update-repo --force` (`-f`), as eopkg's: every index is
   fetched whole again, which mends a damaged copy; XBPS fetches only
-  an index newer than the copy. A copy whose fetch fails is put back.
+  an index newer than the copy. Each copy is dated to the epoch for
+  the fetch, and stays meanwhile for whatever else reads it; one whose
+  fetch fails gets its date back.
 - `slxbps depends --graph PACKAGE`: the whole dependency tree as a
   graph for Graphviz (`xbps-dgraph -f`), installed or in the
-  repositories.
+  repositories; not with `--repository`, which xbps-dgraph does not
+  have, and with its default colours whatever `./xbps-dgraph.conf`
+  the current directory has.
 - A command that changes the system, run by a user who may not write
-  where it changes (the root directory, `/etc/xbps.d`, the cache, the
-  keys), says so before it asks or runs anything, and that it is for
-  root: "install changes /, which this user cannot write: run it as
-  root". The tools said "failed to check whether the root directory is
+  where it changes (the package database, `/etc/xbps.d`, the cache,
+  the keys), says so before it asks or runs anything, and that it is
+  for root: "install changes /var/db/xbps, which this user cannot
+  write: run it as root". `--download-only` asks it of the cache
+  alone, which may be the user's own. The tools said "failed to check whether the root directory is
   writable", and `history --undo` asked its question first.
 - `slxbps remove`, `autoremove`, `remove-orphans` and `history
   --takeback`/`--undo` refuse to remove what the system needs to work,
