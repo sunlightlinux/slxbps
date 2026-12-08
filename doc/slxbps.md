@@ -17,8 +17,9 @@ It does two kinds of things:
   binary, then in `PATH`; the C ones serve as well as the Go ones, and
   the suite runs over both.
 - **It does what XBPS has no tool for**: a record of the operations
-  with a way back to an earlier state, and repositories managed by
-  name.
+  with a way back to an earlier state, repositories managed by name,
+  package files installed directly, the reason a package is there,
+  the state of the system at a glance, and the answers as JSON.
 
 ```
 slxbps [OPTIONS] COMMAND [ARGUMENTS]
@@ -29,8 +30,28 @@ system under a directory, `-C DIR` and `-c DIR` name the configuration
 and cache directories, `-R URL` puts a repository before the configured
 ones, `-y` answers yes, `-n` shows what would be done (a command that
 changes something and cannot show it first refuses `-n`), `--no-history`
-keeps the operation out of the record, `--json` gives a list as JSON, `-v` and `-d` are the tools'
-verbose and debug.
+keeps the operation out of the record, `--json` gives a list as JSON,
+`-v` and `-d` are the tools' verbose and debug.
+
+A session, to show what there is:
+
+```
+# slxbps add-repo void https://repo-default.voidlinux.org/current
+# slxbps update-repo                  # asks about the repository's key, once
+# slxbps status                       # packages, orphans, repositories, upgrades waiting
+# slxbps list-upgrades
+# slxbps upgrade                      # the xbps package first when it must be, then the rest
+# slxbps install tree ./mine-1.0_1.x86_64.xbps
+# slxbps why libcap                   # who asked for it, through which dependencies
+# slxbps history                      # every operation, with what it changed
+# slxbps history --since 3            # what changed since operation 3
+# slxbps history --undo               # back to before the last change
+# slxbps history --takeback 3         # or to the state after operation 3
+# slxbps list-installed --size -o     # what the orphans take
+# slxbps remove-orphans
+# slxbps delete-cache                 # what neither a repository nor the history needs
+$ slxbps --json status | jq .upgrades
+```
 
 ## Commands
 

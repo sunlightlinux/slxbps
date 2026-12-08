@@ -27,9 +27,11 @@ is compared with the C one, on stdout, stderr and exit status.
 
 What XBPS does not have is in a command of its own, **`slxbps`**: one
 front end with subcommands (`slxbps install`, `slxbps upgrade`), a
-history of operations with a way back to an earlier state, and
-repositories managed by name. It runs the `xbps-*` tools, the C ones
-as well as these — [doc/slxbps.md](doc/slxbps.md).
+history of operations with a way back to an earlier state,
+repositories managed by name, package files installed directly, the
+state of the system at a glance and answers as JSON. It runs the
+`xbps-*` tools, the C ones as well as these —
+[doc/slxbps.md](doc/slxbps.md).
 
 **Not there yet:** use on real systems. Every tool is ported and
 released; none has been used outside containers.
@@ -85,7 +87,7 @@ all three are upstream's files, unmodified.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); installed setuid root, as upstream's |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
-| `slxbps` | not part of XBPS: 38 commands in front of the tools above, the history with takeback, repository management — [doc/slxbps.md](doc/slxbps.md) |
+| `slxbps` | not part of XBPS: 38 commands in front of the tools above, the history with takeback and undo, repository management, package files, status, JSON — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 
@@ -130,7 +132,9 @@ The same through the front end, which keeps a record and can go back:
 slxbps -r /tmp/root add-repo void https://repo-default.voidlinux.org/current
 slxbps -r /tmp/root install -S base-files      # or: slxbps it -S base-files
 slxbps -r /tmp/root list-upgrades
+slxbps -r /tmp/root status                     # packages, orphans, repositories, upgrades waiting
 slxbps -r /tmp/root history                    # the operations so far
+slxbps -r /tmp/root history --undo             # back to before the last change
 slxbps -r /tmp/root history --takeback 1       # the packages as they were after the first
 slxbps help                                    # every command; "slxbps help install" names the tool behind it
 ```
