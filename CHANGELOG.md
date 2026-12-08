@@ -95,6 +95,10 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps check --conf-files` also lists the `<file>.new-<version>`
+  files that XBPS left beside changed configuration files (column
+  TO MERGE, `new` in the JSON), so that what an upgrade asked to be
+  merged can be found afterwards.
 - `slxbps history` refuses `--last` with anything but the list, and
   `--unverified` without `--takeback` or `--undo`, instead of ignoring
   them.

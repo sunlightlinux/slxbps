@@ -169,7 +169,7 @@ removed once released; new ones may be added.
 | `list-upgrades` | list of `{name, installed, new, action, repository}`; `installed` is empty for a package that would be installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
-| `check --conf-files` | list of `{file, package, pkgver, state}`, `state` being `changed`, `missing` or `unreadable` |
+| `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
 | `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` of `{name, old, new}` |
@@ -333,7 +333,11 @@ the cache. Going back then works whatever the repositories have.
 
 `slxbps check --conf-files` lists the configuration files that differ
 from their packages, which is to say the packages that cannot be
-repacked.
+repacked. Where a later version of a package brought another default
+for a file that had been changed, XBPS keeps the changed file and
+writes the new one beside it as `<file>.new-<version>`, saying so once
+in the middle of the upgrade; the column TO MERGE has those files for
+as long as they are there.
 
 A package is repacked only when it is provably the one installed:
 the list of its files must have the hash the package database

@@ -674,7 +674,10 @@ Say nothing when all is well.
 .It Fl -conf-files
 List instead the configuration files that are not as their package brought
 them, changed or missing, with the package of each.
-That is no fault: XBPS keeps a changed configuration file through upgrades.
+That is no fault: XBPS keeps a changed configuration file through upgrades,
+and writes what a later version brought for it beside it as
+.Pa file.new-version ;
+those files are listed with it, to be merged.
 These are the packages
 .Cm repack
 refuses.

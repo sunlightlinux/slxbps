@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -12,12 +13,31 @@ import (
 
 // jsonConfFile is a configuration file that is not as its package
 // has it: "changed", "missing", or "unreadable" when it could not be
-// compared.
+// compared. New are the files XBPS left beside it, "<file>.new-
+// <version>": what a later version of the package brought for a file
+// that had been changed, to be merged by hand. A file that is as its
+// package has it and still has such files beside it is listed too, as
+// "unchanged".
 type jsonConfFile struct {
-	File    string `json:"file"`
-	Package string `json:"package"`
-	Pkgver  string `json:"pkgver"`
-	State   string `json:"state"`
+	File    string   `json:"file"`
+	Package string   `json:"package"`
+	Pkgver  string   `json:"pkgver"`
+	State   string   `json:"state"`
+	New     []string `json:"new"`
+}
+
+// waitingNew lists the "<file>.new-<version>" files beside the
+// configuration file at path, as paths of the root directory.
+func waitingNew(path, file string) []string {
+	out := []string{}
+	ents, _ := os.ReadDir(filepath.Dir(path))
+	prefix := filepath.Base(path) + ".new-"
+	for _, de := range ents {
+		if strings.HasPrefix(de.Name(), prefix) && de.Type().IsRegular() {
+			out = append(out, file+strings.TrimPrefix(de.Name(), filepath.Base(path)))
+		}
+	}
+	return out
 }
 
 // checkConfFiles is check --conf-files: the configuration files of
@@ -64,20 +84,24 @@ func checkConfFiles(e *env, names []string) int {
 			// What is not a regular file is not read: a link would
 			// be followed, a pipe waited on.
 			if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
-				list = append(list, jsonConfFile{file, n, cur[n].Pkgver, "changed"})
-				continue
-			}
-			switch rv := xbps.FileSHA256Check(path, fd.Str("sha256")); rv {
-			case 0:
-				continue
-			case syscall.ERANGE:
 				state = "changed"
-			case syscall.ENOENT:
-				state = "missing"
-			default:
-				state = "unreadable"
+			} else {
+				switch rv := xbps.FileSHA256Check(path, fd.Str("sha256")); rv {
+				case 0:
+					state = "unchanged"
+				case syscall.ERANGE:
+					state = "changed"
+				case syscall.ENOENT:
+					state = "missing"
+				default:
+					state = "unreadable"
+				}
 			}
-			list = append(list, jsonConfFile{file, n, cur[n].Pkgver, state})
+			waiting := waitingNew(path, file)
+			if state == "unchanged" && len(waiting) == 0 {
+				continue
+			}
+			list = append(list, jsonConfFile{file, n, cur[n].Pkgver, state, waiting})
 		}
 	}
 	if e.opts.has("json") {
@@ -89,8 +113,12 @@ func checkConfFiles(e *env, names []string) int {
 	}
 	rows := make([][]string, 0, len(list))
 	for _, c := range list {
-		rows = append(rows, []string{c.File, c.Package, c.State})
+		waiting := "-"
+		if len(c.New) > 0 {
+			waiting = strings.Join(c.New, " ")
+		}
+		rows = append(rows, []string{c.File, c.Package, c.State, waiting})
 	}
-	e.table([]string{"FILE", "PACKAGE", "STATE"}, rows)
+	e.table([]string{"FILE", "PACKAGE", "STATE", "TO MERGE"}, rows)
 	return exitOK
 }

@@ -281,7 +281,7 @@ func TestCheckConfFiles(t *testing.T) {
 	os.WriteFile(filepath.Join(r, "etc/p.conf"), []byte("a=2\n"), 0o644)
 	os.WriteFile(filepath.Join(r, "usr/bin/p"), []byte("other\n"), 0o644)
 	out, _, rv = slx(t, &fake{}, "-r", r, "check", "--conf-files", "p")
-	if rv != 0 || out != "FILE         PACKAGE  STATE\n/etc/p.conf  p        changed\n" {
+	if rv != 0 || out != "FILE         PACKAGE  STATE    TO MERGE\n/etc/p.conf  p        changed  -\n" {
 		t.Fatalf("status %d: %q", rv, out)
 	}
 	// A link in its place is a change, and is not followed: this
@@ -289,12 +289,32 @@ func TestCheckConfFiles(t *testing.T) {
 	os.Remove(filepath.Join(r, "etc/p.conf"))
 	os.WriteFile(filepath.Join(r, "etc/same"), []byte("a=1\n"), 0o644)
 	os.Symlink("same", filepath.Join(r, "etc/p.conf"))
-	if out, _, _ := slx(t, &fake{}, "-r", r, "check", "--conf-files"); !strings.Contains(out, "/etc/p.conf  p        changed\n") {
+	if out, _, _ := slx(t, &fake{}, "-r", r, "check", "--conf-files"); !strings.Contains(out, "/etc/p.conf  p        changed  -\n") {
 		t.Fatalf("a link: %q", out)
+	}
+	// What a later version brought for a changed file waits beside
+	// it; a directory of that name, or the file of another, does not.
+	os.WriteFile(filepath.Join(r, "etc/p.conf.new-1.1_1"), []byte("a=3\n"), 0o644)
+	os.WriteFile(filepath.Join(r, "etc/p.conf.new-1.0_2"), []byte("a=3\n"), 0o644)
+	os.WriteFile(filepath.Join(r, "etc/p.confx.new-1.1_1"), []byte("a=3\n"), 0o644)
+	os.Mkdir(filepath.Join(r, "etc/p.conf.new-dir"), 0o755)
+	if out, _, _ := slx(t, &fake{}, "-r", r, "check", "--conf-files"); !strings.Contains(out, "/etc/p.conf  p        changed  /etc/p.conf.new-1.0_2 /etc/p.conf.new-1.1_1\n") {
+		t.Fatalf("new files: %q", out)
+	}
+	// Merged by taking the package's file: listed until they are gone.
+	os.Remove(filepath.Join(r, "etc/p.conf"))
+	os.WriteFile(filepath.Join(r, "etc/p.conf"), []byte("a=1\n"), 0o644)
+	os.Remove(filepath.Join(r, "etc/p.conf.new-1.0_2"))
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "check", "--conf-files")); got != `[{"file":"/etc/p.conf","new":["/etc/p.conf.new-1.1_1"],"package":"p","pkgver":"p-1.0_1","state":"unchanged"}]` {
+		t.Fatalf("%s", got)
+	}
+	os.Remove(filepath.Join(r, "etc/p.conf.new-1.1_1"))
+	if out, _, _ := slx(t, &fake{}, "-r", r, "check", "--conf-files"); out != "Every configuration file is as its package has it.\n" {
+		t.Fatalf("merged: %q", out)
 	}
 	os.Remove(filepath.Join(r, "etc/p.conf"))
 	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "check", "--conf-files"))
-	if got != `[{"file":"/etc/p.conf","package":"p","pkgver":"p-1.0_1","state":"missing"}]` {
+	if got != `[{"file":"/etc/p.conf","new":[],"package":"p","pkgver":"p-1.0_1","state":"missing"}]` {
 		t.Fatalf("%s", got)
 	}
 	for _, c := range []struct {

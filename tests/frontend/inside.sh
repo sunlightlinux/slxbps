@@ -1139,8 +1139,8 @@ slxbps: P: not repacked: /etc/p.conf: the configuration file was changed since t
 X
 t 0 $S check --conf-files
 is <<'X'
-FILE  PACKAGE  STATE
-/etc/p.conf  P  changed
+FILE  PACKAGE  STATE  TO MERGE
+/etc/p.conf  P  changed  -
 X
 echo "a=1" >root/etc/p.conf; echo three >root/usr/bin/p
 t 1 $S repack P
@@ -1247,6 +1247,26 @@ t 1 $S -y history --undo
 has "these versions are neither in the repositories nor in the cache"
 t 0 "$S status | grep Undo"
 has "1 of the 1 version operation"
+# A configuration file changed here and changed by the package's next
+# version: XBPS leaves the new one beside it, and the list says where.
+mkdir -p qc/etc qc1 qc2 && echo v=1 >qc/etc/q.conf
+(cd qc1 && /ref/xbps-create -q -A noarch -n Q-1.0_1 -s "conf" -F /etc/q.conf ../qc)
+echo v=2 >qc/etc/q.conf
+(cd qc2 && /ref/xbps-create -q -A noarch -n Q-1.1_1 -s "conf" -F /etc/q.conf ../qc)
+t 0 "$S -y install qc1/Q-1.0_1.noarch.xbps >/dev/null && echo v=mine >root/etc/q.conf && $S -y install qc2/Q-1.1_1.noarch.xbps >/dev/null; cat root/etc/q.conf root/etc/q.conf.new-1.1_1"
+is <<'X'
+v=mine
+v=2
+X
+t 0 $S check --conf-files Q
+is <<'X'
+FILE  PACKAGE  STATE  TO MERGE
+/etc/q.conf  Q  changed  /etc/q.conf.new-1.1_1
+X
+t 0 "mv root/etc/q.conf.new-1.1_1 root/etc/q.conf && $S check --conf-files Q"
+is <<'X'
+Every configuration file is as its package has it.
+X
 
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
