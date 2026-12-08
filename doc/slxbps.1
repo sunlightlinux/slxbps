@@ -63,6 +63,11 @@ It may be repeated.
 Assume yes for every question.
 .It Fl n , Fl -dry-run
 Show what would be done and do nothing.
+A dry run fetches no repository index either:
+.Cm upgrade
+and
+.Cm install Fl -sync
+then show what the indexes had when they were last fetched, and say so.
 The commands that install, remove, upgrade, fetch and clean the cache have
 it, and
 .Cm history Fl -takeback .
@@ -456,6 +461,9 @@ Priority, 0 to 99, lower comes first (default: 50).
 Disable a repository: its line stays in its file as a comment, and
 .Cm enable-repo
 brings it back.
+Where a disabled repository and an enabled one have the same URL, the URL
+means the enabled one; a repository is not enabled beside another that has
+its URL.
 For a repository of a system file, a copy of the file in the configuration
 directory carries the change.
 .It Cm enable-repo , Cm er Ar NAME|URL

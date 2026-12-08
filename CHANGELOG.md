@@ -36,6 +36,13 @@ All notable changes to slxbps are documented here. Format follows
   before the others. The package, version and architecture are read
   from the file's properties; no signature is asked, as for a local
   repository; a file older than the installed package needs `--force`.
+- A second review of the `slxbps` command: `delete-cache` also keeps
+  the cached packages of the versions installed now, and removes
+  nothing when an entry of the history cannot be read; a repository
+  command given a URL that two repositories have acts on the enabled
+  one, or asks for the name; `history --undo` passes over entries it
+  has nothing to do for; `-n upgrade` and `-n install --sync` say
+  that a dry run fetches no index.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

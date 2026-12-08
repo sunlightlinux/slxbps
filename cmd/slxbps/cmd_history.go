@@ -110,7 +110,10 @@ func runHistory(e *env, args []string) int {
 			if err != nil {
 				continue
 			}
-			if !en.State.Equal(cur) {
+			// One that differs only in what going back does not
+			// touch, a package unpacked then and configured now,
+			// is not a state to go back to.
+			if !history.MakePlan(cur, en.State).Empty() {
 				return takeback(e, st, cur, en.ID)
 			}
 		}
@@ -273,7 +276,11 @@ func showOperation(e *env, st *history.Store, id int) int {
 	}
 	e.printf("Packages:  %d afterwards\n", len(en.State))
 	if !known {
-		e.printf("\nThe oldest entry of the record: it has the packages that were there, not what changed.\n")
+		if idx == 0 {
+			e.printf("\nThe oldest entry of the record: it has the packages that were there, not what changed.\n")
+		} else {
+			e.printf("\nWhat it changed is not known: no entry before it can be read.\n")
+		}
 		return exitOK
 	}
 	lines := changeLines(history.Diff(prev, en.State))

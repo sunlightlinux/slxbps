@@ -159,7 +159,11 @@ them before those of `/usr/share/xbps.d`, so the repositories that
 packages declare come last whatever the numbers.
 The name of a repository is taken from the name of its file, without
 the number, `repository-` and `.conf`; a second line of one file is
-`NAME#2`. Every command takes the URL in place of the name.
+`NAME#2`. Every command takes the URL in place of the name. One URL is
+in use through one repository at a time: when a disabled repository
+and an enabled one have the same URL, the URL means the enabled one;
+when it singles out none, the command asks for the name; and a
+repository is not enabled beside another that has its URL.
 
 - `list-repo` shows them in the order XBPS uses them, disabled ones
   last; `-v` adds the file of each. Repositories that a file brought in
@@ -247,7 +251,13 @@ repository has any more, which is what the old versions are. `slxbps
 delete-cache` removes those too, except the versions that a state of
 the record has, so that cleaning the cache does not take away the way
 back; `history --keep N` decides how far back that is, and
-`delete-cache --all` cleans as XBPS does.
+`delete-cache --all` cleans as XBPS does. The versions installed now
+count as a state of the record, whether an entry has them yet or not.
+A cached file of a version that a repository still has, and that is
+not the file the repository has (a download cut short, say), is
+removed: the way back would take the repository's. When an entry of
+the record cannot be read, what it needs is not known, and
+`delete-cache` removes nothing and says so.
 
 If one version cannot be had, slxbps says which and changes nothing.
 `-n` shows the plan and where each version would come from. All the

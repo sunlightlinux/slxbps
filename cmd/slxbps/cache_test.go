@@ -79,3 +79,63 @@ func TestSize(t *testing.T) {
 		}
 	}
 }
+
+// The present state is one the history can go back with, whether an
+// entry has it yet or not; and what cannot be used is not counted as
+// kept.
+func TestDeleteCacheKeepsThePresent(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t, "a-1.0_1")
+	cache := filepath.Join(r, "var/cache/xbps")
+	os.MkdirAll(cache, 0o755)
+	os.WriteFile(filepath.Join(cache, "a-1.0_1.x86_64.xbps"), []byte("12345"), 0o644)
+	os.WriteFile(filepath.Join(cache, "b-1.0_1.x86_64.xbps"), []byte("12345"), 0o644)
+	// No record at all.
+	out, _, rv := slx(t, &fake{}, "-r", r, "delete-cache")
+	if _, err := os.Stat(filepath.Join(cache, "a-1.0_1.x86_64.xbps")); rv != 0 || err != nil || !strings.Contains(out, "Removed 1 packages") || !strings.Contains(out, "Kept 1 ") {
+		t.Fatalf("no record: status %d, %v\n%s", rv, err, out)
+	}
+	// A record that is behind: a-1.1 came without slxbps.
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	setPkgdb(t, r, "a-1.1_1")
+	os.WriteFile(filepath.Join(cache, "a-1.1_1.x86_64.xbps"), []byte("12345"), 0o644)
+	os.Symlink("/etc/passwd", filepath.Join(cache, "a-1.1_1.noarch.xbps"))
+	os.Mkdir(filepath.Join(cache, "a-1.0_1.noarch.xbps"), 0o755)
+	out, _, rv = slx(t, &fake{}, "-r", r, "delete-cache")
+	if _, err := os.Stat(filepath.Join(cache, "a-1.1_1.x86_64.xbps")); rv != 0 || err != nil || !strings.Contains(out, "Removed 0 packages") || !strings.Contains(out, "Kept 2 ") {
+		t.Fatalf("record behind: status %d, %v\n%s", rv, err, out)
+	}
+	if _, err := os.Lstat(filepath.Join(cache, "a-1.1_1.noarch.xbps")); err != nil {
+		t.Fatal("the symlink is gone")
+	}
+}
+
+// An entry that cannot be read may need anything: nothing is removed.
+func TestDeleteCacheUnreadableEntry(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	setPkgdb(t, r, "a-1.1_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	first := filepath.Join(r, "var/db/slxbps/history/00000001.plist")
+	data, _ := os.ReadFile(first)
+	os.WriteFile(first, []byte(strings.Replace(string(data), "<integer>1</integer>", "<integer>99</integer>", 1)), 0o644)
+	if _, _, rv := slx(t, &fake{}, "-r", r, "history", "1"); rv == 0 {
+		t.Fatal("the entry is still readable: the test tests nothing")
+	}
+	cache := filepath.Join(r, "var/cache/xbps")
+	os.MkdirAll(cache, 0o755)
+	for _, n := range []string{"a-1.0_1.x86_64.xbps", "z-9_1.x86_64.xbps"} {
+		os.WriteFile(filepath.Join(cache, n), []byte("12345"), 0o644)
+	}
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "delete-cache")
+	ents, _ := os.ReadDir(cache)
+	if rv != exitFailure || len(ents) != 2 || out != "" || !strings.Contains(stderr, "operation 1 of the history cannot be read") || !strings.Contains(stderr, "nothing was removed") {
+		t.Fatalf("status %d, %d files, out %q, stderr %q", rv, len(ents), out, stderr)
+	}
+	// And the oldest readable entry does not call itself the oldest.
+	out, _, _ = slx(t, &fake{}, "-r", r, "history", "2")
+	if !strings.Contains(out, "no entry before it can be read") || strings.Contains(out, "The oldest entry") {
+		t.Fatalf("history 2:\n%s", out)
+	}
+}

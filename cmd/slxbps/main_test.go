@@ -87,7 +87,6 @@ func TestCommandsRun(t *testing.T) {
 		want []string
 	}{
 		{"-n install foo bar", []string{"xbps-install -n -- foo bar"}},
-		{"-n it -S -f -f -A foo", []string{"xbps-install -n -S -A -f -f -- foo"}},
 		{"-n install --download-only foo", []string{"xbps-install -n -D -- foo"}},
 		{"-n -r /mnt -C /c -c /cache -R /repo1 -R https://e.org/r -y -v -d install foo",
 			[]string{"xbps-install -r /mnt -C /c -c /cache --repository=/repo1 --repository=https://e.org/r -y -n -v -d -- foo"}},
@@ -98,7 +97,6 @@ func TestCommandsRun(t *testing.T) {
 		{"-n autoremove foo", []string{"xbps-remove -n -R -- foo"}},
 		{"-n rmo", []string{"xbps-remove -n -o"}},
 		{"-n -R /repo remove foo", []string{"xbps-remove -n -- foo"}},
-		{"-n -R /r upgrade", []string{"xbps-install --repository=/r -n -u -S"}},
 		{"-n -R /r up --no-sync foo", []string{"xbps-install --repository=/r -n -u -- foo"}},
 		{"--no-history hold foo bar", []string{"xbps-pkgdb -m hold -- foo bar"}},
 		{"--no-history unhold foo", []string{"xbps-pkgdb -m unhold -- foo"}},
@@ -420,5 +418,26 @@ func TestNoRepository(t *testing.T) {
 	slx(t, &fake{}, "-r", r, "disable-repo", "x")
 	if _, _, rv := slx(t, &fake{}, "-r", r, "list-upgrades"); rv != exitFailure {
 		t.Errorf("with a disabled repository: status %d", rv)
+	}
+}
+
+// xbps-install fetches no index in a dry run. Where the run was to
+// fetch them, slxbps says that what is shown is from the old ones.
+func TestDryRunSaysItFetchesNothing(t *testing.T) {
+	for _, c := range []struct {
+		line, want string
+		note       bool
+	}{
+		{"-n it -S -f -f -A foo", "xbps-install -n -S -A -f -f -- foo", true},
+		{"-n -R /r upgrade", "xbps-install --repository=/r -n -u -S", true},
+		{"-n -R /r upgrade --no-sync", "xbps-install --repository=/r -n -u", false},
+		{"-n install foo", "xbps-install -n -- foo", false},
+		{"-R /r upgrade", "xbps-install --repository=/r -u -S", false},
+	} {
+		f := &fake{}
+		out, stderr, rv := slx(t, f, append([]string{"--no-history"}, strings.Fields(c.line)...)...)
+		if rv != 0 || out != "" || len(f.calls) != 1 || f.calls[0] != c.want || strings.Contains(stderr, "a dry run fetches nothing") != c.note {
+			t.Errorf("slxbps %s: status %d, ran %q, stderr %q", c.line, rv, f.calls, stderr)
+		}
 	}
 }

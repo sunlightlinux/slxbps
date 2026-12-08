@@ -886,6 +886,29 @@ X
 t 1 $S -y history --takeback 2
 has "these versions are neither in the repositories nor in the cache"
 t 0 /ref/xbps-pkgdb -r $d/root -a
+# A cached file of a version the repository has stays when it is the
+# repository's file, and goes when it is not: nobody would use it.
+t 0 "mkdir -p root/var/cache/xbps && cp repo/B-1.0_1.noarch.xbps root/var/cache/xbps/ && echo cut short > root/var/cache/xbps/A-1.0_1.noarch.xbps"
+t 0 "$S delete-cache && ls root/var/cache/xbps"
+is <<'X'
+Removed 1 packages from the cache (10 B).
+B-1.0_1.noarch.xbps
+X
+# A dry run fetches nothing, and says so where it was to.
+t 0 "$S -n upgrade 2>&1 >/dev/null"
+has "slxbps: a dry run fetches nothing"
+# One URL through one repository; the URL means the one in use.
+t 0 $S disable-repo main
+t 0 $S add-repo second $d/repo
+t 0 $S disable-repo $d/repo
+is <<'X'
+disabled: second (DIR/repo)
+X
+t 1 $S enable-repo $d/repo
+has "several repositories have that URL (main, second): give the name"
+t 0 $S enable-repo main
+t 1 $S enable-repo second
+has "repository main has that URL already"
 t 0 "ls -d /tmp/slxbps-repo-* 2>/dev/null | wc -l"
 is <<'X'
 0

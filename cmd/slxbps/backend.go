@@ -158,8 +158,6 @@ func (e *env) toolArgs(tool string, more ...string) []string {
 	return append(args, more...)
 }
 
-// handle opens the configuration this command was pointed at, for what
-// it reads itself: the package database, the directories.
 // noRepositories says so, when there is none to ask: XBPS then finds
 // nothing to do and says nothing, which reads as "all is up to date".
 func (e *env) noRepositories() bool {
@@ -171,6 +169,18 @@ func (e *env) noRepositories() bool {
 	return true
 }
 
+// dryRunFetchesNothing says, for a dry run that was to fetch the
+// repository indexes first, that it does not: xbps-install leaves -S
+// aside in a dry run, and what is shown is what the indexes had when
+// they were last fetched.
+func (e *env) dryRunFetchesNothing() {
+	if e.opts.has("dry-run") {
+		e.errorf("a dry run fetches nothing: this is what the repository indexes had when they were last fetched (\"slxbps update-repo\" fetches them)")
+	}
+}
+
+// handle opens the configuration this command was pointed at, for what
+// it reads itself: the package database, the directories.
 func (e *env) handle() (*xbps.Handle, error) {
 	h := &xbps.Handle{
 		Rootdir:  e.opts.last("rootdir", ""),

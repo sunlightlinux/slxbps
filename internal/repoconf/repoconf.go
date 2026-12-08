@@ -150,18 +150,41 @@ func (c Conf) List() ([]Repo, error) {
 // ErrNotFound is returned when no repository has the name or URL.
 var ErrNotFound = errors.New("no such repository")
 
-// Find returns the repository with that name or URL.
+// Find returns the repository with that name or URL. A name is looked
+// for first. Several repositories may have one URL, a disabled one of
+// a system file and the one added in its place: the URL then means
+// the one that is enabled, and nothing when that does not single one
+// out.
 func (c Conf) Find(nameOrURL string) (Repo, error) {
 	repos, err := c.List()
 	if err != nil {
 		return Repo{}, err
 	}
+	var byURL, enabled []Repo
 	for _, r := range repos {
-		if r.Name == nameOrURL || r.URL == nameOrURL {
+		if r.Name == nameOrURL {
 			return r, nil
 		}
+		if r.URL == nameOrURL {
+			byURL = append(byURL, r)
+			if !r.Disabled {
+				enabled = append(enabled, r)
+			}
+		}
 	}
-	return Repo{}, fmt.Errorf("%w: %s", ErrNotFound, nameOrURL)
+	switch {
+	case len(byURL) == 0:
+		return Repo{}, fmt.Errorf("%w: %s", ErrNotFound, nameOrURL)
+	case len(byURL) == 1:
+		return byURL[0], nil
+	case len(enabled) == 1:
+		return enabled[0], nil
+	}
+	var names []string
+	for _, r := range byURL {
+		names = append(names, r.Name)
+	}
+	return Repo{}, fmt.Errorf("several repositories have that URL (%s): give the name", strings.Join(names, ", "))
 }
 
 // ValidName reports whether name can be part of a file name of xbps.d
@@ -363,6 +386,18 @@ func (c Conf) SetEnabled(nameOrURL string, on bool) (Repo, error) {
 	}
 	if r.Disabled != on {
 		return r, nil // already so
+	}
+	if on {
+		// As when adding: one URL is used through one repository.
+		repos, err := c.List()
+		if err != nil {
+			return r, err
+		}
+		for _, o := range repos {
+			if o.URL == r.URL && !o.Disabled {
+				return r, fmt.Errorf("repository %s has that URL already", o.Name)
+			}
+		}
 	}
 	// The line keeps its spelling, so that enabling gives back the
 	// file as it was.

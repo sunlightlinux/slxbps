@@ -24,7 +24,6 @@ fail() {
     tail -n 15 $O | sed 's/^/     | /'
 }
 has() { grep -qF -- "$1" $O || fail "no line with: $1"; }
-hasnot() { grep -qF -- "$1" $O && fail "has: $1"; }
 
 # The image's repository is declared by a package's file. It is
 # disabled, through a copy, and the mirror added under a name.

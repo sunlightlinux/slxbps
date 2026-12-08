@@ -105,9 +105,30 @@ func TestAddRefuses(t *testing.T) {
 	if err := c.Add("mine", "https://example.org/current", 10); err != nil {
 		t.Fatalf("the URL of a disabled repository: %v", err)
 	}
-	// Enabled again, the first one is no obstacle to itself.
+	// The URL now means the one in use; the other has its name.
+	if r, err := c.Find("https://example.org/current"); err != nil || r.Name != "mine" {
+		t.Fatalf("by URL: %v, %v", r.Name, err)
+	}
+	if r, err := c.SetEnabled("https://example.org/current", false); err != nil || r.Name != "mine" {
+		t.Fatalf("disabled by URL: %v, %v", r.Name, err)
+	}
+	// With both disabled the URL singles out neither.
+	if _, err := c.Find("https://example.org/current"); err == nil || !strings.Contains(err.Error(), "several repositories have that URL (main, mine)") {
+		t.Fatalf("ambiguous URL: %v", err)
+	}
+	if _, err := c.Remove("https://example.org/current"); err == nil {
+		t.Fatal("removed by an ambiguous URL")
+	}
+	// One URL is in use through one repository: the second cannot be
+	// enabled beside the first.
 	if _, err := c.SetEnabled("main", true); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := c.SetEnabled("mine", true); err == nil || !strings.Contains(err.Error(), "repository main has that URL already") {
+		t.Fatalf("two enabled with one URL: %v", err)
+	}
+	if got := names(t, c); !strings.Contains(got, "main") {
+		t.Fatalf("list: %q", got)
 	}
 }
 

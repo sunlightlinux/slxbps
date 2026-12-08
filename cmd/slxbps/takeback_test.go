@@ -214,8 +214,9 @@ func TestUndo(t *testing.T) {
 	if rv != 0 || !strings.Contains(out, "after operation 1 ") || len(calls) != 1 || !strings.HasSuffix(calls[0], "-f -- a-1.0_1") {
 		t.Fatalf("unrecorded change: status %d, ran %q, %s", rv, calls, out)
 	}
-	// Recorded as 2 (the fake tools changed nothing, so the state is
-	// still the new one): now the entry before the last.
+	// The undo recorded the change as 2 and the fake tools changed
+	// nothing; recorded once more, it is the entry before the last
+	// two that differs.
 	slx(t, &fake{}, "-r", r, "history", "-s")
 	out, calls, rv = undo(r)
 	if rv != 0 || !strings.Contains(out, "after operation 1 ") || len(calls) != 1 {
@@ -265,5 +266,27 @@ func TestKeep(t *testing.T) {
 	}
 	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "history", "-t", "2"); rv != exitFailure || !strings.Contains(stderr, "no operation 2") {
 		t.Fatalf("takeback to a removed entry: status %d, %s", rv, stderr)
+	}
+}
+
+// An entry that differs from now only in a package having been
+// unpacked and not configured is not what undo goes back to: there
+// is nothing to do for it. The one before it is.
+func TestUndoPassesStatesItCannotRestore(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	setPkgdb(t, r, "a-1.1_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	os.WriteFile(db, []byte(strings.Replace(string(data), "<string>installed</string>", "<string>unpacked</string>", 1)), 0o644)
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	os.WriteFile(db, data, 0o644)
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	f := &tools{}
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f.run}
+	rv := dispatch(e, []string{"-r", r, "-y", "history", "--undo"})
+	if rv != 0 || !strings.Contains(out.String(), "after operation 1 ") || len(f.calls) != 1 {
+		t.Fatalf("status %d, ran %q\n%s%s", rv, f.calls, out.String(), errb.String())
 	}
 }

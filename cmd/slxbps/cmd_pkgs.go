@@ -84,6 +84,9 @@ func init() {
 				args = append(args, "-f")
 			}
 			args = append(append(args, "--"), pkgs...)
+			if e.opts.has("sync") {
+				e.dryRunFetchesNothing()
+			}
 			return e.recorded("install", func() int { return installWithSelfUpdate(e, args) })
 		},
 	})
@@ -155,6 +158,9 @@ func init() {
 			}
 			if e.noRepositories() {
 				return exitFailure
+			}
+			if !e.opts.has("no-sync") {
+				e.dryRunFetchesNothing()
 			}
 			return e.recorded("upgrade", func() int { return installWithSelfUpdate(e, args) })
 		},

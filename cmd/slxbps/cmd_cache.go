@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -56,7 +57,13 @@ func runDeleteCache(e *env, _ []string) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	// Every version that a state of the record has.
+	// Every version that a state of the record has. The present state
+	// is one: the next operation records it, if no entry has it yet.
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
 	st := history.Open(h.Rootdir)
 	ids, err := st.IDs()
 	if err != nil {
@@ -64,12 +71,18 @@ func runDeleteCache(e *env, _ []string) int {
 		return exitFailure
 	}
 	recorded := map[string]bool{}
+	for _, p := range cur {
+		recorded[p.Pkgver] = true
+	}
 	for _, id := range ids {
 		en, err := st.Load(id)
 		if err != nil {
-			// What it had is not known, and so not what to keep; the
-			// listing of the history says that it cannot be read.
-			continue
+			// What it has is not known, and so not what to keep: an
+			// entry of a newer slxbps, say. Removing on a guess would
+			// take away what that one can go back with.
+			e.errorf("operation %d of the history cannot be read (%v), so what it needs of the cache is not known", id, err)
+			e.errorf("nothing was removed; \"delete-cache --all\" cleans without asking the history")
+			return exitFailure
 		}
 		for _, p := range en.State {
 			recorded[p.Pkgver] = true
@@ -94,18 +107,26 @@ func runDeleteCache(e *env, _ []string) int {
 			continue
 		}
 		file := filepath.Join(h.Cachedir, name)
-		// One that a repository has, as that repository has it, stays:
-		// installing it again needs no download.
-		if d, _ := h.RpoolGetPkg(pkgver); d != nil && d.Str("pkgver") == pkgver &&
-			xbps.FileSHA256Check(file, d.Str("filename-sha256")) == 0 {
-			continue
-		}
-		if recorded[pkgver] {
-			kept++
-			continue
-		}
 		fi, err := os.Lstat(file)
 		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		if d, _ := h.RpoolGetPkg(pkgver); d != nil && d.Str("pkgver") == pkgver {
+			// One that a repository has, as that repository has it,
+			// stays: installing it again needs no download. One that
+			// is not what the repository has is of no use to anybody,
+			// the history included, which would take the repository's.
+			switch rv := xbps.FileSHA256Check(file, d.Str("filename-sha256")); rv {
+			case 0:
+				continue
+			case syscall.ERANGE:
+			default:
+				e.errorf("%s: %s", file, xbps.Strerror(rv))
+				status = exitFailure
+				continue
+			}
+		} else if recorded[pkgver] {
+			kept++
 			continue
 		}
 		removed++
