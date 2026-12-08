@@ -1929,6 +1929,46 @@ is <<'X'
 0
 X
 
+# ---------------------------------------------------------------- xbps updated first
+# XBPS installs nothing while the xbps package has an update. With a
+# base meta package installed, what an install removes is asked of a
+# dry run first; that dry run stops for xbps too (that of an upgrade
+# does not), and the update of xbps comes straight, then the rest:
+# the tool's complaint is said once. An upgrade then: its dry run
+# plans the update of xbps, the run stops for it.
+cd /tmp && d=$(mktemp -d) && cd "$d"
+mkdir sr sp
+for v in xbps-1.0_1 app-1.0_1; do (cd sr && /ref/xbps-create -q -A noarch -n $v -s "$v" ../sp); done
+(cd sr && /ref/xbps-create -q -A noarch -n base-system-1_1 -s base -D "xbps>=0 app>=0" ../sp && /ref/xbps-rindex -a "$d"/sr/*.xbps >/dev/null 2>&1)
+S2="slxbps -r $d/sroot --ignore-conf-repos -R $d/sr"
+t 0 "$S2 -y install base-system >/dev/null 2>&1; $S2 li | awk '{print \$2}'"
+is <<'X'
+app-1.0_1
+base-system-1_1
+xbps-1.0_1
+X
+for v in xbps-1.1_1 app-1.1_1 new-1.0_1; do (cd sr && /ref/xbps-create -q -A noarch -n $v -s "$v" ../sp); done
+/ref/xbps-rindex -a "$d"/sr/xbps-1.1_1.noarch.xbps "$d"/sr/app-1.1_1.noarch.xbps "$d"/sr/new-1.0_1.noarch.xbps >/dev/null 2>&1
+t 0 "$S2 -y install new >up.out 2>&1; grep -c 'must be updated' up.out; grep -c 'is updated first' up.out; $S2 li | awk '{print \$2}'"
+is <<'X'
+1
+1
+app-1.0_1
+base-system-1_1
+new-1.0_1
+xbps-1.1_1
+X
+t 0 "$S2 -y upgrade >up.out 2>&1; grep -c 'must be updated' up.out; grep -c 'is updated first' up.out; grep -c 'will be updated' up.out; $S2 li | awk '{print \$2}'"
+is <<'X'
+0
+0
+1
+app-1.1_1
+base-system-1_1
+new-1.0_1
+xbps-1.1_1
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

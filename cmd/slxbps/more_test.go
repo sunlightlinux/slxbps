@@ -391,6 +391,25 @@ func TestSelfUpdateOnHold(t *testing.T) {
 	if len(f.calls) != 8 || f.calls[0] != sync || !strings.HasPrefix(f.calls[4], "xbps-install -n ") || !strings.HasSuffix(f.calls[5], " -u xbps") || f.calls[7] != up {
 		t.Fatalf("ran %q", f.calls)
 	}
+	// A dry run that stops for xbps too says what the run would do:
+	// the run that stops is left out, and xbps is updated straight.
+	dry := "xbps-install -n" + strings.TrimPrefix(up, "xbps-install")
+	f = &fake{answers: map[string]answer{up: {rv: 16}, dry: {rv: 16}, up + " -n xbps": {out: "xbps-0.60_1 update x86_64 /repo 1 2\n"}}}
+	_, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade")
+	want = []string{sync, dry, up + " -n xbps", "xbps-install -n -r " + r + " --repository=/repo -y -u xbps", up + " xbps", dry, up}
+	if !reflect.DeepEqual(f.calls, want) || rv != 16 || stderr != "" {
+		t.Fatalf("status %d, %q\n ran %q\nwant %q", rv, stderr, f.calls, want)
+	}
+	// On hold so, nothing runs that changes anything.
+	f = &fake{answers: map[string]answer{up: {rv: 16}, dry: {rv: 16}}}
+	run = f.run
+	errb.Reset()
+	rv = dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: e},
+		[]string{"-r", r, "-R", "/repo", "-y", "upgrade", "-x", "xbps"})
+	want = []string{p + " -m hold -- xbps", sync, dry, p + " -m unhold -- xbps"}
+	if rv != 16 || !reflect.DeepEqual(f.calls, want) || !strings.Contains(errb.String(), "it is on hold or excluded: nothing was upgraded") {
+		t.Fatalf("on hold: status %d, stderr %q\n ran %q\nwant %q", rv, errb.String(), f.calls, want)
+	}
 }
 
 // upgrade --exclude-from: the installed packages that match a line of

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
@@ -489,7 +490,8 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		// An old version may replace a package, which XBPS then removes.
 		if len(plan.Install) > 0 {
 			var rv int
-			if install, rv = safeToInstall(e, install); rv != exitOK {
+			// EBUSY: the run says why it stops.
+			if install, rv = safeToInstall(e, install); rv != exitOK && rv != int(syscall.EBUSY) {
 				return rv
 			}
 		}

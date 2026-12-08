@@ -214,8 +214,9 @@ func safeToRemove(e *env, h *xbps.Handle, gone []string) int {
 // first, in a run of their own, and the arguments returned are args
 // without -S, so that what runs is what the dry run planned. A dry run
 // that fails is the answer, said once: the run would fail the same
-// way, but for EBUSY, the xbps package to update first, which is
-// checked when it is updated and again after it.
+// way. But for EBUSY, the xbps package to update first, which is
+// checked when it is updated and again after it: that status is
+// returned without a word, for the caller to go to that update.
 func safeToInstall(e *env, args []string) ([]string, int) {
 	if e.opts.has("ignore-safety") || e.opts.has("dry-run") {
 		return args, exitOK
@@ -246,7 +247,10 @@ func safeToInstall(e *env, args []string) ([]string, int) {
 		args = rest
 	}
 	out, rv := e.capture("xbps-install", append([]string{"-n"}, args...))
-	if rv != 0 && rv != int(syscall.EBUSY) {
+	if rv == int(syscall.EBUSY) {
+		return args, rv
+	}
+	if rv != 0 {
 		io.WriteString(e.stdout, out)
 		return args, rv
 	}

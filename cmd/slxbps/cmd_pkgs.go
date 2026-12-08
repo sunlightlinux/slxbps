@@ -36,13 +36,19 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 		before = func([]string) {}
 	}
 	args, rv := safeToInstall(e, args)
-	if rv != exitOK {
+	// A dry run of it that ended so says the run would: the xbps
+	// package is then gone to straight, not after a run that says
+	// so and stops.
+	busy := rv == int(syscall.EBUSY)
+	if rv != exitOK && !busy {
 		return rv
 	}
-	before(args)
-	rv = runChange(e, "xbps-install", args)
-	if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
-		return rv
+	if !busy || downloadOnly(args) {
+		before(args)
+		rv = runChange(e, "xbps-install", args)
+		if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
+			return rv
+		}
 	}
 	// A run that only downloads is not stopped for the xbps package:
 	// that status is then a download that failed, and nothing is to
@@ -77,14 +83,16 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	}
 	e.printf("\nThe xbps package is updated first, then the rest.\n\n")
 	self := append(selfUpdateArgs(e, args), "xbps")
-	if self, rv = safeToInstall(e, self); rv != exitOK {
+	// A dry run that stops for xbps once more is not the last word:
+	// the run says why it stops.
+	if self, rv = safeToInstall(e, self); rv != exitOK && rv != int(syscall.EBUSY) {
 		return rv
 	}
 	before(self)
 	if rv := e.run("xbps-install", self, nil); rv != 0 {
 		return rv
 	}
-	if args, rv = safeToInstall(e, args); rv != exitOK {
+	if args, rv = safeToInstall(e, args); rv != exitOK && rv != int(syscall.EBUSY) {
 		return rv
 	}
 	before(args)
