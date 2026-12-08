@@ -68,7 +68,7 @@ $ slxbps --json status | jq .upgrades
 | slxbps | eopkg | What runs |
 |---|---|---|
 | `install` (`it`) | `install` (`it`) | `xbps-install`; `-S` syncs first, `-f` reinstalls, `-A` marks as dependency, `--unpack-only` leaves the configuring to `configure-pending`; a name ending in `.xbps` is a [package file](#package-files) |
-| `remove` (`rm`) | `remove` (`rm`) | `xbps-remove`; `--purge` (eopkg: `--purge`) is `-f`, and removes the `<file>.new-<version>` files XBPS left beside the configuration files too |
+| `remove` (`rm`) | `remove` (`rm`) | `xbps-remove`; `--purge` (eopkg: `--purge`) is `-f`, so every file of theirs changed since installation goes, and it removes the `<file>.new-<version>` files XBPS left beside the configuration files too, once the packages are gone; `-n` names them |
 | `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R`; `--purge` as for `remove` |
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o`; `--purge` as for `remove` |
 | `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run, and `--exclude-from FILE` those whose name matches a pattern of a file |

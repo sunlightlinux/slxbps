@@ -83,19 +83,24 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 
 // purgeFlag is the option of the commands that remove packages to
 // leave nothing of them: eopkg's --purge.
-var purgeFlag = flag{"purge", 0, "", "Remove the configuration files changed since installation too, and the new versions XBPS left beside them"}
+var purgeFlag = flag{"purge", 0, "", "Remove the files changed since installation too (-f), and the new configuration files XBPS left beside them"}
 
 // purgeTargets says what --purge removes besides what xbps-remove
-// does: of the packages a dry run of the tool says go, the
-// configuration files that were changed since they were installed
-// (which the tool removes with -f), and the files "<file>.new-
-// <version>" XBPS left beside a changed one at an upgrade, which no
-// package has and nothing removes. Paths are as the system has them,
-// under the root directory.
-func purgeTargets(e *env, dryArgs []string) (changed, leftover []string) {
+// does without -f, for the packages a dry run of the tool says go
+// (dryArgs). changed are the files and configuration files of theirs
+// changed since they were installed, which the tool removes with -f
+// (so does it links pointed elsewhere, which are not listed).
+// leftover are, by package, the files "<file>.new-<version>" XBPS
+// left beside a configuration file at an upgrade, which belong to
+// no package and which nothing removes: only those whose version is
+// one the package could have had, no newer than the installed one,
+// so that a file of the administrator's ("pg.conf.new-mine") stays.
+// Paths are as the system has them, under the root directory.
+func purgeTargets(e *env, dryArgs []string) (changed []string, leftover map[string][]string) {
+	leftover = map[string][]string{}
 	h, err := e.handle()
 	if err != nil {
-		return nil, nil
+		return nil, leftover
 	}
 	out, _ := e.capture("xbps-remove", dryArgs)
 	lines, _ := planLines(out)
@@ -104,48 +109,79 @@ func purgeTargets(e *env, dryArgs []string) (changed, leftover []string) {
 			continue
 		}
 		name, _ := xbps.PkgName(f[0])
+		version, _ := xbps.PkgVersion(f[0])
 		filesd := h.PkgdbGetPkgFiles(name)
 		if filesd == nil {
 			continue
 		}
-		for _, o := range filesd.GetArray("conf_files").Items() {
-			fd, _ := o.(*plist.Dict)
-			if fd == nil {
-				continue
-			}
-			file := fd.Str("file")
-			path := filepath.Join(h.Rootdir, file)
-			if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() &&
-				xbps.FileSHA256Check(path, fd.Str("sha256")) == syscall.ERANGE {
-				changed = append(changed, path)
-			}
-			for _, n := range waitingNew(path, file) {
-				leftover = append(leftover, filepath.Join(h.Rootdir, n))
+		for _, key := range []string{"files", "conf_files"} {
+			for _, o := range filesd.GetArray(key).Items() {
+				fd, _ := o.(*plist.Dict)
+				if fd == nil {
+					continue
+				}
+				file := fd.Str("file")
+				path := filepath.Join(h.Rootdir, file)
+				if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() &&
+					xbps.FileSHA256Check(path, fd.Str("sha256")) == syscall.ERANGE {
+					changed = append(changed, path)
+				}
+				if key != "conf_files" {
+					continue
+				}
+				for _, n := range waitingNew(path, file) {
+					v := n[strings.LastIndex(n, ".new-")+len(".new-"):]
+					if pv, ok := xbps.PkgVersion(name + "-" + v); !ok || pv != v || strings.ContainsAny(v, "/-") || xbps.Cmpver(v, version) > 0 {
+						continue
+					}
+					leftover[name] = append(leftover[name], filepath.Join(h.Rootdir, n))
+				}
 			}
 		}
 	}
 	sort.Strings(changed)
-	sort.Strings(leftover)
+	for _, l := range leftover {
+		sort.Strings(l)
+	}
 	return changed, leftover
 }
 
 // purgeLeftover removes the files purgeTargets found beside the
-// configuration files, those that are still regular files.
-func purgeLeftover(e *env, files []string) {
-	n := 0
-	for _, f := range files {
-		if fi, err := os.Lstat(f); err != nil || !fi.Mode().IsRegular() {
+// configuration files of the packages that are gone (the tool exits
+// 0 also when it was told not to go on), those that are still
+// regular files. It fails when one could not be removed.
+func purgeLeftover(e *env, leftover map[string][]string) int {
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("--purge: %v", err)
+		return exitFailure
+	}
+	names := make([]string, 0, len(leftover))
+	for name := range leftover {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	n, rv := 0, exitOK
+	for _, name := range names {
+		if _, ok := cur[name]; ok {
 			continue
 		}
-		if err := os.Remove(f); err != nil {
-			e.errorf("--purge: %v", err)
-			continue
+		for _, f := range leftover[name] {
+			if fi, err := os.Lstat(f); err != nil || !fi.Mode().IsRegular() {
+				continue
+			}
+			if err := os.Remove(f); err != nil {
+				e.errorf("--purge: %v", err)
+				rv = exitFailure
+				continue
+			}
+			n++
 		}
-		n++
 	}
 	if n > 0 {
 		e.printf("Removed %s left beside configuration files.\n", plural(n, "file"))
 	}
+	return rv
 }
 
 // downloadOnly says whether the arguments of xbps-install have the
@@ -353,7 +389,8 @@ func init() {
 			}
 			args := toolArgs(more...)
 			return e.recorded(kind, func() int {
-				var leftover, said []string
+				var said []string
+				var leftover map[string][]string
 				if purge {
 					// What goes is what a dry run of the same says,
 					// asked before anything is changed.
@@ -362,8 +399,15 @@ func init() {
 					for _, f := range changed {
 						said = append(said, "With --purge, also "+f+", changed since it was installed")
 					}
-					for _, f := range leftover {
-						said = append(said, "With --purge, also "+f)
+					names := make([]string, 0, len(leftover))
+					for name := range leftover {
+						names = append(names, name)
+					}
+					sort.Strings(names)
+					for _, name := range names {
+						for _, f := range leftover[name] {
+							said = append(said, "With --purge, also "+f)
+						}
 					}
 				}
 				if repacking && !e.opts.has("dry-run") {
@@ -371,7 +415,7 @@ func init() {
 				}
 				rv := runChange(e, "xbps-remove", args, said...)
 				if purge && !e.opts.has("dry-run") && rv == 0 {
-					purgeLeftover(e, leftover)
+					rv = purgeLeftover(e, leftover)
 				}
 				return rv
 			})

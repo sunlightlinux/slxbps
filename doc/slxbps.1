@@ -161,15 +161,20 @@ Remove files even when they were changed since the package was installed.
 .It Fl F , Fl -force-revdeps
 Remove even when installed packages depend on these.
 .It Fl -purge
-Leave nothing of the packages: the configuration files changed since they
-were installed are removed too, as
+Leave nothing of the packages: their files changed since they were
+installed, configuration files among them, are removed too, as
 .Fl -force
-removes them, and so are the files
+removes them (and so are their links pointed elsewhere), and so are the
+files
 .Pa <file>.new-<version>
 XBPS left beside a changed configuration file at an upgrade, which belong
-to no package.
-What goes is said first with
-.Fl n .
+to no package; a file whose suffix is no version the package could have had
+stays.
+Those are removed once the packages are gone: not when the question was
+answered no.
+With
+.Fl n
+the changed files and the left ones are named.
 .It Fl -repack
 Before removing, make a package file of each version that is removed, where
 there is none to go back with, as
@@ -302,15 +307,20 @@ Remove files even when they were changed since the package was installed.
 .It Fl F , Fl -force-revdeps
 Remove even when installed packages depend on these.
 .It Fl -purge
-Leave nothing of the packages: the configuration files changed since they
-were installed are removed too, as
+Leave nothing of the packages: their files changed since they were
+installed, configuration files among them, are removed too, as
 .Fl -force
-removes them, and so are the files
+removes them (and so are their links pointed elsewhere), and so are the
+files
 .Pa <file>.new-<version>
 XBPS left beside a changed configuration file at an upgrade, which belong
-to no package.
-What goes is said first with
-.Fl n .
+to no package; a file whose suffix is no version the package could have had
+stays.
+Those are removed once the packages are gone: not when the question was
+answered no.
+With
+.Fl n
+the changed files and the left ones are named.
 .It Fl -repack
 Before removing, make a package file of each version that is removed, where
 there is none to go back with, as
@@ -329,15 +339,20 @@ Remove every package that was installed as a dependency and that no
 installed package depends on.
 .Bl -tag -width Ds
 .It Fl -purge
-Leave nothing of the packages: the configuration files changed since they
-were installed are removed too, as
+Leave nothing of the packages: their files changed since they were
+installed, configuration files among them, are removed too, as
 .Fl -force
-removes them, and so are the files
+removes them (and so are their links pointed elsewhere), and so are the
+files
 .Pa <file>.new-<version>
 XBPS left beside a changed configuration file at an upgrade, which belong
-to no package.
-What goes is said first with
-.Fl n .
+to no package; a file whose suffix is no version the package could have had
+stays.
+Those are removed once the packages are gone: not when the question was
+answered no.
+With
+.Fl n
+the changed files and the left ones are named.
 .It Fl -repack
 Before removing, make a package file of each version that is removed, where
 there is none to go back with, as

@@ -857,13 +857,31 @@ func installedSubset(e *env, mode string) ([]jsonPkg, int) {
 // whose name or version has the text.
 func searchEach(e *env, mode, patterns []string) int {
 	var kept []jsonFound
+	// The descriptions as the tool has them, leading spaces kept:
+	// they follow the versions padded to the longest of the answer.
+	desc := map[string]string{}
 	for i, p := range patterns {
 		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", append(append([]string{}, mode...), "--", p)...))
 		if rv != 0 {
 			return rv
 		}
 		found := map[string]bool{}
-		for _, f := range parseFound(out) {
+		list := parseFound(out)
+		if i == 0 {
+			pad := 0
+			for _, f := range list {
+				pad = max(pad, len(f.Pkgver))
+			}
+			for _, l := range strings.Split(out, "\n") {
+				if len(l) > 4 && (l[:4] == "[*] " || l[:4] == "[-] ") {
+					pkgver, _, _ := strings.Cut(l[4:], " ")
+					if len(l) > 4+pad+1 {
+						desc[pkgver] = l[4+pad+1:]
+					}
+				}
+			}
+		}
+		for _, f := range list {
 			if !e.opts.has("name") || strings.Contains(strings.ToLower(f.Pkgver), strings.ToLower(p)) {
 				found[f.Pkgver] = true
 				if i == 0 {
@@ -894,7 +912,7 @@ func searchEach(e *env, mode, patterns []string) int {
 		if f.Installed {
 			mark = "*"
 		}
-		e.printf("[%s] %-*s %s\n", mark, align, f.Pkgver, f.Description)
+		e.printf("[%s] %-*s %s\n", mark, align, f.Pkgver, desc[f.Pkgver])
 	}
 	return exitOK
 }

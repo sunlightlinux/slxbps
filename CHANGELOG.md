@@ -9,10 +9,12 @@ All notable changes to slxbps are documented here. Format follows
 ### Added
 
 - `slxbps remove --purge`, and `autoremove`, `remove-orphans`, as eopkg
-  has: the configuration files changed since installation go too (the
-  tool's `-f`), and so do the files `<file>.new-<version>` XBPS left
-  beside them at upgrades, which belong to no package and which nothing
-  removed. `-n` names them.
+  has: the files changed since installation go too, configuration files
+  among them (the tool's `-f`), and so do the files
+  `<file>.new-<version>` XBPS left beside configuration files at
+  upgrades, which belong to no package and which nothing removed: once
+  the packages are gone, and only with a version for a suffix. `-n`
+  names them.
 - `slxbps search` takes several patterns, as eopkg's does: the
   packages each of them finds, each looked for as it would be alone.
 - `slxbps search-file` takes several paths, as eopkg's does, and

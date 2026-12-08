@@ -1742,7 +1742,8 @@ X
 # remove --purge: a configuration file changed, and the new version
 # XBPS left beside it at an upgrade; without --purge both stay.
 S="slxbps -r $d/root"
-mkdir -p pg pgp/etc
+mkdir -p pg pgp/etc pgp/usr/share/pg
+echo readme > pgp/usr/share/pg/README
 for v in 1.0_1 1.1_1; do
     echo "setting=$v" > pgp/etc/pg.conf
     (cd pg && /ref/xbps-create -q -A noarch -n PG-$v -s "purged" -F /etc/pg.conf ../pgp)
@@ -1771,10 +1772,24 @@ is <<'X'
 pg.conf
 pg.conf.new-1.1_1
 X
-t 0 "$S -R $d/pg -y remove --purge PG | tail -1; ls root/etc | grep pg.conf | wc -l"
+t 0 "echo n | $S -R $d/pg remove --purge PG | tail -1; ls root/etc | grep pg.conf"
+is <<'X'
+Do you want to continue? [Y/n] Aborting!
+pg.conf
+pg.conf.new-1.1_1
+X
+t 0 "echo mine > root/etc/pg.conf.new-mine; echo later > root/etc/pg.conf.new-9.9_1; echo changed >> root/usr/share/pg/README; $S -R $d/pg -n remove --purge PG | grep purge"
+is <<'X'
+With --purge, also DIR/root/etc/pg.conf, changed since it was installed
+With --purge, also DIR/root/usr/share/pg/README, changed since it was installed
+With --purge, also DIR/root/etc/pg.conf.new-1.1_1
+X
+t 0 "$S -R $d/pg -y remove --purge PG | tail -1; ls root/etc | grep pg.conf; test -e root/usr/share/pg/README || echo README gone"
 is <<'X'
 Removed 1 file left beside configuration files.
-0
+pg.conf.new-9.9_1
+pg.conf.new-mine
+README gone
 X
 
 # search with several patterns: what each of them finds.

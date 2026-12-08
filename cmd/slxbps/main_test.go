@@ -661,11 +661,12 @@ func TestSearchEach(t *testing.T) {
 		rv  int
 	}
 	f := &fake{answers: answers{
-		"xbps-query -Rs -- font": {out: "[-] font-mono-1_1         A mono font\n[*] font-sans-2_1         A sans font\n[-] fontconfig-2.15_1      Fonts, configured\n"},
+		"xbps-query -Rs -- font": {out: "[-] font-mono-1_1       A mono font\n[*] font-sans-2_1     A sans font\n[-] fontconfig-2.15_1 Fonts, configured\n"},
 		"xbps-query -Rs -- MONO": {out: "[-] monodevelop-8_1   An IDE\n[-] font-mono-1_1     A mono font\n[*] fontconfig-2.15_1 Mono and others\n"},
 	}}
 	out, _, rv := slx(t, f, "search", "font", "MONO")
-	want := "[-] font-mono-1_1     A mono font\n" +
+	// A description that begins with spaces keeps them.
+	want := "[-] font-mono-1_1       A mono font\n" +
 		"[-] fontconfig-2.15_1 Fonts, configured\n"
 	if rv != 0 || out != want || !reflect.DeepEqual(f.calls, []string{"xbps-query -Rs -- font", "xbps-query -Rs -- MONO"}) {
 		t.Errorf("status %d, ran %q\n%s", rv, f.calls, out)
@@ -675,7 +676,7 @@ func TestSearchEach(t *testing.T) {
 	}
 	// --name keeps of each answer what has the text in its name.
 	out, _, rv = slx(t, f, "search", "--name", "font", "MONO")
-	if rv != 0 || out != "[-] font-mono-1_1 A mono font\n" {
+	if rv != 0 || out != "[-] font-mono-1_1   A mono font\n" {
 		t.Errorf("--name: status %d\n%s", rv, out)
 	}
 	// Nothing in common: nothing, and no failure; an answer that
