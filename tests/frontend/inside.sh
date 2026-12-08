@@ -386,6 +386,13 @@ t 0 $S list-keys
 is <<'X'
 No key was accepted.
 X
+t 0 "$S status | grep '/repo: '; $S --json status | grep -c '\"key_accepted\": false'; cp keys.sav/* root/var/db/xbps/keys/; $S status | grep '/repo: '; $S --json status | grep -c '\"key_accepted\": true'; rm root/var/db/xbps/keys/*"
+is <<'X'
+  URL/repo: 20 packages, signed with a key that is NOT ACCEPTED: nothing can be installed from it ("slxbps update-repo" asks)
+1
+  URL/repo: 20 packages, signed
+1
+X
 t 0 "$S -n history -t 1 2>&1 | tail -n 4"
 is <<'X'
 slxbps: these cached packages have no signature by a repository key you trust:
@@ -951,7 +958,7 @@ Undo:  back to operation 9; every version it needs is at hand
 X
 t 0 "$S --json status | $J '(d[\"packages\"], d[\"repositories\"], d[\"upgrades\"], d[\"history\"][\"unrecorded_changes\"])'"
 is <<'X'
-({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'remote': True, 'packages': 20}], 2, True)
+({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'key_accepted': True, 'remote': True, 'packages': 20}], 2, True)
 X
 # One package configured again; that changes no package, and the
 # record gets what was found changed before it, no more.

@@ -138,3 +138,21 @@ func TestRemoveKey(t *testing.T) {
 		t.Errorf("again: status %d", rv)
 	}
 }
+
+// status counts the accepted keys, and says when one is faulty.
+func TestStatusKeys(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	acceptKey(t, r, "", "Void Linux", 1024)
+	out, _, _ := slx(t, &fake{}, "-r", r, "status")
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"keys":{"accepted":1,"faulty":0}`) || strings.Contains(out, "Keys:") {
+		t.Fatalf("one good key:\n%s\n%s", got, out)
+	}
+	acceptKey(t, r, "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff", "someone", 1024)
+	out, _, rv := slx(t, &fake{}, "-r", r, "status")
+	if rv != 0 || !strings.Contains(out, "Keys:          1 of the 2 repository keys accepted is not the key its file is named for, or cannot be read (\"slxbps list-keys\")\n") {
+		t.Fatalf("status %d\n%s", rv, out)
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"keys":{"accepted":2,"faulty":1}`) {
+		t.Fatalf("a faulty key:\n%s", got)
+	}
+}

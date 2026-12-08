@@ -100,6 +100,9 @@ All notable changes to slxbps are documented here. Format follows
   with its fingerprint, size, signer and the repositories it signs;
   a key file that holds another key than its name says is reported,
   which XBPS does not check. `remove-key` ends the trust in one.
+  `status` says when a signed repository's key is not accepted, or a
+  key file is faulty; its JSON has `keys` and, for a repository,
+  `key_accepted`.
 - `slxbps --json search` and `--json list-available`: the packages
   found as `{name, version, pkgver, installed, description}`.
   `--json depends`, `rdepends` and `files`: their lines as a list,

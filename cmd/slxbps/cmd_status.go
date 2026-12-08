@@ -9,6 +9,7 @@ import (
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/internal/settings"
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -50,6 +51,13 @@ type jsonStatus struct {
 	// ToMerge counts the configuration files with a new version
 	// that XBPS left beside them.
 	ToMerge int `json:"to_merge"`
+	// Keys counts the repository keys that were accepted, and those
+	// of them whose file is not the key it is named for or cannot be
+	// read ("list-keys" says which).
+	Keys struct {
+		Accepted int `json:"accepted"`
+		Faulty   int `json:"faulty"`
+	} `json:"keys"`
 }
 
 // jsonSettings is what etc/slxbps.conf says. Error is why it could
@@ -65,10 +73,13 @@ type jsonStatusRepo struct {
 	URL string `json:"url"`
 	// Indexed is false when the repository has no index here: it was
 	// never fetched, or the directory has none.
-	Indexed  bool `json:"indexed"`
-	Signed   bool `json:"signed"`
-	Remote   bool `json:"remote"`
-	Packages int  `json:"packages"`
+	Indexed bool `json:"indexed"`
+	Signed  bool `json:"signed"`
+	// KeyAccepted says, of a signed one, that its key is among the
+	// accepted ones: without that nothing of it is installed.
+	KeyAccepted bool `json:"key_accepted"`
+	Remote      bool `json:"remote"`
+	Packages    int  `json:"packages"`
 }
 
 type jsonFiles struct {
@@ -150,10 +161,23 @@ func runStatus(e *env, _ []string) int {
 	uris := append([]string{}, h.Repositories...)
 	h.RpoolForeach(func(*xbps.Repo, *bool) int { return 0 })
 	s.Repositories = []jsonStatusRepo{}
+	good := map[string]bool{}
+	if keys, err := acceptedKeys(h); err == nil {
+		for _, k := range keys {
+			s.Keys.Accepted++
+			if k.State != "ok" {
+				s.Keys.Faulty++
+			}
+			good[k.Fingerprint] = k.State == "ok"
+		}
+	}
 	for _, uri := range uris {
 		jr := jsonStatusRepo{URL: redactURL(uri), Remote: xbps.IsRemote(uri)}
 		if r := h.RpoolGetRepo(uri); r != nil {
 			jr.Indexed, jr.Signed, jr.Packages = true, r.IsSigned, r.Idx.Len()
+			if declared, ok := r.Idxmeta.Get("public-key").(plist.Data); ok && r.IsSigned {
+				jr.KeyAccepted = good[xbps.Pubkey2fp(declared)]
+			}
 		}
 		s.Repositories = append(s.Repositories, jr)
 	}
@@ -248,6 +272,8 @@ func runStatus(e *env, _ []string) int {
 				what = "its index was never fetched (\"slxbps update-repo\")"
 			case !r.Indexed:
 				what = "no index there"
+			case r.Signed && !r.KeyAccepted:
+				what = plural(r.Packages, "package") + ", signed with a key that is NOT ACCEPTED: nothing can be installed from it (\"slxbps update-repo\" asks)"
 			case r.Signed:
 				what = plural(r.Packages, "package") + ", signed"
 			case r.Remote:
@@ -265,6 +291,10 @@ func runStatus(e *env, _ []string) int {
 		default:
 			e.printf("Upgrades:      %s would change (\"slxbps list-upgrades\")\n", plural(*s.Upgrades, "package"))
 		}
+	}
+	if s.Keys.Faulty > 0 {
+		e.printf("Keys:          %d of the %s accepted %s not the key its file is named for, or cannot be read (\"slxbps list-keys\")\n",
+			s.Keys.Faulty, plural(s.Keys.Accepted, "repository key"), map[bool]string{true: "is", false: "are"}[s.Keys.Faulty == 1])
 	}
 	e.printf("Cache:         %s, %s", plural(s.Cache.Packages, "package"), size(s.Cache.Bytes))
 	if s.KeptFiles.Packages > 0 {

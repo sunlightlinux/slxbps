@@ -80,7 +80,7 @@ History:       nothing recorded yet
 	got := compact(jsonOf(t, &fake{answers: map[string]answer{"xbps-install -r " + r + " -u -n": {rv: 19}}}, 0, "-r", r, "status"))
 	for _, part := range []string{
 		`"packages":{"hold":0,"installed":1,"orphans":0,"pending":0,"repolock":0,"requested":1}`,
-		`"repositories":[{"indexed":false,"packages":0,"remote":true,"signed":false,"url":"https://***@example.org/current"}]`,
+		`"repositories":[{"indexed":false,"key_accepted":false,"packages":0,"remote":true,"signed":false,"url":"https://***@example.org/current"}]`,
 		`"upgrades":null`,
 		`"cache":{"bytes":2048,"packages":1}`,
 		`"kept_files":{"bytes":100,"packages":1}`,
