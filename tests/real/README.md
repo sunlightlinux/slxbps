@@ -99,3 +99,13 @@ whatever packs it: `pkgconf-devel` has a static library of LTO objects
 that two builds with the C tools alone do not make the same, and its
 hash in `files.plist` follows. Before taking a difference in a file's
 contents for the tools', build the package twice with one set of them.
+
+On a musl system the logs differ and nothing else does: output that
+does not go to a terminal is held back in stdio's buffer, musl's is
+smaller than glibc's, and slxbps keeps glibc's size, so the lines of a
+package's script fall elsewhere among the tool's own. This was run by
+hand in `ghcr.io/void-linux/void-musl-full`, with the image's xbps
+copied to `/ref`, `XBPS_ARCH=x86_64-musl` and the mirror's `musl`
+directory: 134 packages, the same paths, contents and package database
+at every step, and the same bytes from both `xbps-create` and
+`xbps-rindex`.

@@ -12,9 +12,12 @@ XBPS, and what it promises is that they stay the ones XBPS has.
   [doc/divergences.md](doc/divergences.md).
 - **Compared on x86_64 with glibc.** That is the build of XBPS the
   suites run beside. What the C tools get from the C library there
-  (the text of an error number, getopt's messages) slxbps prints the
-  same on every system, a musl one included, where the C tools print
-  musl's. The tools build for i686,
+  (the text of an error number, getopt's messages, how much output is
+  held back when it does not go to a terminal) slxbps does the same on
+  every system, a musl one included, where the C tools have musl's.
+  On Void's musl image the real packages of `tests/real` leave the
+  same root with both; the logs differ in where a script's output
+  falls among the tool's. The tools build for i686,
   armv7, aarch64, riscv64 and ppc64le and their unit tests pass as a
   32-bit build, but no suite has compared them there with a C build.
 - **Files on disk are shared with the C tools.** A package database,
