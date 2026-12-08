@@ -1969,6 +1969,36 @@ new-1.0_1
 xbps-1.1_1
 X
 
+# ---------------------------------------------------------------- links in the state, as root
+# A /var of root's on another disk is root's choice and taken; a link
+# that another user made, or one in a directory another user may
+# write, is not written through: nothing is done, and the place it
+# points at stays empty.
+cd /tmp && d=$(mktemp -d) && cd "$d"
+mkdir -p disk/var/db/xbps lroot && ln -s "$d/disk/var" lroot/var
+S3="slxbps -r $d/lroot --ignore-conf-repos"
+t 0 "$S3 list-installed; $S3 history --snapshot; ls disk/var/db/slxbps"
+is <<'X'
+Recorded the present state as operation 1: 0 packages.
+history
+lock
+X
+mkdir -p uroot/var/db/xbps elsewhere && chown nobody elsewhere && ln -s "$d/elsewhere" uroot/var/db/slxbps && chown -h nobody uroot/var/db/slxbps
+t 1 "slxbps -r $d/uroot --ignore-conf-repos history --snapshot; rv=\$?; ls elsewhere | wc -l; (exit \$rv)"
+is <<'X'
+slxbps: DIR/uroot/var/db/slxbps is a symbolic link that another user than root may have made: slxbps does not write its state through one; nothing was done
+0
+X
+mkdir -p oroot/var/db/xbps && chmod 1777 oroot/var/db && ln -s "$d/elsewhere" oroot/var/db/slxbps
+t 0 "slxbps -r $d/oroot --ignore-conf-repos history --snapshot >/dev/null; ls elsewhere | wc -l"
+is <<'X'
+2
+X
+chmod 0777 oroot/var/db && rm -rf elsewhere/*
+t 1 "slxbps -r $d/oroot --ignore-conf-repos history --snapshot; rv=\$?; ls elsewhere | wc -l; (exit \$rv)"
+has "is a symbolic link that another user than root may have made"
+has "0"
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else
