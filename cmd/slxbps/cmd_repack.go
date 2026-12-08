@@ -24,8 +24,9 @@ func init() {
 		long: "Makes, for each installed package named, a package file of the version\n" +
 			"that is installed, out of its files as they are on the system, and keeps\n" +
 			"it where \"history --takeback\" and \"--undo\" look when neither a repository\n" +
-			"nor the cache has that version any more. \"upgrade --repack\" does it for\n" +
-			"what an upgrade is about to replace.\n" +
+			"nor the cache has that version any more. --repack, given to upgrade,\n" +
+			"install, remove, autoremove or remove-orphans, does it for what that\n" +
+			"operation is about to replace or remove.\n" +
 			"\n" +
 			"A package is made only when it is the one that was installed: every file\n" +
 			"must have the contents the package database has recorded. One with a\n" +

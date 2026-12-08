@@ -215,9 +215,8 @@ func init() {
 			"\n" +
 			"--exclude leaves packages at their version for this upgrade: they are put\n" +
 			"on hold for the run and released after it, however it ends (by the next\n" +
-			"operation, when the run was killed). A package\n" +
-			"that needs a newer version of an excluded one stops the upgrade, as a\n" +
-			"package on hold does.\n" +
+			"operation, when the run was killed). A package that needs a newer version\n" +
+			"of an excluded one stops the upgrade, as a package on hold does.\n" +
 			"\n" +
 			"--repack makes, before the upgrade, a package file of every installed\n" +
 			"version it is about to replace or remove that neither a kept file nor a\n" +

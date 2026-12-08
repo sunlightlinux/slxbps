@@ -386,4 +386,13 @@ in [completions/](../completions).
 `./tests/frontend/run.sh`: the second runs the command in the Void
 container, over the Go tools and over the C tools, and checks what
 each step prints and leaves, a takeback through the cache with good,
-missing and bad signatures among them.
+missing and bad signatures among them, and a package repacked,
+compared with its original and gone back to.
+
+`./tests/real/frontend.sh` does it with Void's own packages, over the
+network: an image of 2024 is upgraded with `--repack`, old versions are
+put back from the repacked files and judged by the packaged
+`xbps-pkgdb -a`, every installed package is repacked and its
+properties compared with the mirror's, and packages are installed,
+removed, undone and gone back to with their signatures verified
+([tests/real/README.md](../tests/real/README.md)).

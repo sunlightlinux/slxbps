@@ -364,6 +364,16 @@ t 0 $S -y upgrade
 has "B-1.1_1: updated successfully."
 t 0 $S -n history -t 1
 has "Every version is available: 2 from the cache, 0 from the repositories."
+# A signed package of the cache comes before a file slxbps kept of
+# that version; the kept one serves when the signature is not there.
+mkdir -p root/var/db/slxbps/files && cp root/var/cache/xbps/A-1.0_1.noarch.xbps root/var/db/slxbps/files/
+t 0 $S -n history -t 1
+has "Every version is available: 2 from the cache, 0 from the repositories."
+mv root/var/cache/xbps/A-1.0_1.noarch.xbps.sig2 keep.sig2
+t 0 $S -n history -t 1
+has "Every version is available: 1 from the cache, 0 from the repositories, 1 from the package files slxbps kept."
+mv keep.sig2 root/var/cache/xbps/A-1.0_1.noarch.xbps.sig2
+rm root/var/db/slxbps/files/A-1.0_1.noarch.xbps
 # A cached package that was changed has no signature that stands.
 cp root/var/cache/xbps/A-1.0_1.noarch.xbps keep.xbps
 echo x >>root/var/cache/xbps/A-1.0_1.noarch.xbps
