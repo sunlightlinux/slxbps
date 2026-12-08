@@ -105,7 +105,7 @@ $ slxbps --json status | jq .upgrades
 | — | `repack` | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--package PACKAGE` the groups of one package (`-l PACKAGE`); `--set PACKAGE` runs `-s` |
-| `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S` |
+| `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S`; `-f` fetches every index whole again, as eopkg's `--force` (the copies are set aside, and put back where the fetch fails) |
 | `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
 | `add-repo` (`ar`) | `add-repo` (`ar`) | writes `xbps.d` |
 | `remove-repo` (`rr`) | `remove-repo` (`rr`) | writes `xbps.d` |

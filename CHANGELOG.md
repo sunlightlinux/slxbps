@@ -22,6 +22,9 @@ All notable changes to slxbps are documented here. Format follows
   `list-components`, `delta`, `build`, `emerge`, or a short name of
   one) is answered with why and what comes nearest, not with "unknown
   command".
+- `slxbps update-repo --force` (`-f`), as eopkg's: every index is
+  fetched whole again, which mends a damaged copy; XBPS fetches only
+  an index newer than the copy. A copy whose fetch fails is put back.
 - `slxbps depends --graph PACKAGE`: the whole dependency tree as a
   graph for Graphviz (`xbps-dgraph -f`), installed or in the
   repositories.

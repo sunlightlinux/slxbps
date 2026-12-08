@@ -110,6 +110,7 @@ _slxbps() {
 		search-file|sf) opts='-a --available -e --regex' ;;
 		add-repo|ar) opts='-p --priority' ;;
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack --ignore-safety' ;;
+		update-repo|ur) opts='-f --force' ;;
 		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;
 		delete-cache|dc) opts='-a --all' ;;
 		check) opts='--conf-files --reinstall --unverified --cache --only' ;;

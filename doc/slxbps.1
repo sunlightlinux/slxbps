@@ -946,6 +946,14 @@ URL under a name of your own.
 Fetch the index of every repository that changed.
 A repository whose key is not known yet shows its fingerprint and asks
 whether to trust it.
+XBPS fetches an index only when the server has one newer than the copy
+here.
+.Bl -tag -width Ds
+.It Fl f , Fl -force
+Fetch every index whole again, changed or not, which mends a copy that was
+damaged; one that cannot be fetched keeps the copy it had (eopkg's
+.Fl -force ) .
+.El
 .Pp
 Runs
 .Ql xbps-install -S .
@@ -1566,6 +1574,9 @@ Give it priority 5: a lower number is asked first:
 .Pp
 Fetch the indexes of the repositories:
 .Dl $ slxbps update-repo
+.Pp
+Fetch them all whole again, to mend a damaged copy:
+.Dl $ slxbps update-repo -f
 .Pp
 The operations done:
 .Dl $ slxbps history

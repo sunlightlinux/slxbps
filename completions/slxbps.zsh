@@ -280,6 +280,9 @@ _slxbps() {
 				'--no-repack[do not repack, though the settings say to]' \
 				'--ignore-safety[with --takeback or --undo, remove even what the system needs to work]' \
 				'1:operation:' ;;
+		update-repo|ur)
+			_arguments $global \
+				'(-f --force)'{-f,--force}'[fetch every index again, changed or not]' ;;
 		configure-pending|cp)
 			_arguments $global \
 				'(-f --force)'{-f,--force}'[configure every package again]' \

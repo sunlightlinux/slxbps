@@ -1,6 +1,9 @@
 package main
 
 import (
+	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -134,5 +137,55 @@ func TestDependencyGraph(t *testing.T) {
 		if _, _, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...); rv != exitUsage || len(f.calls) != 0 {
 			t.Errorf("%s: status %d, ran %q", line, rv, f.calls)
 		}
+	}
+}
+
+// update-repo --force: the copies of the remote indexes are out of the
+// way while the tool fetches; fetched again, the old copy goes, and
+// where the fetch fails it is put back.
+func TestUpdateRepoForce(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	uri := "https://example.org/r"
+	e := &env{stdin: strings.NewReader(""), stdout: &strings.Builder{}, stderr: &strings.Builder{}, run: (&fake{}).run}
+	e.opts = options{"rootdir": {r}, "repository": {uri}}
+	h, err := e.handle()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := repodataPath(h, uri)
+	for _, fetched := range []bool{true, false} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(path, []byte("old"), 0o644)
+		var during []bool
+		run := func(tool string, args []string, w io.Writer) int {
+			_, err := os.Lstat(path)
+			during = append(during, err == nil)
+			if fetched {
+				os.WriteFile(path, []byte("new"), 0o644)
+				return 0
+			}
+			return 1
+		}
+		var out, errb strings.Builder
+		rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}, []string{"-r", r, "-R", uri, "update-repo", "-f"})
+		got, _ := os.ReadFile(path)
+		left, _ := filepath.Glob(filepath.Dir(path) + "/*.slxbps-aside")
+		want := map[bool]string{true: "new", false: "old"}[fetched]
+		if (rv == 0) != fetched || string(got) != want || len(left) != 0 || !reflect.DeepEqual(during, []bool{false}) {
+			t.Errorf("fetched %v: status %d, index %q, left %q, there during the run %v, %q", fetched, rv, got, left, during, errb.String())
+		}
+	}
+	// Without --force the copy stays where it is.
+	var during []bool
+	run := func(string, []string, io.Writer) int {
+		_, err := os.Lstat(path)
+		during = append(during, err == nil)
+		return 0
+	}
+	dispatch(&env{stdin: strings.NewReader(""), stdout: &strings.Builder{}, stderr: &strings.Builder{}, run: run}, []string{"-r", r, "-R", uri, "update-repo"})
+	if !reflect.DeepEqual(during, []bool{true}) {
+		t.Errorf("without --force: %v", during)
 	}
 }

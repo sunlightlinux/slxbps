@@ -508,11 +508,30 @@ func init() {
 		name: "update-repo", alias: "ur", group: "Repositories",
 		summary: "Fetch the indexes of the repositories",
 		long: "Fetches the index of every repository that changed. A repository whose key\n" +
-			"is not known yet shows its fingerprint and asks whether to trust it.",
+			"is not known yet shows its fingerprint and asks whether to trust it.\n" +
+			"\n" +
+			"XBPS fetches an index only when the server has one newer than the copy\n" +
+			"here. With --force every index is fetched whole again, which mends a copy\n" +
+			"that was damaged; one that cannot be fetched keeps the copy it had.",
 		runs: "xbps-install -S",
+		flags: []flag{
+			{"force", 'f', "", "Fetch every index again, changed or not"},
+		},
 		run: func(e *env, _ []string) int {
 			if e.noRepositories() {
 				return exitFailure
+			}
+			h, err := e.handle()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			if rv := e.writable(h.Metadir); rv != exitOK {
+				return rv
+			}
+			if e.opts.has("force") && !e.opts.has("memory-sync") {
+				restore := setIndexesAside(e, h)
+				defer restore()
 			}
 			return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
 		},
@@ -1089,4 +1108,39 @@ func parseChecks(e *env, values []string) (string, bool) {
 		return "", false
 	}
 	return strings.Join(list, ","), true
+}
+
+// setIndexesAside moves the copies of the indexes of the remote
+// repositories out of the way, so that the next fetch takes each whole
+// whatever its date, and returns what ends that: a copy whose index
+// was fetched again is removed, one whose fetch failed is put back.
+func setIndexesAside(e *env, h *xbps.Handle) func() {
+	type moved struct{ path, aside string }
+	var list []moved
+	for _, uri := range h.Repositories {
+		if !xbps.IsRemote(uri) {
+			continue
+		}
+		path := repodataPath(h, uri)
+		if path == "" {
+			continue
+		}
+		aside := path + ".slxbps-aside"
+		if err := os.Rename(path, aside); err != nil {
+			if !os.IsNotExist(err) {
+				e.errorf("%v", err)
+			}
+			continue
+		}
+		list = append(list, moved{path, aside})
+	}
+	return func() {
+		for _, m := range list {
+			if _, err := os.Lstat(m.path); err == nil {
+				os.Remove(m.aside)
+			} else if err := os.Rename(m.aside, m.path); err != nil {
+				e.errorf("%v", err)
+			}
+		}
+	}
 }
