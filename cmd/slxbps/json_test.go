@@ -177,7 +177,7 @@ func TestJSONHistory(t *testing.T) {
 // before anything runs.
 func TestJSONRefused(t *testing.T) {
 	r := root(t, "app-1.0_1")
-	for _, line := range []string{"install foo", "search foo", "info -x app", "add-repo x /srv/x", "history -s", "history -t 1", "history -u", "history -k 2", "help"} {
+	for _, line := range []string{"install foo", "search -p license foo", "depends foo", "info -x app", "add-repo x /srv/x", "history -s", "history -t 1", "history -u", "history -k 2", "help"} {
 		f := &fake{}
 		out, stderr, rv := slx(t, f, append([]string{"-r", r, "--json"}, strings.Fields(line)...)...)
 		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "--json") {
@@ -349,5 +349,53 @@ func TestInstalledByDate(t *testing.T) {
 	}
 	if _, stderr, rv := slx(t, &fake{}, "-r", r, "li", "--date", "--size"); rv != exitUsage || !strings.Contains(stderr, "only one of --size and --date") {
 		t.Fatalf("both: status %d, %q", rv, stderr)
+	}
+}
+
+// search and list-available as documents: the lines of the tool,
+// read.
+func TestJSONFound(t *testing.T) {
+	found := "[*] git-2.45.1_1      Fast version   control\n" +
+		"[-] tig-2.5_1         Text interface for Git\n" +
+		"[-] lib-a-b-1.0_2     \n" +
+		"something else\n" +
+		"[-] notapkgver text\n" +
+		"[-] other-1_1         a digit counter\n"
+	type answers = map[string]struct {
+		out string
+		rv  int
+	}
+	want := `[{"description":"Fast version   control","installed":true,"name":"git","pkgver":"git-2.45.1_1","version":"2.45.1_1"},` +
+		`{"description":"Text interface for Git","installed":false,"name":"tig","pkgver":"tig-2.5_1","version":"2.5_1"},` +
+		`{"description":"","installed":false,"name":"lib-a-b","pkgver":"lib-a-b-1.0_2","version":"1.0_2"},` +
+		`{"description":"a digit counter","installed":false,"name":"other","pkgver":"other-1_1","version":"1_1"}]`
+	f := &fake{answers: answers{"xbps-query -Rs -- git": {out: found}}}
+	if got := compact(jsonOf(t, f, 0, "search", "git")); got != want {
+		t.Errorf("search:\n%s\n%s", got, want)
+	}
+	f = &fake{answers: answers{"xbps-query -Rs -- git": {out: found}}}
+	if got := compact(jsonOf(t, f, 0, "search", "--name", "git")); strings.Count(got, `"name"`) != 1 || !strings.Contains(got, `"pkgver":"git-2.45.1_1"`) {
+		t.Errorf("search --name: %s", got)
+	}
+	f = &fake{answers: answers{"xbps-query -Rs ": {out: found}}}
+	if got := compact(jsonOf(t, f, 0, "list-available")); got != want {
+		t.Errorf("list-available:\n%s", got)
+	}
+	f = &fake{answers: answers{"xbps-query -Rs ": {out: found}}}
+	if got := compact(jsonOf(t, f, 0, "list-available", "-U")); strings.Count(got, `"name"`) != 3 || strings.Contains(got, `"installed":true`) {
+		t.Errorf("list-available -U: %s", got)
+	}
+	// Nothing found is an empty list; a tool that failed gives no
+	// document, and its status.
+	f = &fake{}
+	if got := compact(jsonOf(t, f, 0, "search", "zzz")); got != "[]" {
+		t.Errorf("nothing: %s", got)
+	}
+	f = &fake{answers: answers{"xbps-query -Rs -- git": {out: found, rv: 3}}}
+	if out, _, rv := slx(t, f, "--json", "search", "git"); rv != 3 || out != "" {
+		t.Errorf("failed: status %d, %q", rv, out)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "--json", "search", "-p", "license", "MIT"); rv != exitUsage || !strings.Contains(stderr, "not with --property") {
+		t.Errorf("--property: status %d, %q", rv, stderr)
 	}
 }

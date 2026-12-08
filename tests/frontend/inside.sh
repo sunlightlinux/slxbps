@@ -752,6 +752,12 @@ has "A-1.0_1: /usr/bin/a (regular file)"
 t 0 $S search A
 has "[-] A-1.1_1"
 has "[-] C-1.0_1"
+t 0 "$S --json search -i A | tr -d ' \n'; echo; $S --json list-available | grep -c '\"pkgver\"'; $S --json list-available -U | grep -c '\"installed\": true' || true"
+is <<'X'
+[{"name":"A","version":"1.0_1","pkgver":"A-1.0_1","installed":true,"description":"testpackage"},{"name":"B","version":"1.0_1","pkgver":"B-1.0_1","installed":true,"description":"testpackage"}]
+20
+0
+X
 # In the names only: the others had it in "test package".
 t 0 "$S search A | wc -l; $S search --name A"
 is <<'X'
@@ -933,8 +939,8 @@ t 2 $S --json info A nothere
 is <<'X'
 slxbps: no package nothere, installed or in the repositories
 X
-t 64 $S --json search A
-has "search has no --json output"
+t 64 $S --json depends A
+has "depends has no --json output"
 
 # Packages left out of an upgrade: on hold for the run, free after it.
 # B-1.1 needs A>=1.1, so leaving out A alone cannot be done.

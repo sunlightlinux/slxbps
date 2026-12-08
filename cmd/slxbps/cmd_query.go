@@ -85,10 +85,15 @@ func init() {
 			{"property", 'p', "PROPERTY", "Search this property instead (run_depends, maintainer, license, ...)"},
 			{"name", 0, "", "Only the packages that have the text in their name or version"},
 		},
-		min: 1, max: 1,
+		json: true,
+		min:  1, max: 1,
 		run: func(e *env, a []string) int {
 			if e.opts.has("name") && (e.opts.has("regex") || e.opts.has("property")) {
 				e.errorf("search: --name takes a piece of text: not with --regex or --property")
+				return exitUsage
+			}
+			if e.opts.has("json") && e.opts.has("property") {
+				e.errorf("search: --json gives the packages found; not with --property")
 				return exitUsage
 			}
 			mode := []string{"-Rs"}
@@ -101,6 +106,19 @@ func init() {
 			}
 			// The pattern after "--": it may begin with a dash.
 			args := e.toolArgs("xbps-query", append(mode, "--", a[0])...)
+			if e.opts.has("json") {
+				out, rv := e.capture("xbps-query", args)
+				if rv != 0 {
+					return rv
+				}
+				list := []jsonFound{}
+				for _, p := range parseFound(out) {
+					if !e.opts.has("name") || strings.Contains(strings.ToLower(p.Pkgver), strings.ToLower(a[0])) {
+						list = append(list, p)
+					}
+				}
+				return e.jsonOut(list)
+			}
 			if !e.opts.has("name") {
 				return e.run("xbps-query", args, nil)
 			}
@@ -304,7 +322,21 @@ func init() {
 		flags: []flag{
 			{"uninstalled", 'U', "", "Only the packages that are not installed at that version"},
 		},
+		json: true,
 		run: func(e *env, _ []string) int {
+			if e.opts.has("json") {
+				out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", ""))
+				if rv != 0 {
+					return rv
+				}
+				list := []jsonFound{}
+				for _, p := range parseFound(out) {
+					if !e.opts.has("uninstalled") || !p.Installed {
+						list = append(list, p)
+					}
+				}
+				return e.jsonOut(list)
+			}
 			if !e.opts.has("uninstalled") {
 				return e.run("xbps-query", e.toolArgs("xbps-query", "-Rs", ""), nil)
 			}

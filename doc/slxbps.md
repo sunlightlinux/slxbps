@@ -170,6 +170,7 @@ removed once released; new ones may be added.
 |---|---|
 | `list-installed` (with `-m`, `-H`, `-o`, `--repolocked` too) | list of `{name, version, pkgver, state, automatic, hold, repolock}` |
 | `list-pending` | the same, for packages not in the `installed` state |
+| `search PATTERN` (with `-i`, `-e`, `--name` too), `list-available` (with `-U` too) | list of `{name, version, pkgver, installed, description}`; `installed` says whether that version is the one installed |
 | `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched (0 from a local repository or when the cache has it) and what it takes installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |

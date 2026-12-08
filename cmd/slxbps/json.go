@@ -8,6 +8,7 @@ import (
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // --json gives the result of a listing as one JSON document on
@@ -35,6 +36,38 @@ type jsonPkg struct {
 	Automatic bool   `json:"automatic"`
 	Hold      bool   `json:"hold"`
 	Repolock  bool   `json:"repolock"`
+}
+
+// jsonFound is a package of search and of list-available: a line of
+// xbps-query -s.
+type jsonFound struct {
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Pkgver      string `json:"pkgver"`
+	Installed   bool   `json:"installed"` // at this version
+	Description string `json:"description"`
+}
+
+// parseFound reads the lines xbps-query -s prints, "[*] pkgver
+// description" with "[-]" for what is not installed at that version.
+// A line that is not one of those is left out.
+func parseFound(out string) []jsonFound {
+	list := []jsonFound{}
+	for _, l := range strings.Split(out, "\n") {
+		if len(l) < 5 || (l[:4] != "[*] " && l[:4] != "[-] ") {
+			continue
+		}
+		pkgver, desc, _ := strings.Cut(l[4:], " ")
+		name, ok := xbps.PkgName(pkgver)
+		if !ok {
+			continue
+		}
+		list = append(list, jsonFound{
+			Name: name, Version: strings.TrimPrefix(pkgver, name+"-"), Pkgver: pkgver,
+			Installed: l[1] == '*', Description: strings.TrimSpace(desc),
+		})
+	}
+	return list
 }
 
 type jsonUpgrade struct {
