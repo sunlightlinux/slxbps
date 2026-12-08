@@ -72,6 +72,9 @@ func init() {
 			{"automatic", 'A', "", "Mark the packages as installed automatically, as dependencies are"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
 			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
+			{"unpack-only", 0, "", "Unpack the packages and do not configure them; \"configure-pending\" does that later"},
+			{"staging", 0, "", "Use the staged packages of the repositories too"},
+			{"reproducible", 0, "", "Leave out of the package database what differs from run to run: dates, repositories"},
 			{"repack", 0, "", "Keep a package file of each version that is replaced or removed, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
 		},
@@ -130,7 +133,8 @@ func init() {
 			if !syncFirst {
 				args = passSwitches(e, args, "sync", "-S")
 			}
-			args = passSwitches(e, args, "automatic", "-A", "download-only", "-D", "ignore-file-conflicts", "-I")
+			args = passSwitches(e, args, "automatic", "-A", "download-only", "-D", "ignore-file-conflicts", "-I",
+				"unpack-only", "-U", "staging", "--staging", "reproducible", "--reproducible")
 			for range e.opts["force"] {
 				args = append(args, "-f")
 			}
@@ -242,6 +246,9 @@ func init() {
 			{"exclude", 'x', "PACKAGE", "Leave this installed package at its version; may be repeated"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
 			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
+			{"unpack-only", 0, "", "Unpack the packages and do not configure them; \"configure-pending\" does that later"},
+			{"staging", 0, "", "Use the staged packages of the repositories too"},
+			{"reproducible", 0, "", "Leave out of the package database what differs from run to run: dates, repositories"},
 			{"repack", 0, "", "Keep a package file of each version that is replaced or removed, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
 		},
@@ -260,7 +267,8 @@ func init() {
 			if !e.opts.has("no-sync") && !syncFirst {
 				args = append(args, "-S")
 			}
-			args = passSwitches(e, args, "download-only", "-D", "ignore-file-conflicts", "-I")
+			args = passSwitches(e, args, "download-only", "-D", "ignore-file-conflicts", "-I",
+				"unpack-only", "-U", "staging", "--staging", "reproducible", "--reproducible")
 			if len(pkgs) > 0 {
 				args = append(append(args, "--"), pkgs...)
 			}

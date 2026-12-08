@@ -151,6 +151,9 @@ _slxbps() {
 				'(-A --automatic)'{-A,--automatic}'[mark the packages as installed automatically]' \
 				'--download-only[download the packages to the cache and install nothing]' \
 				'--ignore-file-conflicts[go on when two packages bring the same file]' \
+				'--unpack-only[unpack the packages and do not configure them]' \
+				'--staging[use the staged packages of the repositories too]' \
+				'--reproducible[leave out of the package database what differs from run to run]' \
 				'--repack[keep a package file of each version that is replaced]' \
 				'--no-repack[do not repack, though the settings say to]' \
 				'*:package or package file:_files -g "*.xbps"' ;;
@@ -160,6 +163,9 @@ _slxbps() {
 				'*'{-x,--exclude}'[leave this installed package at its version]:package:_slxbps_installed' \
 				'--download-only[download the packages to the cache and install nothing]' \
 				'--ignore-file-conflicts[go on when two packages bring the same file]' \
+				'--unpack-only[unpack the packages and do not configure them]' \
+				'--staging[use the staged packages of the repositories too]' \
+				'--reproducible[leave out of the package database what differs from run to run]' \
 				'--repack[keep a package file of each version that is replaced]' \
 				'--no-repack[do not repack, though the settings say to]' \
 				'*:package:' ;;

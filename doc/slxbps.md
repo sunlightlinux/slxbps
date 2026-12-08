@@ -61,7 +61,7 @@ $ slxbps --json status | jq .upgrades
 
 | slxbps | eopkg | What runs |
 |---|---|---|
-| `install` (`it`) | `install` (`it`) | `xbps-install`; `-S` syncs first, `-f` reinstalls, `-A` marks as dependency; a name ending in `.xbps` is a [package file](#package-files) |
+| `install` (`it`) | `install` (`it`) | `xbps-install`; `-S` syncs first, `-f` reinstalls, `-A` marks as dependency, `--unpack-only` leaves the configuring to `configure-pending`; a name ending in `.xbps` is a [package file](#package-files) |
 | `remove` (`rm`) | `remove` (`rm`) | `xbps-remove` |
 | `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R` |
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o` |

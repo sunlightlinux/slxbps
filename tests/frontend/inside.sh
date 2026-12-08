@@ -1370,6 +1370,14 @@ t 1 slxbps -r $d/newroot -C $d/root/etc/xbps.d --ignore-conf-repos list-upgrades
 is <<'X'
 slxbps: no repository is enabled: see "slxbps list-repo"; "slxbps add-repo NAME URL" adds one
 X
+# --unpack-only: the package is there and not configured, which the
+# list of pending ones shows until it has been.
+t 0 "slxbps -r $d/uroot -R $d/r3 --ignore-conf-repos -y install --unpack-only P >/dev/null 2>&1; slxbps -r $d/uroot list-pending; slxbps -r $d/uroot -y configure-pending >/dev/null 2>&1; slxbps -r $d/uroot list-pending"
+is <<'X'
+PACKAGE  STATE
+P-1.0_1  unpacked
+No package is pending.
+X
 # --memory-sync: what a remote repository has, asked without its
 # index being written under the root directory.
 (cd r3 && exec python3 -m http.server 18473 --bind 127.0.0.1 >/dev/null 2>&1) &

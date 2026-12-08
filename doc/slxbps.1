@@ -210,6 +210,19 @@ Mark the packages as installed automatically, as dependencies are.
 Download the packages to the cache and install nothing.
 .It Fl -ignore-file-conflicts
 Go on when two packages bring the same file.
+.It Fl -unpack-only
+Unpack the packages and do not configure them: their INSTALL scripts are
+not run.
+.Cm list-pending
+shows them and
+.Cm configure-pending
+configures them later, in the system itself when the root directory was
+filled from outside.
+.It Fl -staging
+Use the staged packages of the repositories too.
+.It Fl -reproducible
+Leave out of the package database what differs from one run to another,
+the installation dates and the repositories.
 .It Fl -repack
 Before installing, make a package file of each installed version that is
 replaced or removed, where there is none to go back with, as
@@ -335,6 +348,19 @@ Not with
 Download the packages to the cache and install nothing.
 .It Fl -ignore-file-conflicts
 Go on when two packages bring the same file.
+.It Fl -unpack-only
+Unpack the packages and do not configure them: their INSTALL scripts are
+not run.
+.Cm list-pending
+shows them and
+.Cm configure-pending
+configures them later, in the system itself when the root directory was
+filled from outside.
+.It Fl -staging
+Use the staged packages of the repositories too.
+.It Fl -reproducible
+Leave out of the package database what differs from one run to another,
+the installation dates and the repositories.
 .It Fl -repack
 Before the upgrade, make a package file of every installed version it is
 about to replace or remove, where there is none to go back with, as

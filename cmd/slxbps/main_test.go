@@ -90,6 +90,8 @@ func TestCommandsRun(t *testing.T) {
 	}{
 		{"-n install foo bar", []string{"xbps-install -n -- foo bar"}},
 		{"-n install --download-only foo", []string{"xbps-install -n -D -- foo"}},
+		{"-n install --unpack-only --staging --reproducible foo", []string{"xbps-install -n -U --staging --reproducible -- foo"}},
+		{"-n -R /r up --no-sync --unpack-only --staging --reproducible", []string{"xbps-install --repository=/r -n -u -U --staging --reproducible"}},
 		{"-n -r /mnt -C /c -c /cache -R /repo1 -R https://e.org/r -y -v -d install foo",
 			[]string{"xbps-install -r /mnt -C /c -c /cache --repository=/repo1 --repository=https://e.org/r -y -n -v -d -- foo"}},
 		{"install -n foo -r /mnt", []string{"xbps-install -r /mnt -n -- foo"}},
