@@ -99,6 +99,7 @@ $ slxbps --json status | jq .upgrades
 | `list-keys` (`lk`) | — | reads `/var/db/xbps/keys`: the repository keys that were accepted, and which repositories each signs |
 | `remove-key` (`rk`) | — | removes a file of `/var/db/xbps/keys` |
 | `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m` |
+| `config` (`cfg`) | — | reads `xbps.d` as XBPS does, and shows what it comes to: directories, architecture, `syslog`, `bestmatching`, `keepconf`, the repositories in order, `ignorepkg`, `noextract`, `preserve` |
 | `status` (`st`) | — | reads the package database, the indexes, the cache and the record; `xbps-install -un` for the upgrades |
 | `help` (`?`) | `help` (`?`) | |
 
@@ -187,6 +188,7 @@ removed once released; new ones may be added.
 | `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, key_accepted, remote, packages}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes, undo: {to, versions, missing}}, settings: {repack, history_keep, error}, to_merge, keys: {accepted, faulty}}`; `to_merge` counts the configuration files with a `.new-<version>` beside them; `history_keep` is 0 when every operation is kept; `settings.error` is there when `etc/slxbps.conf` cannot be understood; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null; `undo` is null when there is nothing to undo, else the operation `history --undo` goes back to, how many versions that installs and how many of them are nowhere to be had |
 | `depends PACKAGE` (with `-a`, `--full` too), `rdepends PACKAGE` | list of strings, the lines of the command: patterns (`foo>=1.0`) for `depends`, packages with their version for `depends --full` and `rdepends` |
 | `files PACKAGE` | list of `{path, target}`, `target` being there for a link |
+| `config` | `{rootdir, confdir, sysconfdir, cachedir, metadir, architecture, native_architecture, syslog, bestmatching, keepconf, repositories, ignorepkg, noextract, preserve}`, the last four lists of strings |
 | `list-keys` | list of `{fingerprint, sha256, bits, signed_by, state, repositories}`; `state` is `ok`, `mismatch` or `unreadable` |
 | `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
 

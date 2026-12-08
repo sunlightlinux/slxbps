@@ -268,3 +268,53 @@ func TestSnapshotReadsSettingsFirst(t *testing.T) {
 		t.Fatalf("%d entries recorded", len(entries))
 	}
 }
+
+// config: what the files of xbps.d come to, the command line over
+// them, a password of a repository not shown.
+func TestConfig(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	os.MkdirAll(filepath.Join(r, "etc/xbps.d"), 0o755)
+	os.MkdirAll(filepath.Join(r, "usr/share/xbps.d"), 0o755)
+	os.WriteFile(filepath.Join(r, "usr/share/xbps.d/00-sys.conf"), []byte("repository=/sys\nsyslog=false\nignorepkg=fromsys\n"), 0o644)
+	os.WriteFile(filepath.Join(r, "etc/xbps.d/10-a.conf"), []byte("repository=https://u:secret@e.org/r\nignorepkg=foo\nnoextract=/usr/share/doc/*\npreserve=/etc/x\nkeepconf=true\nbestmatching=true\nkeepconff=true\n"), 0o644)
+	out, _, rv := slx(t, &fake{}, "-r", r, "-R", "/first", "-c", "/elsewhere", "config")
+	want := "Root directory:    " + r + "\n" +
+		"Configuration:     " + r + "/etc/xbps.d, after " + r + "/usr/share/xbps.d\n" +
+		"Package database:  " + r + "/var/db/xbps\n" +
+		"Cache:             /elsewhere\n"
+	rest := "syslog:            no\n" +
+		"bestmatching:      yes\n" +
+		"keepconf:          yes\n" +
+		"repository:        /first\n" +
+		"                   https://***@e.org/r\n" +
+		"                   /sys\n" +
+		"ignorepkg:         foo\n" +
+		"                   fromsys\n" +
+		"noextract:         /usr/share/doc/*\n" +
+		"preserve:          /etc/x\n"
+	if rv != 0 || !strings.HasPrefix(out, want) || !strings.HasSuffix(out, rest) || strings.Contains(out, "secret") {
+		t.Fatalf("status %d\n%s", rv, out)
+	}
+	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "config"))
+	for _, has := range []string{`"syslog":false`, `"keepconf":true`, `"bestmatching":true`, `"repositories":["https://***@e.org/r","/sys"]`,
+		`"ignorepkg":["foo","fromsys"]`, `"noextract":["/usr/share/doc/*"]`, `"preserve":["/etc/x"]`, `"cachedir":"` + r + `/var/cache/xbps"`} {
+		if !strings.Contains(got, has) {
+			t.Errorf("no %s in\n%s", has, got)
+		}
+	}
+	// Nothing configured: the defaults, and empty lists.
+	r = root(t, "a-1.0_1")
+	out, _, _ = slx(t, &fake{}, "-r", r, "cfg")
+	if !strings.HasSuffix(out, "syslog:            yes\nbestmatching:      no\nkeepconf:          no\nrepository:        none\nignorepkg:         none\nnoextract:         none\npreserve:          none\n") {
+		t.Fatalf("defaults:\n%s", out)
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "config")); !strings.Contains(got, `"repositories":[]`) || !strings.Contains(got, `"preserve":[]`) {
+		t.Fatalf("defaults: %s", got)
+	}
+	// One switch is not the other.
+	os.MkdirAll(filepath.Join(r, "etc/xbps.d"), 0o755)
+	os.WriteFile(filepath.Join(r, "etc/xbps.d/b.conf"), []byte("bestmatching=true\n"), 0o644)
+	if out, _, _ = slx(t, &fake{}, "-r", r, "config"); !strings.Contains(out, "bestmatching:      yes\nkeepconf:          no\n") {
+		t.Fatalf("bestmatching alone:\n%s", out)
+	}
+}

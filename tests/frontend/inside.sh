@@ -1450,6 +1450,22 @@ t 1 slxbps -r $d/uroot0 -R $d/r3 --ignore-conf-repos -y upgrade --exclude-from $
 is <<'X'
 slxbps: upgrade: --exclude-from: open DIR/nofile: no such file or directory; nothing was changed
 X
+# config: what the tools work with, as this command reads it.
+mkdir -p $d/croot/etc/xbps.d && printf 'repository=%s\nignorepkg=nothere\nkeepconf=true\n' "$d/r3" >$d/croot/etc/xbps.d/a.conf
+t 0 "slxbps -r $d/croot config | grep -v '^Architecture'"
+is <<'X'
+Root directory:  DIR/croot
+Configuration:  DIR/croot/etc/xbps.d, after DIR/croot/usr/share/xbps.d
+Package database:  DIR/croot/var/db/xbps
+Cache:  DIR/croot/var/cache/xbps
+syslog:  yes
+bestmatching:  no
+keepconf:  yes
+repository:  DIR/r3
+ignorepkg:  nothere
+noextract:  none
+preserve:  none
+X
 # --unpack-only: the package is there and not configured, which the
 # list of pending ones shows until it has been.
 t 0 "slxbps -r $d/uroot -R $d/r3 --ignore-conf-repos -y install --unpack-only P >/dev/null 2>&1; slxbps -r $d/uroot list-pending; slxbps -r $d/uroot -y configure-pending >/dev/null 2>&1; slxbps -r $d/uroot list-pending"

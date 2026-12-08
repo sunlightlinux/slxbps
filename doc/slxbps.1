@@ -120,6 +120,8 @@ The commands
 .Cm info
 (the properties),
 .Cm status ,
+.Cm config ,
+.Cm list-keys ,
 .Cm history
 (the list, or one operation) and
 .Cm why
@@ -902,6 +904,24 @@ runs
 without it the files are removed by
 .Nm
 itself.
+.It Cm config , Cm cfg
+Show the configuration XBPS works with: what the files of
+.Pa xbps.d
+come to, the later over the earlier, with the options of this command line
+over them.
+The directories, the architecture, the switches
+.Pq Ql syslog , Ql bestmatching , Ql keepconf ,
+the repositories in the order they are asked, and the lists of
+.Ql ignorepkg ,
+.Ql noextract
+and
+.Ql preserve .
+The tools have no way to show this; a line that a later file overrides, or
+a key that is misspelt and so ignored, shows here by what it did not
+change.
+A password in the URL of a repository is not shown.
+See
+.Xr xbps.d 5 .
 .It Cm status , Cm st
 Show the state of the system's packages in a few lines: how many are
 installed and how many of them on request, on hold, not fully installed or
