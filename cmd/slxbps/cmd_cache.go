@@ -173,6 +173,12 @@ func runDeleteCache(e *env, _ []string) int {
 // them when there is no such list.
 func cleanKept(e *env, h *xbps.Handle, recorded map[string]bool) int {
 	dir := keptDir(h)
+	if !e.opts.has("dry-run") {
+		// With the lock no installation is under way, and a copy
+		// under a temporary name is one that was left behind.
+		defer e.lock(h.Rootdir)()
+		clearStaleCopies(dir)
+	}
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {

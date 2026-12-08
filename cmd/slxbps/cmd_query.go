@@ -32,7 +32,9 @@ func (e *env) table(header []string, rows [][]string) {
 // prints a line for each package: pkgver, action, architecture,
 // repository, installed size, download size.
 func upgrades(e *env) ([][]string, int) {
-	if e.opts.has("sync") {
+	if e.opts.has("sync") && e.opts.has("dry-run") {
+		e.dryRunFetchesNothing()
+	} else if e.opts.has("sync") {
 		// A run of its own: xbps-install does not fetch the indexes in
 		// a dry run, whatever -S says, and would list what the old ones
 		// have. What it prints is not part of the list and goes to
@@ -80,15 +82,16 @@ func init() {
 		},
 		min: 1, max: 1,
 		run: func(e *env, a []string) int {
-			mode := []string{"-Rs", a[0]}
+			mode := []string{"-Rs"}
 			if e.opts.has("installed") {
 				mode[0] = "-s"
 			}
 			mode = passSwitches(e, mode, "regex", "--regex")
 			if e.opts.has("property") {
-				mode = append(mode, "-p", e.opts.last("property", ""))
+				mode = append(mode, "--property="+e.opts.last("property", ""))
 			}
-			return e.run("xbps-query", e.toolArgs("xbps-query", mode...), nil)
+			// The pattern after "--": it may begin with a dash.
+			return e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", a[0])...), nil)
 		},
 	}, &command{
 		name: "search-file", alias: "sf", group: "Queries", operand: "PATH|PATTERN",

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // binpkg writes a package file that has only its properties.
@@ -24,6 +26,35 @@ func binpkg(t *testing.T, path, pkgver, arch string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// installedFrom rewrites the package database of r as xbps-install
+// leaves it after installing pkgvers from the repository of links
+// given as the first argument of the tool: each with that repository
+// and the hash of its file. Other packages are as setPkgdb makes them.
+func installedFrom(t *testing.T, r string, args []string, all []string, fromRepo ...string) {
+	t.Helper()
+	setPkgdb(t, r, all...)
+	repo := strings.TrimPrefix(args[0], "--repository=")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := string(data)
+	for _, pkgver := range fromRepo {
+		links, _ := filepath.Glob(filepath.Join(repo, pkgver+".*.xbps"))
+		if len(links) != 1 {
+			t.Fatalf("%s is not in the repository %s", pkgver, repo)
+		}
+		sum, err := xbps.FileSHA256(links[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := "<key>pkgver</key><string>" + pkgver + "</string>"
+		s = strings.Replace(s, old, "<key>filename-sha256</key><string>"+sum+"</string>"+old+"<key>repository</key><string>"+repo+"</string>", 1)
+	}
+	if s == string(data) && len(fromRepo) > 0 {
+		t.Fatal("the database was not changed")
+	}
+	os.WriteFile(db, []byte(s), 0o644)
 }
 
 // A package file is installed through a repository made for it, which
@@ -97,14 +128,22 @@ func TestInstalledFileIsKept(t *testing.T) {
 	f := &tools{}
 	run := func(tool string, args []string, out io.Writer) int {
 		if tool == "xbps-install" {
-			setPkgdb(t, r, "a-1.1_1")
+			installedFrom(t, r, args, []string{"a-1.1_1"}, "a-1.1_1")
 		}
 		return f.run(tool, args, out)
 	}
 	var out, errb strings.Builder
 	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}
+	os.Chmod(a, 0o600)
+	// A copy that an interrupted run left is cleared on the way.
+	os.MkdirAll(filepath.Join(r, "var/db/slxbps/files"), 0o755)
+	os.WriteFile(filepath.Join(r, "var/db/slxbps/files/.new-123"), []byte("left behind"), 0o600)
 	if rv := dispatch(e, []string{"-r", r, "-y", "install", a, b}); rv != 0 {
 		t.Fatalf("status %d: %s", rv, errb.String())
+	}
+	// What only its owner could read is not opened to everybody.
+	if fi, err := os.Stat(filepath.Join(r, "var/db/slxbps/files/a-1.1_1.x86_64.xbps")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("the kept copy of a private file: %v, %v", fi, err)
 	}
 	keptDir := filepath.Join(r, "var/db/slxbps/files")
 	list := func() string {
@@ -204,5 +243,132 @@ func TestInstallFileRefused(t *testing.T) {
 	f = &fake{}
 	if slx(t, f, "-r", r, "install", "zlib"); len(f.calls) != 1 || f.calls[0] != "xbps-install -r "+r+" -- zlib" {
 		t.Errorf("no file: ran %q", f.calls)
+	}
+}
+
+// What is kept is what was installed. A file of a version that is
+// installed already, from elsewhere, is not installed (the tool says
+// "already installed" and succeeds) and must not be kept under that
+// version's name: the history would go back with a file that never
+// was on the system.
+func TestFileNotInstalledIsNotKept(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t, "a-1.0_1")
+	a := binpkg(t, filepath.Join(t.TempDir(), "other-build.xbps"), "a-1.0_1", "x86_64")
+	kept := filepath.Join(r, "var/db/slxbps/files")
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "install", a); rv != 0 {
+		t.Fatalf("status %d: %s", rv, stderr)
+	}
+	if ents, _ := os.ReadDir(kept); len(ents) != 0 {
+		t.Fatalf("kept %d files of a package that was not installed from them", len(ents))
+	}
+	// Nor when the database has that version from this repository
+	// with another hash: another file was installed, not this copy.
+	run := func(tool string, args []string, out io.Writer) int {
+		if tool == "xbps-install" {
+			installedFrom(t, r, args, []string{"a-1.0_1"}, "a-1.0_1")
+			db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+			data, _ := os.ReadFile(db)
+			i := strings.Index(string(data), "<key>filename-sha256</key><string>") + len("<key>filename-sha256</key><string>")
+			data[i] ^= 1 // one hex digit becomes another character
+			os.WriteFile(db, data, 0o644)
+		}
+		return 0
+	}
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}
+	if rv := dispatch(e, []string{"-r", r, "-y", "install", "-f", a}); rv != 0 {
+		t.Fatalf("status %d: %s", rv, errb.String())
+	}
+	if ents, _ := os.ReadDir(kept); len(ents) != 0 {
+		t.Fatalf("kept %d files whose hash is not the installed one", len(ents))
+	}
+}
+
+// A transaction that fails can leave packages installed all the same,
+// a script having failed after the unpacking: the record has them,
+// and so their files are kept.
+func TestFileOfFailedTransactionIsKept(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t, "z-1.0_1")
+	a := binpkg(t, filepath.Join(t.TempDir(), "a.xbps"), "a-1.0_1", "x86_64")
+	run := func(tool string, args []string, out io.Writer) int {
+		if tool == "xbps-install" {
+			installedFrom(t, r, args, []string{"a-1.0_1", "z-1.0_1"}, "a-1.0_1")
+			return 1
+		}
+		return 0
+	}
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}
+	if rv := dispatch(e, []string{"-r", r, "-y", "install", a}); rv != 1 {
+		t.Fatalf("status %d: %s", rv, errb.String())
+	}
+	ents, _ := os.ReadDir(filepath.Join(r, "var/db/slxbps/files"))
+	if len(ents) != 1 || ents[0].Name() != "a-1.0_1.x86_64.xbps" {
+		t.Fatalf("kept: %v", ents)
+	}
+}
+
+// Copies left under temporary names are cleared by delete-cache,
+// with --all too; a dry run leaves them.
+func TestStaleCopiesAreCleared(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	dir := filepath.Join(r, "var/db/slxbps/files")
+	os.MkdirAll(dir, 0o755)
+	stale := filepath.Join(dir, ".new-42")
+	for _, line := range []string{"delete-cache", "delete-cache --all"} {
+		os.WriteFile(stale, []byte("x"), 0o600)
+		if slx(t, &fake{}, append([]string{"-r", r, "-n"}, strings.Fields(line)...)...); !exists(stale) {
+			t.Fatalf("-n %s removed it", line)
+		}
+		if slx(t, &fake{}, append([]string{"-r", r}, strings.Fields(line)...)...); exists(stale) {
+			t.Fatalf("%s left it", line)
+		}
+	}
+}
+
+func exists(path string) bool { _, err := os.Lstat(path); return err == nil }
+
+func TestPlainName(t *testing.T) {
+	for _, s := range []string{"foo-1.0_1", "gtk+3-3.24.1_2", "libstdc++-13.2_1", "x86_64", "armv7l-musl", "noarch", "9base-6_1"} {
+		if !plainName(s) {
+			t.Errorf("%q refused", s)
+		}
+	}
+	for _, s := range []string{"", "-foo-1.0_1", ".new-x-1.0_1", "foo bar-1.0_1", "*-1.0_1", "a\\b-1_1", "a/b-1_1", "foo-1.0_1\x1b[31m", "foo-1\n", "fo\x00o-1_1", "f\u00f6\u00f6-1_1", "+x-1_1"} {
+		if plainName(s) {
+			t.Errorf("%q accepted", s)
+		}
+	}
+}
+
+// The copy is checked again: a file exchanged after it was looked at
+// is not installed as the package it was found to be.
+func TestKeepFilesChecksTheCopy(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t, "z-1.0_1")
+	other := binpkg(t, filepath.Join(t.TempDir(), "b.xbps"), "b-9_1", "x86_64")
+	var out, errb strings.Builder
+	e := &env{opts: options{"rootdir": {r}}, stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: (&fake{}).run}
+	files := [][2]string{{"a-1.0_1.x86_64.xbps", other}}
+	kept, ok := keepFiles(e, files)
+	if ok || files[0][1] != other || !strings.Contains(errb.String(), "it is no longer the package a-1.0_1") {
+		t.Fatalf("ok %v, files %q, stderr %q", ok, files, errb.String())
+	}
+	// The caller removes what was copied.
+	if len(kept) != 1 || !exists(kept[0].tmp) {
+		t.Fatalf("kept %v", kept)
+	}
+	// A file that cannot be read stops the installation.
+	f := &fake{}
+	a := binpkg(t, filepath.Join(t.TempDir(), "a.xbps"), "a-1.0_1", "x86_64")
+	r = root(t, "z-1.0_1")
+	os.MkdirAll(filepath.Join(r, "var/db/slxbps"), 0o755)
+	if err := os.WriteFile(filepath.Join(r, "var/db/slxbps/files"), nil, 0o644); err != nil { // not a directory
+		t.Fatal(err)
+	}
+	if _, stderr, rv := slx(t, f, "-r", r, "-y", "install", a); rv != exitFailure || len(f.calls) != 0 || !strings.Contains(stderr, "cannot keep a copy of") {
+		t.Fatalf("status %d, ran %q, stderr %q", rv, f.calls, stderr)
 	}
 }

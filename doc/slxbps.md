@@ -94,8 +94,10 @@ another file on the same command line.
 
 - What the file is, its package and version and architecture, is read
   from the properties inside it; the name of the file is not asked. A
-  file for another architecture, a file that is not a package, and two
-  files of one package are refused before anything runs.
+  file for another architecture, a file that is not a package, one
+  whose version or architecture has other characters than letters,
+  digits and `. _ + -`, and two files of one package are refused
+  before anything runs.
 - **No signature is asked of a file**, as XBPS asks none of the
   packages of a local repository. A file is as trustworthy as where
   you got it from; packages of the remote repositories keep being
@@ -109,10 +111,17 @@ another file on the same command line.
 - slxbps keeps what it installed: a copy of the file is made in
   `/var/db/slxbps/files` before the installation, the copy is what is
   installed, and it stays there, under the name the package has, when
-  the package got installed. `history --takeback` goes back to that
-  version with it, on the same word it was installed on, whatever
-  became of the file you gave. `delete-cache` removes the copies that
-  no state of the record needs, and `delete-cache --all` all of them.
+  it is what got installed: the package database then has that
+  version with the hash of the copy. That holds when the transaction
+  failed later, too; it does not hold for a file of a version that
+  was installed already, which XBPS does not install again without
+  `--force`. If the copy cannot be made, nothing is installed.
+  `history --takeback` goes back to that version with the copy, on
+  the same word it was installed on, whatever became of the file you
+  gave; a cached package of that version with a valid signature comes
+  before it. `delete-cache` removes the copies that no state of the
+  record needs, and `delete-cache --all` all of them; both clear
+  copies that an interrupted installation left half made.
 
 ## Exit status
 

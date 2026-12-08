@@ -102,8 +102,8 @@ func TestCommandsRun(t *testing.T) {
 		{"--no-history unhold foo", []string{"xbps-pkgdb -m unhold -- foo"}},
 		{"-R /r update-repo", []string{"xbps-install --repository=/r -S"}},
 		{"ur -y -R /r", []string{"xbps-install --repository=/r -y -S"}},
-		{"search foo", []string{"xbps-query -Rs foo"}},
-		{"sr -i foo", []string{"xbps-query -s foo"}},
+		{"search foo", []string{"xbps-query -Rs -- foo"}},
+		{"sr -i foo", []string{"xbps-query -s -- foo"}},
 		{"search-file /bin/sh", []string{"xbps-query -o /bin/sh"}},
 		{"sf -a */bin/sh", []string{"xbps-query -Ro */bin/sh"}},
 		{"info -a -f foo", []string{"xbps-query -R -f -- foo"}},
@@ -123,12 +123,17 @@ func TestCommandsRun(t *testing.T) {
 		{"-R /repo info foo", []string{"xbps-query -- foo"}},
 		{"-R /repo info -a foo", []string{"xbps-query --repository=/repo -R -- foo"}},
 		{"-R /repo li", []string{"xbps-query -l"}},
-		{"-R /repo search -i foo", []string{"xbps-query -s foo"}},
-		{"-R /repo search foo", []string{"xbps-query --repository=/repo -Rs foo"}},
+		{"-R /repo search -i foo", []string{"xbps-query -s -- foo"}},
+		{"-R /repo search foo", []string{"xbps-query --repository=/repo -Rs -- foo"}},
 		{"-R /repo sf /bin/sh", []string{"xbps-query -o /bin/sh"}},
-		{"-n search foo", []string{"xbps-query -Rs foo"}},
-		{"search --regex ^foo", []string{"xbps-query -Rs ^foo --regex"}},
-		{"sr -i -e -p maintainer @example", []string{"xbps-query -s @example --regex -p maintainer"}},
+		{"-n search foo", []string{"xbps-query -Rs -- foo"}},
+		// A pattern or a property that begins like an option is
+		// neither taken for one by the tool nor for a request to
+		// look in the repositories.
+		{"-R /repo search -i -- -Rx", []string{"xbps-query -s -- -Rx"}},
+		{"-R /repo search -i -p -Rx foo", []string{"xbps-query -s --property=-Rx -- foo"}},
+		{"search --regex ^foo", []string{"xbps-query -Rs --regex -- ^foo"}},
+		{"sr -i -e -p maintainer @example", []string{"xbps-query -s --regex --property=maintainer -- @example"}},
 		{"info -p pkgver,short_desc foo", []string{"xbps-query -p pkgver,short_desc -- foo"}},
 		{"info -a --property=license foo", []string{"xbps-query -R -p license -- foo"}},
 		{"configure-pending", []string{"xbps-reconfigure -a"}},
@@ -163,7 +168,7 @@ func TestStatusIsPassedOn(t *testing.T) {
 	f := &fake{answers: map[string]struct {
 		out string
 		rv  int
-	}{"xbps-query -Rs foo": {rv: 2}}}
+	}{"xbps-query -Rs -- foo": {rv: 2}}}
 	if _, _, rv := slx(t, f, "search", "foo"); rv != 2 {
 		t.Fatalf("status %d", rv)
 	}
@@ -440,12 +445,14 @@ func TestDryRunSaysItFetchesNothing(t *testing.T) {
 		{"-n it -S -f -f -A foo", "xbps-install -n -S -A -f -f -- foo", true},
 		{"-n -R /r upgrade", "xbps-install --repository=/r -n -u -S", true},
 		{"-n -R /r upgrade --no-sync", "xbps-install --repository=/r -n -u", false},
+		{"-n -R /r list-upgrades --sync", "xbps-install --repository=/r -n -u -n", true},
+		{"-n -R /r list-upgrades", "xbps-install --repository=/r -n -u -n", false},
 		{"-n install foo", "xbps-install -n -- foo", false},
 		{"-R /r upgrade", "xbps-install --repository=/r -u -S", false},
 	} {
 		f := &fake{}
-		out, stderr, rv := slx(t, f, append([]string{"--no-history"}, strings.Fields(c.line)...)...)
-		if rv != 0 || out != "" || len(f.calls) != 1 || f.calls[0] != c.want || strings.Contains(stderr, "a dry run fetches nothing") != c.note {
+		_, stderr, rv := slx(t, f, append([]string{"--no-history"}, strings.Fields(c.line)...)...)
+		if rv != 0 || len(f.calls) != 1 || f.calls[0] != c.want || strings.Contains(stderr, "a dry run fetches nothing") != c.note {
 			t.Errorf("slxbps %s: status %d, ran %q, stderr %q", c.line, rv, f.calls, stderr)
 		}
 	}

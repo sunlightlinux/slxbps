@@ -1000,6 +1000,18 @@ t 0 "flock root/var/db/slxbps/lock sleep 2 & sleep 0.5; $S -y install C 2>&1 | g
 is <<'X'
 2
 X
+# Another build of a version that is installed is not installed, and
+# so not kept under that version's name.
+mkdir other otherpkg && echo other > otherpkg/f
+t 0 "(cd other && /ref/xbps-create -q -A noarch -n C-1.0_1 -s other ../otherpkg) && $S -y install other/C-1.0_1.noarch.xbps; ls root/var/db/slxbps/files"
+has "already installed"
+has "A-1.0_1.noarch.xbps"
+hasnot "C-1.0_1.noarch.xbps"
+hasnot ".new-"
+# A pattern that begins like an option is a pattern.
+t 0 $S search -i -- -Rx
+is <<'X'
+X
 # A dry run changes nothing and waits for nobody.
 t 0 "flock root/var/db/slxbps/lock sleep 1 & sleep 0.3; $S -n remove C 2>&1 | grep -c waiting; wait"
 is <<'X'

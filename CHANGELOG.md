@@ -58,6 +58,15 @@ All notable changes to slxbps are documented here. Format follows
   lock on `/var/db/slxbps/lock` is held from before the state is read
   until the operation is recorded, and a second one waits and says
   so.
+- A third review, of package files: a file is kept only when the
+  package database has its version with its hash, so that another
+  build of an installed version is never kept as that version; kept
+  also when the transaction failed after installing it; a signed
+  cached package comes before a kept file in a takeback; half-made
+  copies are cleared; the copy is checked again before it is
+  installed; odd characters in a file's version are refused;
+  `search` passes its pattern after `--`; `-n list-upgrades --sync`
+  says that it fetched nothing.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

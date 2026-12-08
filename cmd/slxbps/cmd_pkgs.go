@@ -72,14 +72,23 @@ func init() {
 				// A copy of each file is what gets installed, and is
 				// kept when it was: the history can then go back to
 				// that version. A dry run installs nothing and keeps
-				// nothing.
+				// nothing. The copies have temporary names until
+				// then, which only the holder of the lock makes and
+				// clears.
 				if !e.opts.has("dry-run") && !e.opts.has("download-only") {
-					kept = keepFiles(e, files)
+					if h, err := e.handle(); err == nil {
+						defer e.lock(h.Rootdir)()
+					}
+					var ok bool
+					kept, ok = keepFiles(e, files)
 					defer func() {
 						for _, k := range kept {
 							os.Remove(k.tmp)
 						}
 					}()
+					if !ok {
+						return exitFailure
+					}
 				}
 				// Before every other repository: it is these files
 				// that were asked for.
@@ -103,9 +112,9 @@ func init() {
 				e.dryRunFetchesNothing()
 			}
 			rv = e.recorded("install", func() int { return installWithSelfUpdate(e, args) })
-			if rv == 0 {
-				settleKept(e, kept)
-			}
+			// Also when it failed: a package whose script failed is
+			// in the database and in the record all the same.
+			settleKept(e, kept)
 			return rv
 		},
 	})
@@ -280,8 +289,8 @@ func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, 
 		}
 		pkgver, arch := props.Str("pkgver"), props.Str("architecture")
 		name, ok := xbps.PkgName(pkgver)
-		// Both become part of a file name.
-		if !ok || arch == "" || strings.ContainsAny(pkgver+arch, "/\x00") {
+		// Both become part of a file name, and are printed.
+		if !ok || !plainName(pkgver) || !plainName(arch) {
 			e.errorf("%s: its properties do not name a package", o)
 			return nil, nil, exitFailure
 		}
@@ -303,4 +312,22 @@ func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, 
 		files = append(files, [2]string{pkgver + "." + arch + ".xbps", path})
 	}
 	return pkgs, files, exitOK
+}
+
+// plainName reports whether s, a pkgver or an architecture read from
+// a file somebody gave, is made of what such names are made of:
+// letters, digits, and ". _ + -" after the first character. That
+// leaves out what means something to a shell, a terminal, a file
+// system or the option parser of a tool.
+func plainName(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case i > 0 && (c == '.' || c == '_' || c == '+' || c == '-'):
+		default:
+			return false
+		}
+	}
+	return s != ""
 }

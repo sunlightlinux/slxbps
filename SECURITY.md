@@ -101,13 +101,22 @@ tools. Four things are its own.
   no signature asked, exactly as XBPS installs from a local
   repository; whoever runs it vouches for the file. The package name,
   version and architecture are read from the properties inside the
-  file and checked before they become part of a file name. The file
-  is first copied to `<rootdir>/var/db/slxbps/files`, and it is the
-  copy that is installed, so the file given cannot be exchanged
-  between the checks and the installation by somebody who can write
-  where it lies. The copy of an installed package stays there, is
-  trusted as the package database beside it is, and is what going
-  back to that version installs, without a signature again.
+  file and must be made of letters, digits and `. _ + -` before they
+  become part of a file name or are printed. The file is then copied
+  to `<rootdir>/var/db/slxbps/files`, the copy is checked to be that
+  same package, and it is the copy that is installed: a file
+  exchanged after it was looked at, by somebody who can write where
+  it lies, is refused or is simply what gets checked. When the copy
+  cannot be made nothing is installed. (A dry run and
+  `--download-only` install nothing and read the file in place.)
+  The copy stays only if it is what was installed: the package
+  database must have that version with the hash of the copy, so a
+  file of a version that was installed already, from elsewhere, is
+  never kept under that version's name. It is as readable as the
+  file was. A kept copy is trusted as the package database beside it
+  is, and is what going back to that version installs, without a
+  signature again, unless the cache has that version with a valid
+  signature, which comes first.
 
 ### Scripts
 

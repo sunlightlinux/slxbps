@@ -19,6 +19,12 @@ const lockPath = "var/db/slxbps/lock"
 // by somebody who is not root say, there is no lock: the tools refuse
 // what such a user may not do.
 func (e *env) lock(rootdir string) func() {
+	// A command that took it and then runs a recorded operation has
+	// it already; asked for again through another descriptor, flock
+	// would have it wait for itself.
+	if e.locked {
+		return func() {}
+	}
 	path := filepath.Join(rootdir, lockPath)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return func() {}
@@ -38,5 +44,6 @@ func (e *env) lock(rootdir string) func() {
 	}
 	// With any other error the operation goes on unlocked, as it
 	// would where the file system has no locks.
-	return func() { f.Close() }
+	e.locked = true
+	return func() { e.locked = false; f.Close() }
 }

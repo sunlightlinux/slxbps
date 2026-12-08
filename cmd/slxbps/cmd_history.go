@@ -365,17 +365,20 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		if rv == 0 && strings.TrimSpace(out) == pkgver {
 			continue
 		}
-		// A file slxbps kept is the one that was installed, on the
-		// word of whoever gave it; it is taken on that word again.
-		if file := keptPackage(h, pkgver); file != "" {
-			fromKept = append(fromKept, file)
-			continue
-		}
+		// What is signed comes first. A file slxbps kept is the one
+		// that was installed, on the word of whoever gave it, and is
+		// taken on that word again: before a cached package that
+		// nothing vouches for.
 		file := cachedPackage(h, pkgver)
+		kept := keptPackage(h, pkgver)
 		switch {
+		case file != "" && signedByTrustedKey(h, file):
+			fromCache = append(fromCache, file)
+		case kept != "":
+			fromKept = append(fromKept, kept)
 		case file == "":
 			missing = append(missing, pkgver)
-		case !signedByTrustedKey(h, file) && !e.opts.has("unverified"):
+		case !e.opts.has("unverified"):
 			unsigned = append(unsigned, pkgver)
 		default:
 			fromCache = append(fromCache, file)

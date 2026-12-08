@@ -52,6 +52,8 @@ type env struct {
 	stdin  io.Reader
 	stdout io.Writer
 	stderr io.Writer
+	// locked says this command holds the lock of the root directory.
+	locked bool
 	// run runs one of the xbps-* tools and returns its exit status.
 	// A nil out means the tool writes to standard output itself.
 	run func(tool string, args []string, out io.Writer) int
