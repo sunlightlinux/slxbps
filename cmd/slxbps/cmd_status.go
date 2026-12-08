@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/internal/reponews"
@@ -88,6 +89,11 @@ type jsonStatusRepo struct {
 	KeyAccepted bool `json:"key_accepted"`
 	Remote      bool `json:"remote"`
 	Packages    int  `json:"packages"`
+	// Dated is when a remote repository last changed its index, as
+	// the server said when it was fetched (XBPS keeps that as the
+	// time of the file): old, and the repository or the mirror is
+	// no longer kept up, whatever "update-repo" fetches.
+	Dated string `json:"dated,omitempty"`
 }
 
 type jsonFiles struct {
@@ -189,6 +195,9 @@ func runStatus(e *env, _ []string) int {
 		jr := jsonStatusRepo{URL: redactURL(uri), Remote: xbps.IsRemote(uri)}
 		if r := h.RpoolGetRepo(uri); r != nil {
 			jr.Indexed, jr.Signed, jr.Packages = true, r.IsSigned, r.Idx.Len()
+			if fi, err := os.Stat(repodataPath(h, uri)); err == nil && jr.Remote {
+				jr.Dated = fi.ModTime().UTC().Format(time.RFC3339)
+			}
 			if declared, ok := r.Idxmeta.Get("public-key").(plist.Data); ok && r.IsSigned {
 				jr.KeyAccepted = good[xbps.Pubkey2fp(declared)]
 			}
@@ -295,6 +304,9 @@ func runStatus(e *env, _ []string) int {
 				what = plural(r.Packages, "package") + ", NOT SIGNED: nothing can be installed from it"
 			default:
 				what = plural(r.Packages, "package") + ", local and unsigned"
+			}
+			if t, err := time.Parse(time.RFC3339, r.Dated); err == nil {
+				what += ", index of " + t.Local().Format("2006-01-02 15:04")
 			}
 			e.printf("  %s: %s\n", r.URL, what)
 		}

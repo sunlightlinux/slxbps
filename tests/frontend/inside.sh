@@ -436,9 +436,9 @@ No key was accepted.
 X
 t 0 "$S status | grep '/repo: '; $S --json status | grep -c '\"key_accepted\": false'; cp keys.sav/* root/var/db/xbps/keys/; $S status | grep '/repo: '; $S --json status | grep -c '\"key_accepted\": true'; rm root/var/db/xbps/keys/*"
 is <<'X'
-  URL/repo: 20 packages, signed with a key that is NOT ACCEPTED: nothing can be installed from it ("slxbps update-repo" asks)
+  URL/repo: 20 packages, signed with a key that is NOT ACCEPTED: nothing can be installed from it ("slxbps update-repo" asks), index of DATE
 1
-  URL/repo: 20 packages, signed
+  URL/repo: 20 packages, signed, index of DATE
 1
 X
 t 0 "$S -n history -t 1 2>&1 | tail -n 4"
@@ -1023,15 +1023,17 @@ is <<'X'
 Packages:  4 installed, 2 of them on request
 Orphans:  1, dependencies that nothing needs any more ("slxbps remove-orphans")
 Repositories:  1 in use
-  URL/repo: 20 packages, signed
+  URL/repo: 20 packages, signed, index of DATE
 Upgrades:  2 packages would change ("slxbps list-upgrades")
 Cache:  6 packages, SIZE
 History:  9 operations; the last is 9, configure-pending; the packages have changed since, outside slxbps
 Undo:  back to operation 9; every version it needs is at hand
 X
-t 0 "$S --json status | $J '(d[\"packages\"], d[\"repositories\"], d[\"upgrades\"], d[\"history\"][\"unrecorded_changes\"])'"
+# "dated" is the time the server gave the index: that of the file
+# it serves.
+t 0 "$S --json status | $J '(d[\"packages\"], [dict(r, dated=r[\"dated\"] == sys.argv[2]) for r in d[\"repositories\"]], d[\"upgrades\"], d[\"history\"][\"unrecorded_changes\"])' \"\$(TZ=UTC date -r repo/\$(uname -m)-repodata +%Y-%m-%dT%H:%M:%SZ)\""
 is <<'X'
-({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'key_accepted': True, 'remote': True, 'packages': 20}], 2, True)
+({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'key_accepted': True, 'remote': True, 'packages': 20, 'dated': True}], 2, True)
 X
 # One package configured again; that changes no package, and the
 # record gets what was found changed before it, no more.

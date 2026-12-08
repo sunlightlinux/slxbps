@@ -48,6 +48,10 @@ All notable changes to slxbps are documented here. Format follows
   `list-components`, `delta`, `build`, `emerge`, or a short name of
   one) is answered with why and what comes nearest, not with "unknown
   command".
+- `slxbps status` says of a remote repository when its index last
+  changed, by the time its server gave it ("index of 2026-12-05
+  10:00"; `dated` in `--json`): a mirror no longer kept up shows as
+  an old date however often `update-repo` fetches it.
 - On a terminal, an operation that slxbps records ends with a line
   that says its number and how to take it back ("Recorded as operation
   12: ... "slxbps history --undo" takes it back."); nothing is added
