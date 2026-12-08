@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -80,6 +81,73 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	return e.run("xbps-install", args, nil)
 }
 
+// purgeFlag is the option of the commands that remove packages to
+// leave nothing of them: eopkg's --purge.
+var purgeFlag = flag{"purge", 0, "", "Remove the configuration files changed since installation too, and the new versions XBPS left beside them"}
+
+// purgeTargets says what --purge removes besides what xbps-remove
+// does: of the packages a dry run of the tool says go, the
+// configuration files that were changed since they were installed
+// (which the tool removes with -f), and the files "<file>.new-
+// <version>" XBPS left beside a changed one at an upgrade, which no
+// package has and nothing removes. Paths are as the system has them,
+// under the root directory.
+func purgeTargets(e *env, dryArgs []string) (changed, leftover []string) {
+	h, err := e.handle()
+	if err != nil {
+		return nil, nil
+	}
+	out, _ := e.capture("xbps-remove", dryArgs)
+	lines, _ := planLines(out)
+	for _, f := range lines {
+		if f[1] != "remove" {
+			continue
+		}
+		name, _ := xbps.PkgName(f[0])
+		filesd := h.PkgdbGetPkgFiles(name)
+		if filesd == nil {
+			continue
+		}
+		for _, o := range filesd.GetArray("conf_files").Items() {
+			fd, _ := o.(*plist.Dict)
+			if fd == nil {
+				continue
+			}
+			file := fd.Str("file")
+			path := filepath.Join(h.Rootdir, file)
+			if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() &&
+				xbps.FileSHA256Check(path, fd.Str("sha256")) == syscall.ERANGE {
+				changed = append(changed, path)
+			}
+			for _, n := range waitingNew(path, file) {
+				leftover = append(leftover, filepath.Join(h.Rootdir, n))
+			}
+		}
+	}
+	sort.Strings(changed)
+	sort.Strings(leftover)
+	return changed, leftover
+}
+
+// purgeLeftover removes the files purgeTargets found beside the
+// configuration files, those that are still regular files.
+func purgeLeftover(e *env, files []string) {
+	n := 0
+	for _, f := range files {
+		if fi, err := os.Lstat(f); err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		if err := os.Remove(f); err != nil {
+			e.errorf("--purge: %v", err)
+			continue
+		}
+		n++
+	}
+	if n > 0 {
+		e.printf("Removed %s left beside configuration files.\n", plural(n, "file"))
+	}
+}
+
 // downloadOnly says whether the arguments of xbps-install have the
 // option to download and install nothing.
 func downloadOnly(args []string) bool {
@@ -99,7 +167,9 @@ func downloadOnly(args []string) bool {
 // it would do is shown here as "list-upgrades" shows it, with what is
 // to be downloaded and what the disk gains or loses. Whatever else
 // the tool printed is passed on first.
-func runChange(e *env, tool string, args []string) int {
+//
+// more are lines said of the plan after its sum.
+func runChange(e *env, tool string, args []string, more ...string) int {
 	if !e.opts.has("dry-run") {
 		return e.run(tool, args, nil)
 	}
@@ -116,7 +186,11 @@ func runChange(e *env, tool string, args []string) int {
 		return prv
 	}
 	e.table(planHeader, rows)
-	e.printf("\n%s\nNothing was changed: this was a dry run.\n", sum)
+	e.printf("\n%s\n", sum)
+	for _, l := range more {
+		e.printf("%s\n", l)
+	}
+	e.printf("Nothing was changed: this was a dry run.\n")
 	return rv
 }
 
@@ -255,6 +329,7 @@ func init() {
 		{"force-revdeps", 'F', "", "Remove even when installed packages depend on these"},
 		{"repack", 0, "", "Keep a package file of each version that is removed, where there is none"},
 		{"no-repack", 0, "", "Do not, though the settings say to repack"},
+		purgeFlag,
 	}
 	remove := func(kind string, more ...string) func(e *env, pkgs []string) int {
 		return func(e *env, pkgs []string) int {
@@ -262,16 +337,43 @@ func init() {
 			if rv != exitOK {
 				return rv
 			}
-			args := e.toolArgs("xbps-remove", more...)
-			args = passSwitches(e, args, "force", "-f", "force-revdeps", "-F")
-			if len(pkgs) > 0 {
-				args = append(append(args, "--"), pkgs...)
+			// --purge removes the changed files too, as --force does,
+			// and what XBPS left beside configuration files.
+			purge := e.opts.has("purge")
+			if purge {
+				e.opts["force"] = []string{""}
 			}
+			toolArgs := func(more ...string) []string {
+				args := e.toolArgs("xbps-remove", more...)
+				args = passSwitches(e, args, "force", "-f", "force-revdeps", "-F")
+				if len(pkgs) > 0 {
+					args = append(append(args, "--"), pkgs...)
+				}
+				return args
+			}
+			args := toolArgs(more...)
 			return e.recorded(kind, func() int {
+				var leftover, said []string
+				if purge {
+					// What goes is what a dry run of the same says,
+					// asked before anything is changed.
+					var changed []string
+					changed, leftover = purgeTargets(e, toolArgs(append(append([]string{}, more...), "-n")...))
+					for _, f := range changed {
+						said = append(said, "With --purge, also "+f+", changed since it was installed")
+					}
+					for _, f := range leftover {
+						said = append(said, "With --purge, also "+f)
+					}
+				}
 				if repacking && !e.opts.has("dry-run") {
 					repackBefore(e, "xbps-remove", args)
 				}
-				return runChange(e, "xbps-remove", args)
+				rv := runChange(e, "xbps-remove", args, said...)
+				if purge && !e.opts.has("dry-run") && rv == 0 {
+					purgeLeftover(e, leftover)
+				}
+				return rv
 			})
 		}
 	}
@@ -305,6 +407,7 @@ func init() {
 		flags: []flag{
 			{"repack", 0, "", "Keep a package file of each version that is removed, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
+			purgeFlag,
 		},
 		run: remove("remove-orphans", "-o"),
 	})

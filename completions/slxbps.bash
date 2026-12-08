@@ -81,8 +81,8 @@ _slxbps() {
 	if [[ $cur == -* ]]; then
 		local opts=
 		case $cmd in
-		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps --repack --no-repack' ;;
-		remove-orphans|rmo) opts='--repack --no-repack' ;;
+		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps --purge --repack --no-repack' ;;
+		remove-orphans|rmo) opts='--purge --repack --no-repack' ;;
 		fetch|fc) opts='-o --output' ;;
 		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack' ;;
 		upgrade|up) opts='--no-sync -x --exclude --exclude-from --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack' ;;

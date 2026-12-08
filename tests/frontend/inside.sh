@@ -1739,6 +1739,44 @@ N-1.9_1.noarch.xbps
 N-1.9_1.noarch.xbps.sig2
 X
 
+# remove --purge: a configuration file changed, and the new version
+# XBPS left beside it at an upgrade; without --purge both stay.
+S="slxbps -r $d/root"
+mkdir -p pg pgp/etc
+for v in 1.0_1 1.1_1; do
+    echo "setting=$v" > pgp/etc/pg.conf
+    (cd pg && /ref/xbps-create -q -A noarch -n PG-$v -s "purged" -F /etc/pg.conf ../pgp)
+done
+/ref/xbps-rindex -a "$d"/pg/PG-1.0_1.noarch.xbps >/dev/null 2>&1
+t 0 "$S -y -R $d/pg install PG >/dev/null 2>&1; echo mine > root/etc/pg.conf"
+/ref/xbps-rindex -a "$d"/pg/PG-1.1_1.noarch.xbps >/dev/null 2>&1
+t 0 "$S -y -R $d/pg upgrade PG >/dev/null 2>&1; ls root/etc | grep pg.conf"
+is <<'X'
+pg.conf
+pg.conf.new-1.1_1
+X
+t 0 "$S -R $d/pg -n remove --purge PG | grep -v -e '^PACKAGE' -e '^$' -e '^1 package'"
+is <<'X'
+PG  1.1_1  -  remove  DIR/pg
+With --purge, also DIR/root/etc/pg.conf, changed since it was installed
+With --purge, also DIR/root/etc/pg.conf.new-1.1_1
+Nothing was changed: this was a dry run.
+X
+t 0 "ls root/etc | grep pg.conf | wc -l"
+is <<'X'
+2
+X
+t 0 "cp -a root root-nopurge && slxbps -r $d/root-nopurge -R $d/pg -y remove PG >/dev/null; ls root-nopurge/etc | grep pg.conf; rm -rf root-nopurge"
+is <<'X'
+pg.conf
+pg.conf.new-1.1_1
+X
+t 0 "$S -R $d/pg -y remove --purge PG | tail -1; ls root/etc | grep pg.conf | wc -l"
+is <<'X'
+Removed 1 file left beside configuration files.
+0
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

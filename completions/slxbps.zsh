@@ -141,11 +141,13 @@ _slxbps() {
 			_arguments $global \
 				'(-f --force)'{-f,--force}'[remove files even when they were changed]' \
 				'(-F --force-revdeps)'{-F,--force-revdeps}'[remove even when installed packages depend on these]' \
+				'--purge[remove changed configuration files and what XBPS left beside them too]' \
 				'--repack[keep a package file of each version that is removed]' \
 				'--no-repack[do not repack, though the settings say to]' \
 				'*:package:_slxbps_installed' ;;
 		remove-orphans|rmo)
 			_arguments $global \
+				'--purge[remove changed configuration files and what XBPS left beside them too]' \
 				'--repack[keep a package file of each version that is removed]' \
 				'--no-repack[do not repack, though the settings say to]' ;;
 		fetch|fc)
