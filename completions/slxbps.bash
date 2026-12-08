@@ -4,6 +4,14 @@ _slxbps_installed() {
 	xbps-query -l 2>/dev/null | sed 's/^.. \([^ ]*\)-.* .*/\1/'
 }
 
+# Names of the packages of the repositories that begin with $1, as
+# upstream's completion has them; asked only once something is typed,
+# the repositories having thousands.
+_slxbps_available() {
+	[[ -n $1 ]] || return
+	xbps-query -Rs "$1*" 2>/dev/null | sed 's/^... \([^ ]*\)-.* .*/\1/' | sort -u
+}
+
 # Repository names from "slxbps list-repo": the second column; the
 # third is the state, enabled or disabled.
 _slxbps_repos() {
@@ -125,8 +133,13 @@ _slxbps() {
 	case $cmd in
 	install|it)
 		# A package file, when what is typed looks like a path.
-		[[ $cur == */* || $cur == .* ]] &&
-			COMPREPLY=($(compgen -f -X '!*.xbps' -- "$cur") $(compgen -d -S / -- "$cur")) ;;
+		if [[ $cur == */* || $cur == .* ]]; then
+			COMPREPLY=($(compgen -f -X '!*.xbps' -- "$cur") $(compgen -d -S / -- "$cur"))
+		else
+			COMPREPLY=($(compgen -W '$(_slxbps_available "$cur")' -- "$cur"))
+		fi ;;
+	fetch|fc)
+		COMPREPLY=($(compgen -W '$(_slxbps_available "$cur")' -- "$cur")) ;;
 	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why|repack)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	depends|deps|rdepends|rdeps|files|fl|repolock|repounlock)

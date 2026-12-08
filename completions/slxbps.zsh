@@ -7,6 +7,15 @@ _slxbps_installed() {
 	_wanted packages expl 'installed package' compadd -a pkgs
 }
 
+# The packages of the repositories that begin with what is typed, once
+# something is: the repositories have thousands.
+_slxbps_available() {
+	local -a pkgs
+	[[ -n $PREFIX ]] || return 1
+	pkgs=(${(uf)"$(xbps-query -Rs "$PREFIX*" 2>/dev/null | sed 's/^... \([^ ]*\)-.* .*/\1/')"})
+	_wanted packages expl 'package' compadd -a pkgs
+}
+
 # Repository names from "slxbps list-repo": the second column; the
 # third is the state, enabled or disabled. $1 picks one state.
 _slxbps_repos() {
@@ -156,7 +165,7 @@ _slxbps() {
 		fetch|fc)
 			_arguments $global \
 				'(-o --output)'{-o,--output}'[directory for the packages]:directory:_files -/' \
-				'*:package:' ;;
+				'*:package:_slxbps_available' ;;
 		check)
 			_arguments $global \
 				'--conf-files[list the configuration files changed since they were installed]' \
@@ -180,7 +189,7 @@ _slxbps() {
 				'--reproducible[leave out of the package database what differs from run to run]' \
 				'--repack[keep a package file of each version that is replaced]' \
 				'--no-repack[do not repack, though the settings say to]' \
-				'*:package or package file:_files -g "*.xbps"' ;;
+				'*:package or package file:_alternative "packages:package:_slxbps_available" "files:package file:_files -g \"*.xbps\""' ;;
 		upgrade|up)
 			_arguments $global \
 				'--ignore-safety[go on even when a new package replaces one the system needs]' \

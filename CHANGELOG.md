@@ -60,6 +60,10 @@ All notable changes to slxbps are documented here. Format follows
   changed, by the time its server gave it ("index of 2026-12-05
   10:00"; `dated` in `--json`): a mirror no longer kept up shows as
   an old date however often `update-repo` fetches it.
+- The bash and zsh completions of `slxbps install` and `fetch` offer the
+  packages of the repositories, as upstream's do for xbps-install,
+  once something is typed; `install` still offers package files when
+  what is typed is a path.
 - On a terminal, `slxbps info` of an installed package ends with what
   the repositories have of it, as eopkg shows both: "In the
   repositories: nano-9.3_1, an update", "the same version", an older
