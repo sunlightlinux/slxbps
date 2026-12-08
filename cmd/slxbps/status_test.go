@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
 )
 
 func TestStatus(t *testing.T) {
@@ -136,11 +141,14 @@ func TestStatusSettings(t *testing.T) {
 	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
 	conf := filepath.Join(r, "etc/slxbps.conf")
 	for _, c := range []struct{ conf, line, json string }{
-		{"", "", `"settings":{"repack":false}`},
-		{"repack=false\n", "", `"settings":{"repack":false}`},
-		{"repack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n", `"settings":{"repack":true}`},
-		{"repack=maybe\n", "Settings:      " + conf + `: line 1: repack is true or false, not "maybe"` + "\n               (install, upgrade and remove do not start until that is put right)\n",
-			`"settings":{"error":"` + conf + `: line 1: repack is true or false, not \"maybe\"","repack":false}`},
+		{"", "", `"settings":{"history_keep":0,"repack":false}`},
+		{"repack=false\n", "", `"settings":{"history_keep":0,"repack":false}`},
+		{"repack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n", `"settings":{"history_keep":0,"repack":true}`},
+		{"repack=maybe\n", "Settings:      " + conf + `: line 1: repack is true or false, not "maybe"` + "\n               (what changes the packages does not start until that is put right)\n",
+			`"settings":{"error":"` + conf + `: line 1: repack is true or false, not \"maybe\"","history_keep":0,"repack":false}`},
+		{"history-keep=1\n", "Settings:      the history keeps its newest 1 operation (history-keep=1)\n", `"settings":{"history_keep":1,"repack":false}`},
+		{"history-keep=30\nrepack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n" +
+			"               the history keeps its newest 30 operations (history-keep=30)\n", `"settings":{"history_keep":30,"repack":true}`},
 	} {
 		os.Remove(conf)
 		if c.conf != "" {
@@ -150,6 +158,78 @@ func TestStatusSettings(t *testing.T) {
 		got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status"))
 		if rv != 0 || !strings.Contains(got, c.json) || strings.Contains(out, "Settings:") != (c.line != "") || !strings.Contains(out, c.line) {
 			t.Errorf("with %q:\n%s\n%s", c.conf, out, got)
+		}
+	}
+}
+
+// history-keep in the settings: each operation recorded leaves the
+// newest N, a snapshot too; and a settings file that is wrong stops
+// whatever would be recorded, before it is run.
+func TestHistoryKeepSetting(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
+	conf := filepath.Join(r, "etc/slxbps.conf")
+	ids := func() []int {
+		l, err := history.Open(r).IDs()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	change := func(pkgver string) {
+		t.Helper()
+		f := &fake{}
+		run := func(tool string, args []string, w io.Writer) int {
+			if tool == "xbps-install" {
+				setPkgdb(t, r, pkgver)
+			}
+			return f.run(tool, args, w)
+		}
+		var out, errb bytes.Buffer
+		if rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}, []string{"-r", r, "-y", "install", "a"}); rv != 0 {
+			t.Fatalf("status %d: %s", rv, errb.String())
+		}
+	}
+	// Without the setting every operation stays.
+	change("a-1.1_1")
+	change("a-1.2_1")
+	if got := ids(); !reflect.DeepEqual(got, []int{1, 2, 3}) {
+		t.Fatalf("no setting: %v", got)
+	}
+	os.WriteFile(conf, []byte("history-keep=2\n"), 0o644)
+	change("a-1.3_1")
+	if got := ids(); !reflect.DeepEqual(got, []int{3, 4}) {
+		t.Fatalf("history-keep=2: %v", got)
+	}
+	// An operation that changes nothing records nothing and removes
+	// nothing.
+	change("a-1.3_1")
+	if got := ids(); !reflect.DeepEqual(got, []int{3, 4}) {
+		t.Fatalf("nothing changed: %v", got)
+	}
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	if got := ids(); !reflect.DeepEqual(got, []int{4, 5}) {
+		t.Fatalf("a snapshot: %v", got)
+	}
+	// --no-history records nothing, so nothing is removed either.
+	os.WriteFile(conf, []byte("history-keep=1\n"), 0o644)
+	f := &fake{}
+	if _, _, rv := slx(t, f, "-r", r, "-y", "--no-history", "install", "a"); rv != 0 || len(ids()) != 2 {
+		t.Fatalf("--no-history: status %d, %v", rv, ids())
+	}
+	// A file that is wrong: nothing that would be recorded is run,
+	// with --no-history either; what only reads goes on.
+	os.WriteFile(conf, []byte("history-keep=many\n"), 0o644)
+	for _, line := range []string{"-y install a", "-y remove a", "-y upgrade", "hold a", "mark auto a", "-y --no-history install a", "--no-history hold a", "-y configure-pending"} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/repo"}, strings.Fields(line)...)...); rv != exitFailure || len(f.calls) != 0 ||
+			!strings.Contains(stderr, conf+": line 1: history-keep is a number from 1 to 1000000") {
+			t.Errorf("%s: status %d, ran %q: %q", line, rv, f.calls, stderr)
+		}
+	}
+	for _, line := range []string{"list-installed", "history", "info a"} {
+		if _, stderr, rv := slx(t, &fake{}, append([]string{"-r", r}, strings.Fields(line)...)...); rv != 0 {
+			t.Errorf("%s: status %d: %q", line, rv, stderr)
 		}
 	}
 }

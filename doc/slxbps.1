@@ -860,17 +860,26 @@ itself, under the root directory: lines
 and comments from a
 .Ql #
 at the start of a line.
-The one setting is
-.Ql repack=true :
+With
+.Ql repack=true
 every operation that has
 .Fl -repack
-then works as if it were given,
+works as if it were given,
 .Cm history Fl -takeback
 and
 .Fl -undo
 included.
-A line that cannot be understood is an error, and the operation is not
-started.
+With
+.Ql history-keep=N
+the newest
+.Ar N
+operations stay in the history each time one is recorded, as
+.Cm history Fl -keep
+does by hand.
+A line that cannot be understood is an error, and no operation that changes
+the packages is started;
+.Cm status
+shows the settings, or what is wrong with the file.
 .It Pa /var/db/slxbps/history
 The record of operations, under the root directory.
 .It Pa /var/db/slxbps/lock

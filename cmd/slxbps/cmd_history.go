@@ -142,6 +142,9 @@ func runHistory(e *env, args []string) int {
 			return exitFailure
 		}
 		e.printf("Recorded the present state as operation %d: %d packages.\n", entry.ID, len(cur))
+		if set, rv := e.settings(); rv == exitOK {
+			pruneBySetting(e, st, set)
+		}
 		return exitOK
 	case e.opts.has("undo"):
 		// The last change is the last operation, or what was done

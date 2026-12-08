@@ -1293,6 +1293,13 @@ is <<'X'
 0
 0
 X
+# history-keep: the record is cut as operations are recorded.
+echo "history-keep=2" >root/etc/slxbps.conf
+t 0 "$S hold P >/dev/null && $S unhold P >/dev/null && ls root/var/db/slxbps/history | wc -l; $S status | grep -c 'history-keep=2'"
+is <<'X'
+2
+1
+X
 rm root/etc/slxbps.conf
 
 if [ $fails = 0 ]; then

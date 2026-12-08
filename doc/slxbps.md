@@ -174,7 +174,7 @@ removed once released; new ones may be added.
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` of `{name, old, new}` |
 | `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed` or `repository`, and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
-| `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, remote, packages}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes, undo: {to, versions, missing}}, settings: {repack, error}}`; `settings.error` is there when `etc/slxbps.conf` cannot be understood; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null; `undo` is null when there is nothing to undo, else the operation `history --undo` goes back to, how many versions that installs and how many of them are nowhere to be had |
+| `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, remote, packages}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes, undo: {to, versions, missing}}, settings: {repack, history_keep, error}}`; `history_keep` is 0 when every operation is kept; `settings.error` is there when `etc/slxbps.conf` cannot be understood; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null; `undo` is null when there is nothing to undo, else the operation `history --undo` goes back to, how many versions that installs and how many of them are nowhere to be had |
 | `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
 
 The other commands refuse `--json` with status 64: what they print is
@@ -340,8 +340,23 @@ versions it leaves repacked an undo can itself be undone. The file is slxbps' ow
 meaning to, and one that is not known is passed over there without a
 word): lines `key=value`, comments from a `#` at the start of a
 line. A line that cannot be understood, or a key that is not known,
-stops the operation before it starts: a setting that is not applied
-is to be found out then, not on the day the way back is needed.
+stops every operation that changes the packages before it starts: a
+setting that is not applied is to be found out then, not on the day
+the way back is needed. `slxbps status` shows the settings, or what
+is wrong with the file.
+
+The other setting is `history-keep=N`: each time an operation is
+recorded, the oldest entries go and the newest N stay, as `history
+--keep N` does by hand. Every entry holds the whole list of packages,
+so a record that is never cut grows by that much per operation; the
+states that go cannot be gone back to, and `delete-cache` then lets
+go of the package files only they needed.
+
+```
+# /etc/slxbps.conf
+repack=true
+history-keep=100
+```
 
 `slxbps check --conf-files` lists the configuration files that differ
 from their packages, which is to say the packages that cannot be

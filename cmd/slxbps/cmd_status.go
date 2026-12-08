@@ -1,11 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/internal/settings"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -50,8 +53,9 @@ type jsonStatus struct {
 // not be read, when it could not: the operations that change
 // packages refuse to start until that is put right.
 type jsonSettings struct {
-	Repack bool   `json:"repack"`
-	Error  string `json:"error,omitempty"`
+	Repack      bool   `json:"repack"`
+	HistoryKeep int    `json:"history_keep"` // 0: every operation is kept
+	Error       string `json:"error,omitempty"`
 }
 
 type jsonStatusRepo struct {
@@ -200,10 +204,10 @@ func runStatus(e *env, _ []string) int {
 		}
 		s.History.Undo = &u
 	}
-	if set, err := readSettings(h.Rootdir); err != nil {
+	if set, err := settings.Read(h.Rootdir); err != nil {
 		s.Settings.Error = err.Error()
 	} else {
-		s.Settings.Repack = set.Repack
+		s.Settings.Repack, s.Settings.HistoryKeep = set.Repack, set.HistoryKeep
 	}
 	if e.opts.has("json") {
 		return e.jsonOut(s)
@@ -261,9 +265,16 @@ func runStatus(e *env, _ []string) int {
 	e.printf("\n")
 	switch {
 	case s.Settings.Error != "":
-		e.printf("Settings:      %s\n               (install, upgrade and remove do not start until that is put right)\n", s.Settings.Error)
-	case s.Settings.Repack:
-		e.printf("Settings:      versions about to be replaced or removed are repacked first (repack=true)\n")
+		e.printf("Settings:      %s\n               (what changes the packages does not start until that is put right)\n", s.Settings.Error)
+	case s.Settings.Repack || s.Settings.HistoryKeep > 0:
+		var what []string
+		if s.Settings.Repack {
+			what = append(what, "versions about to be replaced or removed are repacked first (repack=true)")
+		}
+		if n := s.Settings.HistoryKeep; n > 0 {
+			what = append(what, fmt.Sprintf("the history keeps its newest %s (history-keep=%d)", plural(n, "operation"), n))
+		}
+		e.printf("Settings:      %s\n", strings.Join(what, "\n               "))
 	}
 	switch l := s.History.Last; {
 	case s.History.Operations == 0:

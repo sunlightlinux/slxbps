@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/internal/settings"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -61,6 +62,12 @@ func (e *env) recorded(kind string, op func() int) int {
 		return op()
 	}
 	defer e.lockForChange()()
+	// The settings say how the operation is recorded. A file that
+	// cannot be understood stops it here, before anything changes.
+	set, rv := e.settings()
+	if rv != exitOK {
+		return rv
+	}
 	if e.opts.has("no-history") {
 		return op()
 	}
@@ -73,7 +80,7 @@ func (e *env) recorded(kind string, op func() int) int {
 	if err := catchUp(st, before); err != nil {
 		e.errorf("history: %v", err)
 	}
-	rv := op()
+	rv = op()
 	after, _, err := e.snapshot()
 	if err != nil {
 		e.errorf("history: %v", err)
@@ -85,8 +92,22 @@ func (e *env) recorded(kind string, op func() int) int {
 	entry := &history.Entry{Date: time.Now(), Type: kind, Command: redact(e.argv), Status: rv, State: after}
 	if err := st.Add(entry); err != nil {
 		e.errorf("history: %v", err)
+		return rv
 	}
+	pruneBySetting(e, st, set)
 	return rv
+}
+
+// pruneBySetting leaves the newest history-keep entries, when the
+// settings have that, after one was added. That it could not be done
+// is said and fails nothing: the operation is over.
+func pruneBySetting(e *env, st *history.Store, set settings.Settings) {
+	if set.HistoryKeep < 1 {
+		return
+	}
+	if _, err := st.Prune(set.HistoryKeep); err != nil {
+		e.errorf("history: %v", err)
+	}
 }
 
 // redact returns the command line without the passwords a URL may

@@ -102,6 +102,9 @@ All notable changes to slxbps are documented here. Format follows
   `repack=true` makes every operation that has `--repack` work as if
   it were given; `--no-repack` leaves it out for one run. A file that
   cannot be understood stops the operation before it starts.
+  `history-keep=N` leaves the newest N operations in the history
+  each time one is recorded. No operation that changes the packages
+  starts while the file is wrong.
   `slxbps status` shows the setting, or what is wrong with the file
   (`settings` in the JSON). `history --takeback` and `--undo` take
   `--repack` and `--no-repack` too, and follow the setting.

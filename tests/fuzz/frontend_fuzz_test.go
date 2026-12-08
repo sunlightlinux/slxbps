@@ -4,11 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/internal/repoconf"
+	"github.com/sunlightlinux/slxbps/internal/settings"
 )
 
 // What the slxbps command reads of its own: configuration files that
@@ -131,4 +133,34 @@ func TestHistorySeedIsAnEntry(t *testing.T) {
 	if err != nil || len(en.State) != 2 || en.Type != "install" || en.Status != 2 || !en.State["a"].Hold {
 		t.Fatalf("%v, %v", en, err)
 	}
+}
+
+// The settings file of the slxbps command: whatever is in it, the
+// parser does not panic; an error hands out no settings; what is
+// read is within bounds; and writing out what was read and reading
+// that gives the same.
+func FuzzSettings(f *testing.F) {
+	f.Add("repack=true\n")
+	f.Add("# keep\nrepack = false\r\nhistory-keep=50\n")
+	f.Add("history-keep=+5\n")
+	f.Add("repack\n=\x00\nhistory-keep=99999999999999999999")
+	f.Fuzz(func(t *testing.T, text string) {
+		s, err := settings.Parse(text)
+		if err != nil {
+			if s != (settings.Settings{}) {
+				t.Fatalf("settings %+v with the error %v", s, err)
+			}
+			return
+		}
+		if s.HistoryKeep < 0 || s.HistoryKeep > settings.MaxHistoryKeep {
+			t.Fatalf("history-keep %d", s.HistoryKeep)
+		}
+		out := "repack=" + strconv.FormatBool(s.Repack) + "\n"
+		if s.HistoryKeep > 0 {
+			out += "history-keep=" + strconv.Itoa(s.HistoryKeep) + "\n"
+		}
+		if again, err := settings.Parse(out); err != nil || again != s {
+			t.Fatalf("%q read back as %+v, %v; it was %+v", out, again, err, s)
+		}
+	})
 }

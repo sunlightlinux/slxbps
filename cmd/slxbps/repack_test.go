@@ -589,34 +589,6 @@ func slx2(t *testing.T, f *tools, args ...string) (stdout, stderr string, rv int
 	return out.String(), errb.String(), rv
 }
 
-// The settings file: what it can say, and that nothing else passes.
-func TestParseSettings(t *testing.T) {
-	for _, c := range []struct {
-		text   string
-		repack bool
-		err    string
-	}{
-		{"", false, ""},
-		{"# repack=true\n\n", false, ""},
-		{"repack=true\n", true, ""},
-		{"  repack = true  \r\n", true, ""},
-		{"repack=true\nrepack=false\n", false, ""},
-		{"repack=yes\n", false, `line 1: repack is true or false, not "yes"`},
-		{"\nrepak=true\n", false, `line 2: unknown setting "repak"`},
-		{"repack\n", false, `line 1: not "key=value"`},
-		{"repack=true # always\n", false, `line 1: repack is true or false, not "true # always"`},
-	} {
-		s, err := parseSettings(c.text)
-		msg := ""
-		if err != nil {
-			msg = err.Error()
-		}
-		if msg != c.err || (err == nil && s.Repack != c.repack) {
-			t.Errorf("%q: %+v, %q", c.text, s, msg)
-		}
-	}
-}
-
 // repack=true in the settings is --repack on every operation that
 // has it; --no-repack leaves it out; a file that cannot be understood
 // stops the operation before anything is run.
