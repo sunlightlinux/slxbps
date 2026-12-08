@@ -66,6 +66,15 @@ func runHistory(e *env, args []string) int {
 		e.errorf("history: one of --snapshot, --takeback, --undo, --keep, --since and an operation number")
 		return exitUsage
 	}
+	// An option that would be ignored is a mistake to be told of.
+	if e.opts.has("last") && n+len(args) > 0 {
+		e.errorf("history: --last is for the list of operations")
+		return exitUsage
+	}
+	if e.opts.has("unverified") && !e.opts.has("takeback") && !e.opts.has("undo") {
+		e.errorf("history: --unverified is for --takeback and --undo")
+		return exitUsage
+	}
 	if e.opts.has("json") && n > 0 && !e.opts.has("since") {
 		e.errorf("history: --json is for the list and for one operation")
 		return exitUsage

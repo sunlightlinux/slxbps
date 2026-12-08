@@ -292,6 +292,10 @@ func TestUsageErrors(t *testing.T) {
 		{"history -s 3", "one of --snapshot, --takeback, --undo, --keep, --since and an operation number"},
 		{"history --since 0", `invalid number "0"`},
 		{"history -u -t 1", "one of --snapshot"},
+		{"history --since 1 --last 2", "--last is for the list of operations"},
+		{"history 1 -l 2", "--last is for the list of operations"},
+		{"history --unverified", "--unverified is for --takeback and --undo"},
+		{"history -s --unverified", "--unverified is for --takeback and --undo"},
 		{"history -k 0", `invalid number "0"`},
 		{"info -p pkgver -f foo", "only one of --files, --deps, --revdeps and --property"},
 	} {
