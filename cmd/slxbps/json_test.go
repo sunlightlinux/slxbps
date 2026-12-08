@@ -208,6 +208,13 @@ func TestJSONInfo(t *testing.T) {
 	if out, _, rv := slx(t, &fake{}, "--json", "-r", r, "info", "-a", "a"); rv != 2 || out != "" {
 		t.Fatalf("--available: status %d, out %q", rv, out)
 	}
+	// --property leaves those named, where the package has them.
+	got = jsonOf(t, &fake{}, 0, "-r", r, "info", "-p", "state,run_depends,nothing", "a", "b")
+	want = `[{"pkgver":"a-1.0_1","properties":{"run_depends":["b\u003e=0"],"state":"installed"},"source":"installed"},` +
+		`{"pkgver":"b-2.0_1","properties":{"state":"installed"},"source":"installed"}]`
+	if compact(got) != want {
+		t.Fatalf("got  %s\nwant %s", compact(got), want)
+	}
 	if _, stderr, rv := slx(t, &fake{}, "--json", "-r", r, "info", "-f", "a"); rv != exitUsage || !strings.Contains(stderr, "not with --files") {
 		t.Fatalf("--files: status %d, %q", rv, stderr)
 	}

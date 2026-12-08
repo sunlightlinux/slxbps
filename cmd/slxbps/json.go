@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
@@ -189,7 +190,18 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 			status = int(syscall.ENOENT)
 			continue
 		}
-		list = append(list, jsonInfo{Pkgver: d.Str("pkgver"), Source: source, Properties: jsonValue(d).(map[string]any)})
+		props := jsonValue(d).(map[string]any)
+		if want := e.opts.last("property", ""); e.opts.has("property") {
+			// Those named, where the package has them.
+			only := map[string]any{}
+			for _, k := range strings.Split(want, ",") {
+				if v, ok := props[k]; ok {
+					only[k] = v
+				}
+			}
+			props = only
+		}
+		list = append(list, jsonInfo{Pkgver: d.Str("pkgver"), Source: source, Properties: props})
 	}
 	return list, status
 }

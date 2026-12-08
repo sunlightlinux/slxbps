@@ -294,6 +294,12 @@ is given.
 .Bl -tag -width Ds
 .It Fl a , Fl -available
 Show the package of the repositories, installed or not.
+.It Fl p , Fl -property Ar PROP Ns Op , Ns Ar PROP...
+Show these properties only, one value a line
+.Pq Ql pkgver,short_desc,installed_size ;
+with
+.Fl -json ,
+those of them the package has.
 .It Fl f , Fl -files
 List its files instead.
 .It Fl x , Fl -deps
@@ -303,7 +309,7 @@ List what depends on it instead.
 .El
 .Pp
 Runs
-.Ql xbps-query [-R] [-f|-x|-X] PACKAGE .
+.Ql xbps-query [-R] [-f|-x|-X|-p PROPERTIES] PACKAGE .
 .It Cm depends , Cm deps Ar PACKAGE
 List the dependencies of the package as it declares them
 .Pq Ql foo>=1.0 :
@@ -423,13 +429,22 @@ marks the installed ones.
 With
 .Fl -installed
 only the installed packages are searched.
+The pattern is a piece of text, a shell pattern, or with
+.Fl -regex
+an extended regular expression.
 .Bl -tag -width Ds
 .It Fl i , Fl -installed
 Search the installed packages, not the repositories.
+.It Fl e , Fl -regex
+The pattern is an extended regular expression.
+.It Fl p , Fl -property Ar PROPERTY
+Search this property of the packages in place of name and description, and
+print its value:
+.Ql search -p maintainer @example.org .
 .El
 .Pp
 Runs
-.Ql xbps-query -Rs PATTERN .
+.Ql xbps-query -Rs PATTERN [--regex] [-p PROPERTY] .
 .It Cm search-file , Cm sf Ar PATH|PATTERN
 List the installed packages that have the file: a full path, or a shell
 pattern
@@ -590,17 +605,22 @@ Runs
 .Ql xbps-pkgdb -a
 or
 .Ql xbps-pkgdb PACKAGE... .
-.It Cm configure-pending , Cm cp
+.It Cm configure-pending , Cm cp Op Ar PACKAGE...
 Run the configuration step of every package that still needs it; with
 .Fl -force ,
 of every installed package.
+With packages named, of those only:
+.Ql configure-pending --force PACKAGE
+runs the configuration of one package again.
 .Bl -tag -width Ds
 .It Fl f , Fl -force
-Configure every package again.
+Configure again what is configured already.
 .El
 .Pp
 Runs
-.Ql xbps-reconfigure -a .
+.Ql xbps-reconfigure -a ,
+or
+.Ql xbps-reconfigure PACKAGE... .
 .It Cm delete-cache , Cm dc
 Remove from the cache the packages that no repository has any more, except
 those of versions the history has: they are what

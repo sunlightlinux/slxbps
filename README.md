@@ -85,7 +85,7 @@ all three are upstream's files, unmodified.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); installed setuid root, as upstream's |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
-| `slxbps` | not part of XBPS: 37 commands in front of the tools above, the history with takeback, repository management — [doc/slxbps.md](doc/slxbps.md) |
+| `slxbps` | not part of XBPS: 38 commands in front of the tools above, the history with takeback, repository management — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 

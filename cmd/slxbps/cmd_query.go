@@ -68,18 +68,27 @@ func init() {
 		summary: "Search packages by name and description",
 		long: "Lists the packages of the repositories whose name or description has the\n" +
 			"pattern; \"[*]\" marks the installed ones. With --installed only the\n" +
-			"installed packages are searched.",
-		runs: "xbps-query -Rs PATTERN",
+			"installed packages are searched. The pattern is a piece of text, a shell\n" +
+			"pattern, or with --regex an extended regular expression. --property\n" +
+			"searches one property of the packages in place of name and description,\n" +
+			"and prints its value: \"search -p maintainer @example.org\".",
+		runs: "xbps-query -Rs PATTERN [--regex] [-p PROPERTY]",
 		flags: []flag{
 			{"installed", 'i', "", "Search the installed packages, not the repositories"},
+			{"regex", 'e', "", "The pattern is an extended regular expression"},
+			{"property", 'p', "PROPERTY", "Search this property instead (run_depends, maintainer, license, ...)"},
 		},
 		min: 1, max: 1,
 		run: func(e *env, a []string) int {
-			mode := "-Rs"
+			mode := []string{"-Rs", a[0]}
 			if e.opts.has("installed") {
-				mode = "-s"
+				mode[0] = "-s"
 			}
-			return e.run("xbps-query", e.toolArgs("xbps-query", mode, a[0]), nil)
+			mode = passSwitches(e, mode, "regex", "--regex")
+			if e.opts.has("property") {
+				mode = append(mode, "-p", e.opts.last("property", ""))
+			}
+			return e.run("xbps-query", e.toolArgs("xbps-query", mode...), nil)
 		},
 	}, &command{
 		name: "search-file", alias: "sf", group: "Queries", operand: "PATH|PATTERN",
@@ -104,10 +113,12 @@ func init() {
 		name: "info", group: "Queries", operand: "PACKAGE...",
 		summary: "Show what is known about packages",
 		long: "Shows the properties of each package: of the installed one, or of the one\n" +
-			"in the repositories when it is not installed or --available is given.",
-		runs: "xbps-query [-R] [-f|-x|-X] PACKAGE",
+			"in the repositories when it is not installed or --available is given.\n" +
+			"With --property only the properties named, one value a line.",
+		runs: "xbps-query [-R] [-f|-x|-X|-p PROPERTIES] PACKAGE",
 		flags: []flag{
 			{"available", 'a', "", "Show the package of the repositories, installed or not"},
+			{"property", 'p', "PROP[,PROP...]", "Show these properties only (pkgver, short_desc, installed_size, ...)"},
 			{"files", 'f', "", "List its files instead"},
 			{"deps", 'x', "", "List what it depends on instead"},
 			{"revdeps", 'X', "", "List what depends on it instead"},
@@ -117,9 +128,12 @@ func init() {
 		run: func(e *env, pkgs []string) int {
 			var mode []string
 			mode = passSwitches(e, mode, "files", "-f", "deps", "-x", "revdeps", "-X")
-			if len(mode) > 1 {
-				e.errorf("info: only one of --files, --deps and --revdeps")
+			if len(mode) > 1 || (len(mode) == 1 && e.opts.has("property")) {
+				e.errorf("info: only one of --files, --deps, --revdeps and --property")
 				return exitUsage
+			}
+			if e.opts.has("property") && !e.opts.has("json") {
+				mode = []string{"-p", e.opts.last("property", "")}
 			}
 			if e.opts.has("json") {
 				if len(mode) > 0 {
@@ -350,13 +364,23 @@ func init() {
 		name: "configure-pending", alias: "cp", group: "Maintenance",
 		summary: "Configure packages that were unpacked and not configured",
 		long: "Runs the configuration step of every package that still needs it; with\n" +
-			"--force, of every installed package.",
-		runs: "xbps-reconfigure -a",
+			"--force, of every installed package. With packages named, of those only:\n" +
+			"\"configure-pending --force PACKAGE\" runs the configuration of one\n" +
+			"package again, which is how the effect of its INSTALL script is redone.",
+		runs:    "xbps-reconfigure -a, or xbps-reconfigure PACKAGE...",
+		operand: "[PACKAGE...]",
 		flags: []flag{
-			{"force", 'f', "", "Configure every package again"},
+			{"force", 'f', "", "Configure again what is configured already"},
 		},
-		run: func(e *env, _ []string) int {
-			args := passSwitches(e, e.toolArgs("xbps-reconfigure", "-a"), "force", "-f")
+		max: -1,
+		run: func(e *env, pkgs []string) int {
+			var args []string
+			if len(pkgs) == 0 {
+				args = passSwitches(e, e.toolArgs("xbps-reconfigure", "-a"), "force", "-f")
+			} else {
+				args = passSwitches(e, e.toolArgs("xbps-reconfigure"), "force", "-f")
+				args = append(append(args, "--"), pkgs...)
+			}
 			return e.recorded("configure-pending", func() int { return e.run("xbps-reconfigure", args, nil) })
 		},
 	})

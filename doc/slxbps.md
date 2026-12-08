@@ -45,9 +45,9 @@ verbose and debug.
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
 | `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
-| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed |
+| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories |
-| `info` | `info` | `xbps-query`, of the repositories when not installed |
+| `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only |
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`) |
 | `rdepends` (`rdeps`) | — | `xbps-query -X` |
 | `files` (`fl`) | — | `xbps-query -f` |
@@ -58,7 +58,7 @@ verbose and debug.
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''` |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
-| `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a` |
+| `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--set PACKAGE` runs `-s` |

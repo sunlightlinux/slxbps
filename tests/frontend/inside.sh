@@ -811,6 +811,30 @@ t 0 "$S --json list-pending"
 is <<'X'
 []
 X
+# Options of xbps-query and xbps-reconfigure passed on.
+t 0 $S search --regex '^[AB]-1'
+is <<'X'
+[-] A-1.1_1 test package
+[-] B-1.1_1 test package
+X
+t 0 "$S search -i -p run_depends 'A>' | sed 's/  */ /g'"
+is <<'X'
+B-1.0_1: A>=1.0
+X
+t 0 $S info -p pkgver,architecture,automatic-install A
+is <<'X'
+A-1.0_1
+noarch
+yes
+X
+t 0 $S info -a -p pkgver A
+is <<'X'
+A-1.1_1
+X
+t 0 "$S --json info -p pkgver,state,nothing A | $J 'd[0][\"properties\"]'"
+is <<'X'
+{'pkgver': 'A-1.0_1', 'state': 'installed'}
+X
 # status: the same facts once more, in one place.
 t 0 "$S status | sed 's/[0-9.]* KB/SIZE/'"
 is <<'X'
@@ -825,6 +849,15 @@ X
 t 0 "$S --json status | $J '(d[\"packages\"], d[\"repositories\"], d[\"upgrades\"], d[\"history\"][\"unrecorded_changes\"])'"
 is <<'X'
 ({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'remote': True, 'packages': 20}], 2, True)
+X
+# One package configured again; that changes no package, and the
+# record gets what was found changed before it, no more.
+t 0 $S configure-pending -f A
+has "A: configured successfully."
+hasnot "B: "
+t 0 "$S history | tail -n 1 | sed 's/  */ /g' | cut -d' ' -f1,4"
+is <<'X'
+10 external
 X
 # info: the record as XBPS keeps it, of the installed package or of
 # the one the repository has.

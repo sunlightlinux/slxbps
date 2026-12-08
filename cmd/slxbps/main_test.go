@@ -127,6 +127,14 @@ func TestCommandsRun(t *testing.T) {
 		{"-R /repo search foo", []string{"xbps-query --repository=/repo -Rs foo"}},
 		{"-R /repo sf /bin/sh", []string{"xbps-query -o /bin/sh"}},
 		{"-n search foo", []string{"xbps-query -Rs foo"}},
+		{"search --regex ^foo", []string{"xbps-query -Rs ^foo --regex"}},
+		{"sr -i -e -p maintainer @example", []string{"xbps-query -s @example --regex -p maintainer"}},
+		{"info -p pkgver,short_desc foo", []string{"xbps-query -p pkgver,short_desc -- foo"}},
+		{"info -a --property=license foo", []string{"xbps-query -R -p license -- foo"}},
+		{"configure-pending", []string{"xbps-reconfigure -a"}},
+		{"cp -f", []string{"xbps-reconfigure -a -f"}},
+		{"cp -f foo bar", []string{"xbps-reconfigure -f -- foo bar"}},
+		{"-r /mnt configure-pending foo", []string{"xbps-reconfigure -r /mnt -- foo"}},
 		{"-n dc -a", []string{"xbps-remove -n -O"}},
 		{"delete-cache --all", []string{"xbps-remove -O"}},
 		{"dc -a -n", []string{"xbps-remove -n -O"}},
@@ -269,7 +277,7 @@ func TestUsageErrors(t *testing.T) {
 		{"search a b", "search: too many arguments"},
 		{"install --frob x", "install: unknown option --frob"},
 		{"--frob install x", "unknown option --frob"},
-		{"info -f -x foo", "only one of --files, --deps and --revdeps"},
+		{"info -f -x foo", "only one of --files, --deps, --revdeps and --property"},
 		{"li -m -H", "only one of --manual"},
 		{"add-repo x /srv/x -p 100", "invalid priority"},
 		{"repo-priority x ten", "invalid priority"},
@@ -279,6 +287,7 @@ func TestUsageErrors(t *testing.T) {
 		{"history -s 3", "one of --snapshot, --takeback, --undo, --keep and an operation number"},
 		{"history -u -t 1", "one of --snapshot"},
 		{"history -k 0", `invalid number "0"`},
+		{"info -p pkgver -f foo", "only one of --files, --deps, --revdeps and --property"},
 	} {
 		f := &fake{}
 		args := append([]string{"-r", t.TempDir()}, strings.Fields(c.line)...)
