@@ -507,3 +507,44 @@ func TestDryRunSaysItFetchesNothing(t *testing.T) {
 		}
 	}
 }
+
+// No line of the help is wider than a terminal of 80 columns shows,
+// for any command; and wrapping loses no word.
+func TestHelpFits(t *testing.T) {
+	names := []string{""}
+	for _, c := range commands {
+		names = append(names, c.name)
+	}
+	for _, name := range names {
+		args := []string{"help"}
+		if name != "" {
+			args = append(args, name)
+		}
+		out, _, rv := slx(t, &fake{}, args...)
+		if rv != 0 {
+			t.Fatalf("help %s: status %d", name, rv)
+		}
+		for _, l := range strings.Split(out, "\n") {
+			if len(l) > 80 {
+				t.Errorf("help %s: %d columns: %s", name, len(l), l)
+			}
+		}
+	}
+	for _, c := range []struct {
+		text  string
+		width int
+		want  []string
+	}{
+		{"", 10, []string{""}},
+		{"one", 10, []string{"one"}},
+		{"one two three", 7, []string{"one two", "three"}},
+		{"one two three", 8, []string{"one two", "three"}},
+		{"one two three", 6, []string{"one", "two", "three"}},
+		{"a verylongwordindeed b", 5, []string{"a", "verylongwordindeed", "b"}},
+		{"exactly ten", 11, []string{"exactly ten"}},
+	} {
+		if got := wrap(c.text, c.width); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("wrap(%q, %d) = %q", c.text, c.width, got)
+		}
+	}
+}

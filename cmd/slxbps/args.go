@@ -128,9 +128,40 @@ func flagHelp(flags []flag) string {
 			width = len(s)
 		}
 	}
+	// The text of an option is kept within helpWidth columns: the
+	// words that do not fit go on under where it starts.
 	var b strings.Builder
+	indent := strings.Repeat(" ", width+4)
 	for i, f := range flags {
-		fmt.Fprintf(&b, "  %-*s  %s\n", width, left[i], f.help)
+		lines := wrap(f.help, helpWidth-len(indent))
+		fmt.Fprintf(&b, "  %-*s  %s\n", width, left[i], lines[0])
+		for _, l := range lines[1:] {
+			b.WriteString(indent + l + "\n")
+		}
 	}
 	return b.String()
+}
+
+// helpWidth is how wide the help is written: a terminal of 80
+// columns shows it without folding lines itself.
+const helpWidth = 79
+
+// wrap breaks text at spaces into lines of at most width bytes; a
+// word longer than that has a line to itself. There is always one
+// line.
+func wrap(text string, width int) []string {
+	var lines []string
+	line := ""
+	for _, w := range strings.Fields(text) {
+		switch {
+		case line == "":
+			line = w
+		case len(line)+1+len(w) <= width:
+			line += " " + w
+		default:
+			lines = append(lines, line)
+			line = w
+		}
+	}
+	return append(lines, line)
 }

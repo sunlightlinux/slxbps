@@ -20,8 +20,9 @@ func init() {
 		summary: "Show the operations done, or go back to the state after one",
 		long: "Without arguments, lists the operations recorded for this system, the\n" +
 			"newest last: its number, when, what, and how many packages it installed\n" +
-			"(+), changed the version of (~), removed (-) and changed the marks of (*).\n" +
-			"With the number of an operation, lists the packages it changed.\n" +
+			"(+), changed the version or the build of (~), removed (-) and changed the\n" +
+			"marks of (*). With the number of an operation, lists the packages it\n" +
+			"changed.\n" +
 			"\n" +
 			"Operations done through slxbps are recorded as they happen. A change made\n" +
 			"otherwise, with xbps-install say, is noticed at the next operation and\n" +
@@ -29,17 +30,21 @@ func init() {
 			"\n" +
 			"--takeback N brings the packages back to what they were after operation N:\n" +
 			"packages installed since are removed, packages removed since are installed,\n" +
-			"and the others return to the version they had. --undo does that for the\n" +
-			"last change: it goes back to the newest recorded state that is not the\n" +
-			"present one. The old versions are taken\n" +
-			"from the package cache, where a signature made by a repository key you\n" +
-			"trust still stands for each, or from the repositories when they still have\n" +
-			"them. If one version cannot be had, nothing is changed. Configuration files\n" +
-			"and data are not part of this: only which packages are installed, at\n" +
-			"which version, and their marks.\n" +
+			"and the others return to the version, and the build of it, they had.\n" +
+			"--undo does that for the last change: it goes back to the newest recorded\n" +
+			"state that is not the present one.\n" +
+			"\n" +
+			"The old versions are taken from a package file slxbps kept (of a file that\n" +
+			"was installed, or made by --repack), from the package cache, where a\n" +
+			"signature made by a repository key you trust still stands for each, or\n" +
+			"from the repositories when they still have them. If one version cannot be\n" +
+			"had, nothing is changed. Configuration files and data are not part of\n" +
+			"this: only which packages are installed, at which version, and their marks.\n" +
 			"\n" +
 			"Every entry holds the whole list of packages. --keep N removes the oldest\n" +
-			"entries and leaves N; the states removed cannot be gone back to.",
+			"entries and leaves N; the states removed cannot be gone back to.\n" +
+			"history-keep=N in /etc/slxbps.conf does that each time an operation is\n" +
+			"recorded.",
 		flags: []flag{
 			{"last", 'l', "N", "List only the last N operations"},
 			{"snapshot", 's', "", "Record the present state as an operation of its own"},

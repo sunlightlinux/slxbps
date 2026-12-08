@@ -124,7 +124,11 @@ func usage(w io.Writer) {
 			if c.alias != "" {
 				name += " (" + c.alias + ")"
 			}
-			fmt.Fprintf(w, "  %-24s %s\n", name, c.summary)
+			lines := wrap(c.summary, helpWidth-27)
+			fmt.Fprintf(w, "  %-24s %s\n", name, lines[0])
+			for _, l := range lines[1:] {
+				fmt.Fprintf(w, "  %-24s %s\n", "", l)
+			}
 		}
 	}
 	fmt.Fprintf(w, "\nOptions, before or after the command:\n%s", flagHelp(globalFlags))
@@ -148,7 +152,11 @@ func commandHelp(w io.Writer, c *command) {
 		fmt.Fprintf(w, "\nOptions:\n%s", flagHelp(c.flags))
 	}
 	if c.runs != "" {
-		fmt.Fprintf(w, "\nRuns: %s\n", c.runs)
+		lines := wrap(c.runs, helpWidth-6)
+		fmt.Fprintf(w, "\nRuns: %s\n", lines[0])
+		for _, l := range lines[1:] {
+			fmt.Fprintf(w, "      %s\n", l)
+		}
 	}
 }
 

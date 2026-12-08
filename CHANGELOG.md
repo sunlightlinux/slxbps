@@ -95,6 +95,8 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- The help of `slxbps` and of each command fits a terminal of 80
+  columns: the descriptions of options and commands are folded.
 - `slxbps install` and `upgrade` take `--unpack-only`, `--staging` and
   `--reproducible`, the `-U`, `--staging` and `--reproducible` of
   `xbps-install`.
