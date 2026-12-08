@@ -345,8 +345,9 @@ func checkReinstall(e *env, pkgs []string) int {
 // accepted key of a configured repository, which stands for every
 // byte of it; "matches" when it has none that stands and is, by its
 // SHA-256, the file an index names; "failed" when it has a signature
-// and neither holds; "unknown" when it has no signature and no index
-// names that version, so there is nothing to hold it against.
+// and that does not stand, whatever an index says: XBPS would refuse
+// it; "unknown" when it has no signature and no index names that
+// version, so there is nothing to hold it against; "unreadable".
 type jsonCached struct {
 	File       string `json:"file"`
 	Pkgver     string `json:"pkgver"`
@@ -387,7 +388,7 @@ func checkCache(e *env) int {
 		digest, err := fileDigest(path)
 		if err != nil {
 			e.errorf("check: %v", err)
-			c.State = "failed"
+			c.State = "unreadable"
 		} else {
 			_, serr := os.Stat(path + ".sig2")
 			if serr == nil {
@@ -399,14 +400,17 @@ func checkCache(e *env) int {
 					c.State, c.Repository = "verified", redactURL(r.URI)
 					break
 				}
-				if d, _ := r.Idx.Get(name).(*plist.Dict); d != nil && c.Repository == "" &&
+				// A file with a signature is held against that alone:
+				// what an index says of its bytes does not make up
+				// for a signature XBPS would refuse it by.
+				if d, _ := r.Idx.Get(name).(*plist.Dict); serr != nil && d != nil && c.Repository == "" &&
 					d.Str("pkgver") == pkgver && strings.EqualFold(d.Str("filename-sha256"), hex.EncodeToString(digest[:])) {
 					c.State, c.Repository = "matches", redactURL(r.URI)
 				}
 			}
 		}
 		count[c.State]++
-		if c.State == "failed" {
+		if c.State == "failed" || c.State == "unreadable" {
 			failed++
 		}
 		list = append(list, c)
@@ -423,7 +427,7 @@ func checkCache(e *env) int {
 	}
 	var rows [][]string
 	for _, c := range list {
-		if c.State == "failed" || c.State == "unknown" || e.opts.has("verbose") {
+		if c.State != "verified" && c.State != "matches" || e.opts.has("verbose") {
 			by := c.Repository
 			if by == "" {
 				by = "-"
@@ -437,8 +441,8 @@ func checkCache(e *env) int {
 	}
 	e.printf("%s in %s: %d verified by signature, %d as an index names them, %d that nothing vouches for, %d failed\n",
 		plural(len(list), "package file"), h.Cachedir, count["verified"], count["matches"], count["unknown"], failed)
-	if failed > 0 {
-		e.printf("A file that failed has a signature that no accepted key of a configured repository made of it, and is not the file an index names: damaged, changed, or of a repository no longer in use. \"slxbps delete-cache\" does not remove it by that; removing the file and its .sig2 makes XBPS fetch it again.\n")
+	if count["failed"] > 0 {
+		e.printf("A file that failed has a signature that no accepted key of a configured repository made of it: the file or the signature is damaged or was changed, or they are of a repository no longer in use. XBPS does not install from such a file.\n")
 	}
 	return rv
 }

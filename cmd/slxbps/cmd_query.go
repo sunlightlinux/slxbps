@@ -465,7 +465,7 @@ func init() {
 			"beside it, made with an accepted key of a configured repository, or\n" +
 			"else against the SHA-256 an index has for that version. Those that\n" +
 			"nothing vouches for are listed, with --verbose all; a file whose\n" +
-			"signature does not stand and that no index names fails the check.",
+			"signature does not stand fails the check, as XBPS would refuse it.",
 		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE...; with --reinstall, then xbps-install -f PKGVER... and the check again",
 		flags: []flag{
 			{"conf-files", 0, "", "List the configuration files changed since they were installed"},

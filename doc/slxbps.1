@@ -743,7 +743,12 @@ Make a repository of a directory of package files, the current one or the
 one given, or bring its index up to date.
 Files that are new, or newer than what the index has, are added; what the
 index names and is no longer there is dropped from it.
-The index is that of this system's architecture, or of
+The rules are those of
+.Xr xbps-rindex 1 :
+a package is what its properties say, and a version that reverts a later
+one counts as the newer.
+The index is that of the architecture that tool works for, this machine's
+or
 .Ev XBPS_TARGET_ARCH ,
 with the packages of it and those of none.
 The system is not changed, and the right to write to the directory is all
@@ -751,13 +756,18 @@ that is needed.
 With
 .Fl n
 what would be added and dropped is shown, and nothing done.
+The status is 1 when something in the directory is still not as it should
+be: a file that is no package or is not named as the package it holds, or,
+in a signed repository, a package without a signature.
 .Bl -tag -width Ds
 .It Fl -remove-obsolete
-Remove, after a question, the files of versions the index does not name:
-older ones of packages it has.
+Remove the files of the architecture that the index, as it has become,
+does not name: older versions, and files that are no packages.
+Each is named first, and they are removed after a question.
 .It Fl -sign-key Ar FILE
 Sign the repository with this private RSA key, in PEM, and every package
-that has no signature yet.
+the index names that has no signature made with it.
+The key is read before anything is changed.
 Needs
 .Fl -signed-by .
 .It Fl -signed-by Ar NAME
@@ -941,11 +951,12 @@ names for that version;
 when it has no signature and no index names the version, so that there is
 nothing to hold it against; and
 .Ql failed
-when it has a signature and neither holds: a file that is damaged, was
-changed, or comes from a repository no longer in use.
-Those unknown and failed are listed, with
+when it has a signature that does not stand, whatever an index says of it:
+the file or the signature is damaged or was changed, or they come from a
+repository no longer in use, and XBPS would not install from it.
+Those unknown, failed and unreadable are listed, with
 .Fl v
-all, and a failed one ends the command with status 1.
+all, and a failed or unreadable one ends the command with status 1.
 Takes no package and none of the other options.
 .El
 .Pp

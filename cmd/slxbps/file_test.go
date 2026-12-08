@@ -15,8 +15,14 @@ import (
 // binpkg writes a package file that has only its properties.
 func binpkg(t *testing.T, path, pkgver, arch string) string {
 	t.Helper()
+	return binpkgWith(t, path, pkgver, arch, "")
+}
+
+// binpkgWith is binpkg with more properties, as XML, after "pkgver".
+func binpkgWith(t *testing.T, path, pkgver, arch, more string) string {
+	t.Helper()
 	props := `<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<plist version="1.0"><dict>` +
-		"<key>architecture</key><string>" + arch + "</string><key>pkgver</key><string>" + pkgver + "</string></dict></plist>\n"
+		"<key>architecture</key><string>" + arch + "</string><key>pkgver</key><string>" + pkgver + "</string>" + more + "</dict></plist>\n"
 	var b bytes.Buffer
 	w := tar.NewWriter(&b)
 	w.WriteHeader(&tar.Header{Name: "./props.plist", Mode: 0o644, Size: int64(len(props))})

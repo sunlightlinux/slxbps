@@ -1,10 +1,15 @@
 package main
 
 import (
+	"crypto"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -14,15 +19,30 @@ import (
 // which xbps-rindex keeps in three steps of its own: add files, drop
 // from the index what is gone, remove files the index left behind;
 // and two more to sign. "index" is the one command for a directory.
+//
+// What it says it will do is what xbps-rindex does, so the rules
+// here are that tool's (index_add.c, index-clean.c, remove-obsoletes.c):
+// a package is what its properties say and not what its file is
+// called, a version that reverts another counts as the newer, and a
+// file is obsolete by its name.
 
 // repoDir is what a directory of packages has, for one architecture:
-// what its index names, and how the files stand to it.
+// its index and its stage as they are, and how the files stand to
+// them.
 type repoDir struct {
-	indexed  map[string]string // name to pkgver
-	add      []string          // files newer than what the index has, or not in it
-	gone     []string          // pkgvers the index names whose file is not there
-	obsolete []string          // files of versions the index does not name, older ones
-	files    []string          // every package file of the architecture
+	index, stage map[string]string // name to pkgver
+	pubkey       []byte            // the key the repository declares, when it is signed
+	add          []string          // files xbps-rindex -a would take, by path
+	gone         []string          // pkgvers named whose file is not there: -c drops them
+	obsolete     []string          // names of the files -r would remove, were -a and -c run
+	misnamed     []string          // "FILE holds PKGVER": never found again under that name
+	broken       []string          // names of files that are no packages
+	named        []string          // paths of the files the index or the stage names
+}
+
+// has says whether the index or the stage names that pkgver.
+func (d *repoDir) has(name, pkgver string) bool {
+	return d.index[name] == pkgver || d.stage[name] == pkgver
 }
 
 // lookAtDir reads the index of dir and its package files of the
@@ -32,72 +52,165 @@ func lookAtDir(h *xbps.Handle, dir string) (*repoDir, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &repoDir{indexed: map[string]string{}}
-	arches := map[string]string{} // pkgver to the architecture its file must have
+	d := &repoDir{index: map[string]string{}, stage: map[string]string{}}
+	// What the library says of an index or a file it cannot read is
+	// said here, as this function's error or as a file that is no
+	// package.
+	defer func(w io.Writer) { xbps.Stderr = w }(xbps.Stderr)
+	xbps.Stderr = io.Discard
+	// What is known of each package, the stage before the index, as
+	// the tool looks (the stage is read second here, and stays): the
+	// dictionary, for what it reverts.
+	known := map[string]*plist.Dict{}
 	if _, err := os.Stat(filepath.Join(dir, h.Arch()+"-repodata")); err == nil {
-		// What the library says of an index it cannot read is this
-		// function's error.
-		defer func(w io.Writer) { xbps.Stderr = w }(xbps.Stderr)
-		xbps.Stderr = io.Discard
 		r, rv := h.RepoOpen(dir)
-		if rv != 0 {
-			return nil, &os.PathError{Op: "read", Path: filepath.Join(dir, h.Arch()+"-repodata"), Err: xbps.Errno(rv)}
+		if r == nil {
+			return nil, &os.PathError{Op: "read", Path: filepath.Join(dir, h.Arch()+"-repodata"), Err: rv}
 		}
-		xbps.DictForeach(r.Idx, func(p *plist.Dict, name string, _ *bool) int {
-			d.indexed[name] = p.Str("pkgver")
-			arches[p.Str("pkgver")] = p.Str("architecture")
-			return 0
-		})
-	}
-	// The newest file of each package: the one the index should name.
-	newest := map[string]string{}
-	have := map[string]bool{}
-	type file struct{ path, name, pkgver string }
-	var files []file
-	for _, en := range entries {
-		path := filepath.Join(dir, en.Name())
-		pkgver, ok := xbps.BinpkgPkgver(path)
-		arch, ok2 := xbps.BinpkgArch(path)
-		if !ok || !ok2 || en.IsDir() || !h.PkgArchMatch(arch, "") {
-			continue
+		if key, ok := r.Idxmeta.Get("public-key").(plist.Data); ok {
+			d.pubkey = key
 		}
-		name, ok := xbps.PkgName(pkgver)
-		if !ok {
-			continue
-		}
-		have[pkgver+"."+arch] = true
-		files = append(files, file{path, name, pkgver})
-		d.files = append(d.files, path)
-		if n, ok := newest[name]; !ok || xbps.Cmpver(pkgver, n) > 0 {
-			newest[name] = pkgver
-		}
-	}
-	for _, pkgver := range d.indexed {
-		if !have[pkgver+"."+arches[pkgver]] {
-			d.gone = append(d.gone, pkgver)
-		}
-	}
-	// What the index is to name of each package once this is done:
-	// what it names, when that file is there; the newest file when it
-	// is newer, or when the one named is gone.
-	for _, f := range files {
-		is := d.indexed[f.name]
-		if is != "" && !have[is+"."+arches[is]] {
-			is = ""
-		}
-		want := is
-		if n := newest[f.name]; is == "" || xbps.Cmpver(n, is) > 0 {
-			want = n
-		}
-		switch {
-		case f.pkgver != want:
-			d.obsolete = append(d.obsolete, f.path)
-		case f.pkgver != is:
-			d.add = append(d.add, f.path)
+		for _, part := range []struct {
+			dict *plist.Dict
+			to   map[string]string
+		}{{r.Index, d.index}, {r.Stage, d.stage}} {
+			xbps.DictForeach(part.dict, func(p *plist.Dict, name string, _ *bool) int {
+				pkgver := p.Str("pkgver")
+				file := filepath.Join(dir, pkgver+"."+p.Str("architecture")+".xbps")
+				if f, err := os.Open(file); err != nil {
+					d.gone = append(d.gone, pkgver)
+					return 0
+				} else {
+					f.Close()
+				}
+				part.to[name] = pkgver
+				d.named = append(d.named, file)
+				known[name] = p
+				return 0
+			})
 		}
 	}
 	sort.Strings(d.gone)
+	sort.Strings(d.named)
+
+	// The files, in the order of their names: each is taken when it
+	// is newer than what is known by then, as xbps-rindex -a takes
+	// them one after another.
+	type taken struct{ pkgver, path string }
+	will := map[string]taken{}
+	var candidates []string
+	for _, en := range entries {
+		name := en.Name()
+		if strings.HasPrefix(name, ".") || en.IsDir() ||
+			(!strings.HasSuffix(name, "."+h.Arch()+".xbps") && !strings.HasSuffix(name, ".noarch.xbps")) {
+			continue
+		}
+		candidates = append(candidates, name)
+		path := filepath.Join(dir, name)
+		props, err := xbps.ArchiveFetchPlist(path, "/props.plist")
+		if err != nil {
+			d.broken = append(d.broken, name)
+			continue
+		}
+		pkgver, arch := props.Str("pkgver"), props.Str("architecture")
+		pkgname, ok := xbps.PkgName(pkgver)
+		if !ok || !h.PkgArchMatch(arch, "") {
+			d.broken = append(d.broken, name)
+			continue
+		}
+		if name != pkgver+"."+arch+".xbps" {
+			d.misnamed = append(d.misnamed, name+" holds "+pkgver+" ("+arch+")")
+			continue
+		}
+		if cur := known[pkgname]; cur != nil {
+			was := cur.Str("pkgver")
+			cmp := xbps.Cmpver(pkgver, was)
+			if cmp < 0 && xbps.PkgReverts(props, was) {
+				cmp = 1
+			} else if cmp > 0 && xbps.PkgReverts(cur, pkgver) {
+				cmp = -1
+			}
+			if cmp <= 0 {
+				continue
+			}
+		}
+		known[pkgname] = props
+		will[pkgname] = taken{pkgver, path}
+	}
+	for _, t := range will {
+		d.add = append(d.add, t.path)
+	}
+	sort.Strings(d.add)
+	// What -r would remove after that: by the name of the file, what
+	// neither the index nor the stage would then name.
+	for _, name := range candidates {
+		pkgver, ok := xbps.BinpkgPkgver(name)
+		pkgname, ok2 := xbps.PkgName(pkgver)
+		if !ok || !ok2 {
+			continue
+		}
+		if t, adding := will[pkgname]; adding {
+			if t.pkgver != pkgver {
+				d.obsolete = append(d.obsolete, name)
+			}
+		} else if !d.has(pkgname, pkgver) {
+			d.obsolete = append(d.obsolete, name)
+		}
+	}
 	return d, nil
+}
+
+// signKeyProblem says what is wrong with a file given as the private
+// key to sign with, or nothing. A key under a passphrase is taken as
+// it is: xbps-rindex asks for the passphrase.
+func signKeyProblem(file string) string {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "cannot be read"
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return "is not a key in PEM"
+	}
+	//lint:ignore SA1019 the old form of a key under a passphrase is still written by openssl
+	if block.Type == "ENCRYPTED PRIVATE KEY" || x509.IsEncryptedPEMBlock(block) {
+		return ""
+	}
+	if _, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+		return ""
+	}
+	if k, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
+		if _, ok := k.(*rsa.PrivateKey); ok {
+			return ""
+		}
+	}
+	return "is not a private RSA key"
+}
+
+// signatureStands says whether file has beside it a signature of it
+// made with the key given, a repository's own.
+func signatureStands(file string, pubkey []byte) bool {
+	sig, err := os.ReadFile(file + ".sig2")
+	if err != nil {
+		return false
+	}
+	block, _ := pem.Decode(pubkey)
+	if block == nil {
+		return false
+	}
+	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return false
+	}
+	key, ok := pub.(*rsa.PublicKey)
+	if !ok {
+		return false
+	}
+	digest, err := fileDigest(file)
+	if err != nil {
+		return false
+	}
+	return rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], sig) == nil
 }
 
 func init() {
@@ -109,17 +222,20 @@ func init() {
 			"the one given, or brings its index up to date: files that are new or\n" +
 			"newer than what the index has are added, and what the index names and\n" +
 			"is no longer there is dropped from it. With --remove-obsolete the files\n" +
-			"of older versions, which the index does not name, are removed after a\n" +
+			"the index does not name are removed, each named first and after a\n" +
 			"question. With --sign-key and --signed-by the repository is signed, and\n" +
-			"every package that has no signature.\n" +
+			"every package of it that has no signature made with that key.\n" +
 			"\n" +
-			"The index is that of this system's architecture, or of XBPS_TARGET_ARCH,\n" +
-			"and has the packages of it and those of none. The system itself is not\n" +
-			"changed, and the command asks for no more than the right to write to\n" +
-			"the directory.",
+			"The index is that of the architecture xbps-rindex works for, this\n" +
+			"machine's or XBPS_TARGET_ARCH, and has the packages of it and those of\n" +
+			"none. The system itself is not changed, and the command asks for no more\n" +
+			"than the right to write to the directory. It ends with status 1 when\n" +
+			"something in the directory is still not as it should be: a file that is\n" +
+			"no package or not named as what it holds, a package of a signed\n" +
+			"repository without a signature.",
 		runs: "xbps-rindex -c DIR, -a DIR/FILE..., -r DIR, -s DIR, -S DIR/FILE...",
 		flags: []flag{
-			{"remove-obsolete", 0, "", "Remove the files of versions the index does not name"},
+			{"remove-obsolete", 0, "", "Remove the files the index does not name"},
 			{"sign-key", 0, "FILE", "Sign with this private RSA key, in PEM; needs --signed-by"},
 			{"signed-by", 0, "NAME", "Who signs, as the repository is to say: \"name <address>\""},
 		},
@@ -139,114 +255,203 @@ func init() {
 				e.errorf("index: --sign-key and --signed-by go together: the key, and who the repository says signed it")
 				return exitUsage
 			}
+			// Before anything is changed, not after.
 			if key != "" {
-				if fi, err := os.Stat(key); err != nil || !fi.Mode().IsRegular() {
-					e.errorf("index: --sign-key %s: not a file that can be read", key)
+				if problem := signKeyProblem(key); problem != "" {
+					e.errorf("index: --sign-key %s: %s", key, problem)
 					return exitFailure
 				}
 			}
-			h, err := e.handle()
-			if err != nil {
-				e.errorf("%v", err)
+			// The handle xbps-rindex makes: it is not told of a root
+			// directory or a configuration, and the index is that of
+			// its architecture.
+			h := &xbps.Handle{}
+			if rv := h.Init(); rv != 0 {
+				e.errorf("index: cannot read the configuration: %s", xbps.Strerror(rv))
 				return exitFailure
 			}
-			d, err := lookAtDir(h, dir)
+			before, err := lookAtDir(h, dir)
 			if err != nil {
 				e.errorf("index: %v", err)
 				return exitFailure
 			}
-			for _, f := range d.add {
+			for _, f := range before.add {
 				e.printf("to add:    %s\n", filepath.Base(f))
 			}
-			for _, p := range d.gone {
+			for _, p := range before.gone {
 				e.printf("gone:      %s\n", p)
 			}
-			if e.opts.has("remove-obsolete") {
-				for _, f := range d.obsolete {
-					e.printf("obsolete:  %s\n", filepath.Base(f))
-				}
-			}
-			var unsigned []string
-			if key != "" {
-				obsolete := map[string]bool{}
-				if e.opts.has("remove-obsolete") {
-					for _, f := range d.obsolete {
-						obsolete[f] = true
-					}
-				}
-				for _, f := range d.files {
-					if _, err := os.Stat(f + ".sig2"); err != nil && !obsolete[f] {
-						unsigned = append(unsigned, f)
-					}
-				}
-			}
 			if e.opts.has("dry-run") {
-				if key != "" {
-					e.printf("%s to sign.\n", plural(len(unsigned), "package"))
+				if e.opts.has("remove-obsolete") {
+					for _, f := range before.obsolete {
+						e.printf("obsolete:  %s\n", f)
+					}
 				}
+				indexFaults(e, before, key != "")
 				e.printf("Nothing was changed: this was a dry run.\n")
 				return exitOK
 			}
 			// The order is xbps-rindex's own need: what is gone leaves
 			// the index before a file of the same package is added.
-			if len(d.gone) > 0 {
+			if len(before.gone) > 0 {
 				if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", "-c", dir), nil); rv != 0 {
 					return rv
 				}
 			}
-			if len(d.add) > 0 {
-				if rv := e.run("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), d.add...), nil); rv != 0 {
+			if len(before.add) > 0 {
+				if rv := e.run("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), before.add...), nil); rv != 0 {
 					return rv
 				}
 			}
+			// What is removed is what the index, as it now is, does
+			// not name: looked at again, and each file said.
 			removed := 0
-			if e.opts.has("remove-obsolete") && len(d.obsolete) > 0 {
-				if confirm(e, "Remove "+plural(len(d.obsolete), "obsolete package file")+"?") {
+			if e.opts.has("remove-obsolete") {
+				now, err := lookAtDir(h, dir)
+				if err != nil {
+					e.errorf("index: %v", err)
+					return exitFailure
+				}
+				for _, f := range now.obsolete {
+					e.printf("obsolete:  %s\n", f)
+				}
+				if len(now.add) > 0 || len(now.gone) > 0 {
+					e.errorf("index: the index is not as it was to be after that; nothing is removed")
+				} else if len(now.obsolete) > 0 && confirm(e, "Remove "+plural(len(now.obsolete), "package file")+" the index does not name?") {
 					if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", "-r", dir), nil); rv != 0 {
 						return rv
 					}
-					removed = len(d.obsolete)
+					for _, f := range now.obsolete {
+						if _, err := os.Lstat(filepath.Join(dir, f)); err != nil {
+							removed++
+						}
+					}
 				}
 			}
+			signed := 0
 			if key != "" {
 				if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", "--privkey", key, "--signedby", by, "-s", dir), nil); rv != 0 {
 					return rv
 				}
-				if len(unsigned) > 0 {
-					if rv := e.run("xbps-rindex", append(e.toolArgs("xbps-rindex", "--privkey", key, "--signedby", by, "-S", "--"), unsigned...), nil); rv != 0 {
+				now, err := lookAtDir(h, dir)
+				if err != nil {
+					e.errorf("index: %v", err)
+					return exitFailure
+				}
+				// A signature made with another key, or of a file that
+				// was replaced since, is made again: xbps-rindex leaves
+				// alone a file that has one, unless forced, and forced
+				// makes none where there is none.
+				var missing, stale []string
+				for _, f := range now.named {
+					if _, err := os.Stat(f + ".sig2"); err != nil {
+						missing = append(missing, f)
+					} else if !signatureStands(f, now.pubkey) {
+						stale = append(stale, f)
+					}
+				}
+				for _, part := range []struct {
+					files []string
+					mode  []string
+				}{{missing, []string{"-S", "--"}}, {stale, []string{"-f", "-S", "--"}}} {
+					if len(part.files) == 0 {
+						continue
+					}
+					args := append(e.toolArgs("xbps-rindex", "--privkey", key, "--signedby", by), part.mode...)
+					if rv := e.run("xbps-rindex", append(args, part.files...), nil); rv != 0 {
 						return rv
 					}
 				}
+				signed = len(missing) + len(stale)
 			}
-			now, err := lookAtDir(h, dir)
+			after, err := lookAtDir(h, dir)
 			if err != nil {
 				e.errorf("index: %v", err)
 				return exitFailure
 			}
-			sum := dir + ": " + plural(len(now.indexed), "package") + " in the index of " + h.Arch()
-			if len(d.add) > 0 {
-				sum += "; " + plural(len(d.add), "file") + " added"
+			// What was done is what is different, not what was meant.
+			added, dropped := 0, 0
+			for _, is := range []map[string]string{after.index, after.stage} {
+				for name, pkgver := range is {
+					if !before.has(name, pkgver) {
+						added++
+					}
+				}
 			}
-			if len(d.gone) > 0 {
-				sum += "; " + plural(len(d.gone), "package") + " gone"
+			still := map[string]bool{}
+			for _, p := range after.gone {
+				still[p] = true
+			}
+			for _, p := range before.gone {
+				if !still[p] {
+					dropped++
+				}
+			}
+			sum := dir + ": " + plural(len(after.index), "package") + " in the index of " + h.Arch()
+			if added > 0 {
+				sum += "; " + plural(added, "package") + " added"
+			}
+			if dropped > 0 {
+				sum += "; " + plural(dropped, "package") + " dropped"
 			}
 			if removed > 0 {
-				sum += "; " + plural(removed, "obsolete file") + " removed"
+				sum += "; " + plural(removed, "file") + " removed"
 			}
 			if key != "" {
 				sum += "; signed by " + by
-				if len(unsigned) > 0 {
-					sum += ", " + plural(len(unsigned), "package signature") + " made"
+				if signed > 0 {
+					sum += ", " + plural(signed, "package signature") + " made"
 				}
 			}
 			e.printf("%s\n", sum)
-			// What the tool refused (a file that is no package, one
-			// of another architecture inside) is still to add.
-			if len(now.add) > 0 || len(now.gone) > 0 {
-				e.errorf("index: %s still not in the index, %s still named and gone", plural(len(now.add), "file"), plural(len(now.gone), "package"))
-				return exitFailure
+			if n := len(after.stage); n > 0 {
+				e.printf("%s in the stage, not in the index yet: xbps-rindex holds back a package that changes a shared library until what needs the old one is there rebuilt.\n", plural(n, "package"))
 			}
-			return exitOK
+			return indexFaults(e, after, key != "")
 		},
 	})
+}
+
+// indexFaults says what in a directory is not as it should be, and
+// gives the status that goes with it.
+func indexFaults(e *env, d *repoDir, signing bool) int {
+	rv := exitOK
+	for _, f := range d.broken {
+		e.errorf("index: %s is not a package of this architecture that can be read", f)
+		rv = exitFailure
+	}
+	for _, f := range d.misnamed {
+		e.errorf("index: %s: xbps-rindex looks for a package under the name of what it holds, so this one cannot stay in an index", f)
+		rv = exitFailure
+	}
+	if e.opts.has("dry-run") {
+		return rv
+	}
+	if len(d.add) > 0 || len(d.gone) > 0 {
+		e.errorf("index: xbps-rindex left %s to add and %s to drop", plural(len(d.add), "file"), plural(len(d.gone), "package"))
+		rv = exitFailure
+	}
+	// Of a signed repository a package without a signature is refused
+	// by whoever fetches it.
+	if len(d.pubkey) > 0 {
+		unsigned := 0
+		for _, f := range d.named {
+			if _, err := os.Stat(f + ".sig2"); err != nil {
+				unsigned++
+			}
+		}
+		if unsigned > 0 {
+			hint := "--sign-key and --signed-by sign them"
+			if signing {
+				hint = "xbps-rindex did not sign them"
+			}
+			have := plural(unsigned, "package") + " have"
+			if unsigned == 1 {
+				have = "1 package has"
+			}
+			e.errorf("index: the repository is signed and %s no signature, and would be refused by a system that fetches from it: %s", have, hint)
+			rv = exitFailure
+		}
+	}
+	return rv
 }

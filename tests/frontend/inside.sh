@@ -1590,9 +1590,10 @@ kill $srv 2>/dev/null
 
 # index: a directory of packages made a repository, and kept one.
 mkdir ix ixp
-mk() { (cd ix && /ref/xbps-create -q -A noarch -n "$1" -s "indexed" ../ixp); }
+mk() { (cd ix && /ref/xbps-create -q -A noarch -n "$1" -s "indexed" ${2-} ../ixp); }
+ixq() { printf '%s' "slxbps index $* > ix.out 2> ix.err; rv=\$?; grep -v -e '^index: ' -e '^Removed' -e '^Cleaning' -e '^stage: ' -e '^Initialized' -e '^signed ' ix.out ix.err | sed -e 's/^ix.out://' -e 's/^ix.err:/! /' -e 's/index of [a-z0-9_]*/index of ARCH/'; (exit \$rv)"; }
 mk I-1.0_1; mk I-1.1_1; mk J-2.0_1
-t 0 slxbps -r $d/root -n index ix
+t 0 slxbps -n index ix
 is <<'X'
 to add:  I-1.1_1.noarch.xbps
 to add:  J-2.0_1.noarch.xbps
@@ -1602,11 +1603,11 @@ t 0 "find ix -name '*repodata*' | wc -l"
 is <<'X'
 0
 X
-t 0 "slxbps -r $d/root index ix 2>&1 | grep -v -e '^index: ' | sed 's/index of [a-z0-9_]*/index of ARCH/'"
+t 0 "$(ixq ix)"
 is <<'X'
 to add:  I-1.1_1.noarch.xbps
 to add:  J-2.0_1.noarch.xbps
-DIR/ix: 2 packages in the index of ARCH; 2 files added
+DIR/ix: 2 packages in the index of ARCH; 2 packages added
 X
 t 0 "slxbps -r $d/root --ignore-conf-repos -R $d/ix list-available | sort"
 is <<'X'
@@ -1615,12 +1616,12 @@ is <<'X'
 X
 # Up to date: nothing is run. A newer file, one gone, an older one
 # left: added, dropped, and removed only when asked and confirmed.
-t 0 "slxbps -r $d/root index ix 2>&1 | sed 's/index of [a-z0-9_]*/index of ARCH/'"
+t 0 "$(ixq ix)"
 is <<'X'
 DIR/ix: 2 packages in the index of ARCH
 X
 mk J-2.1_1; rm ix/I-1.1_1.noarch.xbps
-t 0 "slxbps -r $d/root -n index --remove-obsolete ix"
+t 0 "slxbps -n index --remove-obsolete ix"
 is <<'X'
 to add:  I-1.0_1.noarch.xbps
 to add:  J-2.1_1.noarch.xbps
@@ -1628,36 +1629,81 @@ gone:  I-1.1_1
 obsolete:  J-2.0_1.noarch.xbps
 Nothing was changed: this was a dry run.
 X
-t 0 "slxbps -r $d/root index ix >/dev/null 2>&1; slxbps -r $d/root index ix 2>&1 | sed 's/index of [a-z0-9_]*/index of ARCH/'; slxbps -r $d/root --ignore-conf-repos -R $d/ix list-available | sort"
+t 0 "$(ixq ix); slxbps -r $d/root --ignore-conf-repos -R $d/ix list-available | sort"
 is <<'X'
-DIR/ix: 2 packages in the index of ARCH
+to add:  I-1.0_1.noarch.xbps
+to add:  J-2.1_1.noarch.xbps
+gone:  I-1.1_1
+DIR/ix: 2 packages in the index of ARCH; 2 packages added; 1 package dropped
 [-] I-1.0_1 indexed
 [-] J-2.1_1 indexed
 X
-t 0 "echo n | slxbps -r $d/root index --remove-obsolete ix >/dev/null 2>&1; ls ix | grep -c xbps$"
+t 0 "echo n | slxbps index --remove-obsolete ix >/dev/null 2>&1; ls ix | grep -c xbps$"
 is <<'X'
 3
 X
-t 0 "slxbps -r $d/root -y index --remove-obsolete ix 2>&1 | grep -v -e '^index: ' -e '^Removed' | sed 's/index of [a-z0-9_]*/index of ARCH/'; ls ix | grep xbps$"
+# A file that is no package, and one not named as what it holds: said,
+# with status 1; -r would remove them, so they are named as obsolete.
+echo junk > ix/junk-1_1.noarch.xbps; cp ix/J-2.1_1.noarch.xbps ix/K-1_1.noarch.xbps
+t 1 "$(ixq ix)"
+is <<'X'
+DIR/ix: 2 packages in the index of ARCH
+! slxbps: index: junk-1_1.noarch.xbps is not a package of this architecture that can be read
+! slxbps: index: K-1_1.noarch.xbps holds J-2.1_1 (noarch): xbps-rindex looks for a package under the name of what it holds, so this one cannot stay in an index
+X
+t 0 "$(ixq -y --remove-obsolete ix); ls ix | grep xbps$"
 is <<'X'
 obsolete:  J-2.0_1.noarch.xbps
-DIR/ix: 2 packages in the index of ARCH; 1 obsolete file removed
+obsolete:  K-1_1.noarch.xbps
+obsolete:  junk-1_1.noarch.xbps
+DIR/ix: 2 packages in the index of ARCH; 3 files removed
 I-1.0_1.noarch.xbps
 J-2.1_1.noarch.xbps
 X
-# Signed: the repository, and each package once.
+# A version that reverts a later one is the newer: added, and the
+# later one is what is obsolete.
+mk J-2.0_2 "-r 2.1_1"
+t 0 "$(ixq -y --remove-obsolete ix); ls ix | grep xbps$"
+is <<'X'
+to add:  J-2.0_2.noarch.xbps
+obsolete:  J-2.1_1.noarch.xbps
+DIR/ix: 2 packages in the index of ARCH; 1 package added; 1 file removed
+I-1.0_1.noarch.xbps
+J-2.0_2.noarch.xbps
+X
+# Signed: the repository, and each package once. A package added
+# later without the key is said, with status 1; another key signs
+# them all again.
 openssl genrsa -out $d/ixkey.pem 2048 2>/dev/null
-t 64 slxbps -r $d/root index --sign-key $d/ixkey.pem ix
+openssl genrsa -out $d/ixkey2.pem 2048 2>/dev/null
+t 64 slxbps index --sign-key $d/ixkey.pem ix
 has "--sign-key and --signed-by go together"
-t 0 "slxbps -r $d/root index --sign-key $d/ixkey.pem --signed-by 'Me <me@example.org>' ix 2>&1 | tail -1 | sed 's/index of [a-z0-9_]*/index of ARCH/'; ls ix | grep -c sig2$"
+t 1 "slxbps index --sign-key $d/ix/junk --signed-by x ix"
+has "cannot be read"
+t 0 "$(ixq --sign-key $d/ixkey.pem --signed-by "'Me <me@example.org>'" ix); ls ix | grep -c sig2$"
 is <<'X'
 DIR/ix: 2 packages in the index of ARCH; signed by Me <me@example.org>, 2 package signatures made
 2
 X
-t 0 "slxbps -r $d/root index --sign-key $d/ixkey.pem --signed-by 'Me <me@example.org>' ix 2>&1 | tail -1 | sed 's/index of [a-z0-9_]*/index of ARCH/'; slxbps -r $d/root --ignore-conf-repos -R $d/ix status | grep -c ', signed'"
+t 0 "$(ixq --sign-key $d/ixkey.pem --signed-by "'Me <me@example.org>'" ix); slxbps -r $d/root --ignore-conf-repos -R $d/ix status | grep -c ', signed'"
 is <<'X'
 DIR/ix: 2 packages in the index of ARCH; signed by Me <me@example.org>
 1
+X
+mk L-1_1
+t 1 "$(ixq ix)"
+is <<'X'
+to add:  L-1_1.noarch.xbps
+DIR/ix: 3 packages in the index of ARCH; 1 package added
+! slxbps: index: the repository is signed and 1 package has no signature, and would be refused by a system that fetches from it: --sign-key and --signed-by sign them
+X
+t 0 "$(ixq --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix)"
+is <<'X'
+DIR/ix: 3 packages in the index of ARCH; signed by Other <o@example.org>, 3 package signatures made
+X
+t 0 "$(ixq --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix)"
+is <<'X'
+DIR/ix: 3 packages in the index of ARCH; signed by Other <o@example.org>
 X
 
 if [ $fails = 0 ]; then

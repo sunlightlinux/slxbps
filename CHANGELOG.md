@@ -103,15 +103,18 @@ All notable changes to slxbps are documented here. Format follows
   against the signature beside it (made with an accepted key of a
   configured repository) or, failing that, against the SHA-256 an
   index has for that version, and fails when a file has a signature
-  and neither holds: what `history --undo` would install from, checked
-  before it is needed. `--json` gives the state of each file.
+  that does not stand: what `history --undo` would install from,
+  checked before it is needed. `--json` gives the state of each file.
 - `slxbps index [DIRECTORY]`, as eopkg has: one command that makes or
   brings up to date the index of a directory of package files, in
   front of the modes of `xbps-rindex`. It adds the files that are new
   or newer, drops from the index what is no longer there, with
-  `--remove-obsolete` removes the files of older versions after a
-  question, and with `--sign-key FILE --signed-by NAME` signs the
-  repository and the packages that have no signature. `-n` shows what
+  `--remove-obsolete` names and, after a question, removes the files
+  the index does not name, and with `--sign-key FILE --signed-by NAME`
+  signs the repository and the packages that have no signature made
+  with that key. It says what is not as it should be (a file that is
+  no package, a package without a signature in a signed repository)
+  and ends with status 1 then. `-n` shows what
   would be done.
 - A dry run (`-n`) of `install`, `upgrade`, `remove`, `autoremove`,
   `remove-orphans` and `fetch` shows what would be done as

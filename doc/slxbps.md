@@ -133,16 +133,34 @@ $ slxbps index --sign-key key.pem --signed-by "Me <me@example.org>" /srv/repo
 # slxbps add-repo mine /srv/repo
 ```
 
-A file is added when it is the newest of its package in the directory
-and newer than what the index has; the files of older versions are
-"obsolete", and `--remove-obsolete` removes them after a question.
-The index is that of the system's architecture or of
-`XBPS_TARGET_ARCH`, one run for each architecture the directory has
-packages of. Nothing of the system is touched: no lock is taken, no
-operation is recorded, and a user who can write to the directory can
-run it. When `xbps-rindex` puts a package aside in the stage (a
-shared library other packages still need in the old version), the
-command says what is still not in the index and ends with status 1.
+What it does is what `xbps-rindex` would, by that tool's rules: a
+package is what its properties say, a file is added when it is newer
+than what the index or the stage has (a version that reverts a later
+one counts as the newer), and what the index names without a file is
+dropped first. `--remove-obsolete` then looks at the index as it has
+become, names every file of the architecture that it does not name,
+which are the files `xbps-rindex -r` removes (a file that is no
+package among them), and removes them after a question.
+
+With `--sign-key` the key is read before anything is changed, the
+repository is signed, and so is every package the index names that
+has no signature made with that key: one with none, one signed with
+an earlier key, one whose file was replaced since.
+
+The index is that of the architecture `xbps-rindex` works for, this
+machine's or `XBPS_TARGET_ARCH`: one run for each architecture the
+directory has packages of. Nothing of the system is touched: no lock
+is taken, no operation is recorded, `-r` and `-C` mean nothing to it,
+and a user who can write to the directory can run it.
+
+At the end the directory is looked at again, and the sum is of what
+is different. Packages `xbps-rindex` holds in the stage (one that
+changes a shared library, until what needs the old one is rebuilt
+there) are said. The status is 1 when something is not as it should
+be: a file that is no package, a file not named as the package it
+holds (`xbps-rindex` would drop it from the index at the next
+cleaning), or a package without a signature in a signed repository,
+which a system fetching from it would refuse.
 
 ## Package files
 
@@ -216,7 +234,7 @@ removed once released; new ones may be added.
 | `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched (0 from a local repository or when the cache has it) and what it takes installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
-| `check --cache` | list of `{file, pkgver, state, repository, size}`, `state` being `verified` (a signature made with an accepted key of a configured repository), `matches` (the SHA-256 an index has for that version), `unknown` (no signature, and no index names the version) or `failed`; `repository` the one whose key or index vouched for the file |
+| `check --cache` | list of `{file, pkgver, state, repository, size}`, `state` being `verified` (a signature made with an accepted key of a configured repository), `matches` (the SHA-256 an index has for that version), `unknown` (no signature, and no index names the version), `failed` (a signature that does not stand, whatever an index says) or `unreadable`; `repository` the one whose key or index vouched for the file |
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
 | `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
