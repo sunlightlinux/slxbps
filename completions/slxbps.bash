@@ -81,8 +81,8 @@ _slxbps() {
 	if [[ $cur == -* ]]; then
 		local opts=
 		case $cmd in
-		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps --purge --repack --no-repack' ;;
-		remove-orphans|rmo) opts='--purge --repack --no-repack' ;;
+		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps --purge --ignore-safety --repack --no-repack' ;;
+		remove-orphans|rmo) opts='--purge --ignore-safety --repack --no-repack' ;;
 		fetch|fc) opts='-o --output' ;;
 		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack' ;;
 		upgrade|up) opts='--no-sync -x --exclude --exclude-from --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack' ;;
@@ -95,7 +95,7 @@ _slxbps() {
 		search|sr) opts='--name -i --installed -e --regex -p --property' ;;
 		search-file|sf) opts='-a --available -e --regex' ;;
 		add-repo|ar) opts='-p --priority' ;;
-		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack' ;;
+		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack --ignore-safety' ;;
 		configure-pending|cp) opts='-f --force' ;;
 		delete-cache|dc) opts='-a --all' ;;
 		check) opts='--conf-files --reinstall --unverified --cache' ;;

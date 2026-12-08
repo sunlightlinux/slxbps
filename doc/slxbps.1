@@ -160,6 +160,9 @@ as a dependency and that nothing else needs once they are gone.
 Remove files even when they were changed since the package was installed.
 .It Fl F , Fl -force-revdeps
 Remove even when installed packages depend on these.
+.It Fl -ignore-safety
+Remove even what the system needs to work, which is otherwise refused; see
+.Sx SAFETY .
 .It Fl -purge
 Leave nothing of the packages: their files changed since they were
 installed, configuration files among them, are removed too, as
@@ -306,6 +309,9 @@ cleans up later.
 Remove files even when they were changed since the package was installed.
 .It Fl F , Fl -force-revdeps
 Remove even when installed packages depend on these.
+.It Fl -ignore-safety
+Remove even what the system needs to work, which is otherwise refused; see
+.Sx SAFETY .
 .It Fl -purge
 Leave nothing of the packages: their files changed since they were
 installed, configuration files among them, are removed too, as
@@ -338,6 +344,9 @@ Runs
 Remove every package that was installed as a dependency and that no
 installed package depends on.
 .Bl -tag -width Ds
+.It Fl -ignore-safety
+Remove even what the system needs to work, which is otherwise refused; see
+.Sx SAFETY .
 .It Fl -purge
 Leave nothing of the packages: their files changed since they were
 installed, configuration files among them, are removed too, as
@@ -921,6 +930,13 @@ does: the way forward again is then kept too.
 Do not repack, though
 .Pa /etc/slxbps.conf
 says to.
+.It Fl -ignore-safety
+With
+.Fl -takeback
+or
+.Fl -undo :
+remove even what the system needs to work; see
+.Sx SAFETY .
 .El
 .El
 .Ss Maintenance
@@ -1130,6 +1146,38 @@ The files are not signed and are readable by root only.
 Without an argument, list the commands.
 With one, describe that command, its options and the xbps tool it runs.
 .El
+.Sh SAFETY
+As eopkg refuses to remove what is in its
+.Ql system.base
+component,
+.Cm remove ,
+.Cm autoremove ,
+.Cm remove-orphans
+and
+.Cm history Fl -takeback Ns / Ns Fl -undo
+refuse to remove what the system needs to work, and say which packages
+and why:
+the base meta packages installed
+.Po
+.Ql base-system ,
+.Ql base-minimal ,
+.Ql base-container ,
+.Ql base-chroot ,
+.Ql base-voidstrap ,
+.Ql sunlight-base
+.Pc
+and every package they depend on,
+.Ql xbps ,
+.Ql slinit ,
+and, when the root directory is the running system, the package that has
+the modules of the kernel that runs.
+Nothing is changed then;
+.Fl -ignore-safety
+removes them all the same.
+What would be removed is what a dry run of
+.Ql xbps-remove
+says, asked first; a root directory without any of these packages is not
+asked.
 .Sh REPOSITORIES
 XBPS has no names for repositories: a repository is a
 .Ql repository=URL

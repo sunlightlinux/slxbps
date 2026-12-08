@@ -6,6 +6,15 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- `slxbps remove`, `autoremove`, `remove-orphans` and `history
+  --takeback`/`--undo` refuse to remove what the system needs to work,
+  as eopkg refuses what is in `system.base`: the base meta packages
+  (`base-system`, `sunlight-base`, ...) with all they depend on,
+  `xbps`, `slinit`, and the package of the kernel that runs. They say
+  which and why; `--ignore-safety` removes them all the same.
+
 ## [1.50.0] - 2026-12-08
 
 The `slxbps` command: a front end in the style of Solus's eopkg, in

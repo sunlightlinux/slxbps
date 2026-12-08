@@ -109,6 +109,17 @@ $ slxbps --json status | jq .upgrades
 | `status` (`st`) | — | reads the package database, the indexes, the cache and the record; `xbps-install -un` for the upgrades |
 | `help` (`?`) | `help` (`?`) | |
 
+As eopkg will not remove what is in `system.base` without
+`--ignore-safety`, `remove`, `autoremove`, `remove-orphans` and
+`history --takeback`/`--undo` refuse to remove what the system needs
+to work, and say which packages and why: the base meta packages
+installed (`base-system`, `base-minimal`, `base-container`,
+`base-chroot`, `base-voidstrap`, `sunlight-base`) with everything they
+depend on, `xbps`, `slinit`, and on the running system the package of
+the kernel that runs. `--ignore-safety` removes them all the same.
+What would go is what a dry run of `xbps-remove` says; a root without
+any of these packages is not asked.
+
 What eopkg has and this command does not, because XBPS has nothing
 under it: components (`list-components`, `-c`), delta packages
 (`delta`), building (`build`, `emerge`: that is `xbps-src`), `rebuild-db` (the package database is one file;

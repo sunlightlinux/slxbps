@@ -1809,6 +1809,34 @@ PG-1.1_1: /etc/pg.conf (configuration file)
 PG-1.1_1: /etc/pg.conf (configuration file)
 X
 
+# Safety: what a base meta package depends on is not removed without
+# --ignore-safety, and the plan says why.
+mkdir -p meta-empty
+(cd pg && /ref/xbps-create -q -A noarch -n base-minimal-1.0_1 -s "base" -D "PG>=0" ../meta-empty)
+/ref/xbps-rindex -a "$d"/pg/base-minimal-1.0_1.noarch.xbps >/dev/null 2>&1
+t 0 "$S -y -R $d/pg install base-minimal >/dev/null 2>&1; $S list-installed | awk '{print \$2}'"
+is <<'X'
+P-1.0_1
+PG-1.1_1
+base-minimal-1.0_1
+X
+t 1 "$S -y -R $d/pg remove -F PG"
+is <<'X'
+slxbps: these packages are needed for the system to work, and are not removed:
+  PG-1.1_1 (needed by base-minimal)
+Nothing was changed. --ignore-safety removes them all the same.
+X
+t 1 "$S -y -R $d/pg autoremove base-minimal 2>&1 | sed -n 2,3p; $S -n -R $d/pg remove -F PG >/dev/null 2>&1"
+is <<'X'
+  PG-1.1_1 (needed by base-minimal)
+  base-minimal-1.0_1 (a base meta package)
+X
+t 0 "$S -y -R $d/pg autoremove --ignore-safety base-minimal | tail -1; $S list-installed | awk '{print \$2}'"
+is <<'X'
+0 downloaded, 0 installed, 0 updated, 0 configured, 2 removed, 0 on hold.
+P-1.0_1
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

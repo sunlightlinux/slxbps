@@ -142,12 +142,14 @@ _slxbps() {
 				'(-f --force)'{-f,--force}'[remove files even when they were changed]' \
 				'(-F --force-revdeps)'{-F,--force-revdeps}'[remove even when installed packages depend on these]' \
 				'--purge[remove changed files and the new configuration files XBPS left too]' \
+				'--ignore-safety[remove even what the system needs to work]' \
 				'--repack[keep a package file of each version that is removed]' \
 				'--no-repack[do not repack, though the settings say to]' \
 				'*:package:_slxbps_installed' ;;
 		remove-orphans|rmo)
 			_arguments $global \
 				'--purge[remove changed files and the new configuration files XBPS left too]' \
+				'--ignore-safety[remove even what the system needs to work]' \
 				'--repack[keep a package file of each version that is removed]' \
 				'--no-repack[do not repack, though the settings say to]' ;;
 		fetch|fc)
@@ -268,6 +270,7 @@ _slxbps() {
 				'--unverified[with --takeback or --undo, accept cached packages that have no valid signature]' \
 				'--repack[with --takeback or --undo, keep a package file of each version that goes]' \
 				'--no-repack[do not repack, though the settings say to]' \
+				'--ignore-safety[with --takeback or --undo, remove even what the system needs to work]' \
 				'1:operation:' ;;
 		configure-pending|cp)
 			_arguments $global \

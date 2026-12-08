@@ -87,7 +87,7 @@ var purgeFlag = flag{"purge", 0, "", "Remove the files changed since installatio
 
 // purgeTargets says what --purge removes besides what xbps-remove
 // does without -f, for the packages a dry run of the tool says go
-// (dryArgs). changed are the files and configuration files of theirs
+// (gone, their pkgvers). changed are the files and configuration files of theirs
 // changed since they were installed, which the tool removes with -f
 // (so does it links pointed elsewhere, which are not listed).
 // leftover are, by package, the files "<file>.new-<version>" XBPS
@@ -96,20 +96,15 @@ var purgeFlag = flag{"purge", 0, "", "Remove the files changed since installatio
 // one the package could have had, no newer than the installed one,
 // so that a file of the administrator's ("pg.conf.new-mine") stays.
 // Paths are as the system has them, under the root directory.
-func purgeTargets(e *env, dryArgs []string) (changed []string, leftover map[string][]string) {
+func purgeTargets(e *env, gone []string) (changed []string, leftover map[string][]string) {
 	leftover = map[string][]string{}
 	h, err := e.handle()
 	if err != nil {
 		return nil, leftover
 	}
-	out, _ := e.capture("xbps-remove", dryArgs)
-	lines, _ := planLines(out)
-	for _, f := range lines {
-		if f[1] != "remove" {
-			continue
-		}
-		name, _ := xbps.PkgName(f[0])
-		version, _ := xbps.PkgVersion(f[0])
+	for _, pkgver := range gone {
+		name, _ := xbps.PkgName(pkgver)
+		version, _ := xbps.PkgVersion(pkgver)
 		filesd := h.PkgdbGetPkgFiles(name)
 		if filesd == nil {
 			continue
@@ -366,6 +361,7 @@ func init() {
 		{"repack", 0, "", "Keep a package file of each version that is removed, where there is none"},
 		{"no-repack", 0, "", "Do not, though the settings say to repack"},
 		purgeFlag,
+		ignoreSafetyFlag,
 	}
 	remove := func(kind string, more ...string) func(e *env, pkgs []string) int {
 		return func(e *env, pkgs []string) int {
@@ -391,11 +387,37 @@ func init() {
 			return e.recorded(kind, func() int {
 				var said []string
 				var leftover map[string][]string
+				// What goes is what a dry run of the same says, asked
+				// before anything is changed: none of what the system
+				// needs to work, and with --purge what else goes.
+				// A root without any such package (a new one, a
+				// container's) is not asked.
+				var why map[string]string
+				if h, err := e.handle(); err == nil && !e.opts.has("ignore-safety") {
+					why = protected(h)
+				}
+				var gone []string
+				if purge || len(why) > 0 {
+					dry := append([]string{}, more...)
+					if !e.opts.has("dry-run") {
+						dry = append(dry, "-n")
+					}
+					var out string
+					var rv int
+					gone, out, rv = planRemoved(e, toolArgs(dry...))
+					// It would fail the same way: what it said is the
+					// answer, said once.
+					if rv != 0 {
+						io.WriteString(e.stdout, out)
+						return rv
+					}
+				}
+				if rv := refuseProtected(e, why, gone); rv != exitOK {
+					return rv
+				}
 				if purge {
-					// What goes is what a dry run of the same says,
-					// asked before anything is changed.
 					var changed []string
-					changed, leftover = purgeTargets(e, toolArgs(append(append([]string{}, more...), "-n")...))
+					changed, leftover = purgeTargets(e, gone)
 					for _, f := range changed {
 						said = append(said, "With --purge, also "+f+", changed since it was installed")
 					}
@@ -452,6 +474,7 @@ func init() {
 			{"repack", 0, "", "Keep a package file of each version that is removed, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
 			purgeFlag,
+			ignoreSafetyFlag,
 		},
 		run: remove("remove-orphans", "-o"),
 	})

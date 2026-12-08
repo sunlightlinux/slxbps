@@ -55,6 +55,7 @@ func init() {
 			{"unverified", 0, "", "With --takeback or --undo: accept cached packages that have no valid signature"},
 			{"repack", 0, "", "With --takeback or --undo: keep a package file of each version that goes, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
+			{"ignore-safety", 0, "", "With --takeback or --undo: remove even the packages the system needs to work"},
 		},
 		max:  1,
 		json: true,
@@ -78,7 +79,7 @@ func runHistory(e *env, args []string) int {
 		e.errorf("history: --last is for the list of operations")
 		return exitUsage
 	}
-	for _, o := range []string{"unverified", "repack", "no-repack"} {
+	for _, o := range []string{"unverified", "repack", "no-repack", "ignore-safety"} {
 		if e.opts.has(o) && !e.opts.has("takeback") && !e.opts.has("undo") {
 			e.errorf("history: --%s is for --takeback and --undo", o)
 			return exitUsage
@@ -432,6 +433,9 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 	if err != nil {
 		e.errorf("%v", err)
 		return exitFailure
+	}
+	if rv := safeToRemove(e, h, plan.Remove); rv != exitOK {
+		return rv
 	}
 	src := findSources(e, h, plan.Install, plan.Builds, true)
 	fromCache, fromKept, missing, unsigned := src.fromCache, src.fromKept, src.missing, src.unsigned
