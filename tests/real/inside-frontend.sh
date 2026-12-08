@@ -139,6 +139,19 @@ t 1 "xbps-query -l | grep -E '^ii (tree|nano)-'"
 t 0 slxbps -y history --undo
 t 0 "xbps-query -l | grep -c '^ii nano-'"
 t 0 /usr/bin/xbps-pkgdb -a
+# A program gone and another overwritten: the check finds them, and
+# --reinstall puts back this version from the signed package in the
+# cache.
+rm /usr/bin/nano; echo broken >/usr/bin/tree
+t 1 slxbps -n check --reinstall
+has "ERROR: nano: files check FAILED."
+has "ERROR: tree: files check FAILED."
+has "Every version is available: 2 from the cache, 0 from the repositories."
+t 0 slxbps -y check --reinstall
+t 0 "nano --version | head -n 1; tree --version"
+has "GNU nano"
+has "tree v"
+t 0 /usr/bin/xbps-pkgdb -a
 # Nothing of the downloaded packages is obsolete, and nothing is lost.
 t 0 slxbps delete-cache
 has "Removed 0 packages"

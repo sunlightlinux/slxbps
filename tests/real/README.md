@@ -151,7 +151,10 @@ XBPS asks), packages are installed and removed, the last change is
 undone and an earlier state gone back to, with the packages'
 signatures verified. `inside-frontend.sh` says what each step must
 print; the packaged `xbps-pkgdb -a` judges the system after the
-upgrade and at the end. The upgrade runs with `repack=true` in the settings: the versions
+upgrade and at the end. Before the end a program of one package is
+removed and one of another overwritten, and `check --reinstall` must
+put both right from the signed packages in the cache. The upgrade
+runs with `repack=true` in the settings: the versions
 the image had are in no repository and were never in this cache, so
 what was repacked is the only way back to them. The image has changed
 configuration files of a few packages, which cannot be repacked, and
