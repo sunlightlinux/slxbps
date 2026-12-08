@@ -26,7 +26,7 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 	}
 	r, err := change(c)
 	if err != nil {
-		e.errorf("%s: %v", what, err)
+		e.errorf("%v", err)
 		return exitFailure
 	}
 	e.printf("%s: %s (%s)\n", what, r.Name, r.URL)

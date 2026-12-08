@@ -24,6 +24,13 @@ All notable changes to slxbps are documented here. Format follows
   history has and no repository has any more, which `xbps-remove -O`
   removes: they are what a takeback needs. `--all` cleans as XBPS
   does.
+- `slxbps list-upgrades --sync` fetches the indexes in a run of its
+  own: `xbps-install -n -u -S` fetches nothing, and the list was that
+  of the old indexes. `list-upgrades`, `upgrade` and `update-repo` say
+  that no repository is enabled instead of finding nothing to do.
+  `add-repo` accepts the URL of a disabled repository.
+- `tests/real/frontend.sh`: the `slxbps` command on an old Void Linux
+  image, upgraded and then changed and gone back with real packages.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

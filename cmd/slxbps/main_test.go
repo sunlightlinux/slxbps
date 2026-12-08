@@ -98,12 +98,12 @@ func TestCommandsRun(t *testing.T) {
 		{"-n autoremove foo", []string{"xbps-remove -n -R -- foo"}},
 		{"-n rmo", []string{"xbps-remove -n -o"}},
 		{"-n -R /repo remove foo", []string{"xbps-remove -n -- foo"}},
-		{"-n upgrade", []string{"xbps-install -n -u -S"}},
-		{"-n up --no-sync foo", []string{"xbps-install -n -u -- foo"}},
+		{"-n -R /r upgrade", []string{"xbps-install --repository=/r -n -u -S"}},
+		{"-n -R /r up --no-sync foo", []string{"xbps-install --repository=/r -n -u -- foo"}},
 		{"--no-history hold foo bar", []string{"xbps-pkgdb -m hold -- foo bar"}},
 		{"--no-history unhold foo", []string{"xbps-pkgdb -m unhold -- foo"}},
-		{"update-repo", []string{"xbps-install -S"}},
-		{"ur -y", []string{"xbps-install -y -S"}},
+		{"-R /r update-repo", []string{"xbps-install --repository=/r -S"}},
+		{"ur -y -R /r", []string{"xbps-install --repository=/r -y -S"}},
 		{"search foo", []string{"xbps-query -Rs foo"}},
 		{"sr -i foo", []string{"xbps-query -s foo"}},
 		{"search-file /bin/sh", []string{"xbps-query -o /bin/sh"}},
@@ -203,10 +203,10 @@ func TestUpgradeUpdatesXbpsFirst(t *testing.T) {
 	}
 	var out, errb bytes.Buffer
 	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}
-	if rv := dispatch(e, []string{"--no-history", "-y", "upgrade"}); rv != 0 {
+	if rv := dispatch(e, []string{"--no-history", "-R", "/r", "-y", "upgrade"}); rv != 0 {
 		t.Fatalf("status %d, stderr %q", rv, errb.String())
 	}
-	want := []string{"xbps-install -y -u -S", "xbps-install -y -u xbps", "xbps-install -y -u -S"}
+	want := []string{"xbps-install --repository=/r -y -u -S", "xbps-install --repository=/r -y -u xbps", "xbps-install --repository=/r -y -u -S"}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Fatalf("ran %q", f.calls)
 	}
@@ -221,9 +221,9 @@ func TestListUpgrades(t *testing.T) {
 	// from the machine the test runs on.
 	r := root(t, "foo-1.0_1")
 	f := &fake{answers: map[string]answer{
-		"xbps-install -r " + r + " -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
+		"xbps-install -r " + r + " --repository=/repo -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
 	}}
-	out, _, rv := slx(t, f, "-r", r, "list-upgrades")
+	out, _, rv := slx(t, f, "-r", r, "-R", "/repo", "list-upgrades")
 	if rv != 0 {
 		t.Fatal(rv)
 	}
@@ -233,14 +233,24 @@ func TestListUpgrades(t *testing.T) {
 	if out != want {
 		t.Fatalf("got:\n%s", out)
 	}
-	// The line that says a repository is updated is not a package.
+	// --sync fetches the indexes in a run of its own, before the dry
+	// run: xbps-install fetches nothing in a dry run. What the fetch
+	// prints is not part of the list.
+	sync := "xbps-install -r " + r + " --repository=/repo -S"
 	f = &fake{answers: map[string]answer{
-		"xbps-install -r " + r + " -u -n -S": {out: "[*] Updating repository `https://e.org/current/x86_64-repodata' ...\nfoo-1.1_1 update noarch /repo 10 20\n"},
+		sync: {out: "[*] Updating repository `https://e.org/current/x86_64-repodata' ...\n"},
+		"xbps-install -r " + r + " --repository=/repo -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\n"},
 	}}
-	if out, _, _ := slx(t, f, "-r", r, "lu", "-S"); strings.Count(out, "\n") != 2 || !strings.Contains(out, "foo ") {
-		t.Fatalf("with --sync:\n%s", out)
+	if out, _, _ := slx(t, f, "-r", r, "-R", "/repo", "lu", "-S"); strings.Count(out, "\n") != 2 || !strings.Contains(out, "foo ") ||
+		strings.Contains(out, "Updating") || len(f.calls) != 2 || f.calls[0] != sync {
+		t.Fatalf("with --sync: ran %q\n%s", f.calls, out)
 	}
-	out, _, _ = slx(t, &fake{}, "-r", r, "lu", "--sync")
+	// A fetch that fails is the answer; no list of the old indexes.
+	f = &fake{answers: map[string]answer{sync: {out: "ERROR: failed\n", rv: 5}}}
+	if out, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "lu", "-S"); rv != 5 || out != "" || !strings.Contains(stderr, "ERROR: failed") || len(f.calls) != 1 {
+		t.Fatalf("failed sync: status %d, ran %q, out %q, stderr %q", rv, f.calls, out, stderr)
+	}
+	out, _, _ = slx(t, &fake{}, "-r", r, "-R", "/repo", "lu", "--sync")
 	if out != "Every package is up to date.\n" {
 		t.Fatalf("nothing to do: %q", out)
 	}
@@ -388,5 +398,27 @@ func TestRedact(t *testing.T) {
 	want := []string{"slxbps", "-R", "https://***@example.org/a@b", "--repository=http://***@h/x", "install", "a@b", "/srv/x"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// With no repository to ask, XBPS finds nothing to do and says
+// nothing. slxbps says what is missing.
+func TestNoRepository(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	for _, line := range []string{"list-upgrades", "-y upgrade", "update-repo"} {
+		f := &fake{}
+		out, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...)
+		if rv != exitFailure || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "no repository is enabled") {
+			t.Errorf("%s: status %d, ran %q, out %q, stderr %q", line, rv, f.calls, out, stderr)
+		}
+	}
+	// A disabled one is not one to ask.
+	slx(t, &fake{}, "-r", r, "add-repo", "x", "/srv/x")
+	if _, _, rv := slx(t, &fake{}, "-r", r, "list-upgrades"); rv != 0 {
+		t.Errorf("with a repository: status %d", rv)
+	}
+	slx(t, &fake{}, "-r", r, "disable-repo", "x")
+	if _, _, rv := slx(t, &fake{}, "-r", r, "list-upgrades"); rv != exitFailure {
+		t.Errorf("with a disabled repository: status %d", rv)
 	}
 }

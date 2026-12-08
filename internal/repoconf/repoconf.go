@@ -281,7 +281,10 @@ func (c Conf) Add(name, url string, prio int) error {
 		if r.Name == name {
 			return fmt.Errorf("repository %s exists: %s", name, r.URL)
 		}
-		if r.URL == url {
+		// A disabled one with that URL is no obstacle: disabling a
+		// repository of a system file and adding its URL under another
+		// name is how it gets another place in the order.
+		if r.URL == url && !r.Disabled {
 			return fmt.Errorf("repository %s has that URL already", r.Name)
 		}
 	}

@@ -56,7 +56,7 @@ verbose and debug.
 | `why` | — | reads the package database: on request or as a dependency, and of what |
 | `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs` |
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''` |
-| `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table |
+| `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a` |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named |

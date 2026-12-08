@@ -375,7 +375,12 @@ Fetch the repository indexes first.
 .El
 .Pp
 Runs
-.Ql xbps-install -un .
+.Ql xbps-install -un ,
+after
+.Ql xbps-install -S
+with
+.Fl -sync :
+a dry run fetches no index.
 .It Cm search , Cm sr Ar PATTERN
 List the packages of the repositories whose name or description has the
 pattern;

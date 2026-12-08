@@ -136,3 +136,21 @@ copied to `/ref`, `XBPS_ARCH=x86_64-musl` and the mirror's `musl`
 directory: 134 packages, the same paths, contents and package database
 at every step, and the same bytes from both `xbps-create` and
 `xbps-rindex`.
+
+## The slxbps command
+
+```sh
+./tests/real/frontend.sh
+```
+
+`frontend.sh` starts a container of an old Void Linux image, the one
+`update.sh` uses, and works on its own root with the `slxbps` command
+over the Go tools: the packaged repository is disabled and the mirror
+added by name, the system is upgraded (the `xbps` package first, as
+XBPS asks), packages are installed and removed, the last change is
+undone and an earlier state gone back to, with the packages'
+signatures verified. `inside-frontend.sh` says what each step must
+print; the packaged `xbps-pkgdb -a` judges the system after the
+upgrade and at the end. Going back to before the upgrade must be
+refused with nothing changed: those versions are in no repository and
+were never in this cache.

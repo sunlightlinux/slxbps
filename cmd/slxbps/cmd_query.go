@@ -32,10 +32,16 @@ func (e *env) table(header []string, rows [][]string) {
 // prints a line for each package: pkgver, action, architecture,
 // repository, installed size, download size.
 func upgrades(e *env) ([][]string, int) {
-	args := e.toolArgs("xbps-install", "-u", "-n")
 	if e.opts.has("sync") {
-		args = append(args, "-S")
+		// A run of its own: xbps-install does not fetch the indexes in
+		// a dry run, whatever -S says, and would list what the old ones
+		// have. What it prints is not part of the list and goes to
+		// standard error, where a question about a new key is seen.
+		if rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), e.stderr); rv != 0 {
+			return nil, rv
+		}
 	}
+	args := e.toolArgs("xbps-install", "-u", "-n")
 	out, rv := e.capture("xbps-install", args)
 	if rv == int(syscall.EBUSY) {
 		// The xbps package comes first and alone; show that.
@@ -229,12 +235,15 @@ func init() {
 		long: "Lists what \"upgrade\" would do, and changes nothing: each package with the\n" +
 			"version installed and the new one. The repository indexes are used as\n" +
 			"they were last fetched; --sync fetches them first.",
-		runs: "xbps-install -un",
+		runs: "xbps-install -un, after xbps-install -S with --sync",
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
+			if e.noRepositories() {
+				return exitFailure
+			}
 			lines, rv := upgrades(e)
 			if rv != 0 {
 				return rv
@@ -306,6 +315,9 @@ func init() {
 			"is not known yet shows its fingerprint and asks whether to trust it.",
 		runs: "xbps-install -S",
 		run: func(e *env, _ []string) int {
+			if e.noRepositories() {
+				return exitFailure
+			}
 			return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
 		},
 	})

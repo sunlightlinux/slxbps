@@ -221,7 +221,7 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 149 test functions, upstream's ATF cases among them
+go test ./...                             # 150 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 1560 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
@@ -230,6 +230,7 @@ go test ./...                             # 149 test functions, upstream's ATF c
 ./tests/real/src.sh                       # xbps-src builds packages with both: the packages must be the same
 ./tests/real/builder.sh                   # checkvers, dgraph and rindex on real data, with both
 ./tests/real/update.sh                    # a Void system of 2024 updated with both: the systems must be the same
+./tests/real/frontend.sh                  # the slxbps command on that system: upgrade, install, undo, go back
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```
 

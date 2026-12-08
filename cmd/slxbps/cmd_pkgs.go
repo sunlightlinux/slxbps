@@ -125,6 +125,9 @@ func init() {
 			if len(pkgs) > 0 {
 				args = append(append(args, "--"), pkgs...)
 			}
+			if e.noRepositories() {
+				return exitFailure
+			}
 			return e.recorded("upgrade", func() int { return installWithSelfUpdate(e, args) })
 		},
 	})

@@ -65,20 +65,20 @@ func TestJSONUpgrades(t *testing.T) {
 		rv  int
 	}
 	f := &fake{answers: map[string]answer{
-		"xbps-install -r " + r + " -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
+		"xbps-install -r " + r + " --repository=/repo -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
 	}}
 	want := `[{"action":"update","installed":"1.0_1","name":"foo","new":"1.1_1","repository":"/repo"},` +
 		`{"action":"install","installed":"","name":"newdep","new":"0.3_2","repository":"/repo"}]`
-	if got := compact(jsonOf(t, f, 0, "-r", r, "list-upgrades")); got != want {
+	if got := compact(jsonOf(t, f, 0, "-r", r, "-R", "/repo", "list-upgrades")); got != want {
 		t.Errorf("got %s", got)
 	}
 	// Nothing to upgrade is an empty list, not a sentence.
-	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "lu")); got != `[]` {
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "-R", "/repo", "lu")); got != `[]` {
 		t.Errorf("nothing to do: %s", got)
 	}
 	// A failure of the tool is passed on, and nothing is printed.
-	f = &fake{answers: map[string]answer{"xbps-install -r " + r + " -u -n": {rv: 19}}}
-	if out, _, rv := slx(t, f, "--json", "-r", r, "lu"); rv != 19 || out != "" {
+	f = &fake{answers: map[string]answer{"xbps-install -r " + r + " --repository=/repo -u -n": {rv: 19}}}
+	if out, _, rv := slx(t, f, "--json", "-r", r, "-R", "/repo", "lu"); rv != 19 || out != "" {
 		t.Errorf("failure: status %d, output %q", rv, out)
 	}
 }

@@ -97,6 +97,18 @@ func TestAddRefuses(t *testing.T) {
 	if len(ents) != 1 {
 		t.Fatalf("files left behind: %v", ents)
 	}
+	// The URL of a disabled repository can be given another name:
+	// that is how a repository of a system file gets another place.
+	if _, err := c.SetEnabled("main", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Add("mine", "https://example.org/current", 10); err != nil {
+		t.Fatalf("the URL of a disabled repository: %v", err)
+	}
+	// Enabled again, the first one is no obstacle to itself.
+	if _, err := c.SetEnabled("main", true); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestDisableEnableSystemRepo(t *testing.T) {

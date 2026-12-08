@@ -160,6 +160,17 @@ func (e *env) toolArgs(tool string, more ...string) []string {
 
 // handle opens the configuration this command was pointed at, for what
 // it reads itself: the package database, the directories.
+// noRepositories says so, when there is none to ask: XBPS then finds
+// nothing to do and says nothing, which reads as "all is up to date".
+func (e *env) noRepositories() bool {
+	h, err := e.handle()
+	if err != nil || len(h.Repositories) > 0 {
+		return false
+	}
+	e.errorf("no repository is enabled: see \"slxbps list-repo\"; \"slxbps add-repo NAME URL\" adds one")
+	return true
+}
+
 func (e *env) handle() (*xbps.Handle, error) {
 	h := &xbps.Handle{
 		Rootdir:  e.opts.last("rootdir", ""),
