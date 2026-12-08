@@ -95,6 +95,11 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps list-keys` and `remove-key`: the repository keys accepted on
+  the system, which XBPS has no tool to show or take away. Each key
+  with its fingerprint, size, signer and the repositories it signs;
+  a key file that holds another key than its name says is reported,
+  which XBPS does not check. `remove-key` ends the trust in one.
 - `slxbps --json search` and `--json list-available`: the packages
   found as `{name, version, pkgver, installed, description}`.
   `--json depends`, `rdepends` and `files`: their lines as a list,

@@ -1,0 +1,140 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+// acceptKey writes a key file as xbps-install does when the question
+// is answered yes, under the fingerprint given or the key's own, and
+// returns that fingerprint.
+func acceptKey(t *testing.T, r, as, by string, bits int) string {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, bits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemKey := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	if as == "" {
+		as = xbps.Pubkey2fp(pemKey)
+	}
+	d := plist.NewDict()
+	d.Set("public-key", plist.Data(pemKey))
+	d.Set("public-key-size", plist.Uint(uint64(bits)))
+	d.SetString("signature-by", by)
+	dir := filepath.Join(r, "var/db/xbps/keys")
+	os.MkdirAll(dir, 0o755)
+	if err := plist.WriteFile(filepath.Join(dir, as+".plist"), d); err != nil {
+		t.Fatal(err)
+	}
+	return as
+}
+
+// list-keys: the accepted keys by fingerprint; one whose file holds
+// another key, or nothing that is a key, is said and is a failure.
+func TestListKeys(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	out, _, rv := slx(t, &fake{}, "-r", r, "list-keys")
+	if rv != 0 || out != "No key was accepted.\n" {
+		t.Fatalf("none: status %d, %q", rv, out)
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "list-keys")); got != "[]" {
+		t.Fatalf("none: %s", got)
+	}
+	fp := acceptKey(t, r, "", "Void Linux", 2048)
+	out, _, rv = slx(t, &fake{}, "-r", r, "lk")
+	want := "FINGERPRINT                                      BITS  STATE  SIGNED BY   REPOSITORIES\n" +
+		fp + "  2048  ok     Void Linux  0\n"
+	if rv != 0 || out != want {
+		t.Fatalf("one: status %d\n%s\n%s", rv, out, want)
+	}
+	out, _, _ = slx(t, &fake{}, "-r", r, "-v", "list-keys")
+	if f := strings.Fields(strings.Split(out, "\n")[1]); len(f) != 7 || len(f[6]) != 64 || !strings.HasSuffix(strings.Split(out, "\n")[0], "SHA256") {
+		t.Fatalf("--verbose:\n%s", out)
+	}
+	// Another key under a name that is not its own, a file that is
+	// no key, and files that are not keys' at all.
+	wrong := "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
+	acceptKey(t, r, wrong, "someone", 1024)
+	bad := "ff:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
+	dir := filepath.Join(r, "var/db/xbps/keys")
+	os.WriteFile(filepath.Join(dir, bad+".plist"), []byte("not a plist"), 0o644)
+	os.WriteFile(filepath.Join(dir, "README"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(dir, "notes.plist"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(dir, "../x.plist"), []byte("x"), 0o644)
+	os.Symlink(filepath.Join(dir, fp+".plist"), filepath.Join(dir, "ee:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff.plist"))
+	out, _, rv = slx(t, &fake{}, "-r", r, "list-keys")
+	link := "ee:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
+	// The key generated has any fingerprint: lines are found by it.
+	row := func(fp string) string {
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, fp+" ") {
+				return strings.Join(strings.Fields(l)[1:], " ")
+			}
+		}
+		return ""
+	}
+	if rv != exitFailure || strings.Count(out, "\n") != 5 || row(fp) != "2048 ok Void Linux 0" ||
+		row(wrong) != "1024 mismatch someone 0" || row(link) != "- unreadable - 0" || row(bad) != "- unreadable - 0" {
+		t.Fatalf("status %d\n%s", rv, out)
+	}
+	states := map[string]string{}
+	var order []string
+	for _, k := range jsonOf(t, &fake{}, exitFailure, "-r", r, "list-keys").([]any) {
+		m := k.(map[string]any)
+		states[m["fingerprint"].(string)] = m["state"].(string) + ":" + compact(m["bits"]) + ":" + compact(m["repositories"]) + ":" + m["signed_by"].(string)
+		order = append(order, m["fingerprint"].(string))
+	}
+	if len(states) != 4 || states[fp] != "ok:2048:[]:Void Linux" || states[wrong] != "mismatch:1024:[]:someone" ||
+		states[link] != "unreadable:0:[]:" || states[bad] != "unreadable:0:[]:" || !sort.StringsAreSorted(order) {
+		t.Fatalf("states %q, order %q", states, order)
+	}
+}
+
+// remove-key: by fingerprint, asked first; what is not one is not
+// looked for among the files.
+func TestRemoveKey(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	fp := acceptKey(t, r, "", "Void Linux", 1024)
+	file := filepath.Join(r, "var/db/xbps/keys", fp+".plist")
+	for _, c := range []struct {
+		args  []string
+		stdin string
+		rv    int
+		msg   string
+		gone  bool
+	}{
+		{[]string{"remove-key", "../../../etc/passwd"}, "", exitUsage, "is not a fingerprint", false},
+		{[]string{"remove-key", strings.TrimSuffix(fp, fp[len(fp)-3:])}, "", exitUsage, "is not a fingerprint", false},
+		{[]string{"remove-key", "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"}, "", 2, "no accepted key 00:11", false},
+		{[]string{"-n", "remove-key", fp}, "", 0, "would be removed", false},
+		{[]string{"-n", "-y", "remove-key", fp}, "y\n", 0, "would be removed", false},
+		{[]string{"remove-key", fp}, "n\n", 0, "Nothing was changed.", false},
+		{[]string{"remove-key", fp}, "", 0, "Nothing was changed.", false},
+		{[]string{"rk", strings.ToUpper(fp)}, "y\n", 0, "Removed the key " + fp, true},
+	} {
+		var o, eb strings.Builder
+		rv := dispatch(&env{stdin: strings.NewReader(c.stdin), stdout: &o, stderr: &eb, run: (&fake{}).run}, append([]string{"-r", r}, c.args...))
+		_, err := os.Stat(file)
+		if rv != c.rv || !strings.Contains(o.String()+eb.String(), c.msg) || (err != nil) != c.gone {
+			t.Errorf("%q: status %d, gone %v\n%s%s", c.args, rv, err != nil, o.String(), eb.String())
+		}
+	}
+	if _, _, rv := slx(t, &fake{}, "-r", r, "-y", "remove-key", fp); rv != 2 {
+		t.Errorf("again: status %d", rv)
+	}
+}

@@ -674,6 +674,32 @@ order XBPS asks them for a package, then the disabled ones.
 With
 .Fl -verbose
 the file that holds each is shown.
+.It Cm list-keys , Cm lk
+List the keys of repositories that were accepted on this system, the files
+of
+.Pa /var/db/xbps/keys :
+a package of a remote repository is installed when its signature was made
+with the key the repository declares and that key is one of these.
+Each is shown with its fingerprint, as XBPS shows it when it asks whether
+to import the key, the size of the key, who it says it is, and how many
+enabled repositories declare it in their index as last fetched; those are
+named below the table.
+With
+.Fl -verbose
+the SHA-256 of the key is shown too.
+.Pp
+A file that holds another key than its name says is marked
+.Ql mismatch ,
+one that cannot be read
+.Ql unreadable ,
+and the command then ends with status 1.
+XBPS does not compare them: it verifies with the key the file has.
+.It Cm remove-key , Cm rk Ar FINGERPRINT
+Remove an accepted key.
+The packages of a repository signed with it, those in the cache too, are
+refused until the key is accepted again, which XBPS asks when the index of
+such a repository is next fetched.
+The repositories concerned are named, and the removal is confirmed.
 .It Cm remove-repo , Cm rr Ar NAME|URL
 Remove a repository from the configuration.
 One that a package's file in the system directory declares cannot be

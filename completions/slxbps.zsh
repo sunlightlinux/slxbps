@@ -16,6 +16,12 @@ _slxbps_repos() {
 	_wanted repositories expl 'repository' compadd -a names
 }
 _slxbps_repos_enabled() { _slxbps_repos enabled }
+# Fingerprints of the accepted keys, from "slxbps list-keys".
+_slxbps_keys() {
+	local -a keys
+	keys=(${(f)"$(slxbps list-keys 2>/dev/null | awk 'NR > 1 && $1 ~ /^[0-9a-f][0-9a-f]:/ && NF >= 5 { print $1 }')"})
+	_wanted keys expl 'fingerprint' compadd -a keys
+}
 _slxbps_repos_disabled() { _slxbps_repos disabled }
 
 _slxbps() {
@@ -79,6 +85,10 @@ _slxbps() {
 		'er:use a disabled repository again'
 		'list-repo:list the repositories, in the order they are used'
 		'lr:list the repositories, in the order they are used'
+		'list-keys:list the repository keys that were accepted'
+		'lk:list the repository keys that were accepted'
+		'remove-key:stop trusting a repository key'
+		'rk:stop trusting a repository key'
 		'remove-repo:remove a repository'
 		'rr:remove a repository'
 		'repo-priority:change the place of a repository in the order'
@@ -223,6 +233,8 @@ _slxbps() {
 			_arguments $global '1:repository:_slxbps_repos_disabled' ;;
 		remove-repo|rr)
 			_arguments $global '1:repository:_slxbps_repos' ;;
+		remove-key|rk)
+			_arguments $global '1:fingerprint:_slxbps_keys' ;;
 		repo-priority|rp)
 			_arguments $global '1:repository:_slxbps_repos' '2:priority:' ;;
 		history|hs)

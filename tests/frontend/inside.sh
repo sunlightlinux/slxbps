@@ -366,6 +366,36 @@ t 0 $S -y upgrade
 has "B-1.1_1: updated successfully."
 t 0 $S -n history -t 1
 has "Every version is available: 2 from the cache, 0 from the repositories."
+# The key that was accepted, and the repository it signs. Without it
+# the signatures in the cache stand for nothing; put back, they do.
+t 0 "$S list-keys | sed 's/[0-9a-f:]\{47\}/FP/'"
+is <<'X'
+FINGERPRINT  BITS  STATE  SIGNED BY  REPOSITORIES
+FP  2048  ok  Test <test@example.org>  1
+
+FP signs URL/repo
+X
+fp=$(ls root/var/db/xbps/keys | sed 's/\.plist$//')
+cp -r root/var/db/xbps/keys keys.sav
+t 0 "$S -y remove-key $fp | sed 's/[0-9a-f:]\{47\}/FP/'"
+is <<'X'
+URL/repo is signed with it: its packages will be refused until the key is accepted again.
+Removed the key FP.
+X
+t 0 $S list-keys
+is <<'X'
+No key was accepted.
+X
+t 0 "$S -n history -t 1 2>&1 | tail -n 4"
+is <<'X'
+slxbps: these cached packages have no signature by a repository key you trust:
+  A-1.0_1
+  B-1.0_1
+Nothing was changed. --unverified installs them as they are.
+X
+cp keys.sav/* root/var/db/xbps/keys/
+t 0 $S -n history -t 1
+has "Every version is available: 2 from the cache, 0 from the repositories."
 # A signed package of the cache comes before a file slxbps kept of
 # that version; the kept one serves when the signature is not there.
 mkdir -p root/var/db/slxbps/files && cp root/var/cache/xbps/A-1.0_1.noarch.xbps root/var/db/slxbps/files/

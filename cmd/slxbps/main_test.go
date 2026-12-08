@@ -347,7 +347,7 @@ func TestUsageErrors(t *testing.T) {
 		{"frobnicate", `unknown command "frobnicate"`},
 		{"instal", `Did you mean "install"?`},
 		{"upgrad", `Did you mean "upgrade"?`},
-		{"list", "Did you mean one of: list-available, list-installed, list-pending, list-repo, list-upgrades?"},
+		{"list", "Did you mean one of: list-available, list-installed, list-keys, list-pending, list-repo, list-upgrades?"},
 		{"install", "install: missing argument: PACKAGE..."},
 		{"rmo foo", "remove-orphans takes no arguments"},
 		{"search a b", "search: too many arguments"},

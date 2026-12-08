@@ -11,6 +11,11 @@ _slxbps_repos() {
 		'NR > 1 && $2 != "" && (want == "" || $3 == want) { print $2 }'
 }
 
+# Fingerprints of the accepted keys, from "slxbps list-keys".
+_slxbps_keys() {
+	slxbps list-keys 2>/dev/null | awk 'NR > 1 && $1 ~ /^[0-9a-f][0-9a-f]:/ && NF >= 5 { print $1 }'
+}
+
 _slxbps() {
 	local cur prev cmd i w
 	cur=${COMP_WORDS[COMP_CWORD]}
@@ -25,6 +30,7 @@ _slxbps() {
 		list-available la list-installed li list-pending lp
 		list-upgrades lu search sr search-file sf add-repo ar
 		disable-repo dr enable-repo er list-repo lr remove-repo rr
+		list-keys lk remove-key rk
 		repo-priority rp update-repo ur history hs check
 		configure-pending cp delete-cache dc depends deps rdepends rdeps
 		files fl show-file cat mark repolock repounlock alternatives alt
@@ -119,6 +125,8 @@ _slxbps() {
 		else
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
 		fi ;;
+	remove-key|rk)
+		COMPREPLY=($(compgen -W '$(_slxbps_keys)' -- "$cur")) ;;
 	remove-repo|rr|repo-priority|rp)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
 	enable-repo|er)
