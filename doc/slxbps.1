@@ -279,6 +279,14 @@ Not with
 Download the packages to the cache and install nothing.
 .It Fl -ignore-file-conflicts
 Go on when two packages bring the same file.
+.It Fl -repack
+Before the upgrade, make a package file of every installed version it is
+about to replace or remove, where there is none to go back with, as
+.Cm repack
+does.
+The indexes are then fetched by a run of their own, first.
+A package whose files were changed cannot be repacked; that is said, and
+the upgrade goes on.
 .El
 .Pp
 Runs
@@ -695,6 +703,23 @@ It changes nothing and fetches nothing.
 Runs
 .Ql xbps-install -un ,
 for the upgrades.
+.It Cm repack Ar PACKAGE...
+Make, for each installed package named, a package file of the version that
+is installed, out of its files as they are on the system, and keep it in
+.Pa /var/db/slxbps/files ,
+where
+.Cm history Fl -takeback
+and
+.Fl -undo
+look when neither a repository nor the cache has that version any more.
+A package is made only when it is the one that was installed: every file
+must have the contents the package database has recorded, files the package
+calls mutable excepted.
+One with a missing or changed file, a changed configuration file among
+them, is refused.
+Nothing is made where a kept file, or a cached package signed by a
+repository key you trust, is there already.
+The files are not signed and are readable by root only.
 .It Cm help , Cm \&? Op Ar COMMAND
 Without an argument, list the commands.
 With one, describe that command, its options and the xbps tool it runs.

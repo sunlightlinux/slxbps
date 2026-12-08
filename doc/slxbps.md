@@ -81,6 +81,7 @@ $ slxbps --json status | jq .upgrades
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named |
+| — | `repack` | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--set PACKAGE` runs `-s` |
 | `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S` |
@@ -307,6 +308,29 @@ not the file the repository has (a download cut short, say), is
 removed: the way back would take the repository's. When an entry of
 the record cannot be read, what it needs is not known, and
 `delete-cache` removes nothing and says so.
+
+**Keeping the way back.** A distribution's repository has one version
+of a package, and after an upgrade the old one is in the cache only if
+it was downloaded on this system: not on one installed from an image,
+and not once the cache was emptied. `slxbps repack PACKAGE...` makes
+the package file of an installed version again, out of the files on
+the system, and keeps it with the package files above; `slxbps upgrade
+--repack` does that for every version the upgrade is about to replace
+or remove and that has no kept file and no signed package in the
+cache. Going back then works whatever the repositories have.
+
+A package is repacked only when it is provably the one installed:
+the list of its files must have the hash the package database
+recorded of it, and each file is hashed as it is written and must be
+what that list says (files the package declares mutable are taken as
+they are; links must still be links). A package with a changed or
+missing file is refused, a changed configuration file included: the
+original is gone, and a package made of the changed file would hand
+it to XBPS as the packaged one, which a later upgrade would then
+overwrite without asking. The properties are those of the package
+database without what the installation added; an index made of a
+repacked file says what the repository's said, but for the hash and
+size of the file. It is not signed, and is readable by root only.
 
 If one version cannot be had, slxbps says which and changes nothing.
 `-n` shows the plan and where each version would come from. All the

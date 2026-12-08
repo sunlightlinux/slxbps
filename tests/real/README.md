@@ -151,6 +151,13 @@ XBPS asks), packages are installed and removed, the last change is
 undone and an earlier state gone back to, with the packages'
 signatures verified. `inside-frontend.sh` says what each step must
 print; the packaged `xbps-pkgdb -a` judges the system after the
-upgrade and at the end. Going back to before the upgrade must be
-refused with nothing changed: those versions are in no repository and
-were never in this cache.
+upgrade and at the end. The upgrade runs with `--repack`: the versions
+the image had are in no repository and were never in this cache, so
+what was repacked is the only way back to them. The image has changed
+configuration files of a few packages, which cannot be repacked, and
+going back to before the upgrade must be refused, with nothing
+changed, for exactly those versions. Some of the old versions are
+then put back from their repacked files and judged by `xbps-pkgdb
+-a`, and every installed package is repacked and compared with the
+mirror's: an index made of the repacked files must say what the
+mirror's index says, but for the hash and size of the file.

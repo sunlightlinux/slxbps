@@ -21,16 +21,24 @@ func passSwitches(e *env, args []string, pairs ...string) []string {
 // installWithSelfUpdate runs xbps-install, and when it stops because
 // the xbps package itself has an update (it refuses everything else
 // until that is installed, with EBUSY), installs that update and runs
-// it again.
-func installWithSelfUpdate(e *env, args []string) int {
+// it again. before, when there is one, is called with the arguments of
+// each run that may change packages, ahead of it.
+func installWithSelfUpdate(e *env, args []string, before func(args []string)) int {
+	if before == nil {
+		before = func([]string) {}
+	}
+	before(args)
 	rv := e.run("xbps-install", args, nil)
 	if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
 		return rv
 	}
 	e.printf("\nThe xbps package is updated first, then the rest.\n\n")
-	if rv := e.run("xbps-install", e.toolArgs("xbps-install", "-u", "xbps"), nil); rv != 0 {
+	self := e.toolArgs("xbps-install", "-u", "xbps")
+	before(self)
+	if rv := e.run("xbps-install", self, nil); rv != 0 {
 		return rv
 	}
+	before(args)
 	return e.run("xbps-install", args, nil)
 }
 
@@ -110,7 +118,7 @@ func init() {
 			if e.opts.has("sync") {
 				e.dryRunFetchesNothing()
 			}
-			rv = e.recorded("install", func() int { return installWithSelfUpdate(e, args) })
+			rv = e.recorded("install", func() int { return installWithSelfUpdate(e, args, nil) })
 			// Also when it failed: a package whose script failed is
 			// in the database and in the record all the same.
 			settleKept(e, kept)
@@ -174,18 +182,31 @@ func init() {
 			"--exclude leaves packages at their version for this upgrade: they are put\n" +
 			"on hold for the run and released after it, however it ends. A package\n" +
 			"that needs a newer version of an excluded one stops the upgrade, as a\n" +
-			"package on hold does.",
+			"package on hold does.\n" +
+			"\n" +
+			"--repack makes, before the upgrade, a package file of every installed\n" +
+			"version it is about to replace or remove that neither a kept file nor a\n" +
+			"signed package of the cache has, as \"repack\" does: \"history --undo\" can\n" +
+			"then go back whatever the repositories have by then. A package whose\n" +
+			"files were changed cannot be repacked; that is said, and the upgrade\n" +
+			"goes on.",
 		runs: "xbps-install -Su [PACKAGE...]; with --exclude, xbps-pkgdb -m hold before and -m unhold after",
 		flags: []flag{
 			{"no-sync", 0, "", "Use the repository indexes as they were last fetched"},
 			{"exclude", 'x', "PACKAGE", "Leave this installed package at its version; may be repeated"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
 			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
+			{"repack", 0, "", "Keep a package file of each version that is replaced, where there is none"},
 		},
 		max: -1,
 		run: func(e *env, pkgs []string) int {
+			// What is to be repacked is told by a dry run, and a dry
+			// run fetches no index: with --repack they are fetched by
+			// a run of their own, first.
+			repacking := e.opts.has("repack") && !e.opts.has("download-only") && !e.opts.has("dry-run")
+			syncFirst := repacking && !e.opts.has("no-sync")
 			args := e.toolArgs("xbps-install", "-u")
-			if !e.opts.has("no-sync") {
+			if !e.opts.has("no-sync") && !syncFirst {
 				args = append(args, "-S")
 			}
 			args = passSwitches(e, args, "download-only", "-D", "ignore-file-conflicts", "-I")
@@ -208,7 +229,17 @@ func init() {
 				if rv != exitOK {
 					return rv
 				}
-				rv = installWithSelfUpdate(e, args)
+				var before func([]string)
+				if repacking {
+					before = func(args []string) { repackBefore(e, args) }
+				}
+				if syncFirst {
+					if rv = e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil); rv != 0 {
+						release()
+						return rv
+					}
+				}
+				rv = installWithSelfUpdate(e, args, before)
 				if hrv := release(); rv == 0 {
 					rv = hrv
 				}

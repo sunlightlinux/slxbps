@@ -45,8 +45,13 @@ has "repository="
 before=$(xbps-query -l | wc -l)
 t 0 slxbps list-upgrades --sync
 has "xbps "
-t 0 slxbps -y upgrade
+# --repack keeps a package file of each version the upgrade replaces.
+t 0 slxbps -y upgrade --repack
 has "updated"
+has "Kept "
+cp $O /tmp/upgrade.out
+kept=$(grep -c '^Kept ' /tmp/upgrade.out)
+refused=$(grep -c ': not repacked: ' /tmp/upgrade.out)
 t 0 slxbps list-upgrades
 has "Every package is up to date."
 t 0 slxbps history
@@ -62,13 +67,57 @@ upgraded=$(slxbps --json history 2 | grep -c '"old":')
 t 0 /usr/bin/xbps-pkgdb -a
 
 # The versions the image had are in no repository and were never
-# downloaded here: there is no way back to them, and slxbps says so
-# before it changes anything.
-t 1 slxbps -y history --takeback 1
-has "these versions are neither in the repositories nor in the cache"
-has "Nothing was changed."
+# downloaded here; the way back to them is what was repacked. The
+# image changed configuration files of a few packages, which are
+# refused, and those are exactly the versions that going back lacks:
+# slxbps says so before it changes anything.
+[ "$kept" -gt 10 ] || { last="upgrade --repack"; fail "only $kept packages kept"; }
+if [ "$refused" -gt 0 ]; then
+    t 1 slxbps -y history --takeback 1
+    has "these versions are neither in the repositories nor in the cache"
+    has "Nothing was changed."
+    missing=$(grep -c '^  [^ ]*-[^-]*_[0-9]*$' $O)
+    [ "$missing" = "$refused" ] || fail "$missing versions missing, $refused not repacked"
+else
+    t 0 slxbps -n history --takeback 1
+    has "from the package files slxbps kept"
+fi
 t 0 slxbps list-upgrades
 has "Every package is up to date."
+
+# Repacked files install: the old versions that the system can take
+# one at a time are put back from them, the packaged xbps-pkgdb finds
+# every file of theirs as their lists say, and an upgrade follows.
+back=0
+for f in /var/db/slxbps/files/*.xbps; do
+    [ $back -lt 8 ] || break
+    slxbps -n install --force "$f" >/dev/null 2>&1 || continue
+    t 0 slxbps -y install --force "$f"
+    back=$((back + 1))
+done
+[ "$back" -ge 3 ] || { last="install of repacked files"; fail "only $back could be put back"; }
+t 0 /usr/bin/xbps-pkgdb -a
+t 0 slxbps -y upgrade
+t 0 slxbps list-upgrades
+has "Every package is up to date."
+
+# A repacked file is the package: an index made of the files repacked
+# from the versions installed now says, of each, what the mirror's
+# index says, but for the hash and size of the file. (Another cache
+# directory, so that the signed downloads do not make them needless.)
+names=$(xbps-query -l | awk '{print $2}' | sed 's/-[^-]*$//')
+slxbps -c /tmp/nocache repack $names >/tmp/repack.out 2>&1
+mkdir /cmp && cp /var/db/slxbps/files/*.xbps /cmp/ && xbps-rindex -a /cmp/*.xbps >/dev/null 2>&1
+compared=0
+for p in $names; do
+    v=$(xbps-query -p pkgver "$p")
+    ls /cmp/"$v".*.xbps >/dev/null 2>&1 || continue
+    xbps-query -i --repository=/cmp -RS "$v" 2>/dev/null | grep -v -e '^filename' -e '^repository' >/tmp/a
+    xbps-query -i --repository="$MIRROR" -RS "$v" 2>/dev/null | grep -v -e '^filename' -e '^repository' >/tmp/b
+    compared=$((compared + 1))
+    [ -s /tmp/a ] && cmp -s /tmp/a /tmp/b || { last="repack of $v"; diff /tmp/a /tmp/b >$O; fail "its properties are not the mirror's"; }
+done
+[ "$compared" -gt 40 ] || { last="repack of everything"; fail "only $compared compared"; }
 
 # Install, remove, undo, go back: real packages, signatures verified.
 t 0 slxbps -y install tree
@@ -96,7 +145,7 @@ has "takeback"
 after=$(xbps-query -l | wc -l)
 ops=$(slxbps --json history | grep -c '"id":')
 if [ $fails = 0 ]; then
-    echo "frontend: $before packages upgraded ($upgraded changed), $after now, $ops operations recorded; all as expected"
+    echo "frontend: $before packages upgraded ($upgraded changed, $kept old versions repacked, $refused refused), $back put back from repacked files, $compared repacked files identical to the mirror's packages, $after now, $ops operations recorded; all as expected"
 else
     echo "frontend: $fails FAILED"
 fi

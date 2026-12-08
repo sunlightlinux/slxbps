@@ -71,6 +71,13 @@ All notable changes to slxbps are documented here. Format follows
   `list-installed --size` lists the packages, or a subset, by the
   space they take; the bash completion of `install` completes
   package files.
+- `slxbps repack PACKAGE...` makes the package file of an installed
+  version again, out of its files, and keeps it for `history
+  --takeback` and `--undo`; `slxbps upgrade --repack` does it for
+  every version an upgrade replaces. Going back no longer depends on
+  the old version being in the cache. A package is repacked only
+  when its files are the ones installed, by the hashes of the
+  package database; one with changed files is refused.
 - Options of eopkg that had no counterpart: `slxbps upgrade
   --exclude PACKAGE` (on hold for the run, released after it, or by
   the next operation when the run was killed),

@@ -117,6 +117,15 @@ tools. Four things are its own.
   is, and is what going back to that version installs, without a
   signature again, unless the cache has that version with a valid
   signature, which comes first.
+  `slxbps repack` and `upgrade --repack` put package files there that
+  slxbps made itself, from the files of an installed package: only
+  when the list of files has the hash the package database recorded
+  and every file has the hash that list gives, so that what is kept
+  is what was installed and not what the system has become. They are
+  written with mode 0600, since a package may hold files that not
+  everybody may read. Paths of the list that are not clean absolute
+  paths are refused, and each file is opened without following a
+  link in its last component.
 
 ### Scripts
 

@@ -89,6 +89,7 @@ _slxbps() {
 		'configure-pending:configure packages that were unpacked and not configured'
 		'cp:configure packages that were unpacked and not configured'
 		'delete-cache:remove downloaded packages that are no longer of use'
+		'repack:make package files of installed packages, to go back to them later'
 		'dc:remove downloaded packages that are no longer of use'
 		'depends:list what a package depends on'
 		'deps:list what a package depends on'
@@ -143,7 +144,10 @@ _slxbps() {
 				'*'{-x,--exclude}'[leave this installed package at its version]:package:_slxbps_installed' \
 				'--download-only[download the packages to the cache and install nothing]' \
 				'--ignore-file-conflicts[go on when two packages bring the same file]' \
+				'--repack[keep a package file of each version that is replaced]' \
 				'*:package:' ;;
+		repack)
+			_arguments $global '*:package:_slxbps_installed' ;;
 		list-available|la)
 			_arguments $global \
 				'(-U --uninstalled)'{-U,--uninstalled}'[only the packages that are not installed at that version]' ;;

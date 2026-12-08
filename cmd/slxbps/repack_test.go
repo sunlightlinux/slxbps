@@ -1,0 +1,215 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+func sum(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
+
+// installedPkg makes, under a new root, the package p-1.0_1 as an
+// installation leaves it: its files, its list of them, its entry in
+// the package database. change is given the list and the entry
+// before they are written.
+func installedPkg(t *testing.T, change func(filesd, pkgd *plist.Dict)) string {
+	t.Helper()
+	r := t.TempDir()
+	write := func(name, data string) {
+		p := filepath.Join(r, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry := func(name, data string) *plist.Dict {
+		d := plist.NewDict()
+		d.SetString("file", name)
+		d.SetString("sha256", sum([]byte(data)))
+		return d
+	}
+	write("usr/bin/p", "program\n")
+	write("etc/p.conf", "a=1\n")
+	write("usr/share/p/Főtanúsítvány.crt", "certificate\n")
+	write("var/lib/p/state", "changes\n")
+	os.Symlink("p", filepath.Join(r, "usr/bin/q"))
+	filesd := plist.NewDict()
+	files, conf, links := plist.NewArray(), plist.NewArray(), plist.NewArray()
+	files.Add(entry("/usr/bin/p", "program\n"))
+	files.Add(entry("/usr/share/p/Főtanúsítvány.crt", "certificate\n"))
+	mutable := entry("/var/lib/p/state", "as packaged\n")
+	mutable.SetBool("mutable", true)
+	files.Add(mutable)
+	conf.Add(entry("/etc/p.conf", "a=1\n"))
+	l := plist.NewDict()
+	l.SetString("file", "/usr/bin/q")
+	l.SetString("target", "p")
+	links.Add(l)
+	filesd.Set("files", files)
+	filesd.Set("conf_files", conf)
+	filesd.Set("links", links)
+
+	pkgd := plist.NewDict()
+	for k, v := range map[string]string{
+		"pkgver": "p-1.0_1", "architecture": "noarch", "short_desc": "a package", "state": "installed",
+		"install-date": "2026-12-08 12:00 EET", "repository": "/repo", "filename-sha256": "00",
+	} {
+		pkgd.SetString(k, v)
+	}
+	pkgd.SetBool("automatic-install", true)
+	pkgd.SetBool("hold", true)
+	pkgd.Set("filename-size", plist.Uint(7))
+	pkgd.Set("install-script", plist.Data("#!/bin/sh\nexit 0\n"))
+	deps := plist.NewArray()
+	deps.AddString("lib>=1")
+	pkgd.Set("run_depends", deps)
+	if change != nil {
+		change(filesd, pkgd)
+	}
+	raw := plist.Externalize(filesd)
+	write("var/db/xbps/.p-files.plist", string(raw))
+	if _, has := pkgd.GetString("metafile-sha256"); !has {
+		pkgd.SetString("metafile-sha256", sum(raw))
+	}
+	db := plist.NewDict()
+	db.Set("p", pkgd)
+	write("var/db/xbps/pkgdb-0.38.plist", string(plist.Externalize(db)))
+	return r
+}
+
+// The package made has the properties of the package and none of
+// the database's own, the list of files as it was unpacked, and is
+// kept for root alone.
+func TestRepack(t *testing.T) {
+	r := installedPkg(t, nil)
+	file := filepath.Join(r, "var/db/slxbps/files/p-1.0_1.noarch.xbps")
+	f := &fake{}
+	out, stderr, rv := slx(t, f, "-r", r, "repack", "p")
+	if rv != 0 || out != "p: made "+file+"\n" || len(f.calls) != 0 {
+		t.Fatalf("status %d, ran %q: %q %q", rv, f.calls, out, stderr)
+	}
+	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("%v, %v", st, err)
+	}
+	props, err := xbps.ArchiveFetchPlist(file, "/props.plist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"architecture", "pkgname", "pkgver", "run_depends", "short_desc", "version"}
+	if got := props.Keys(); !reflect.DeepEqual(got, want) || props.Str("pkgname") != "p" || props.Str("version") != "1.0_1" {
+		t.Fatalf("props: %q", got)
+	}
+	filesd, err := xbps.ArchiveFetchPlist(file, "/files.plist")
+	disk, _ := os.ReadFile(filepath.Join(r, "var/db/xbps/.p-files.plist"))
+	if err != nil || string(plist.Externalize(filesd)) != string(disk) {
+		t.Fatalf("files.plist differs: %v", err)
+	}
+	// Again: there is one, and it is left as it is.
+	before, _ := os.Stat(file)
+	out, _, rv = slx(t, &fake{}, "-r", r, "repack", "p")
+	after, _ := os.Stat(file)
+	if rv != 0 || out != "p: "+file+" is there already\n" || !os.SameFile(before, after) {
+		t.Fatalf("again: status %d: %q", rv, out)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "repack", "p", "nothere"); rv != 2 || !strings.Contains(stderr, "nothere is not installed") {
+		t.Fatalf("status %d: %q", rv, stderr)
+	}
+}
+
+// What is not the package that was installed is not made into one,
+// and nothing is left of the attempt.
+func TestRepackRefuses(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(filesd, pkgd *plist.Dict)
+		after  func(r string)
+		msg    string
+	}{
+		{"a changed file", nil, func(r string) { os.WriteFile(filepath.Join(r, "usr/bin/p"), []byte("other\n"), 0o644) },
+			"/usr/bin/p: is not the file that was installed"},
+		{"a changed configuration file", nil, func(r string) { os.WriteFile(filepath.Join(r, "etc/p.conf"), []byte("a=2\n"), 0o644) },
+			"/etc/p.conf: the configuration file was changed since the installation"},
+		{"a missing file", nil, func(r string) { os.Remove(filepath.Join(r, "usr/bin/p")) }, "/usr/bin/p: no such file or directory"},
+		{"a link in the place of a file", nil, func(r string) {
+			os.Rename(filepath.Join(r, "usr/bin/p"), filepath.Join(r, "usr/bin/real"))
+			os.Symlink("real", filepath.Join(r, "usr/bin/p"))
+		}, "/usr/bin/p: is no longer a regular file"},
+		{"a file in the place of a link", nil, func(r string) {
+			os.Remove(filepath.Join(r, "usr/bin/q"))
+			os.WriteFile(filepath.Join(r, "usr/bin/q"), nil, 0o644)
+		}, "/usr/bin/q: is no longer a symbolic link"},
+		{"a list of files that was changed", nil, func(r string) {
+			f, _ := os.OpenFile(filepath.Join(r, "var/db/xbps/.p-files.plist"), os.O_APPEND|os.O_WRONLY, 0)
+			f.WriteString("\n")
+			f.Close()
+		}, "its list of files is not the one that was installed"},
+		{"a path that leaves the root", func(filesd, _ *plist.Dict) {
+			d := plist.NewDict()
+			d.SetString("file", "/usr/../../etc/passwd")
+			filesd.GetArray("files").Add(d)
+		}, nil, `its list of files has the path "/usr/../../etc/passwd"`},
+		{"a package half installed", func(_, pkgd *plist.Dict) { pkgd.SetString("state", "unpacked") }, nil, "it is not fully installed (unpacked)"},
+		{"a version that is a path", func(_, pkgd *plist.Dict) { pkgd.SetString("pkgver", "p-1/../../x_1") }, nil, "the package database has it as"},
+		{"another architecture", func(_, pkgd *plist.Dict) { pkgd.SetString("architecture", "../x") }, nil, "the package database has it as"},
+	} {
+		r := installedPkg(t, c.change)
+		if c.after != nil {
+			c.after(r)
+		}
+		out, stderr, rv := slx(t, &fake{}, "-r", r, "repack", "p")
+		ents, _ := os.ReadDir(filepath.Join(r, "var/db/slxbps/files"))
+		if rv != exitFailure || !strings.Contains(stderr, "p: not repacked: ") || !strings.Contains(stderr, c.msg) || out != "" || len(ents) != 0 {
+			t.Errorf("%s: status %d, %d files left: %q %q", c.name, rv, len(ents), out, stderr)
+		}
+	}
+}
+
+// upgrade --repack: the indexes are fetched by a run of their own,
+// since the dry run that tells what is replaced fetches none; what
+// that names and is installed is repacked, and the upgrade follows.
+func TestUpgradeRepack(t *testing.T) {
+	r := installedPkg(t, nil)
+	base := "xbps-install -r " + r + " --repository=/repo -y"
+	type answer = struct {
+		out string
+		rv  int
+	}
+	dry := "xbps-install -n -r " + r + " --repository=/repo -y -u"
+	f := &fake{answers: map[string]answer{dry: {out: "p-1.1_1 update noarch /repo 10 10\nnew-1_1 install noarch /repo 1 1\nother-2_1 update noarch /repo 1 1\n"}}}
+	out, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "--repack")
+	want := []string{base + " -S", dry, base + " -u"}
+	if rv != 0 || !reflect.DeepEqual(f.calls, want) || !strings.Contains(out, "Kept p-1.0_1.noarch.xbps\n") || stderr != "" {
+		t.Fatalf("status %d: %q %q\n ran %q\nwant %q", rv, out, stderr, f.calls, want)
+	}
+	if !exists(filepath.Join(r, "var/db/slxbps/files/p-1.0_1.noarch.xbps")) {
+		t.Fatal("nothing was kept")
+	}
+	// The indexes cannot be fetched: nothing else runs.
+	f = &fake{answers: map[string]answer{base + " -S": {rv: 5}}}
+	if _, _, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "--repack"); rv != 5 || !reflect.DeepEqual(f.calls, want[:1]) {
+		t.Fatalf("sync failed: status %d, ran %q", rv, f.calls)
+	}
+	// One that cannot be repacked is said, and the upgrade goes on.
+	r = installedPkg(t, nil)
+	os.WriteFile(filepath.Join(r, "etc/p.conf"), []byte("mine\n"), 0o644)
+	dry = "xbps-install -n -r " + r + " --repository=/repo -y -u"
+	f = &fake{answers: map[string]answer{dry: {out: "p-1.1_1 update noarch /repo 10 10\n"}}}
+	_, stderr, rv = slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "--repack", "--no-sync")
+	if rv != 0 || len(f.calls) != 2 || !strings.Contains(stderr, "p: not repacked: /etc/p.conf") {
+		t.Fatalf("status %d, ran %q: %q", rv, f.calls, stderr)
+	}
+	// A dry run makes nothing.
+	r = installedPkg(t, nil)
+	f = &fake{}
+	slx(t, f, "-r", r, "-R", "/repo", "-n", "upgrade", "--repack")
+	if exists(filepath.Join(r, "var/db/slxbps/files")) || len(f.calls) != 1 {
+		t.Fatalf("dry run: ran %q", f.calls)
+	}
+}

@@ -1076,6 +1076,86 @@ is <<'X'
 0
 X
 
+# ---------------------------------------------------------------- repack
+# A package with what packages have: a script, a configuration file,
+# two names for one file, a link, a file that only root may read.
+d=$(mktemp -d); cd "$d"
+S="slxbps -r $d/root"
+mkdir -p p/usr/bin p/usr/share/p p/etc r1 r2 root
+echo one >p/usr/bin/p; ln p/usr/bin/p p/usr/bin/p2; ln -s ../../bin/p p/usr/share/p/link
+echo secret >p/usr/share/p/secret; chmod 600 p/usr/share/p/secret; echo "a=1" >p/etc/p.conf
+printf '#!/bin/sh\nexit 0\n' >p/INSTALL; chmod 755 p/INSTALL
+(cd r1 && /ref/xbps-create -q -A noarch -n P-1.0_1 -s "to repack" -S "long words" -H http://p -l MIT -m "m <m@p>" \
+    -P "virt-1_1" -t "tag" -F /etc/p.conf ../p && /ref/xbps-rindex -a "$d"/r1/*.xbps >/dev/null 2>&1)
+echo two >p/usr/bin/p
+(cd r2 && /ref/xbps-create -q -A noarch -n P-1.1_1 -s "to repack" -F /etc/p.conf ../p && /ref/xbps-rindex -a "$d"/r2/*.xbps >/dev/null 2>&1)
+K=$d/root/var/db/slxbps/files/P-1.0_1.noarch.xbps
+t 0 $S add-repo one $d/r1
+t 0 $S -y install P
+t 0 $S repack P
+is <<'X'
+P: made DIR/root/var/db/slxbps/files/P-1.0_1.noarch.xbps
+X
+t 0 $S repack P
+is <<'X'
+P: DIR/root/var/db/slxbps/files/P-1.0_1.noarch.xbps is there already
+X
+t 0 "stat -c %a $K"
+is <<'X'
+600
+X
+# It is the package that was installed: an index made of it says what
+# the repository's says, but for the file's hash and size, and what
+# it unpacks to is the same.
+mkdir cmp a b && cp $K cmp/ && /ref/xbps-rindex -a "$d"/cmp/*.xbps >/dev/null 2>&1
+t 0 "/ref/xbps-query -i --repository=$d/cmp -RS P | grep -v -e ^filename -e ^repository >q1; /ref/xbps-query -i --repository=$d/r1 -RS P | grep -v -e ^filename -e ^repository >q2; cmp q1 q2 && wc -l <q1"
+is <<'X'
+14
+X
+t 0 "/ref/xbps-install -r $d/a -y --repository=$d/cmp P >/dev/null && /ref/xbps-install -r $d/b -y --repository=$d/r1 P >/dev/null && diff -r a/usr b/usr && diff -r a/etc b/etc && (cd a && stat -c '%n %a %h %F' usr/bin/p usr/bin/p2 usr/share/p/secret usr/share/p/link)"
+is <<'X'
+usr/bin/p 644 2 regular file
+usr/bin/p2 644 2 regular file
+usr/share/p/secret 600 1 regular file
+usr/share/p/link 777 1 symbolic link
+X
+# What was changed is not the package any more.
+rm $K; echo "a=2" >root/etc/p.conf
+t 1 $S repack P
+is <<'X'
+slxbps: P: not repacked: /etc/p.conf: the configuration file was changed since the installation
+X
+echo "a=1" >root/etc/p.conf; echo three >root/usr/bin/p
+t 1 $S repack P
+is <<'X'
+slxbps: P: not repacked: /usr/bin/p: is not the file that was installed
+X
+t 0 "ls -A $d/root/var/db/slxbps/files | wc -l"
+is <<'X'
+0
+X
+echo one >root/usr/bin/p
+t 2 $S repack P nothere
+has "nothere is not installed; nothing was made"
+# An upgrade that keeps what it replaces; then the repository that
+# had the old version goes, and going back still can.
+t 0 $S add-repo -p 10 two $d/r2
+t 0 $S -y upgrade --repack
+has "Kept P-1.0_1.noarch.xbps"
+has "P-1.1_1: updated successfully."
+t 0 $S remove-repo one
+t 0 $S -n history --undo
+has "Every version is available: 0 from the cache, 0 from the repositories, 1 from the package files slxbps kept."
+t 0 $S -y history --undo
+t 0 "$S list-installed && $S check P && cat root/usr/bin/p root/etc/p.conf && stat -c '%a %h' root/usr/share/p/secret root/usr/bin/p2"
+is <<'X'
+ii P-1.0_1 to repack
+one
+a=1
+600 1
+644 2
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

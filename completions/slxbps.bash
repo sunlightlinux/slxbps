@@ -28,7 +28,7 @@ _slxbps() {
 		repo-priority rp update-repo ur history hs check
 		configure-pending cp delete-cache dc depends deps rdepends rdeps
 		files fl show-file cat mark repolock repounlock alternatives alt
-		status st help ?'
+		status st repack help ?'
 
 	# The command is the first word that is not an option or the
 	# argument of one.
@@ -75,7 +75,7 @@ _slxbps() {
 		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps' ;;
 		fetch|fc) opts='-o --output' ;;
 		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts' ;;
-		upgrade|up) opts='--no-sync -x --exclude --download-only --ignore-file-conflicts' ;;
+		upgrade|up) opts='--no-sync -x --exclude --download-only --ignore-file-conflicts --repack' ;;
 		list-available|la) opts='-U --uninstalled' ;;
 		blame|bl) opts='-a --available' ;;
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps' ;;
@@ -100,7 +100,7 @@ _slxbps() {
 		# A package file, when what is typed looks like a path.
 		[[ $cur == */* || $cur == .* ]] &&
 			COMPREPLY=($(compgen -f -X '!*.xbps' -- "$cur") $(compgen -d -S / -- "$cur")) ;;
-	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why)
+	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why|repack)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	depends|deps|rdepends|rdeps|files|fl|repolock|repounlock)
 		[[ $COMP_CWORD -le $((i + 1)) ]] &&
