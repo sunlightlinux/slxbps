@@ -44,8 +44,12 @@ A session, to show what there is:
 ```
 # slxbps add-repo void https://repo-default.voidlinux.org/current
 # slxbps update-repo                  # asks about the repository's key, once
+# slxbps list-keys                    # the keys accepted, and what each signs
+# slxbps config                       # what XBPS and slxbps work with here
 # slxbps status                       # packages, orphans, repositories, upgrades waiting
+# slxbps list-newest                  # what came new to the repositories since last time
 # slxbps list-upgrades
+# slxbps -n upgrade                   # the same as a plan: nothing is changed
 # slxbps upgrade                      # the xbps package first when it must be, then the rest
 # slxbps install tree ./mine-1.0_1.x86_64.xbps
 # slxbps why libcap                   # who asked for it, through which dependencies
