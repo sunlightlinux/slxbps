@@ -50,7 +50,7 @@ All notable changes to slxbps are documented here. Format follows
   (`hold`, `mark`, `configure-pending`, the repository commands)
   refuses the option instead of making the change.
 - `slxbps --json`: `list-installed`, `list-upgrades`, `list-pending`,
-  `list-repo`, `history` and `why` give their result as a JSON
+  `list-repo`, `info`, `history` and `why` give their result as a JSON
   document, for scripts; the tables are for people.
 - `slxbps(1)`, and completions of the command for bash and zsh,
   installed by `make install`. A test fails when a command or option

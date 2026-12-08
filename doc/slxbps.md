@@ -106,6 +106,7 @@ removed once released; new ones may be added.
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `removed`, `marked` of `{name, old, new}` |
+| `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed` or `repository`, and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
 | `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
 
 The other commands refuse `--json` with status 64: what they print is

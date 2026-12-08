@@ -113,12 +113,20 @@ func init() {
 			{"revdeps", 'X', "", "List what depends on it instead"},
 		},
 		min: 1, max: -1,
+		json: true,
 		run: func(e *env, pkgs []string) int {
 			var mode []string
 			mode = passSwitches(e, mode, "files", "-f", "deps", "-x", "revdeps", "-X")
 			if len(mode) > 1 {
 				e.errorf("info: only one of --files, --deps and --revdeps")
 				return exitUsage
+			}
+			if e.opts.has("json") {
+				if len(mode) > 0 {
+					e.errorf("info: --json gives the properties; not with --files, --deps or --revdeps")
+					return exitUsage
+				}
+				return jsonInfoRun(e, pkgs)
 			}
 			status := 0
 			for i, pkg := range pkgs {

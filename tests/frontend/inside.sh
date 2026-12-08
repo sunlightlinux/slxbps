@@ -811,6 +811,20 @@ t 0 "$S --json list-pending"
 is <<'X'
 []
 X
+# info: the record as XBPS keeps it, of the installed package or of
+# the one the repository has.
+t 0 "$S --json info A | $J '[(p[\"pkgver\"], p[\"source\"], p[\"properties\"][\"state\"], p[\"properties\"][\"automatic-install\"]) for p in d]'"
+is <<'X'
+[('A-1.0_1', 'installed', 'installed', True)]
+X
+t 0 "$S --json info --available A D | $J '[(p[\"pkgver\"], p[\"source\"], p[\"properties\"][\"architecture\"], \"state\" in p[\"properties\"]) for p in d]'"
+is <<'X'
+[('A-1.1_1', 'repository', 'noarch', False), ('D-1.0_1', 'repository', 'noarch', False)]
+X
+t 2 $S --json info A nothere
+is <<'X'
+slxbps: no package nothere, installed or in the repositories
+X
 t 64 $S --json search A
 has "search has no --json output"
 

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
 
 // --json gives the result of a listing as one JSON document on
@@ -113,4 +116,88 @@ func jsonOp(en *history.Entry, prev history.State, known bool) jsonOperation {
 		}
 	}
 	return op
+}
+
+// jsonInfo is one package of "info": where the record is from and
+// the record itself, with the names XBPS gives its properties.
+type jsonInfo struct {
+	Pkgver     string         `json:"pkgver"`
+	Source     string         `json:"source"` // "installed" or "repository"
+	Properties map[string]any `json:"properties"`
+}
+
+// jsonValue turns a property into what encoding/json writes: a
+// dictionary becomes an object, whose keys are written sorted, and
+// data base64.
+func jsonValue(o plist.Object) any {
+	switch v := o.(type) {
+	case plist.String:
+		return string(v)
+	case plist.Bool:
+		return bool(v)
+	case plist.Number:
+		if v.Unsigned {
+			return v.U
+		}
+		return v.S
+	case plist.Data:
+		return base64.StdEncoding.EncodeToString(v)
+	case *plist.Array:
+		list := make([]any, 0, v.Len())
+		for _, it := range v.Items() {
+			list = append(list, jsonValue(it))
+		}
+		return list
+	case *plist.Dict:
+		m := make(map[string]any, v.Len())
+		for _, k := range v.Keys() {
+			m[k] = jsonValue(v.Get(k))
+		}
+		return m
+	}
+	return nil
+}
+
+// jsonInfoOf finds the records of the packages named: the installed
+// one, or the one of the repositories when it is not installed or
+// --available is given. One that is nowhere is an error, and then
+// nothing is written.
+func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, exitFailure
+	}
+	list := []jsonInfo{}
+	status := exitOK
+	for _, pkg := range pkgs {
+		var d *plist.Dict
+		source := "installed"
+		if !e.opts.has("available") {
+			if d = h.PkgdbGetPkg(pkg); d == nil {
+				d = h.PkgdbGetVirtualpkg(pkg)
+			}
+		}
+		if d == nil {
+			source = "repository"
+			if d, _ = h.RpoolGetPkg(pkg); d == nil {
+				d, _ = h.RpoolGetVirtualpkg(pkg)
+			}
+		}
+		if d == nil {
+			e.errorf("no package %s, installed or in the repositories", pkg)
+			status = int(syscall.ENOENT)
+			continue
+		}
+		list = append(list, jsonInfo{Pkgver: d.Str("pkgver"), Source: source, Properties: jsonValue(d).(map[string]any)})
+	}
+	return list, status
+}
+
+func jsonInfoRun(e *env, pkgs []string) int {
+	list, status := jsonInfoOf(e, pkgs)
+	if status != exitOK {
+		return status
+	}
+	return e.jsonOut(list)
 }

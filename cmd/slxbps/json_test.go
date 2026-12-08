@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
 
 // jsonOf runs a command with --json and requires its standard output
@@ -175,7 +177,7 @@ func TestJSONHistory(t *testing.T) {
 // before anything runs.
 func TestJSONRefused(t *testing.T) {
 	r := root(t, "app-1.0_1")
-	for _, line := range []string{"install foo", "search foo", "info app", "add-repo x /srv/x", "history -s", "history -t 1", "help"} {
+	for _, line := range []string{"install foo", "search foo", "info -x app", "add-repo x /srv/x", "history -s", "history -t 1", "history -u", "history -k 2", "help"} {
 		f := &fake{}
 		out, stderr, rv := slx(t, f, append([]string{"-r", r, "--json"}, strings.Fields(line)...)...)
 		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "--json") {
@@ -184,5 +186,48 @@ func TestJSONRefused(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r, "var/db/slxbps")); !os.IsNotExist(err) {
 		t.Errorf("something was recorded: %v", err)
+	}
+}
+
+// info --json gives the record of each package as XBPS keeps it.
+func TestJSONInfo(t *testing.T) {
+	r := root(t, "a-1.0_1 +auto b", "b-2.0_1")
+	got := jsonOf(t, &fake{}, 0, "-r", r, "info", "a", "b-2.0_1")
+	want := `[{"pkgver":"a-1.0_1","properties":{"automatic-install":true,"pkgname":"a","pkgver":"a-1.0_1","run_depends":["b\u003e=0"],"state":"installed"},"source":"installed"},` +
+		`{"pkgver":"b-2.0_1","properties":{"pkgname":"b","pkgver":"b-2.0_1","state":"installed"},"source":"installed"}]`
+	if compact(got) != want {
+		t.Fatalf("got  %s\nwant %s", compact(got), want)
+	}
+	// One that is nowhere: an error, and no document with the others.
+	f := &fake{}
+	out, stderr, rv := slx(t, f, "--json", "-r", r, "info", "a", "nope")
+	if rv != 2 || out != "" || !strings.Contains(stderr, "no package nope") || len(f.calls) != 0 {
+		t.Fatalf("status %d, ran %q, out %q, stderr %q", rv, f.calls, out, stderr)
+	}
+	// --available looks in the repositories only, and there are none.
+	if out, _, rv := slx(t, &fake{}, "--json", "-r", r, "info", "-a", "a"); rv != 2 || out != "" {
+		t.Fatalf("--available: status %d, out %q", rv, out)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "--json", "-r", r, "info", "-f", "a"); rv != exitUsage || !strings.Contains(stderr, "not with --files") {
+		t.Fatalf("--files: status %d, %q", rv, stderr)
+	}
+}
+
+func TestJSONValue(t *testing.T) {
+	d := plist.NewDict()
+	d.Set("n", plist.Int(-3))
+	d.Set("u", plist.Uint(1<<63))
+	d.Set("data", plist.Data("\x00\xff"))
+	inner := plist.NewDict()
+	inner.SetBool("yes", true)
+	a := plist.NewArray()
+	a.Add(inner)
+	a.AddString("<&>")
+	d.Set("list", a)
+	d.Set("empty", plist.NewArray())
+	b, err := json.Marshal(jsonValue(d))
+	want := `{"data":"AP8=","empty":[],"list":[{"yes":true},"\u003c\u0026\u003e"],"n":-3,"u":9223372036854775808}`
+	if err != nil || string(b) != want {
+		t.Fatalf("%v\ngot  %s\nwant %s", err, b, want)
 	}
 }
