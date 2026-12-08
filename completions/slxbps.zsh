@@ -197,7 +197,8 @@ _slxbps() {
 				'(-H --hold)'{-H,--hold}'[packages on hold]' \
 				'(-o --orphans)'{-o,--orphans}'[dependencies that nothing needs any more]' \
 				'--repolocked[packages locked to the repository they came from]' \
-				'(-s --size)'{-s,--size}'[with the space each takes, the largest first]' ;;
+				'(-s --size)'{-s,--size}'[with the space each takes, the largest first]' \
+				'--date[with when each was installed or last updated, the latest first]' ;;
 		list-upgrades|lu)
 			_arguments $global \
 				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' ;;

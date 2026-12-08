@@ -83,7 +83,7 @@ _slxbps() {
 		list-available|la) opts='-U --uninstalled' ;;
 		blame|bl) opts='-a --available' ;;
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps' ;;
-		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size' ;;
+		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date' ;;
 		list-upgrades|lu) opts='-S --sync' ;;
 		search|sr) opts='-i --installed -e --regex -p --property' ;;
 		search-file|sf) opts='-a --available' ;;

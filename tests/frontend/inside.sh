@@ -827,6 +827,15 @@ t 0 "$S --json list-pending"
 is <<'X'
 []
 X
+# By date: every package has the time the tools gave it.
+t 0 "$S list-installed --date | sed 's/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9:]* [A-Z0-9+-]*\$/WHEN/' | sort"
+is <<'X'
+A-1.0_1  WHEN
+B-1.0_1  WHEN
+C-1.0_1  WHEN
+E-1.0_1  WHEN
+PACKAGE  INSTALLED
+X
 # By size, and what changed since an operation.
 t 0 $S list-installed --size
 is <<'X'

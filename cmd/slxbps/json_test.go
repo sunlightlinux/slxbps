@@ -306,3 +306,48 @@ func TestHistorySince(t *testing.T) {
 		t.Fatalf("status %d: %q", rv, stderr)
 	}
 }
+
+// list-installed --date: the latest first, equals by name, those
+// without a time last; as a document, the same order with the times.
+func TestInstalledByDate(t *testing.T) {
+	r := root(t, "old-1.0_1", "new-2.0_1 +auto", "none-1_1", "same-1.0_1", "odd-1_1", "mid-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := string(data)
+	for pkgver, d := range map[string]string{"old-1.0_1": "2025-01-02 10:00 EET", "new-2.0_1": "2026-12-08 09:05 EET",
+		"same-1.0_1": "2026-03-01 23:59 EET", "mid-1.0_1": "2026-03-01 23:59 EET", "odd-1_1": "yesterday"} {
+		old := "<key>pkgver</key><string>" + pkgver + "</string>"
+		if !strings.Contains(s, old) {
+			t.Fatal(pkgver)
+		}
+		s = strings.Replace(s, old, "<key>install-date</key><string>"+d+"</string>"+old, 1)
+	}
+	os.WriteFile(db, []byte(s), 0o644)
+	out, _, rv := slx(t, &fake{}, "-r", r, "list-installed", "--date")
+	want := "PACKAGE     INSTALLED\n" +
+		"new-2.0_1   2026-12-08 09:05 EET\n" +
+		"mid-1.0_1   2026-03-01 23:59 EET\n" +
+		"same-1.0_1  2026-03-01 23:59 EET\n" +
+		"old-1.0_1   2025-01-02 10:00 EET\n" +
+		"none-1_1    -\n" +
+		"odd-1_1     yesterday\n"
+	if rv != 0 || out != want {
+		t.Fatalf("status %d\n%s\n%s", rv, out, want)
+	}
+	out, _, _ = slx(t, &fake{}, "-r", r, "li", "--date", "-a")
+	if out != "PACKAGE    INSTALLED\nnew-2.0_1  2026-12-08 09:05 EET\n" {
+		t.Fatalf("--automatic:\n%s", out)
+	}
+	got := jsonOf(t, &fake{}, 0, "-r", r, "li", "--date").([]any)
+	var order []string
+	for _, p := range got {
+		m := p.(map[string]any)
+		order = append(order, m["name"].(string)+"="+m["install_date"].(string))
+	}
+	if strings.Join(order, " ") != "new=2026-12-08 09:05 EET mid=2026-03-01 23:59 EET same=2026-03-01 23:59 EET old=2025-01-02 10:00 EET none= odd=yesterday" {
+		t.Fatalf("order %q", order)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "li", "--date", "--size"); rv != exitUsage || !strings.Contains(stderr, "only one of --size and --date") {
+		t.Fatalf("both: status %d, %q", rv, stderr)
+	}
+}

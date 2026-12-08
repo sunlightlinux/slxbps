@@ -535,6 +535,14 @@ Packages locked to the repository they came from.
 .It Fl s , Fl -size
 The packages, or the subset, with the space each takes when installed as
 its package says, the largest first, and the sum.
+.It Fl -date
+The packages, or the subset, with the time the package database has for
+each, the latest first: when the version it has was installed.
+A package without one, as
+.Fl -reproducible
+leaves them, is last.
+Not with
+.Fl -size .
 .El
 .Pp
 Runs

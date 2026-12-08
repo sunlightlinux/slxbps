@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"text/tabwriter"
+	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -226,7 +227,8 @@ func init() {
 		long: "Lists the installed packages with their state (\"ii\" is installed) and\n" +
 			"description, or one of the subsets below, by name and version. With\n" +
 			"--size, the packages or the subset with the space each takes, as its\n" +
-			"package says, the largest first, and the sum.",
+			"package says, the largest first, and the sum. With --date, with the time\n" +
+			"each was installed or last updated, the latest first.",
 		runs: "xbps-query -l",
 		flags: []flag{
 			{"manual", 'm', "", "Packages installed on request, not as dependencies"},
@@ -235,6 +237,7 @@ func init() {
 			{"orphans", 'o', "", "Dependencies that nothing needs any more"},
 			{"repolocked", 0, "", "Packages locked to the repository they came from"},
 			{"size", 's', "", "With the space each takes when installed, the largest first"},
+			{"date", 0, "", "With when each was installed or last updated, the latest first"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
@@ -249,8 +252,15 @@ func init() {
 				e.errorf("list-installed: only one of --manual, --automatic, --hold, --orphans and --repolocked")
 				return exitUsage
 			}
+			if e.opts.has("size") && e.opts.has("date") {
+				e.errorf("list-installed: only one of --size and --date")
+				return exitUsage
+			}
 			if e.opts.has("size") {
 				return installedBySize(e, mode[0])
+			}
+			if e.opts.has("date") {
+				return installedByDate(e, mode[0])
 			}
 			if mode[0] == "auto" && !e.opts.has("json") {
 				list, rv := installedSubset(e, mode[0])
@@ -576,6 +586,63 @@ func installedBySize(e *env, mode string) int {
 	}
 	e.table([]string{"PACKAGE", "SIZE"}, rows)
 	e.printf("\n%s, %s\n", plural(len(list), "package"), size(total))
+	return exitOK
+}
+
+// jsonDated is a package of list-installed --date.
+type jsonDated struct {
+	jsonPkg
+	InstallDate string `json:"install_date"`
+}
+
+// installDateLayout is how the tools write a package's install-date,
+// in the time of the system that installed it.
+const installDateLayout = "2006-01-02 15:04 MST"
+
+// installedByDate lists the packages, or a subset of them, with the
+// time the package database has for each: when that version was
+// installed. The latest first; those without a time (a database
+// written with --reproducible has none) last.
+func installedByDate(e *env, mode string) int {
+	pkgs, rv := installedSubset(e, mode)
+	if rv != exitOK {
+		return rv
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	list := []jsonDated{}
+	when := map[string]time.Time{}
+	for _, p := range pkgs {
+		date := ""
+		if d := h.PkgdbGetPkg(p.Name); d != nil {
+			date, _ = d.GetString("install-date")
+		}
+		// A time that cannot be read is shown and sorts as none. The
+		// zone is a name only ("EET") and is not known here: times
+		// are compared as written, which is their order on a system
+		// that kept its zone.
+		if t, err := time.Parse(installDateLayout, date); err == nil {
+			when[p.Name] = t
+		}
+		list = append(list, jsonDated{p, date})
+	}
+	// Names are in byte order already: that is the order among equals.
+	sort.SliceStable(list, func(i, j int) bool { return when[list[i].Name].After(when[list[j].Name]) })
+	if e.opts.has("json") {
+		return e.jsonOut(list)
+	}
+	rows := make([][]string, 0, len(list))
+	for _, p := range list {
+		date := p.InstallDate
+		if date == "" {
+			date = "-"
+		}
+		rows = append(rows, []string{p.Pkgver, date})
+	}
+	e.table([]string{"PACKAGE", "INSTALLED"}, rows)
 	return exitOK
 }
 

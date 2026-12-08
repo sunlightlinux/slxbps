@@ -95,6 +95,9 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps list-installed --date`: the packages, or a subset, with when
+  each was installed or last updated, the latest first; `--json` has
+  `install_date`.
 - `slxbps upgrade --exclude-from FILE`, as eopkg has: the installed
   packages whose name matches a line of the file (`linux*`) stay at
   their version for the run. Unlike eopkg, a file that is named and
