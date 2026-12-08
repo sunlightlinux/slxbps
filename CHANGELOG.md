@@ -15,6 +15,8 @@ All notable changes to slxbps are documented here. Format follows
   removed. `-n` names them.
 - `slxbps search` takes several patterns, as eopkg's does: the
   packages each of them finds, each looked for as it would be alone.
+- `slxbps search-file` takes several paths, as eopkg's does, and
+  `--regex`, which `xbps-query -o` has.
 - `slxbps`, a command in front of the tools, with the subcommands and
   short names of Solus's eopkg (`slxbps install`, `it`, `upgrade`,
   `up`, `list-upgrades`, `lu`, ...): 38 commands, each naming the xbps

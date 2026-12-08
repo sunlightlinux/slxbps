@@ -1785,6 +1785,15 @@ is <<'X'
     "pkgver": "PG-1.1_1",
 X
 
+# search-file: several paths, and --regex.
+t 0 "$S -y -R $d/pg install PG >/dev/null 2>&1; $S search-file /nowhere /etc/pg.conf; $S sf -e '^/etc/p.\.conf\$' '^/x'; $S sf -e /etc/pg.conf; $S sf '/etc/p?.conf'; $S -y -R $d/pg remove PG >/dev/null 2>&1"
+is <<'X'
+PG-1.1_1: /etc/pg.conf (configuration file)
+PG-1.1_1: /etc/pg.conf (configuration file)
+PG-1.1_1: /etc/pg.conf (configuration file)
+PG-1.1_1: /etc/pg.conf (configuration file)
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

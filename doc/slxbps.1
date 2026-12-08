@@ -698,21 +698,29 @@ nor a pattern
 .Pp
 Runs
 .Ql xbps-query -Rs PATTERN [--regex] [-p PROPERTY] .
-.It Cm search-file , Cm sf Ar PATH|PATTERN
+.It Cm search-file , Cm sf Ar PATH|PATTERN...
 List the installed packages that have the file: a full path, or a shell
 pattern
-.Pq Ql */bin/tar .
+.Pq Ql */bin/tar ,
+or with
+.Fl -regex
+an extended regular expression.
 With
 .Fl -available
 the packages of the repositories are searched, which reads the file list of
 every one and takes long with a remote repository.
+Several paths are looked for in turn, as eopkg does; the status is the
+first that is not 0.
 .Bl -tag -width Ds
 .It Fl a , Fl -available
 Search the packages of the repositories.
+.It Fl e , Fl -regex
+The pattern is an extended regular expression.
 .El
 .Pp
 Runs
-.Ql xbps-query -o PATH .
+.Ql xbps-query -o PATH ,
+once a path.
 .El
 .Ss Repositories
 See

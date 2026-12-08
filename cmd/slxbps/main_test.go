@@ -113,8 +113,9 @@ func TestCommandsRun(t *testing.T) {
 		{"ur -y -R /r", []string{"xbps-install --repository=/r -y -S"}},
 		{"search foo", []string{"xbps-query -Rs -- foo"}},
 		{"sr -i foo", []string{"xbps-query -s -- foo"}},
-		{"search-file /bin/sh", []string{"xbps-query -o /bin/sh"}},
-		{"sf -a */bin/sh", []string{"xbps-query -Ro */bin/sh"}},
+		{"search-file /bin/sh", []string{"xbps-query -o -- /bin/sh"}},
+		{"sf -a */bin/sh", []string{"xbps-query -Ro -- */bin/sh"}},
+		{"sf -e ^/usr/s?bin/x /bin/sh", []string{"xbps-query -o --regex -- ^/usr/s?bin/x", "xbps-query -o --regex -- /bin/sh"}},
 		{"info -a -f foo", []string{"xbps-query -R -f -- foo"}},
 		{"list-installed", []string{"xbps-query -l"}},
 		{"li -m", []string{"xbps-query -m"}},
@@ -134,7 +135,7 @@ func TestCommandsRun(t *testing.T) {
 		{"-R /repo li", []string{"xbps-query -l"}},
 		{"-R /repo search -i foo", []string{"xbps-query -s -- foo"}},
 		{"-R /repo search foo", []string{"xbps-query --repository=/repo -Rs -- foo"}},
-		{"-R /repo sf /bin/sh", []string{"xbps-query -o /bin/sh"}},
+		{"-R /repo sf /bin/sh", []string{"xbps-query -o -- /bin/sh"}},
 		{"-n search foo", []string{"xbps-query -Rs -- foo"}},
 		// A pattern or a property that begins like an option is
 		// neither taken for one by the tool nor for a request to
@@ -630,6 +631,25 @@ func TestSearchName(t *testing.T) {
 		if _, stderr, rv := slx(t, f, "search", "--name", pattern); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "nor a pattern") {
 			t.Errorf("%s: status %d, ran %q, %q", pattern, rv, f.calls, stderr)
 		}
+	}
+}
+
+// search-file looks for each path in turn; its status is the first
+// that was not 0.
+func TestSearchFileEach(t *testing.T) {
+	type answers = map[string]struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: answers{
+		"xbps-query -o -- /a": {out: "a-1_1: /a (regular file)\n"},
+		"xbps-query -o -- /b": {rv: 2},
+		"xbps-query -o -- /c": {out: "c-1_1: /c (regular file)\n", rv: 3},
+	}}
+	// The tool writes to the terminal itself, which the fake does
+	// not; tests/frontend sees the output.
+	if _, _, rv := slx(t, f, "search-file", "/a", "/b", "/c"); rv != 2 || len(f.calls) != 3 {
+		t.Errorf("status %d, ran %q", rv, f.calls)
 	}
 }
 

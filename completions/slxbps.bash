@@ -93,7 +93,7 @@ _slxbps() {
 		list-upgrades|lu) opts='-S --sync' ;;
 		list-newest|ln) opts='-l --last --new' ;;
 		search|sr) opts='--name -i --installed -e --regex -p --property' ;;
-		search-file|sf) opts='-a --available' ;;
+		search-file|sf) opts='-a --available -e --regex' ;;
 		add-repo|ar) opts='-p --priority' ;;
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack' ;;
 		configure-pending|cp) opts='-f --force' ;;

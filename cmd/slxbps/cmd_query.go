@@ -144,23 +144,34 @@ func init() {
 			return rv
 		},
 	}, &command{
-		name: "search-file", alias: "sf", group: "Queries", operand: "PATH|PATTERN",
+		name: "search-file", alias: "sf", group: "Queries", operand: "PATH|PATTERN...",
 		summary: "Find the package a file belongs to",
 		long: "Lists the installed packages that have the file: a full path, or a shell\n" +
-			"pattern (\"*/bin/tar\"). With --available the packages of the repositories\n" +
-			"are searched, which reads the file list of every one and takes long with\n" +
-			"a remote repository.",
-		runs: "xbps-query -o PATH",
+			"pattern (\"*/bin/tar\"), or with --regex an extended regular expression.\n" +
+			"With --available the packages of the repositories are searched, which\n" +
+			"reads the file list of every one and takes long with a remote repository.\n" +
+			"Several paths are looked for in turn, as eopkg does.",
+		runs: "xbps-query [-R] [--regex] -o PATH, once a path",
 		flags: []flag{
 			{"available", 'a', "", "Search the packages of the repositories"},
+			{"regex", 'e', "", "The pattern is an extended regular expression"},
 		},
-		min: 1, max: 1,
+		min: 1, max: -1,
 		run: func(e *env, a []string) int {
-			mode := "-o"
+			mode := []string{"-o"}
 			if e.opts.has("available") {
-				mode = "-Ro"
+				mode[0] = "-Ro"
 			}
-			return e.run("xbps-query", e.toolArgs("xbps-query", mode, a[0]), nil)
+			mode = passSwitches(e, mode, "regex", "--regex")
+			// Each in turn; the status is the first that is not 0,
+			// and the others are looked for all the same.
+			rv := exitOK
+			for _, p := range a {
+				if r := e.run("xbps-query", e.toolArgs("xbps-query", append(append([]string{}, mode...), "--", p)...), nil); r != 0 && rv == exitOK {
+					rv = r
+				}
+			}
+			return rv
 		},
 	}, &command{
 		name: "info", group: "Queries", operand: "PACKAGE...",

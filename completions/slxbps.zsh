@@ -235,7 +235,8 @@ _slxbps() {
 		search-file|sf)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[search the packages of the repositories]' \
-				'1:path or pattern:_files' ;;
+				'(-e --regex)'{-e,--regex}'[the pattern is an extended regular expression]' \
+				'*:path or pattern:_files' ;;
 		add-repo|ar)
 			_arguments $global \
 				'(-p --priority)'{-p,--priority}'[priority, 0 to 99, lower comes first]:priority:' \
