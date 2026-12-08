@@ -3,10 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
-
-	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // passSwitches appends the tool's option for each switch of this
@@ -243,91 +240,4 @@ func init() {
 			return e.run("xbps-install", args, nil)
 		},
 	})
-}
-
-// packageFiles takes the package files out of the operands of
-// "install": it returns the operands with each file replaced by the
-// pkgver the file says it has, and for each file the name it gets in
-// a repository and its path. What a file is comes from its
-// properties, not from its name. Nothing is changed when one of them
-// cannot be installed.
-func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, rv int) {
-	any := false
-	for _, o := range operands {
-		any = any || strings.HasSuffix(o, ".xbps")
-	}
-	if !any {
-		return operands, nil, exitOK
-	}
-	h, err := e.handle()
-	if err != nil {
-		e.errorf("%v", err)
-		return nil, nil, exitFailure
-	}
-	seen := map[string]string{}
-	for _, o := range operands {
-		if !strings.HasSuffix(o, ".xbps") {
-			pkgs = append(pkgs, o)
-			continue
-		}
-		path, err := filepath.Abs(o)
-		if err != nil {
-			e.errorf("%v", err)
-			return nil, nil, exitFailure
-		}
-		if fi, err := os.Stat(path); err != nil {
-			e.errorf("%v", err)
-			return nil, nil, exitFailure
-		} else if !fi.Mode().IsRegular() {
-			e.errorf("%s is not a file", o)
-			return nil, nil, exitFailure
-		}
-		props, err := xbps.ArchiveFetchPlist(path, "/props.plist")
-		if err != nil {
-			e.errorf("%s is not a package of XBPS", o)
-			return nil, nil, exitFailure
-		}
-		pkgver, arch := props.Str("pkgver"), props.Str("architecture")
-		name, ok := xbps.PkgName(pkgver)
-		// Both become part of a file name, and are printed.
-		if !ok || !plainName(pkgver) || !plainName(arch) {
-			e.errorf("%s: its properties do not name a package", o)
-			return nil, nil, exitFailure
-		}
-		if arch != h.Arch() && arch != "noarch" {
-			e.errorf("%s is a package for %s; this system is %s", o, arch, h.Arch())
-			return nil, nil, exitFailure
-		}
-		if other, dup := seen[name]; dup {
-			e.errorf("%s and %s are both the package %s", other, o, name)
-			return nil, nil, exitFailure
-		}
-		seen[name] = o
-		if d := h.PkgdbGetPkg(name); d != nil && !e.opts.has("force") && xbps.Cmpver(d.Str("pkgver"), pkgver) == 1 {
-			e.errorf("%s is installed, which is newer than %s (%s); --force installs the older one",
-				d.Str("pkgver"), o, pkgver)
-			return nil, nil, exitFailure
-		}
-		pkgs = append(pkgs, pkgver)
-		files = append(files, [2]string{pkgver + "." + arch + ".xbps", path})
-	}
-	return pkgs, files, exitOK
-}
-
-// plainName reports whether s, a pkgver or an architecture read from
-// a file somebody gave, is made of what such names are made of:
-// letters, digits, and ". _ + -" after the first character. That
-// leaves out what means something to a shell, a terminal, a file
-// system or the option parser of a tool.
-func plainName(s string) bool {
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case i > 0 && (c == '.' || c == '_' || c == '+' || c == '-'):
-		default:
-			return false
-		}
-	}
-	return s != ""
 }
