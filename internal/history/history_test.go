@@ -225,3 +225,62 @@ func TestStateEqual(t *testing.T) {
 		}
 	}
 }
+
+// Builds: one that is not known is told from none; two that are
+// known and differ are a change, to be undone by installing.
+func TestBuilds(t *testing.T) {
+	a1 := Pkg{Pkgver: "a-1.0_1", State: "installed", Build: "one"}
+	a2 := Pkg{Pkgver: "a-1.0_1", State: "installed", Build: "two"}
+	old := Pkg{Pkgver: "a-1.0_1", State: "installed"}
+	for _, c := range []struct {
+		p, q Pkg
+		same bool
+	}{{a1, a1, true}, {a1, a2, false}, {a1, old, true}, {old, a2, true}, {old, old, true}} {
+		if got := (State{"a": c.p}).Equal(State{"a": c.q}); got != c.same {
+			t.Errorf("%q and %q: equal %v", c.p.Build, c.q.Build, got)
+		}
+		d := Diff(State{"a": c.p}, State{"a": c.q})
+		p := MakePlan(State{"a": c.p}, State{"a": c.q})
+		if d.Empty() != c.same || p.Empty() != c.same || (len(d.Rebuilt) == 1) == c.same || len(d.Marked) != 0 {
+			t.Errorf("%q and %q: diff %+v, plan %+v", c.p.Build, c.q.Build, d, p)
+		}
+		if !c.same && (len(p.Install) != 1 || p.Install[0] != "a-1.0_1" || p.Builds["a-1.0_1"] != c.q.Build) {
+			t.Errorf("plan %+v", p)
+		}
+	}
+	// Another build and another mark: rebuilt, and the mark is in
+	// the plan's modes.
+	held := a2
+	held.Hold = true
+	if d, p := Diff(State{"a": a1}, State{"a": held}), MakePlan(State{"a": a1}, State{"a": held}); len(d.Rebuilt) != 1 || len(d.Marked) != 0 || len(p.Modes["hold"]) != 1 {
+		t.Errorf("diff %+v, plan %+v", d, p)
+	}
+	// A mark alone is still a mark, whatever is known of the builds.
+	oldHeld := old
+	oldHeld.Hold = true
+	if d := Diff(State{"a": a1}, State{"a": oldHeld}); len(d.Marked) != 1 || len(d.Rebuilt) != 0 {
+		t.Errorf("diff %+v", d)
+	}
+	// Another version: the build of the target goes with it.
+	b := Pkg{Pkgver: "a-1.1_1", State: "installed", Build: "three"}
+	if p := MakePlan(State{"a": a1}, State{"a": b}); p.Builds["a-1.1_1"] != "three" {
+		t.Errorf("plan %+v", p)
+	}
+	// Written and read back; read from a package database.
+	st := Open(t.TempDir())
+	if err := st.Add(&Entry{Type: "install", State: State{"a": a1, "o": {Pkgver: "o-1_1", State: "installed"}}}); err != nil {
+		t.Fatal(err)
+	}
+	en, err := st.Load(1)
+	if err != nil || en.State["a"].Build != "one" || en.State["o"].Build != "" {
+		t.Fatalf("%+v, %v", en, err)
+	}
+	db := plist.NewDict()
+	pd := plist.NewDict()
+	pd.SetString("pkgver", "a-1.0_1")
+	pd.SetString("metafile-sha256", "one")
+	db.Set("a", pd)
+	if got := FromPkgdb(db)["a"].Build; got != "one" {
+		t.Fatalf("build %q", got)
+	}
+}

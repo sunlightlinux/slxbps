@@ -1187,6 +1187,36 @@ t 0 "$S list-installed && $S check P"
 is <<'X'
 ii P-1.0_1 to repack
 X
+# The version built again and installed over itself is a change, and
+# both builds are kept: undone, the first is back; undone again, the
+# second.
+mkdir r3 && echo four >p/usr/bin/p
+(cd r3 && /ref/xbps-create -q -A noarch -n P-1.0_1 -s "to repack" -F /etc/p.conf ../p && /ref/xbps-rindex -a "$d"/r3/*.xbps >/dev/null 2>&1)
+t 0 $S -y install --force r3/P-1.0_1.noarch.xbps
+t 0 "cat root/usr/bin/p; ls root/var/db/slxbps/files | sed 's/build-[0-9a-f]*/build-HEX/'"
+is <<'X'
+four
+P-1.0_1.noarch.build-HEX.xbps
+P-1.0_1.noarch.xbps
+X
+t 0 "$S history | tail -n 1 | sed 's/^[0-9]* *//'"
+is <<'X'
+DATE  install  +0 ~1 -0  -r DIR/root -y install --force r3/P-1.0_1.noarch.xbps
+X
+t 0 $S -n history --undo
+has "  rebuilt  P-1.0_1"
+has "Every version is available: 0 from the cache, 0 from the repositories, 1 from the package files slxbps kept."
+t 0 $S -y history --undo
+t 0 "cat root/usr/bin/p && $S check P"
+is <<'X'
+one
+X
+t 0 $S -y history --undo
+t 0 "cat root/usr/bin/p && $S check P && $S status | grep Undo"
+is <<'X'
+four
+Undo:  back to operation 7; every version it needs is at hand
+X
 
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"

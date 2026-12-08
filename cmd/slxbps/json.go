@@ -68,8 +68,17 @@ type jsonChanges struct {
 	Installed  []jsonChange `json:"installed"`
 	Upgraded   []jsonChange `json:"upgraded"`
 	Downgraded []jsonChange `json:"downgraded"`
+	Rebuilt    []jsonChange `json:"rebuilt"`
 	Removed    []jsonChange `json:"removed"`
 	Marked     []jsonChange `json:"marked"`
+}
+
+func toJSONChanges(c *history.Changes) jsonChanges {
+	return jsonChanges{
+		Installed: jsonChangeList(c.Installed), Upgraded: jsonChangeList(c.Upgraded),
+		Downgraded: jsonChangeList(c.Downgraded), Rebuilt: jsonChangeList(c.Rebuilt),
+		Removed: jsonChangeList(c.Removed), Marked: jsonChangeList(c.Marked),
+	}
 }
 
 type jsonOperation struct {
@@ -109,12 +118,8 @@ func jsonOp(en *history.Entry, prev history.State, known bool) jsonOperation {
 		Command: cmd, Packages: len(en.State),
 	}
 	if known {
-		c := history.Diff(prev, en.State)
-		op.Changes = &jsonChanges{
-			Installed: jsonChangeList(c.Installed), Upgraded: jsonChangeList(c.Upgraded),
-			Downgraded: jsonChangeList(c.Downgraded), Removed: jsonChangeList(c.Removed),
-			Marked: jsonChangeList(c.Marked),
-		}
+		c := toJSONChanges(history.Diff(prev, en.State))
+		op.Changes = &c
 	}
 	return op
 }

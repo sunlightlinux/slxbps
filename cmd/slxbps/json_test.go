@@ -152,7 +152,7 @@ func TestJSONHistory(t *testing.T) {
 		t.Errorf("date %q", date)
 	}
 	delete(op, "date")
-	want := `{"changes":{"downgraded":[],"installed":[{"name":"new","new":"new-0.1_1"}],"marked":[],` +
+	want := `{"changes":{"downgraded":[],"installed":[{"name":"new","new":"new-0.1_1"}],"marked":[],"rebuilt":[],` +
 		`"removed":[{"name":"lib","old":"lib-3.0_1"}],"upgraded":[{"name":"app","new":"app-1.1_1","old":"app-1.0_1"}]},` +
 		`"command":[],"id":2,"packages":2,"status":0,"type":"external"}`
 	if got := compact(op); got != want {
@@ -298,7 +298,7 @@ func TestHistorySince(t *testing.T) {
 		t.Fatalf("status %d, %d entries", rv, len(ents))
 	}
 	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "history", "--since", "1"))
-	want := `{"downgraded":[],"installed":[{"name":"new","new":"new-1.0_1"}],"marked":[],"removed":[{"name":"gone","old":"gone-1.0_1"}],"upgraded":[{"name":"a","new":"a-1.1_1","old":"a-1.0_1"}]}`
+	want := `{"downgraded":[],"installed":[{"name":"new","new":"new-1.0_1"}],"marked":[],"rebuilt":[],"removed":[{"name":"gone","old":"gone-1.0_1"}],"upgraded":[{"name":"a","new":"a-1.1_1","old":"a-1.0_1"}]}`
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}

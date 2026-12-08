@@ -170,12 +170,19 @@ func runStatus(e *env, _ []string) int {
 	}
 	if en, err := undoTarget(st, cur); err == nil && en != nil {
 		u := jsonUndo{To: en.ID}
-		for _, pkgver := range history.MakePlan(cur, en.State).Install {
+		plan := history.MakePlan(cur, en.State)
+		for _, pkgver := range plan.Install {
 			u.Versions++
+			// As a takeback looks for them: a file of another
+			// build than the recorded one is not that version.
+			build := plan.Builds[pkgver]
+			usable := func(file string) bool {
+				return file != "" && (build == "" || buildOf(file) == build)
+			}
 			d, _ := h.RpoolGetPkg(pkgver)
 			file := cachedPackage(h, pkgver)
-			if (d == nil || d.Str("pkgver") != pkgver) && keptPackage(h, pkgver) == "" &&
-				(file == "" || !signedByTrustedKey(h, file)) {
+			if (d == nil || d.Str("pkgver") != pkgver) && keptPackage(h, pkgver, build) == "" &&
+				(!usable(file) || !signedByTrustedKey(h, file)) {
 				u.Missing++
 			}
 		}

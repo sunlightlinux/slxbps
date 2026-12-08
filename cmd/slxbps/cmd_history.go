@@ -99,11 +99,7 @@ func runHistory(e *env, args []string) int {
 		}
 		c := history.Diff(en.State, cur)
 		if e.opts.has("json") {
-			return e.jsonOut(jsonChanges{
-				Installed: jsonChangeList(c.Installed), Upgraded: jsonChangeList(c.Upgraded),
-				Downgraded: jsonChangeList(c.Downgraded), Removed: jsonChangeList(c.Removed),
-				Marked: jsonChangeList(c.Marked),
-			})
+			return e.jsonOut(toJSONChanges(c))
 		}
 		lines := changeLines(c)
 		if len(lines) == 0 {
@@ -263,7 +259,7 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		prev, known := previousState(st, ids, i, en)
 		ops = append(ops, jsonOp(en, prev, known))
 		c := history.Diff(prev, en.State)
-		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded), len(c.Removed))
+		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded)+len(c.Rebuilt), len(c.Removed))
 		if len(c.Marked) > 0 {
 			changes += fmt.Sprintf(" *%d", len(c.Marked))
 		}
@@ -410,16 +406,28 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 	// exactly it, else the cache.
 	var fromCache, fromKept, missing, unsigned []string
 	for _, pkgver := range plan.Install {
-		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", pkgver))
-		if rv == 0 && strings.TrimSpace(out) == pkgver {
-			continue
+		// Where the record knows which build of the version it had,
+		// a file of another build is not that version: it is as if
+		// it were not there. A file that is the build is taken before
+		// the repositories, whose package of that version cannot be
+		// looked into from here and may be another build.
+		build := plan.Builds[pkgver]
+		file := cachedPackage(h, pkgver)
+		if file != "" && build != "" && buildOf(file) != build {
+			file = ""
+		}
+		kept := keptPackage(h, pkgver, build)
+		known := build != "" && ((file != "" && signedByTrustedKey(h, file)) || kept != "")
+		if !known {
+			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", pkgver))
+			if rv == 0 && strings.TrimSpace(out) == pkgver {
+				continue
+			}
 		}
 		// What is signed comes first. A file slxbps kept is the one
 		// that was installed, on the word of whoever gave it, and is
 		// taken on that word again: before a cached package that
 		// nothing vouches for.
-		file := cachedPackage(h, pkgver)
-		kept := keptPackage(h, pkgver)
 		switch {
 		case file != "" && signedByTrustedKey(h, file):
 			fromCache = append(fromCache, file)
@@ -570,7 +578,13 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 func cacheRepository(e *env, files []string) (string, error) {
 	var links [][2]string
 	for _, f := range files {
-		links = append(links, [2]string{filepath.Base(f), f})
+		// A kept file of a build set aside goes by the plain name
+		// of its version, which is what XBPS looks for.
+		name := filepath.Base(f)
+		if pkgver, arch, ok := keptName(name); ok {
+			name = pkgver + "." + arch + ".xbps"
+		}
+		links = append(links, [2]string{name, f})
 	}
 	return linkRepository(e, links)
 }

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -18,15 +21,66 @@ const keptPath = "var/db/slxbps/files"
 
 func keptDir(h *xbps.Handle) string { return filepath.Join(h.Rootdir, keptPath) }
 
-// keptPackage finds the kept file of pkgver.
-func keptPackage(h *xbps.Handle, pkgver string) string {
+// keptPackage finds the kept file of pkgver: of the build given, or,
+// with none given, the one under the version's plain name. A version
+// can have been built more than once; the file of the build kept
+// last has the plain name, "pkgver.arch.xbps", and one that had to
+// make room for it is beside it as "pkgver.arch.build-HEX.xbps".
+func keptPackage(h *xbps.Handle, pkgver, build string) string {
+	regular := func(p string) bool {
+		st, err := os.Lstat(p)
+		return err == nil && st.Mode().IsRegular()
+	}
 	for _, arch := range []string{h.Arch(), "noarch"} {
 		p := filepath.Join(keptDir(h), pkgver+"."+arch+".xbps")
-		if st, err := os.Lstat(p); err == nil && st.Mode().IsRegular() {
+		if regular(p) && (build == "" || buildOf(p) == build) {
+			return p
+		}
+		if build == "" {
+			continue
+		}
+		if p = filepath.Join(keptDir(h), asideName(pkgver, arch, build)); regular(p) && buildOf(p) == build {
 			return p
 		}
 	}
 	return ""
+}
+
+// asideLen is how much of a build's hash is in the name of a file set
+// aside; the file is checked to be that build when it is looked for.
+const asideLen = 16
+
+func asideName(pkgver, arch, build string) string {
+	if len(build) > asideLen {
+		build = build[:asideLen]
+	}
+	return pkgver + "." + arch + ".build-" + build + ".xbps"
+}
+
+// keptName splits the name of a kept file, of either form, into the
+// pkgver and the architecture.
+func keptName(name string) (pkgver, arch string, ok bool) {
+	base, ok := strings.CutSuffix(name, ".xbps")
+	if !ok {
+		return "", "", false
+	}
+	if i := strings.LastIndex(base, ".build-"); i > 0 && len(base)-i-len(".build-") == asideLen {
+		base = base[:i]
+	}
+	return cachedName(base + ".xbps")
+}
+
+// setAside makes room for another build of a version under its plain
+// name: the file there, when it is a package, gets the name of its
+// build. The caller holds the lock.
+func setAside(plain string) {
+	pkgver, arch, ok := cachedName(filepath.Base(plain))
+	if !ok {
+		return
+	}
+	if build := buildOf(plain); build != "" {
+		os.Rename(plain, filepath.Join(filepath.Dir(plain), asideName(pkgver, arch, build)))
+	}
 }
 
 // keptFile is a copy being made: tmp becomes final once the package
@@ -149,6 +203,11 @@ func settleKept(e *env, kept []keptFile) {
 			xbps.FileSHA256Check(k.tmp, d.Str("filename-sha256")) != 0 {
 			continue
 		}
+		// A kept file of another build of this version stays, under
+		// the name of its build: the record may go back to it.
+		if b := buildOf(k.final); b != "" && b != buildOf(k.tmp) {
+			setAside(k.final)
+		}
 		if err := os.Rename(k.tmp, k.final); err != nil {
 			e.errorf("%s is not kept for the history: %v", filepath.Base(k.final), err)
 		}
@@ -240,4 +299,21 @@ func plainName(s string) bool {
 		}
 	}
 	return s != ""
+}
+
+// buildOf is the build of a package file, as history.Pkg has it of an
+// installed package: the hash of its list of files as XBPS writes the
+// list beside the package database. Empty when the file cannot be
+// read as a package.
+func buildOf(file string) string {
+	// The reader complains aloud of a file that is not there.
+	if st, err := os.Lstat(file); err != nil || !st.Mode().IsRegular() {
+		return ""
+	}
+	d, err := xbps.ArchiveFetchPlist(file, "/files.plist")
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(plist.Externalize(d))
+	return hex.EncodeToString(sum[:])
 }

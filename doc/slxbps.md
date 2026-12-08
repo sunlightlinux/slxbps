@@ -170,9 +170,9 @@ removed once released; new ones may be added.
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
 | `check --conf-files` | list of `{file, package, pkgver, state}`, `state` being `changed`, `missing` or `unreadable` |
-| `history --since N` | `{installed, upgraded, downgraded, removed, marked}`: what changed between the state after operation N and now |
+| `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
-| `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `removed`, `marked` of `{name, old, new}` |
+| `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` of `{name, old, new}` |
 | `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed` or `repository`, and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
 | `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, remote, packages}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes, undo: {to, versions, missing}}}`; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null; `undo` is null when there is nothing to undo, else the operation `history --undo` goes back to, how many versions that installs and how many of them are nowhere to be had |
 | `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
@@ -232,8 +232,11 @@ The files are written whole, to a temporary name, synced and renamed.
 Each operation done through slxbps that changes the packages is
 recorded under `<rootdir>/var/db/slxbps/history`, one property list per
 operation: number, date, the command line, the status it ended with,
-and the packages afterwards with their version, state and marks
-(installed as a dependency, on hold, locked to a repository). The files
+and the packages afterwards with their version, build, state and marks
+(installed as a dependency, on hold, locked to a repository). The build
+is the hash XBPS keeps of the package's list of files, which has the
+hash of each file: a version built again and installed over itself is
+then a change like another, shown as `rebuilt`, and can be undone. The files
 are numbered and never rewritten. They are readable by everybody, as
 the package database is; a password in a URL of the command line is
 replaced by `***`.
@@ -348,13 +351,19 @@ repacked file says what the repository's said, but for the hash and
 size of the file. It is not signed, and is readable by root only.
 
 A version can be built twice, and a local build installed over the
-distribution's of the same name. What is there already counts only
-when it is this build: the cached package must be the file that was
-unpacked, by the hash the package database has of it, and a kept
-file that, or one with the same list of files; a kept file of another
-build is replaced. The record itself knows versions by name, not by
-build: where the cache has a signed package of a version and a kept
-file exists too, going back takes the signed one.
+distribution's of the same name. The record has the build of each
+package, and going back means that build: a cached or kept file of
+another build of the version is passed over as if it were not there,
+and a file that is the build is taken before the repositories, whose
+package of that version cannot be looked into from here. Where no
+such file is, the repositories' package of the version is taken, as
+it always was. Kept files hold more than one build of a version: the
+one kept last has the plain name, and one that made room for it is
+beside it as `pkgver.arch.build-HEX.xbps`. Repacking counts a file as
+there already only when it is this build, and `--repack` repacks
+before a reinstallation of the same version too, since what comes may
+be another build. Entries written before builds were recorded tell
+none apart.
 
 If one version cannot be had, slxbps says which and changes nothing.
 `-n` shows the plan and where each version would come from. All the

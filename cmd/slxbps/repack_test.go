@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -340,6 +342,18 @@ func TestRepackSameVersionOtherBuild(t *testing.T) {
 	if rv != 0 || out != "p: made "+file2+"\n" || string(now) == string(first) {
 		t.Fatalf("another build: status %d: %q %q", rv, out, stderr)
 	}
+	// The other build made room and is kept under its own name;
+	// cleaning everything takes it too.
+	if got, _ := filepath.Glob(filepath.Join(dir2, "p-1.0_1.noarch.build-*.xbps")); len(got) != 1 {
+		t.Fatalf("set aside: %q", got)
+	}
+	r5 := installedPkg(t, nil)
+	dir5 := filepath.Join(r5, "var/db/slxbps/files")
+	os.MkdirAll(dir5, 0o755)
+	os.WriteFile(filepath.Join(dir5, "gone-1.0_1.noarch.build-0123456789abcdef.xbps"), []byte("package"), 0o600)
+	if out, _, _ := slx(t, &fake{}, "-r", r5, "delete-cache"); !strings.Contains(out, "Removed 1 package files kept for going back") {
+		t.Fatalf("a build set aside of a version nothing records: %q", out)
+	}
 	if exists(filepath.Join(dir2, ".repack-123")) || !exists(filepath.Join(dir2, ".new-123")) {
 		t.Fatal("what was cleared is not what a repack left")
 	}
@@ -374,7 +388,8 @@ func TestRepackBeforeReadsVersions(t *testing.T) {
 		kept bool
 	}{
 		{"p-0.9_1 reinstall noarch /repo 1 1", true},
-		{"p-1.0_1 reinstall noarch /repo 1 1", false},
+		// The version itself again: what comes may be another build.
+		{"p-1.0_1 reinstall noarch /repo 1 1", true},
 		{"p-1.0_1 configure noarch /repo 1 1", false},
 		{"p-1.0_1 hold noarch /repo 1 1", false},
 		{"p-1.0_1 remove noarch /repo 1 1", true},
@@ -388,4 +403,148 @@ func TestRepackBeforeReadsVersions(t *testing.T) {
 			t.Errorf("%s: kept %v, ran %q", c.line, got, f.calls)
 		}
 	}
+}
+
+// rebuildInPlace makes the package p of the root r another build of
+// its version, as installing a rebuilt package over it does: another
+// file, another list of files, the hash of that in the database.
+func rebuildInPlace(t *testing.T, r, content string) {
+	t.Helper()
+	meta := filepath.Join(r, "var/db/xbps/.p-files.plist")
+	filesd, err := plist.DictFromFile(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filesd.GetArray("files").Get(0).(*plist.Dict).SetString("sha256", sum([]byte(content)))
+	os.WriteFile(filepath.Join(r, "usr/bin/p"), []byte(content), 0o644)
+	raw := plist.Externalize(filesd)
+	os.WriteFile(meta, raw, 0o644)
+	dbfile := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	db, err := plist.DictFromFile(dbfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.GetDict("p").SetString("metafile-sha256", sum(raw))
+	os.WriteFile(dbfile, plist.Externalize(db), 0o644)
+}
+
+// A version built again and installed over itself is a change: the
+// record shows it, and going back takes the build that was there,
+// from a file that is that build, not whatever has the version.
+func TestRebuiltVersion(t *testing.T) {
+	r := installedPkg(t, nil)
+	kept := filepath.Join(r, "var/db/slxbps/files/p-1.0_1.noarch.xbps")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	slx(t, &fake{}, "-r", r, "repack", "p")
+	first, _ := os.ReadFile(kept)
+
+	// Installed over itself by an operation of slxbps: recorded.
+	f := &fake{}
+	run := func(tool string, args []string, w io.Writer) int {
+		if tool == "xbps-install" {
+			rebuildInPlace(t, r, "rebuilt\n")
+		}
+		return f.run(tool, args, w)
+	}
+	var out, errb bytes.Buffer
+	if rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}, []string{"-r", r, "-y", "install", "-f", "p"}); rv != 0 {
+		t.Fatalf("status %d: %s", rv, errb.String())
+	}
+	list, _, _ := slx(t, &fake{}, "-r", r, "history")
+	since, _, _ := slx(t, &fake{}, "-r", r, "history", "--since", "1")
+	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "history", "2"))
+	if !strings.Contains(list, "install    +0 ~1 -0") || !strings.Contains(since, "  rebuilt    p-1.0_1\n") ||
+		!strings.Contains(got, `"rebuilt":[{"name":"p","new":"p-1.0_1","old":"p-1.0_1"}]`) {
+		t.Fatalf("the record:\n%s\n%s\n%s", list, since, got)
+	}
+
+	// Going back: the kept file is the build of operation 1, and is
+	// taken though the repositories have the version (as the stand-in
+	// says of every version), without their being asked.
+	tl := &tools{}
+	dry, stderr, rv := slx2(t, tl, "-r", r, "-n", "history", "--undo")
+	if rv != 0 || !strings.Contains(dry, "0 from the cache, 0 from the repositories, 1 from the package files slxbps kept.") {
+		t.Fatalf("status %d: %q %q", rv, dry, stderr)
+	}
+	if st, _, _ := slx(t, &fake{}, "-r", r, "status"); !strings.Contains(st, "Undo:          back to operation 1; every version it needs is at hand\n") {
+		t.Fatalf("status:\n%s", st)
+	}
+	// The build installed now repacked too: it takes the plain name,
+	// the first build makes room and is still what going back takes,
+	// under the plain name in the repository made for xbps-install.
+	slx(t, &fake{}, "-r", r, "repack", "p")
+	ents, _ := os.ReadDir(filepath.Dir(kept))
+	aside := ""
+	for _, de := range ents {
+		if strings.Contains(de.Name(), ".build-") {
+			aside = filepath.Join(filepath.Dir(kept), de.Name())
+		}
+	}
+	now, _ := os.ReadFile(kept)
+	was, _ := os.ReadFile(aside)
+	if len(ents) != 2 || string(now) == string(first) || string(was) != string(first) {
+		t.Fatalf("kept files: %v", ents)
+	}
+	tl = &tools{}
+	if _, stderr, rv := slx2(t, tl, "-r", r, "-y", "--no-history", "history", "--undo"); rv != 0 || len(tl.calls) != 3 ||
+		!strings.HasPrefix(tl.calls[0], "xbps-rindex -a -- /tmp/slxbps-repo-") || !strings.HasSuffix(tl.calls[0], "/p-1.0_1.noarch.xbps") {
+		t.Fatalf("status %d, ran %q: %q", rv, tl.calls, stderr)
+	}
+	// "delete-cache" knows both for files of a recorded version.
+	if out, _, _ := slx(t, &fake{}, "-r", r, "delete-cache"); strings.Contains(out, "kept for going back") || !exists(aside) {
+		t.Fatalf("delete-cache: %q", out)
+	}
+	// Without it, the kept file of the build that is installed now
+	// is not the version of operation 1: the repositories are asked,
+	// and may have it.
+	os.Remove(aside)
+	dry, _, rv = slx2(t, &tools{}, "-r", r, "-n", "history", "--undo")
+	if rv != 0 || !strings.Contains(dry, "0 from the cache, 1 from the repositories.") {
+		t.Fatalf("other build kept: status %d: %q", rv, dry)
+	}
+	// Nowhere: said, and nothing is changed.
+	f = &fake{}
+	_, stderr, rv = slx(t, f, "-r", r, "-y", "history", "--undo")
+	if rv != exitFailure || !strings.Contains(stderr, "neither in the repositories nor in the cache") || len(f.calls) != 1 || !strings.HasPrefix(f.calls[0], "xbps-query ") {
+		t.Fatalf("status %d, ran %q: %q", rv, f.calls, stderr)
+	}
+	if st, _, _ := slx(t, &fake{}, "-r", r, "status"); !strings.Contains(st, "Undo:          not as things are: 1 of the 1 version operation 1 had is nowhere") {
+		t.Fatalf("status:\n%s", st)
+	}
+	// The other build in the cache is not it either, signed or not.
+	os.MkdirAll(filepath.Join(r, "var/cache/xbps"), 0o755)
+	os.WriteFile(filepath.Join(r, "var/cache/xbps/p-1.0_1.noarch.xbps"), now, 0o644)
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "-y", "history", "--undo", "--unverified"); rv != exitFailure || !strings.Contains(stderr, "neither in the repositories nor in the cache") {
+		t.Fatalf("other build cached: status %d, ran %q: %q", rv, f.calls, stderr)
+	}
+	// The build of operation 1 there is, with --unverified.
+	os.WriteFile(filepath.Join(r, "var/cache/xbps/p-1.0_1.noarch.xbps"), first, 0o644)
+	tl = &tools{}
+	if dry, _, rv := slx(t, &fake{}, "-r", r, "-n", "history", "--undo", "--unverified"); rv != 0 || !strings.Contains(dry, "1 from the cache, 0 from the repositories.") {
+		t.Fatalf("the build cached: status %d: %q", rv, dry)
+	}
+	os.Remove(filepath.Join(r, "var/cache/xbps/p-1.0_1.noarch.xbps"))
+	// An entry from before builds were recorded tells none apart.
+	rebuildInPlace(t, r, "program\n")
+	hist := filepath.Join(r, "var/db/slxbps/history/00000001.plist")
+	data, _ := os.ReadFile(hist)
+	i := strings.Index(string(data), "<key>metafile-sha256</key>")
+	j := strings.Index(string(data)[i:], "</string>")
+	if i < 0 || j < 0 {
+		t.Fatal("the entry has no build")
+	}
+	os.WriteFile(hist, []byte(string(data)[:i]+string(data)[i+j+len("</string>"):]), 0o644)
+	rebuildInPlace(t, r, "rebuilt\n")
+	if since, _, rv := slx(t, &fake{}, "-r", r, "history", "--since", "1"); rv != 0 || since != "The packages are as they were after operation 1.\n" {
+		t.Fatalf("an old entry: %q", since)
+	}
+}
+
+// slx2 is slx over the stand-in whose repositories have every version.
+func slx2(t *testing.T, f *tools, args ...string) (stdout, stderr string, rv int) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	rv = dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f.run}, args)
+	return out.String(), errb.String(), rv
 }

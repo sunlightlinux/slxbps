@@ -195,7 +195,7 @@ func cleanKept(e *env, h *xbps.Handle, recorded map[string]bool) int {
 	removed, status := 0, exitOK
 	var freed int64
 	for _, de := range ents {
-		pkgver, _, ok := cachedName(de.Name())
+		pkgver, _, ok := keptName(de.Name())
 		fi, err := de.Info()
 		if !ok || err != nil || !fi.Mode().IsRegular() || recorded[pkgver] {
 			continue

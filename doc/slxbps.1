@@ -754,7 +754,13 @@ Modes and owners are not recorded by XBPS and are taken as they are.
 Nothing is made where that build is there already: a kept file of it, or
 the file that was installed, in the cache with a signature by a repository
 key you trust.
-A kept file of the same version and another build is replaced.
+A kept file of the same version and another build makes room and stays,
+as
+.Pa pkgver.arch.build-HEX.xbps :
+the history records the build of each package, shows a version built again
+and installed over itself as
+.Ql rebuilt ,
+and goes back to the build it had.
 The files are not signed and are readable by root only.
 .It Cm help , Cm \&? Op Ar COMMAND
 Without an argument, list the commands.

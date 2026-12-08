@@ -372,3 +372,44 @@ func TestKeepFilesChecksTheCopy(t *testing.T) {
 		t.Fatalf("status %d, ran %q, stderr %q", rv, f.calls, stderr)
 	}
 }
+
+// A file kept of another build of the version that a package file
+// brings makes room for the copy and stays, under its build's name.
+func TestInstalledFileSetsAsideOtherBuild(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	// A package with a list of files, to stand for the other build.
+	rp := installedPkg(t, nil)
+	slx(t, &fake{}, "-r", rp, "repack", "p")
+	other, err := os.ReadFile(filepath.Join(rp, "var/db/slxbps/files/p-1.0_1.noarch.xbps"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := root(t, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	dir := filepath.Join(r, "var/db/slxbps/files")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "a-1.1_1.x86_64.xbps"), other, 0o600)
+	a := binpkg(t, filepath.Join(t.TempDir(), "x.xbps"), "a-1.1_1", "x86_64")
+	orig, _ := os.ReadFile(a)
+	f := &tools{}
+	run := func(tool string, args []string, out io.Writer) int {
+		if tool == "xbps-install" {
+			installedFrom(t, r, args, []string{"a-1.1_1"}, "a-1.1_1")
+		}
+		return f.run(tool, args, out)
+	}
+	var out, errb strings.Builder
+	if rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}, []string{"-r", r, "-y", "install", a}); rv != 0 {
+		t.Fatalf("status %d: %s", rv, errb.String())
+	}
+	aside, _ := filepath.Glob(filepath.Join(dir, "a-1.1_1.x86_64.build-*.xbps"))
+	if len(aside) != 1 {
+		t.Fatalf("set aside: %q", aside)
+	}
+	was, _ := os.ReadFile(aside[0])
+	now, _ := os.ReadFile(filepath.Join(dir, "a-1.1_1.x86_64.xbps"))
+	if !bytes.Equal(was, other) || !bytes.Equal(now, orig) {
+		t.Fatal("the files are not the two builds")
+	}
+}

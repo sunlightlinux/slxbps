@@ -86,6 +86,13 @@ All notable changes to slxbps are documented here. Format follows
   `FuzzRepoConf` and `FuzzHistoryEntry`.
 - `slxbps check --conf-files` lists the configuration files that were
   changed since their package installed them, or are missing.
+- The history records the build of each package, the hash XBPS keeps
+  of its list of files. A version built again and installed over
+  itself is recorded as a change (`rebuilt`, also in the JSON), and
+  `history --undo` and `--takeback` go back to the build that was
+  there: a cached or kept file of another build is not taken for it,
+  and the kept files hold more than one build of a version. Entries
+  written before this tell no builds apart.
 - `slxbps status` says whether the last change can be undone: where
   `history --undo` would go and how many of the versions it needs are
   nowhere to be had (`history.undo` in the JSON).

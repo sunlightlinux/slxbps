@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -108,13 +107,15 @@ func repackBefore(e *env, tool string, args []string) int {
 		// A line is "pkgver action ...": the version that will be
 		// there, or the one removed. Whatever the action is called
 		// (a forced downgrade is a "reinstall"), the installed
-		// version goes when it is removed or is another one.
+		// version goes when it is removed or is another one; and a
+		// reinstallation of the version itself may bring another
+		// build of it.
 		name, ok := xbps.PkgName(f[0])
 		if !ok {
 			continue
 		}
 		d := h.PkgdbGetPkg(name)
-		if d == nil || (f[1] != "remove" && d.Str("pkgver") == f[0]) {
+		if d == nil || (f[1] != "remove" && f[1] != "reinstall" && d.Str("pkgver") == f[0]) {
 			continue
 		}
 		switch file, made, err := repack(h, name); {
@@ -194,15 +195,12 @@ func repack(h *xbps.Handle, pkg string) (file string, made bool, err error) {
 		xbps.FileSHA256Check(cached, unpacked) == 0 && signedByTrustedKey(h, cached) {
 		return cached, false, nil
 	}
-	if kept := keptPackage(h, pkgver); kept != "" {
-		if unpacked != "" && xbps.FileSHA256Check(kept, unpacked) == 0 {
-			return kept, false, nil
-		}
-		if has, err := xbps.ArchiveFetchPlist(kept, "/files.plist"); err == nil &&
-			bytes.Equal(plist.Externalize(has), plist.Externalize(filesd)) {
-			return kept, false, nil
-		}
-		// Another build under this name: the one made now replaces it.
+	if kept := keptPackage(h, pkgver, ""); kept != "" && unpacked != "" && xbps.FileSHA256Check(kept, unpacked) == 0 {
+		return kept, false, nil
+	}
+	sum := sha256.Sum256(plist.Externalize(filesd))
+	if kept := keptPackage(h, pkgver, hex.EncodeToString(sum[:])); kept != "" {
+		return kept, false, nil
 	}
 
 	props := d.Copy()
@@ -245,7 +243,9 @@ func repack(h *xbps.Handle, pkg string) (file string, made bool, err error) {
 	if err != nil || back.Str("pkgver") != pkgver || back.Str("architecture") != arch {
 		return "", false, errors.New("the file made cannot be read back as that package")
 	}
+	// A file of another build under this name makes room and stays.
 	file = filepath.Join(dir, pkgver+"."+arch+".xbps")
+	setAside(file)
 	if err := os.Rename(tmp, file); err != nil {
 		return "", false, err
 	}

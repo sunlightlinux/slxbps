@@ -42,6 +42,27 @@ type Pkg struct {
 	Auto     bool // installed as a dependency
 	Hold     bool
 	Repolock bool
+	// Build tells one build of a version from another: the hash the
+	// package database keeps of the package's list of files, which
+	// has the hash of every file. Empty when it is not known: for a
+	// package without files, and in entries written before it was
+	// recorded.
+	Build string
+}
+
+// SameBuild reports whether p and q, of one version, are one build as
+// far as is known: an unknown build is not told from any.
+func (p Pkg) SameBuild(q Pkg) bool {
+	return p.Build == "" || q.Build == "" || p.Build == q.Build
+}
+
+// same reports whether nothing recorded of p differs from q.
+func (p Pkg) same(q Pkg) bool {
+	if !p.SameBuild(q) {
+		return false
+	}
+	p.Build, q.Build = "", ""
+	return p == q
 }
 
 // State is the set of packages of a root directory, by name.
@@ -58,13 +79,13 @@ func (s State) Names() []string {
 }
 
 // Equal reports whether two states have the same packages with the
-// same versions, states and marks.
+// same versions, builds as far as they are known, states and marks.
 func (s State) Equal(o State) bool {
 	if len(s) != len(o) {
 		return false
 	}
 	for n, p := range s {
-		if q, ok := o[n]; !ok || p != q {
+		if q, ok := o[n]; !ok || !p.same(q) {
 			return false
 		}
 	}
@@ -89,6 +110,7 @@ func FromPkgdb(db *plist.Dict) State {
 		p.Auto, _ = d.GetBool("automatic-install")
 		p.Hold, _ = d.GetBool("hold")
 		p.Repolock, _ = d.GetBool("repolock")
+		p.Build = d.Str("metafile-sha256")
 		// What Load asks of an entry is asked here, so that nothing is
 		// written that cannot be read back: a package is under its name.
 		if n, ok := xbps.PkgName(p.Pkgver); !ok || n != name {
@@ -139,6 +161,9 @@ func (e *Entry) dict() *plist.Dict {
 		if p.Repolock {
 			pd.SetBool("repolock", true)
 		}
+		if p.Build != "" {
+			pd.SetString("metafile-sha256", p.Build)
+		}
 		pkgs.Set(name, pd)
 	}
 	d.Set("packages", pkgs)
@@ -179,6 +204,7 @@ func entryFromDict(d *plist.Dict) (*Entry, error) {
 		p.Auto, _ = pd.GetBool("automatic-install")
 		p.Hold, _ = pd.GetBool("hold")
 		p.Repolock, _ = pd.GetBool("repolock")
+		p.Build = pd.Str("metafile-sha256")
 		// The name is used in commands and file names later: it has
 		// to be the name of its pkgver.
 		if n, ok := xbps.PkgName(p.Pkgver); !ok || n != name {
@@ -341,14 +367,17 @@ type Changes struct {
 	Removed    []Change
 	Upgraded   []Change
 	Downgraded []Change
-	// Marked are packages whose version stayed and whose state or
-	// marks (automatic, hold, repolock) changed.
+	// Rebuilt are packages whose version stayed and whose build is
+	// another: the version was built again and installed over itself.
+	Rebuilt []Change
+	// Marked are packages whose version and build stayed and whose
+	// state or marks (automatic, hold, repolock) changed.
 	Marked []Change
 }
 
 // Empty reports whether nothing changed.
 func (c *Changes) Empty() bool {
-	return len(c.Installed)+len(c.Removed)+len(c.Upgraded)+len(c.Downgraded)+len(c.Marked) == 0
+	return len(c.Installed)+len(c.Removed)+len(c.Upgraded)+len(c.Downgraded)+len(c.Rebuilt)+len(c.Marked) == 0
 }
 
 // Diff compares two states.
@@ -369,7 +398,9 @@ func Diff(old, new State) *Changes {
 			} else {
 				c.Upgraded = append(c.Upgraded, ch)
 			}
-		case o != n:
+		case !o.SameBuild(n):
+			c.Rebuilt = append(c.Rebuilt, Change{Name: name, Old: o.Pkgver, New: n.Pkgver})
+		case !o.same(n):
 			c.Marked = append(c.Marked, Change{Name: name, Old: o.Pkgver, New: n.Pkgver})
 		}
 	}
@@ -384,8 +415,12 @@ func Diff(old, new State) *Changes {
 // Plan is what has to be done to get from one state to another.
 type Plan struct {
 	// Install are the pkgvers to install, as they are in the target:
-	// packages that are missing and packages at another version.
+	// packages that are missing, at another version, or of another
+	// build of the version.
 	Install []string
+	// Builds has, for a pkgver of Install, the build the target has
+	// of it, where that is known.
+	Builds map[string]string
 	// Remove are the names of packages the target does not have.
 	Remove []string
 	// Modes are xbps-pkgdb -m modes to set afterwards, with the
@@ -410,7 +445,7 @@ func (p *Plan) Empty() bool {
 // are those that differ now; installing changes some, so the caller
 // makes a second plan after it has installed and removed.
 func MakePlan(cur, target State) *Plan {
-	p := &Plan{Modes: map[string][]string{}}
+	p := &Plan{Modes: map[string][]string{}, Builds: map[string]string{}}
 	want := State{}
 	for name, t := range target {
 		if t.State != "half-removed" {
@@ -421,8 +456,11 @@ func MakePlan(cur, target State) *Plan {
 	for _, name := range target.Names() {
 		t := target[name]
 		c, have := cur[name]
-		if !have || c.Pkgver != t.Pkgver {
+		if !have || c.Pkgver != t.Pkgver || !c.SameBuild(t) {
 			p.Install = append(p.Install, t.Pkgver)
+			if t.Build != "" {
+				p.Builds[t.Pkgver] = t.Build
+			}
 		}
 		mode := func(now, want bool, on, off string) {
 			if now == want {
