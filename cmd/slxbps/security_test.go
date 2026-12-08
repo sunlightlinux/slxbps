@@ -131,3 +131,30 @@ func TestCacheRepositoryCopies(t *testing.T) {
 		t.Errorf("--unverified: %v", err)
 	}
 }
+
+// As root, a tool of SLXBPS_TOOLS that another user may replace is
+// not run.
+func TestToolsForRoot(t *testing.T) {
+	old := asRoot
+	asRoot = func() bool { return true }
+	t.Cleanup(func() { asRoot = old })
+	if fi, err := os.Stat("/usr/bin/env"); err != nil || fi.Mode().Perm()&0o022 != 0 {
+		t.Skip("no /usr/bin/env of root's")
+	}
+	t.Setenv("SLXBPS_TOOLS", "/usr/bin")
+	if p, err := toolPath("env"); err != nil || p != "/usr/bin/env" {
+		t.Errorf("/usr/bin: %q, %v", p, err)
+	}
+	mine := t.TempDir()
+	os.WriteFile(filepath.Join(mine, "xbps-query"), []byte("#!/bin/sh\n"), 0o755)
+	t.Setenv("SLXBPS_TOOLS", mine)
+	if os.Geteuid() != 0 {
+		if _, err := toolPath("xbps-query"); err == nil || !strings.Contains(err.Error(), "may be changed by another user than root: not run as root") {
+			t.Errorf("a user's directory: %v", err)
+		}
+	}
+	asRoot = func() bool { return false }
+	if p, err := toolPath("xbps-query"); err != nil || p != filepath.Join(mine, "xbps-query") {
+		t.Errorf("as a user: %q, %v", p, err)
+	}
+}

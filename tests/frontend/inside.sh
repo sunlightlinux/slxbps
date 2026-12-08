@@ -7,8 +7,15 @@
 # Columns are as wide as their longest value, a directory name or a
 # date among them, so runs of blanks count as two.
 set -u
-export PATH=/slx:/usr/bin:/bin
-tools=${SLXBPS_TOOLS:-/slx}
+# As root, slxbps runs a tool of SLXBPS_TOOLS only when no other user
+# may replace it; the tools mounted from the host are the host user's.
+# Root's copies of them are what it runs.
+mkdir -p /opt/slx && cp /slx/* /opt/slx/ && chown -R 0:0 /opt/slx && chmod 755 /opt/slx
+if [ "${SLXBPS_TOOLS:-/slx}" = /slx ]; then
+    export SLXBPS_TOOLS=/opt/slx
+fi
+export PATH=/opt/slx:/usr/bin:/bin
+tools=$SLXBPS_TOOLS
 fails=0
 steps=0
 O=/tmp/out

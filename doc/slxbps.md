@@ -16,7 +16,8 @@ It does two kinds of things:
   with examples (the manual page has them all, under EXAMPLES).
   The tools are looked for in `$SLXBPS_TOOLS`, then beside the `slxbps`
   binary, then in `PATH`; the C ones serve as well as the Go ones, and
-  the suite runs over both.
+  the suite runs over both. As root, a directory of `$SLXBPS_TOOLS`
+  that another user may change is refused.
 - **It does what XBPS has no tool for**: a record of the operations
   with a way back to an earlier state, repositories managed by name,
   package files installed directly, the reason a package is there,

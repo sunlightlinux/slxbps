@@ -1337,6 +1337,12 @@ Without it they are looked for beside the
 .Nm
 binary, then in
 .Ev PATH .
+As root, a tool there is run only when it and every directory above it
+may be changed by root alone
+.Po
+.Ql sudo -E
+keeps a user's environment
+.Pc .
 .It Ev NO_COLOR
 With any value, no colours on the terminal, as with
 .Fl -no-color .

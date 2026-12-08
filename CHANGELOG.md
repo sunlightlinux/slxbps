@@ -22,6 +22,10 @@ All notable changes to slxbps are documented here. Format follows
   is made readable by its owner alone (0600).
 - A FIFO in place of `/etc/slxbps.conf` is refused instead of waited
   on.
+- As root, a tool in `SLXBPS_TOOLS` is run only when it and every
+  directory above it may be changed by root alone: `sudo -E` keeps a
+  user's environment, and the variable would have root run what that
+  user put there.
 - `history --takeback`/`--undo` and `check --reinstall` install from
   copies of the cached files, made in slxbps's own directory, whose
   signatures are checked again, instead of links to the cache: a file

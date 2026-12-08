@@ -21,7 +21,16 @@ import (
 // with.
 func toolPath(tool string) (string, error) {
 	if dir := os.Getenv("SLXBPS_TOOLS"); dir != "" {
-		return filepath.Join(dir, tool), nil
+		p := filepath.Join(dir, tool)
+		// Root runs what the variable names, and "sudo -E" keeps a
+		// user's environment: a tool another user may replace is not
+		// run as root.
+		if asRoot() {
+			if err := rootsAlone(p); err != nil {
+				return "", fmt.Errorf("SLXBPS_TOOLS: %v: not run as root", err)
+			}
+		}
+		return p, nil
 	}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -33,6 +42,30 @@ func toolPath(tool string) (string, error) {
 		}
 	}
 	return exec.LookPath(tool)
+}
+
+// rootsAlone says whether path, and every directory above it, may be
+// changed by root alone: owned by root, and writable by nobody else
+// but in a directory with the sticky bit (/tmp), where others cannot
+// replace what root has.
+func rootsAlone(path string) error {
+	for p := filepath.Clean(path); ; p = filepath.Dir(p) {
+		fi, err := os.Stat(p)
+		if err != nil {
+			return err
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok {
+			return fmt.Errorf("%s: cannot tell its owner", p)
+		}
+		sticky := fi.IsDir() && fi.Mode()&os.ModeSticky != 0
+		if st.Uid != 0 || (fi.Mode().Perm()&0o022 != 0 && !sticky) {
+			return fmt.Errorf("%s may be changed by another user than root", p)
+		}
+		if p == "/" {
+			return nil
+		}
+	}
 }
 
 // both, as the output of a tool, takes its standard error too: for a
