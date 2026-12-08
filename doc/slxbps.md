@@ -336,7 +336,9 @@ A package is repacked only when it is provably the one installed:
 the list of its files must have the hash the package database
 recorded of it, and each file is hashed as it is written and must be
 what that list says (files the package declares mutable are taken as
-they are; links must still be links). A package with a changed or
+they are); a link must lead where the list says, by the comparison
+`xbps-pkgdb` makes. Modes and owners are in no list, XBPS not
+recording them, and are taken as they are. A package with a changed or
 missing file is refused, a changed configuration file included: the
 original is gone, and a package made of the changed file would hand
 it to XBPS as the packaged one, which a later upgrade would then
@@ -344,6 +346,15 @@ overwrite without asking. The properties are those of the package
 database without what the installation added; an index made of a
 repacked file says what the repository's said, but for the hash and
 size of the file. It is not signed, and is readable by root only.
+
+A version can be built twice, and a local build installed over the
+distribution's of the same name. What is there already counts only
+when it is this build: the cached package must be the file that was
+unpacked, by the hash the package database has of it, and a kept
+file that, or one with the same list of files; a kept file of another
+build is replaced. The record itself knows versions by name, not by
+build: where the cache has a signed package of a version and a kept
+file exists too, going back takes the signed one.
 
 If one version cannot be had, slxbps says which and changes nothing.
 `-n` shows the plan and where each version would come from. All the

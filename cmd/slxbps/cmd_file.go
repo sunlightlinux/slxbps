@@ -73,9 +73,16 @@ func keepFiles(e *env, files [][2]string) ([]keptFile, bool) {
 // under their temporary names. Only the holder of the lock makes
 // such copies, and the caller holds it: none is in use.
 func clearStaleCopies(dir string) {
+	clearStale(dir, ".new-")
+	clearStale(dir, repackPrefix)
+}
+
+// clearStale removes the regular files of dir whose names begin with
+// prefix.
+func clearStale(dir, prefix string) {
 	ents, _ := os.ReadDir(dir)
 	for _, de := range ents {
-		if strings.HasPrefix(de.Name(), ".new-") && de.Type().IsRegular() {
+		if strings.HasPrefix(de.Name(), prefix) && de.Type().IsRegular() {
 			os.Remove(filepath.Join(dir, de.Name()))
 		}
 	}

@@ -94,7 +94,9 @@ All notable changes to slxbps are documented here. Format follows
   version the operation replaces or removes. Going back no longer depends on
   the old version being in the cache. A package is repacked only
   when its files are the ones installed, by the hashes of the
-  package database; one with changed files is refused.
+  package database, and its links lead where the package had them;
+  one with changed files is refused. A file of the same version and
+  another build does not count as being there already.
 - Options of eopkg that had no counterpart: `slxbps upgrade
   --exclude PACKAGE` (on hold for the run, released after it, or by
   the next operation when the run was killed),

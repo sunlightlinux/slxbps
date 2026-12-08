@@ -747,11 +747,14 @@ and
 look when neither a repository nor the cache has that version any more.
 A package is made only when it is the one that was installed: every file
 must have the contents the package database has recorded, files the package
-calls mutable excepted.
+calls mutable excepted, and every link lead where the package had it.
 One with a missing or changed file, a changed configuration file among
 them, is refused.
-Nothing is made where a kept file, or a cached package signed by a
-repository key you trust, is there already.
+Modes and owners are not recorded by XBPS and are taken as they are.
+Nothing is made where that build is there already: a kept file of it, or
+the file that was installed, in the cache with a signature by a repository
+key you trust.
+A kept file of the same version and another build is replaced.
 The files are not signed and are readable by root only.
 .It Cm help , Cm \&? Op Ar COMMAND
 Without an argument, list the commands.

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -50,7 +51,7 @@ func installedPkg(t *testing.T, change func(filesd, pkgd *plist.Dict)) string {
 	conf.Add(entry("/etc/p.conf", "a=1\n"))
 	l := plist.NewDict()
 	l.SetString("file", "/usr/bin/q")
-	l.SetString("target", "p")
+	l.SetString("target", "/usr/bin/p")
 	links.Add(l)
 	filesd.Set("files", files)
 	filesd.Set("conf_files", conf)
@@ -150,6 +151,14 @@ func TestRepackRefuses(t *testing.T) {
 			f.WriteString("\n")
 			f.Close()
 		}, "its list of files is not the one that was installed"},
+		{"a link that leads elsewhere", nil, func(r string) {
+			os.Remove(filepath.Join(r, "usr/bin/q"))
+			os.Symlink("/etc/shadow", filepath.Join(r, "usr/bin/q"))
+		}, "/usr/bin/q: the link does not lead where the package had it (/usr/bin/p)"},
+		{"a pipe in the place of a file", nil, func(r string) {
+			os.Remove(filepath.Join(r, "usr/bin/p"))
+			syscall.Mkfifo(filepath.Join(r, "usr/bin/p"), 0o644)
+		}, "/usr/bin/p: is no longer a regular file"},
 		{"a path that leaves the root", func(filesd, _ *plist.Dict) {
 			d := plist.NewDict()
 			d.SetString("file", "/usr/../../etc/passwd")
@@ -289,6 +298,94 @@ func TestCheckConfFiles(t *testing.T) {
 		f := &fake{}
 		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...); rv != c.rv || !strings.Contains(stderr, c.msg) || len(f.calls) != 0 {
 			t.Errorf("%s: status %d, ran %q: %q", c.line, rv, f.calls, stderr)
+		}
+	}
+}
+
+// A file that is there is "there already" only when it is this
+// build: the file that was unpacked, or one with this list of files.
+// Another build of the version is replaced. What an interrupted
+// repack left is cleared, and nothing else.
+func TestRepackSameVersionOtherBuild(t *testing.T) {
+	r := installedPkg(t, nil)
+	dir := filepath.Join(r, "var/db/slxbps/files")
+	file := filepath.Join(dir, "p-1.0_1.noarch.xbps")
+	// The package named by its version: the name is the database's.
+	if out, stderr, rv := slx(t, &fake{}, "-r", r, "repack", "p-1.0_1"); rv != 0 || !exists(file) {
+		t.Fatalf("status %d: %q %q", rv, out, stderr)
+	}
+	if props, err := xbps.ArchiveFetchPlist(file, "/props.plist"); err != nil || props.Str("pkgname") != "p" {
+		t.Fatalf("pkgname %q, %v", props.Str("pkgname"), err)
+	}
+	first, _ := os.ReadFile(file)
+
+	// The version built again with another file, installed over it.
+	r2 := installedPkg(t, func(filesd, _ *plist.Dict) {
+		d := plist.NewDict()
+		d.SetString("file", "/usr/bin/p")
+		d.SetString("sha256", sum([]byte("rebuilt\n")))
+		files := plist.NewArray()
+		files.Add(d)
+		filesd.Set("files", files)
+	})
+	os.WriteFile(filepath.Join(r2, "usr/bin/p"), []byte("rebuilt\n"), 0o644)
+	dir2 := filepath.Join(r2, "var/db/slxbps/files")
+	file2 := filepath.Join(dir2, "p-1.0_1.noarch.xbps")
+	os.MkdirAll(dir2, 0o755)
+	os.WriteFile(file2, first, 0o600)
+	os.WriteFile(filepath.Join(dir2, ".repack-123"), []byte("left behind"), 0o600)
+	os.WriteFile(filepath.Join(dir2, ".new-123"), []byte("a copy being installed"), 0o600)
+	out, stderr, rv := slx(t, &fake{}, "-r", r2, "repack", "p")
+	now, _ := os.ReadFile(file2)
+	if rv != 0 || out != "p: made "+file2+"\n" || string(now) == string(first) {
+		t.Fatalf("another build: status %d: %q %q", rv, out, stderr)
+	}
+	if exists(filepath.Join(dir2, ".repack-123")) || !exists(filepath.Join(dir2, ".new-123")) {
+		t.Fatal("what was cleared is not what a repack left")
+	}
+
+	// The very file that was unpacked, whatever is in it.
+	r3 := installedPkg(t, func(_, pkgd *plist.Dict) { pkgd.SetString("filename-sha256", sum([]byte("the package"))) })
+	file3 := filepath.Join(r3, "var/db/slxbps/files/p-1.0_1.noarch.xbps")
+	os.MkdirAll(filepath.Dir(file3), 0o755)
+	os.WriteFile(file3, []byte("the package"), 0o600)
+	if out, _, rv := slx(t, &fake{}, "-r", r3, "repack", "p"); rv != 0 || out != "p: "+file3+" is there already\n" {
+		t.Fatalf("the file unpacked: status %d: %q", rv, out)
+	}
+	// In the cache with no signature that counts, it is no way back.
+	r4 := installedPkg(t, func(_, pkgd *plist.Dict) { pkgd.SetString("filename-sha256", sum([]byte("the package"))) })
+	os.MkdirAll(filepath.Join(r4, "var/cache/xbps"), 0o755)
+	os.WriteFile(filepath.Join(r4, "var/cache/xbps/p-1.0_1.noarch.xbps"), []byte("the package"), 0o644)
+	if out, _, rv := slx(t, &fake{}, "-r", r4, "repack", "p"); rv != 0 || !strings.Contains(out, "p: made ") {
+		t.Fatalf("unsigned cache: status %d: %q", rv, out)
+	}
+}
+
+// What the dry run calls the action does not matter: a version that
+// is installed and will not be afterwards is repacked. A forced
+// downgrade is a "reinstall" there.
+func TestRepackBeforeReadsVersions(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	for _, c := range []struct {
+		line string
+		kept bool
+	}{
+		{"p-0.9_1 reinstall noarch /repo 1 1", true},
+		{"p-1.0_1 reinstall noarch /repo 1 1", false},
+		{"p-1.0_1 configure noarch /repo 1 1", false},
+		{"p-1.0_1 hold noarch /repo 1 1", false},
+		{"p-1.0_1 remove noarch /repo 1 1", true},
+		{"p-2.0_1 update noarch /repo 1 1", true},
+		{"other-2.0_1 update noarch /repo 1 1", false},
+	} {
+		r := installedPkg(t, nil)
+		f := &fake{answers: map[string]answer{"xbps-install -n -r " + r + " -y -f -- p": {out: c.line + "\n"}}}
+		slx(t, f, "-r", r, "-y", "install", "-f", "--repack", "p")
+		if got := exists(filepath.Join(r, "var/db/slxbps/files/p-1.0_1.noarch.xbps")); got != c.kept || len(f.calls) != 2 {
+			t.Errorf("%s: kept %v, ran %q", c.line, got, f.calls)
 		}
 	}
 }

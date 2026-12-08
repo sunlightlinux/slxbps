@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -29,11 +30,12 @@ func init() {
 			"operation is about to replace or remove.\n" +
 			"\n" +
 			"A package is made only when it is the one that was installed: every file\n" +
-			"must have the contents the package database has recorded. One with a\n" +
-			"missing or changed file, a changed configuration file among them, is\n" +
-			"refused: the original is gone, and a package made of the change would\n" +
-			"pass it for the original. Nothing is made where a kept file, or a cached\n" +
-			"package signed by a repository key you trust, is there already.\n" +
+			"must have the contents the package database has recorded, and every link\n" +
+			"lead where the package had it. One with a missing or changed file, a\n" +
+			"changed configuration file among them, is refused: the original is gone,\n" +
+			"and a package made of the change would pass it for the original. Nothing\n" +
+			"is made where that build is there already: a kept file of it, or the\n" +
+			"file that was installed, in the cache with a signature that counts.\n" +
 			"\n" +
 			"The files are not signed; they are readable by root only, and taken on\n" +
 			"the word of the package database they were made from.",
@@ -48,6 +50,9 @@ func runRepack(e *env, names []string) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
+	// Before the database is read: what is repacked is what is
+	// installed once no other slxbps is at work.
+	defer e.lock(h.Rootdir)()
 	if rv := h.PkgdbInit(); rv != 0 {
 		e.errorf("cannot read the package database: %s", xbps.Strerror(rv))
 		return exitFailure
@@ -58,7 +63,6 @@ func runRepack(e *env, names []string) int {
 			return int(syscall.ENOENT)
 		}
 	}
-	defer e.lock(h.Rootdir)()
 	rv := exitOK
 	for _, n := range names {
 		file, made, err := repack(h, n)
@@ -101,13 +105,16 @@ func repackBefore(e *env, tool string, args []string) int {
 		if len(f) < 4 {
 			continue
 		}
-		switch f[1] {
-		case "update", "downgrade", "remove":
-		default:
+		// A line is "pkgver action ...": the version that will be
+		// there, or the one removed. Whatever the action is called
+		// (a forced downgrade is a "reinstall"), the installed
+		// version goes when it is removed or is another one.
+		name, ok := xbps.PkgName(f[0])
+		if !ok {
 			continue
 		}
-		name, ok := xbps.PkgName(f[0])
-		if !ok || h.PkgdbGetPkg(name) == nil {
+		d := h.PkgdbGetPkg(name)
+		if d == nil || (f[1] != "remove" && d.Str("pkgver") == f[0]) {
 			continue
 		}
 		switch file, made, err := repack(h, name); {
@@ -120,6 +127,9 @@ func repackBefore(e *env, tool string, args []string) int {
 	return exitOK
 }
 
+// repackPrefix begins the name of a package file being made.
+const repackPrefix = ".repack-"
+
 // pkgdbOnly are the keys an entry of the package database has that
 // the package's own properties do not: what the repository index adds
 // (the file's hash and size), what the installation adds, the scripts,
@@ -130,28 +140,24 @@ var pkgdbOnly = []string{
 	"repolock", "repository", "state",
 }
 
-// repack makes the package file of the installed package name, in the
+// repack makes the package file of the installed package pkg, a name
+// or what else the package database finds a package by, in the
 // directory of kept files, and returns its path. made is false when
 // a file to go back with was there already; that one is returned.
-func repack(h *xbps.Handle, name string) (file string, made bool, err error) {
-	d := h.PkgdbGetPkg(name)
+func repack(h *xbps.Handle, pkg string) (file string, made bool, err error) {
+	d := h.PkgdbGetPkg(pkg)
 	if d == nil {
 		return "", false, errors.New("not installed")
 	}
 	pkgver, arch := d.Str("pkgver"), d.Str("architecture")
 	version, ok := xbps.PkgVersion(pkgver)
-	if pkgname, ok2 := xbps.PkgName(pkgver); !ok || !ok2 || !plainName(pkgname) ||
+	name, ok2 := xbps.PkgName(pkgver)
+	if !ok || !ok2 || !plainName(name) ||
 		strings.ContainsAny(pkgver, "/\x00") || (arch != h.Arch() && arch != "noarch") {
 		return "", false, fmt.Errorf("the package database has it as %q for %q", pkgver, arch)
 	}
 	if state, _ := d.GetString("state"); state != "installed" {
 		return "", false, fmt.Errorf("it is not fully installed (%s)", state)
-	}
-	if kept := keptPackage(h, pkgver); kept != "" {
-		return kept, false, nil
-	}
-	if cached := cachedPackage(h, pkgver); cached != "" && signedByTrustedKey(h, cached) {
-		return cached, false, nil
 	}
 
 	// The list of files as it was unpacked: the database has its hash.
@@ -178,6 +184,27 @@ func repack(h *xbps.Handle, name string) (file string, made bool, err error) {
 		rawFiles = plist.Externalize(filesd)
 	}
 
+	// A file that is there serves only if it is this build: a version
+	// may have been built again and installed over itself. The signed
+	// package of the cache must be the very file that was unpacked;
+	// a kept one that, or one with this list of files, as an earlier
+	// repack of this installation has.
+	unpacked := d.Str("filename-sha256")
+	if cached := cachedPackage(h, pkgver); cached != "" && unpacked != "" &&
+		xbps.FileSHA256Check(cached, unpacked) == 0 && signedByTrustedKey(h, cached) {
+		return cached, false, nil
+	}
+	if kept := keptPackage(h, pkgver); kept != "" {
+		if unpacked != "" && xbps.FileSHA256Check(kept, unpacked) == 0 {
+			return kept, false, nil
+		}
+		if has, err := xbps.ArchiveFetchPlist(kept, "/files.plist"); err == nil &&
+			bytes.Equal(plist.Externalize(has), plist.Externalize(filesd)) {
+			return kept, false, nil
+		}
+		// Another build under this name: the one made now replaces it.
+	}
+
 	props := d.Copy()
 	for _, k := range pkgdbOnly {
 		props.Remove(k)
@@ -189,10 +216,11 @@ func repack(h *xbps.Handle, name string) (file string, made bool, err error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", false, err
 	}
-	// Named as an unfinished copy is: what an interrupted run leaves
-	// is cleared with those. Mode 0600 from the start: a package may
-	// have files that not everybody may read.
-	out, err := os.CreateTemp(dir, ".new-*")
+	// What an interrupted repack left: only the holder of the lock
+	// makes these, and the caller holds it. Mode 0600 from the start:
+	// a package may have files that not everybody may read.
+	clearStale(dir, repackPrefix)
+	out, err := os.CreateTemp(dir, repackPrefix+"*")
 	if err != nil {
 		return "", false, err
 	}
@@ -277,8 +305,27 @@ func writePackage(h *xbps.Handle, out *os.File, d, props *plist.Dict, rawFiles [
 			}
 			path := filepath.Join(h.Rootdir, name)
 			var st unix.Stat_t
-			if err := unix.Lstat(path, &st); err != nil {
-				return fmt.Errorf("%s: %v", name, err)
+			var f *os.File
+			if kind == "links" {
+				if err := unix.Lstat(path, &st); err != nil {
+					return fmt.Errorf("%s: %v", name, err)
+				}
+			} else {
+				// What is opened is what is looked at: not a link,
+				// and not something put there since that would
+				// keep the open waiting.
+				fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+				if err == unix.ELOOP {
+					return fmt.Errorf("%s: is no longer a regular file", name)
+				}
+				if err != nil {
+					return fmt.Errorf("%s: %v", name, err)
+				}
+				f = os.NewFile(uintptr(fd), path)
+				if err := unix.Fstat(fd, &st); err != nil {
+					f.Close()
+					return fmt.Errorf("%s: %v", name, err)
+				}
 			}
 			entry := &xbps.ArchiveEntry{
 				Pathname:  "." + name,
@@ -300,6 +347,12 @@ func writePackage(h *xbps.Handle, out *os.File, d, props *plist.Dict, rawFiles [
 				if entry.Symlink, err = os.Readlink(path); err != nil {
 					return fmt.Errorf("%s: %v", name, err)
 				}
+				// As xbps-pkgdb compares them.
+				if tgt := fd.Str("target"); tgt != "" {
+					if now, ok := h.SymlinkTarget(path, tgt); !ok || now != tgt {
+						return fmt.Errorf("%s: the link does not lead where the package had it (%s)", name, tgt)
+					}
+				}
 				entry.Size = 0
 				if ar.WriteHeader(entry) != xbps.ArchiveOK {
 					return fail(name)
@@ -307,11 +360,8 @@ func writePackage(h *xbps.Handle, out *os.File, d, props *plist.Dict, rawFiles [
 				continue
 			}
 			if entry.Filetype != xbps.AEIFREG {
+				f.Close()
 				return fmt.Errorf("%s: is no longer a regular file", name)
-			}
-			f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-			if err != nil {
-				return fmt.Errorf("%s: %v", name, err)
 			}
 			// A file with several names is written once; the others
 			// are links to it and have no data, but are still checked.
