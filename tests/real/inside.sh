@@ -3,8 +3,9 @@
 #
 # Two roots, /r/ref for the C tools and /r/slx for the Go tools, each
 # with its own cache. The same commands go to both. After each step the
-# two are compared: every path with its type, mode, owner, size and
-# link target; the contents of every file, the package database and the
+# two are compared: every path with its type, mode, owner, size, link
+# target and modification time (for what was written during the run,
+# only that it was); the contents of every file, the package database and the
 # files lists among them; what the tools printed; their exit statuses.
 set -u
 
@@ -19,6 +20,7 @@ MIRROR="${MIRROR:-https://repo-default.voidlinux.org/current}"
 RANDOM_FILES='\./var/lib/dbus/machine-id|\./var/cache/ldconfig/aux-cache|\./boot/initramfs-[^/]*\.img'
 
 fail=0
+START=$(date +%s)
 
 # both NAME COMMAND...: the command with each set of tools; @R@ is the
 # root, @C@ its cache.
@@ -34,8 +36,9 @@ both() {
 
 compare() {
     for t in ref slx; do
-        (cd /r/$t && find . -printf '%M %u:%g %s %p -> %l\n' | sort -k4 |
-            sed -E "s#^(.*) [0-9]+ ($RANDOM_FILES) -> \$#\1 SIZE \2 -> #") >/tmp/$t.tree
+        (cd /r/$t && find . -printf '%M %u:%g %s %T@ %p -> %l\n' |
+            awk -v start="$START" '{ if ($4 + 0 >= start) $4 = "now"; print }' | sort -k5 |
+            sed -E "s#^(.*) [0-9]+ now ($RANDOM_FILES) ->\$#\1 SIZE now \2 ->#") >/tmp/$t.tree
         (cd /r/$t && find . -type f -print0 | sort -z | xargs -0 sha256sum |
             grep -Ev "  ($RANDOM_FILES|\./var/db/xbps/pkgdb-0\.38\.plist)\$") >/tmp/$t.sums
         # The package database without the minute each package was

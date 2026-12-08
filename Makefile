@@ -46,6 +46,7 @@ compare:
 real:
 	./tests/real/run.sh
 	./tests/real/src.sh
+	./tests/real/update.sh
 
 # xbps-uchroot is not made setuid here: upstream's install does not
 # either. A package that wants xbps-src to use it gives it mode 4755

@@ -203,6 +203,7 @@ go test ./...                             # 98 test functions, upstream's ATF ca
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
 ./tests/real/run.sh                       # 135 real packages installed with both: the two roots must be the same
 ./tests/real/src.sh                       # xbps-src builds packages with both: the packages must be the same
+./tests/real/update.sh                    # a Void system of 2024 updated with both: the systems must be the same
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```
 

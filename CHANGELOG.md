@@ -103,6 +103,8 @@ All notable changes to slxbps are documented here. Format follows
   and indexed by both `xbps-rindex`, with the same bytes expected.
   `tests/real/src.sh` has `xbps-src` build packages with the C tools
   and with the Go tools, inside the masterdir too, and compares them.
+  `tests/real/update.sh` brings a Void Linux image of 2024 up to date
+  with both and compares the two systems.
 - Fuzz targets: `FuzzArchive` (any bytes as a package) and
   `FuzzExtractEntry` (no member name, link target or type changes
   anything beside the root).

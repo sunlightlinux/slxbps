@@ -22,8 +22,9 @@ reinstall, reconfigure everything, remove a package with its
 dependencies, remove orphans, clean the cache. After each step the two
 must be the same in
 
-- every path under the root, with its type, mode, owner, size and link
-  target;
+- every path under the root, with its type, mode, owner, size, link
+  target and modification time (of what was written during the run,
+  by a script say, only that it was);
 - the contents of every file, which includes the package database and
   the files lists (two files are left out: `/var/lib/dbus/machine-id`,
   which is random, and ldconfig's `aux-cache`, which records inodes
@@ -66,6 +67,25 @@ the size and hash of the package files, whose compressed bytes differ.
 
 It takes some minutes and the network: a mirror, the void-packages
 tree, the sources of what is built.
+
+## An old system brought up to date
+
+```sh
+./tests/real/update.sh
+OLD_IMAGE=ghcr.io/void-linux/void-glibc-full:20231230R1 ./tests/real/update.sh
+```
+
+`update.sh` starts two containers of a Void Linux image of May 2024,
+whose own root is the system. In one the image's tools update it:
+`xbps-install -Su xbps` with the xbps 0.59.1 it has (5 packages),
+then everything with the 0.60.7 that brought (49 packages, glibc
+among them), then the orphans are removed. In the other the Go tools do the same steps. The two systems
+must have the same paths with the same types, modes, owners, sizes and
+link targets, the same file contents and the same package database,
+and the packaged `xbps-pkgdb -a` must find no fault in either.
+
+This is the one run where the Go tools follow an older C release for a
+step, so it also says that they update what 0.59 installed.
 
 ## Differences that are not the tools'
 
