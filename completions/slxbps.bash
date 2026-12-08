@@ -98,7 +98,7 @@ _slxbps() {
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack' ;;
 		configure-pending|cp) opts='-f --force' ;;
 		delete-cache|dc) opts='-a --all' ;;
-		check) opts='--conf-files --reinstall --unverified' ;;
+		check) opts='--conf-files --reinstall --unverified --cache' ;;
 		depends|deps) opts='-a --available --full' ;;
 		rdepends|rdeps|files|fl|show-file|cat) opts='-a --available' ;;
 		alternatives|alt) opts='-s --set -g --group' ;;

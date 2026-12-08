@@ -95,6 +95,12 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps check --cache` holds every downloaded package of the cache
+  against the signature beside it (made with an accepted key of a
+  configured repository) or, failing that, against the SHA-256 an
+  index has for that version, and fails when a file has a signature
+  and neither holds: what `history --undo` would install from, checked
+  before it is needed. `--json` gives the state of each file.
 - `slxbps index [DIRECTORY]`, as eopkg has: one command that makes or
   brings up to date the index of a directory of package files, in
   front of the modes of `xbps-rindex`. It adds the files that are new

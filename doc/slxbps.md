@@ -91,7 +91,7 @@ $ slxbps --json status | jq .upgrades
 | `list-newest` (`ln`) | `list-newest` (`ln`) | what the repositories did not have, or had at another version, before their indexes were last fetched; `-l N` the last N times, `--new` without the new versions. slxbps [remembers](#what-is-new) what they had |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
-| `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`) |
+| `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`); `--cache` holds the downloaded packages against their signatures and the indexes |
 | — | `repack` | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--set PACKAGE` runs `-s` |
@@ -210,6 +210,7 @@ removed once released; new ones may be added.
 | `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched (0 from a local repository or when the cache has it) and what it takes installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
+| `check --cache` | list of `{file, pkgver, state, repository, size}`, `state` being `verified` (a signature made with an accepted key of a configured repository), `matches` (the SHA-256 an index has for that version), `unknown` (no signature, and no index names the version) or `failed`; `repository` the one whose key or index vouched for the file |
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
 | `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |

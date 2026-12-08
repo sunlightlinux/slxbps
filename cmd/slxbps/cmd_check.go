@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -336,4 +338,122 @@ func checkReinstall(e *env, pkgs []string) int {
 		}
 		return rv
 	})
+}
+
+// jsonCached is a package file of the cache, and whether it is what a
+// repository gave: "verified" when it has a signature made with the
+// accepted key of a configured repository, which stands for every
+// byte of it; "matches" when it has none that stands and is, by its
+// SHA-256, the file an index names; "failed" when it has a signature
+// and neither holds; "unknown" when it has no signature and no index
+// names that version, so there is nothing to hold it against.
+type jsonCached struct {
+	File       string `json:"file"`
+	Pkgver     string `json:"pkgver"`
+	State      string `json:"state"`
+	Repository string `json:"repository"` // whose key or index vouched for it
+	Size       int64  `json:"size"`
+}
+
+// checkCache holds every package file of the cache against the
+// signatures beside them and the indexes of the repositories.
+func checkCache(e *env) int {
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	entries, err := os.ReadDir(h.Cachedir)
+	if err != nil && !os.IsNotExist(err) {
+		e.errorf("check: %v", err)
+		return exitFailure
+	}
+	var repos []*xbps.Repo
+	h.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
+		repos = append(repos, r)
+		return 0
+	})
+	list := []jsonCached{}
+	count := map[string]int{}
+	var failed int
+	for _, en := range entries {
+		path := filepath.Join(h.Cachedir, en.Name())
+		pkgver, ok := xbps.BinpkgPkgver(path)
+		fi, err := os.Lstat(path)
+		if !ok || err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		c := jsonCached{File: path, Pkgver: pkgver, State: "unknown", Size: fi.Size()}
+		digest, err := fileDigest(path)
+		if err != nil {
+			e.errorf("check: %v", err)
+			c.State = "failed"
+		} else {
+			_, serr := os.Stat(path + ".sig2")
+			if serr == nil {
+				c.State = "failed"
+			}
+			name, _ := xbps.PkgName(pkgver)
+			for _, r := range repos {
+				if serr == nil && r.IsSigned && r.VerifySignature(path+".sig2", &digest) {
+					c.State, c.Repository = "verified", redactURL(r.URI)
+					break
+				}
+				if d, _ := r.Idx.Get(name).(*plist.Dict); d != nil && c.Repository == "" &&
+					d.Str("pkgver") == pkgver && strings.EqualFold(d.Str("filename-sha256"), hex.EncodeToString(digest[:])) {
+					c.State, c.Repository = "matches", redactURL(r.URI)
+				}
+			}
+		}
+		count[c.State]++
+		if c.State == "failed" {
+			failed++
+		}
+		list = append(list, c)
+	}
+	rv := exitOK
+	if failed > 0 {
+		rv = exitFailure
+	}
+	if e.opts.has("json") {
+		if jrv := e.jsonOut(list); jrv != exitOK {
+			return jrv
+		}
+		return rv
+	}
+	var rows [][]string
+	for _, c := range list {
+		if c.State == "failed" || c.State == "unknown" || e.opts.has("verbose") {
+			by := c.Repository
+			if by == "" {
+				by = "-"
+			}
+			rows = append(rows, []string{filepath.Base(c.File), c.State, by})
+		}
+	}
+	if len(rows) > 0 {
+		e.table([]string{"FILE", "STATE", "VOUCHED FOR BY"}, rows)
+		e.printf("\n")
+	}
+	e.printf("%s in %s: %d verified by signature, %d as an index names them, %d that nothing vouches for, %d failed\n",
+		plural(len(list), "package file"), h.Cachedir, count["verified"], count["matches"], count["unknown"], failed)
+	if failed > 0 {
+		e.printf("A file that failed has a signature that no accepted key of a configured repository made of it, and is not the file an index names: damaged, changed, or of a repository no longer in use. \"slxbps delete-cache\" does not remove it by that; removing the file and its .sig2 makes XBPS fetch it again.\n")
+	}
+	return rv
+}
+
+// fileDigest is the SHA-256 of a file.
+func fileDigest(path string) (digest [sha256.Size]byte, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return digest, err
+	}
+	defer f.Close()
+	s := sha256.New()
+	if _, err := io.Copy(s, f); err != nil {
+		return digest, err
+	}
+	s.Sum(digest[:0])
+	return digest, nil
 }

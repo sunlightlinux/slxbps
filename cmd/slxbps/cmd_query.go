@@ -443,21 +443,36 @@ func init() {
 			"package had are installed again, at the version and in the build they\n" +
 			"have, from where \"history --undo\" takes versions: the repositories, a\n" +
 			"signed package of the cache, a file slxbps kept. They are checked again\n" +
-			"afterwards. Changed configuration files are left as they are.",
+			"afterwards. Changed configuration files are left as they are.\n" +
+			"\n" +
+			"With --cache it checks the downloaded packages instead, which \"history\n" +
+			"--undo\" and \"--takeback\" install from: each against the signature\n" +
+			"beside it, made with an accepted key of a configured repository, or\n" +
+			"else against the SHA-256 an index has for that version. Those that\n" +
+			"nothing vouches for are listed, with --verbose all; a file whose\n" +
+			"signature does not stand and that no index names fails the check.",
 		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE...; with --reinstall, then xbps-install -f PKGVER... and the check again",
 		flags: []flag{
 			{"conf-files", 0, "", "List the configuration files changed since they were installed"},
 			{"reinstall", 0, "", "Install again the packages whose files fail the check"},
 			{"unverified", 0, "", "With --reinstall: accept cached packages that have no valid signature"},
+			{"cache", 0, "", "Check the downloaded packages against their signatures and the indexes"},
 		},
 		json: true,
 		max:  -1,
 		run: func(e *env, pkgs []string) int {
+			if e.opts.has("cache") {
+				if len(pkgs) > 0 || e.opts.has("conf-files") || e.opts.has("reinstall") || e.opts.has("unverified") || e.opts.has("dry-run") {
+					e.errorf("check: --cache checks the whole cache: it takes no package and none of the other options of check")
+					return exitUsage
+				}
+				return checkCache(e)
+			}
 			if e.opts.has("conf-files") {
 				return checkConfFiles(e, pkgs)
 			}
 			if e.opts.has("json") {
-				e.errorf("check: --json is for --conf-files")
+				e.errorf("check: --json is for --conf-files and --cache")
 				return exitUsage
 			}
 			if e.opts.has("reinstall") {

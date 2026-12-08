@@ -368,6 +368,39 @@ cp repo2/A-1.1_1.noarch.xbps repo2/B-1.1_1.noarch.xbps repo/
 /ref/xbps-rindex -a "$d"/repo/A-1.1_1.noarch.xbps "$d"/repo/B-1.1_1.noarch.xbps >/dev/null 2>&1
 /ref/xbps-rindex --sign --signedby "Test <test@example.org>" --privkey key.pem "$d/repo" >/dev/null 2>&1
 /ref/xbps-rindex --sign-pkg --privkey key.pem "$d"/repo/*-1.1_1.noarch.xbps >/dev/null 2>&1
+# The cache, held against the signatures: both old versions verified.
+# One changed by a byte fails; without its signature it is a file
+# that nothing vouches for, the index having moved on.
+t 0 "$S check --cache | sed 's/ in .*xbps: /: /'"
+is <<'X'
+2 package files: 2 verified by signature, 0 as an index names them, 0 that nothing vouches for, 0 failed
+X
+cp root/var/cache/xbps/A-1.0_1.noarch.xbps keep.xbps
+printf x >> root/var/cache/xbps/A-1.0_1.noarch.xbps
+t 1 "$S check --cache > cc.out; rv=\$?; sed -e 's/ in .*xbps: /: /' -e 's/^A file that failed.*/EXPLAINED/' cc.out; (exit \$rv)"
+is <<'X'
+FILE  STATE  VOUCHED FOR BY
+A-1.0_1.noarch.xbps  failed  -
+
+2 package files: 1 verified by signature, 0 as an index names them, 0 that nothing vouches for, 1 failed
+EXPLAINED
+X
+mv root/var/cache/xbps/A-1.0_1.noarch.xbps.sig2 keep.sig2
+t 0 "$S --json check --cache | grep -c -e '\"state\": \"unknown\"' -e '\"state\": \"verified\"'"
+is <<'X'
+2
+X
+mv keep.sig2 root/var/cache/xbps/A-1.0_1.noarch.xbps.sig2
+mv keep.xbps root/var/cache/xbps/A-1.0_1.noarch.xbps
+t 0 "$S -v check --cache | sed 's/ in .*xbps: /: /'"
+is <<'X'
+FILE  STATE  VOUCHED FOR BY
+A-1.0_1.noarch.xbps  verified  URL/repo
+B-1.0_1.noarch.xbps  verified  URL/repo
+
+2 package files: 2 verified by signature, 0 as an index names them, 0 that nothing vouches for, 0 failed
+X
+t 64 $S check --cache A
 # The index is asked for with If-Modified-Since, to the second.
 touch -d '+5 seconds' repo/x86_64-repodata
 t 0 $S -y upgrade

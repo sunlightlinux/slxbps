@@ -3,6 +3,8 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,6 +25,22 @@ func writeRepo(t *testing.T, dir string, pkgvers ...string) {
 	writeRepoMeta(t, dir, []byte("DEADBEEF"), pkgvers...)
 }
 
+// fixtureSums are the filename-sha256 writeRepoSums gives packages.
+var fixtureSums map[string]string
+
+// writeRepoSums is writeRepo of these packages, pkgver to the SHA-256
+// the index has for their file.
+func writeRepoSums(t *testing.T, dir string, sums map[string]string) {
+	t.Helper()
+	var pkgvers []string
+	for p := range sums {
+		pkgvers = append(pkgvers, p)
+	}
+	fixtureSums = sums
+	defer func() { fixtureSums = nil }()
+	writeRepo(t, dir, pkgvers...)
+}
+
 // writeRepoMeta is writeRepo with the index-meta.plist given: what
 // says whether the repository is signed.
 func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
@@ -37,6 +55,9 @@ func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
 		d.SetString("pkgver", p)
 		d.SetString("architecture", "noarch")
 		d.SetString("short_desc", "a package")
+		if sum := fixtureSums[p]; sum != "" {
+			d.SetString("filename-sha256", sum)
+		}
 		index.Set(p[:strings.LastIndexByte(p, '-')], d)
 	}
 	var b bytes.Buffer
@@ -351,5 +372,56 @@ func TestIndex(t *testing.T) {
 	}
 	if _, _, rv := slx(t, &fake{}, "-r", r, "index", dir+".no"); rv != exitFailure {
 		t.Errorf("no directory: status %d", rv)
+	}
+}
+
+// check --cache without signatures: a file is the one an index names
+// by its SHA-256, or nothing vouches for it; that is no failure. A
+// file with a signature that no key made of it fails.
+func TestCheckCache(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	cache := filepath.Join(r, "var/cache/xbps")
+	os.MkdirAll(cache, 0o755)
+	os.WriteFile(filepath.Join(cache, "a-1.0_1.noarch.xbps"), []byte("the package"), 0o644)
+	os.WriteFile(filepath.Join(cache, "a-0.9_1.noarch.xbps"), []byte("an older one"), 0o644)
+	os.WriteFile(filepath.Join(cache, "b-1_1.noarch.xbps"), []byte("another build"), 0o644)
+	os.WriteFile(filepath.Join(cache, "notes.txt"), nil, 0o644)
+	os.Symlink("a-1.0_1.noarch.xbps", filepath.Join(cache, "l-1_1.noarch.xbps"))
+	// The same bytes under another version are not that version.
+	os.WriteFile(filepath.Join(cache, "a-0.8_1.noarch.xbps"), []byte("the package"), 0o644)
+	repo := filepath.Join(t.TempDir(), "repo")
+	sum := sha256.Sum256([]byte("the package"))
+	writeRepoSums(t, repo, map[string]string{"a-1.0_1": hex.EncodeToString(sum[:]), "b-1_1": strings.Repeat("0", 64)})
+	args := []string{"-r", r, "-R", repo, "check", "--cache"}
+	out, _, rv := slx(t, &fake{}, args...)
+	want := "FILE                 STATE    VOUCHED FOR BY\n" +
+		"a-0.8_1.noarch.xbps  unknown  -\n" +
+		"a-0.9_1.noarch.xbps  unknown  -\n" +
+		"b-1_1.noarch.xbps    unknown  -\n" +
+		"\n4 package files in " + cache + ": 0 verified by signature, 1 as an index names them, 3 that nothing vouches for, 0 failed\n"
+	if rv != 0 || out != want {
+		t.Fatalf("status %d\n%s\n%s", rv, out, want)
+	}
+	if out, _, _ := slx(t, &fake{}, append([]string{"-v"}, args...)...); !strings.Contains(out, "a-1.0_1.noarch.xbps  matches  "+repo+"\n") {
+		t.Errorf("verbose:\n%s", out)
+	}
+	os.WriteFile(filepath.Join(cache, "b-1_1.noarch.xbps.sig2"), []byte("no signature"), 0o644)
+	out, _, rv = slx(t, &fake{}, args...)
+	if rv != exitFailure || !strings.Contains(out, "b-1_1.noarch.xbps    failed   -\n") || !strings.Contains(out, ", 1 failed\nA file that failed") {
+		t.Errorf("failed: status %d\n%s", rv, out)
+	}
+	got := compact(jsonOf(t, &fake{}, exitFailure, args...))
+	if !strings.Contains(got, `{"file":"`+cache+`/b-1_1.noarch.xbps","pkgver":"b-1_1","repository":"","size":13,"state":"failed"}`) ||
+		!strings.Contains(got, `"pkgver":"a-1.0_1","repository":"`+repo+`","size":11,"state":"matches"}`) || strings.Count(got, `"file"`) != 4 {
+		t.Errorf("json: %s", got)
+	}
+	for _, with := range [][]string{{"a"}, {"--conf-files"}, {"--reinstall"}} {
+		if _, _, rv := slx(t, &fake{}, append(append([]string{}, args...), with...)...); rv != exitUsage {
+			t.Errorf("%q: status %d", with, rv)
+		}
+	}
+	// No cache at all is an empty one.
+	if out, _, rv := slx(t, &fake{}, "-r", root(t, "a-1.0_1"), "check", "--cache"); rv != 0 || !strings.HasPrefix(out, "0 package files in ") {
+		t.Errorf("no cache: status %d\n%s", rv, out)
 	}
 }

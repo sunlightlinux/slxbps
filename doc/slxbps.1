@@ -916,6 +916,29 @@ the packages and where they would come from are shown.
 With
 .Fl -reinstall :
 accept cached packages that have no valid signature.
+.It Fl -cache
+Check instead the downloaded packages of the cache, which
+.Cm history Fl -undo
+and
+.Fl -takeback
+install from.
+A file is
+.Ql verified
+when the signature beside it was made of it with an accepted key of a
+configured repository;
+.Ql matches
+when it has no such signature and is, by its SHA-256, the file an index
+names for that version;
+.Ql unknown
+when it has no signature and no index names the version, so that there is
+nothing to hold it against; and
+.Ql failed
+when it has a signature and neither holds: a file that is damaged, was
+changed, or comes from a repository no longer in use.
+Those unknown and failed are listed, with
+.Fl v
+all, and a failed one ends the command with status 1.
+Takes no package and none of the other options.
 .El
 .Pp
 Runs
