@@ -384,3 +384,55 @@ func TestSelfUpdateOnHold(t *testing.T) {
 		t.Fatalf("ran %q", f.calls)
 	}
 }
+
+// upgrade --exclude-from: the installed packages that match a line of
+// the file are held for the run, with those --exclude names.
+func TestUpgradeExcludeFrom(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1", "linux6.1-6.1_1", "linux6.6-6.6_1", "c-1.0_1")
+	file := filepath.Join(t.TempDir(), "excl")
+	os.WriteFile(file, []byte("# kernels stay\nlinux*\n\n  b  \nnothere*\n[c-d]\n"), 0o644)
+	p := "xbps-pkgdb -r " + r
+	f := &fake{}
+	_, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "--no-history", "upgrade", "--no-sync", "-x", "a", "-x", "b", "--exclude-from", file)
+	want := []string{p + " -m hold -- a b c linux6.1 linux6.6", "xbps-install -r " + r + " --repository=/repo -y -u", p + " -m unhold -- a b c linux6.1 linux6.6"}
+	if rv != 0 || !reflect.DeepEqual(f.calls, want) {
+		t.Errorf("status %d, stderr %q\n ran %q\nwant %q", rv, stderr, f.calls, want)
+	}
+	got, err := parseExcludes("#a\n  # b\n\n \t\n  linux* \r\nc\n")
+	if err != nil || !reflect.DeepEqual(got, []string{"linux*", "c"}) {
+		t.Errorf("parseExcludes: %q, %v", got, err)
+	}
+	cur := history.State{"zz": {}, "a": {}, "ab": {}, "b": {}, "#a": {}}
+	if got := matching(cur, []string{"z*", "a*", "?"}, []string{"a"}); !reflect.DeepEqual(got, []string{"ab", "b", "zz"}) {
+		t.Errorf("matching: %q", got)
+	}
+	// Patterns that match nothing: an upgrade as any other.
+	os.WriteFile(file, []byte("nothere*\n"), 0o644)
+	f = &fake{}
+	if _, _, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "--no-history", "upgrade", "--no-sync", "--exclude-from="+file); rv != 0 || len(f.calls) != 1 {
+		t.Errorf("no match: status %d, ran %q", rv, f.calls)
+	}
+	// What cannot be read or understood, and a dry run: refused
+	// before anything.
+	bad := filepath.Join(t.TempDir(), "bad")
+	os.WriteFile(bad, []byte("a\n[b\n"), 0o644)
+	big := filepath.Join(t.TempDir(), "big")
+	os.WriteFile(big, bytes.Repeat([]byte("a\n"), maxExcludes/2+1), 0o644)
+	for _, c := range []struct {
+		args []string
+		rv   int
+		msg  string
+	}{
+		{[]string{"-y", "upgrade", "--exclude-from", bad}, exitFailure, "bad: line 2: \"[b\" is not a pattern; nothing was changed"},
+		{[]string{"-y", "upgrade", "--exclude-from", bad + ".no"}, exitFailure, "no such file or directory"},
+		{[]string{"-y", "upgrade", "--exclude-from", filepath.Dir(bad)}, exitFailure, "not a regular file"},
+		{[]string{"-y", "upgrade", "--exclude-from", big}, exitFailure, "larger than 1048576 bytes"},
+		{[]string{"-n", "upgrade", "--exclude-from", file}, exitUsage, "a dry run does not do"},
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/repo"}, c.args...)...)
+		if rv != c.rv || len(f.calls) != 0 || !strings.Contains(stderr, c.msg) {
+			t.Errorf("%q: status %d, ran %q, stderr %q", c.args, rv, f.calls, stderr)
+		}
+	}
+}

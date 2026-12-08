@@ -95,6 +95,10 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps upgrade --exclude-from FILE`, as eopkg has: the installed
+  packages whose name matches a line of the file (`linux*`) stay at
+  their version for the run. Unlike eopkg, a file that is named and
+  cannot be read stops the upgrade.
 - The help of `slxbps` and of each command fits a terminal of 80
   columns: the descriptions of options and commands are folded.
 - `slxbps install` and `upgrade` take `--unpack-only`, `--staging` and

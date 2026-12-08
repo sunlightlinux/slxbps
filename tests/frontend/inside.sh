@@ -1370,6 +1370,17 @@ t 1 slxbps -r $d/newroot -C $d/root/etc/xbps.d --ignore-conf-repos list-upgrades
 is <<'X'
 slxbps: no repository is enabled: see "slxbps list-repo"; "slxbps add-repo NAME URL" adds one
 X
+# upgrade --exclude-from: nothing that matches a line of the file is
+# on hold afterwards, and a file that is not there stops it.
+printf '# none of these\nnothere*\nP\n' >$d/excl
+t 0 "slxbps -r $d/uroot0 -R $d/r3 --ignore-conf-repos -y install P >/dev/null 2>&1; slxbps -r $d/uroot0 -R $d/r3 --ignore-conf-repos -y upgrade --exclude-from $d/excl 2>&1 | grep -c hold; slxbps -r $d/uroot0 list-installed --hold"
+is <<'X'
+0
+X
+t 1 slxbps -r $d/uroot0 -R $d/r3 --ignore-conf-repos -y upgrade --exclude-from $d/nofile
+is <<'X'
+slxbps: upgrade: --exclude-from: open DIR/nofile: no such file or directory; nothing was changed
+X
 # --unpack-only: the package is there and not configured, which the
 # list of pending ones shows until it has been.
 t 0 "slxbps -r $d/uroot -R $d/r3 --ignore-conf-repos -y install --unpack-only P >/dev/null 2>&1; slxbps -r $d/uroot list-pending; slxbps -r $d/uroot -y configure-pending >/dev/null 2>&1; slxbps -r $d/uroot list-pending"

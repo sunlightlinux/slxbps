@@ -161,6 +161,7 @@ _slxbps() {
 			_arguments $global \
 				'--no-sync[use the repository indexes as they were last fetched]' \
 				'*'{-x,--exclude}'[leave this installed package at its version]:package:_slxbps_installed' \
+				'*--exclude-from[leave the installed packages that match a line of this file at their version]:file:_files' \
 				'--download-only[download the packages to the cache and install nothing]' \
 				'--ignore-file-conflicts[go on when two packages bring the same file]' \
 				'--unpack-only[unpack the packages and do not configure them]' \

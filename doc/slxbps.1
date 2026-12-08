@@ -331,6 +331,21 @@ and first; that is done, and the upgrade goes on.
 .Bl -tag -width Ds
 .It Fl -no-sync
 Use the repository indexes as they were last fetched.
+.It Fl -exclude-from Ar FILE
+As
+.Fl -exclude
+for every installed package whose name matches a line of
+.Ar FILE :
+a pattern as the shell matches file names
+.Pq Ql linux* ,
+one to a line.
+Empty lines and lines that begin with
+.Ql #
+say nothing, and so does a pattern that matches no installed package: one
+file serves systems that do not have the same packages.
+A file that cannot be read, or a line that is not a pattern, stops the
+upgrade before anything is changed.
+May be repeated.
 .It Fl x , Fl -exclude Ar PACKAGE
 Leave this installed package at its version for this upgrade; may be
 repeated.

@@ -1,10 +1,16 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"os"
+	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
 )
 
 // passSwitches appends the tool's option for each switch of this
@@ -244,6 +250,7 @@ func init() {
 		flags: []flag{
 			{"no-sync", 0, "", "Use the repository indexes as they were last fetched"},
 			{"exclude", 'x', "PACKAGE", "Leave this installed package at its version; may be repeated"},
+			{"exclude-from", 0, "FILE", "Leave the installed packages that match a line of FILE at their version"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
 			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
 			{"unpack-only", 0, "", "Unpack the packages and do not configure them; \"configure-pending\" does that later"},
@@ -276,7 +283,16 @@ func init() {
 				return exitFailure
 			}
 			exclude := e.opts["exclude"]
-			if len(exclude) > 0 && e.opts.has("dry-run") {
+			var patterns []string
+			for _, file := range e.opts["exclude-from"] {
+				p, err := readExcludes(file)
+				if err != nil {
+					e.errorf("upgrade: --exclude-from: %v; nothing was changed", err)
+					return exitFailure
+				}
+				patterns = append(patterns, p...)
+			}
+			if (len(exclude) > 0 || e.opts.has("exclude-from")) && e.opts.has("dry-run") {
 				e.errorf("upgrade: --exclude puts packages on hold for the run, which a dry run does not do; nothing was changed")
 				return exitUsage
 			}
@@ -284,6 +300,14 @@ func init() {
 				e.dryRunFetchesNothing()
 			}
 			return e.recorded("upgrade", func() int {
+				if len(patterns) > 0 {
+					cur, _, err := e.snapshot()
+					if err != nil {
+						e.errorf("%v", err)
+						return exitFailure
+					}
+					exclude = append(append([]string{}, exclude...), matching(cur, patterns, exclude)...)
+				}
 				release, rv := holdFor(e, exclude)
 				if rv != exitOK {
 					return rv
@@ -356,6 +380,77 @@ func init() {
 			return e.run("xbps-install", args, nil)
 		},
 	})
+}
+
+// maxExcludes is how large a file of --exclude-from may be.
+const maxExcludes = 1 << 20
+
+// readExcludes reads the patterns of a file for --exclude-from.
+func readExcludes(file string) ([]string, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", file)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxExcludes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxExcludes {
+		return nil, fmt.Errorf("%s: larger than %d bytes", file, maxExcludes)
+	}
+	patterns, err := parseExcludes(string(data))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", file, err)
+	}
+	return patterns, nil
+}
+
+// parseExcludes takes the patterns out of the text of such a file:
+// one to a line, as the shell matches file names (* ? [a-z]); empty
+// lines and lines that begin with # say nothing. A pattern that
+// cannot be matched is an error, with the number of its line.
+func parseExcludes(text string) ([]string, error) {
+	var patterns []string
+	for i, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if _, err := path.Match(line, ""); err != nil {
+			return nil, fmt.Errorf("line %d: %q is not a pattern", i+1, line)
+		}
+		patterns = append(patterns, line)
+	}
+	return patterns, nil
+}
+
+// matching lists, in order, the installed packages whose name
+// matches one of the patterns and that are not among those already
+// named. A pattern that matches none says nothing: one file serves
+// systems that do not have the same packages.
+func matching(cur history.State, patterns, named []string) []string {
+	has := map[string]bool{}
+	for _, n := range named {
+		has[n] = true
+	}
+	var names []string
+	for name := range cur {
+		if has[name] {
+			continue
+		}
+		for _, p := range patterns {
+			if ok, _ := path.Match(p, name); ok {
+				names = append(names, name)
+				break
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // holdFor puts the installed packages named on hold, those that are

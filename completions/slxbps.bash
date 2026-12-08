@@ -46,6 +46,9 @@ _slxbps() {
 	-r|--rootdir|-C|--config|-c|--cachedir)
 		COMPREPLY=($(compgen -d -- "$cur"))
 		return ;;
+	--exclude-from)
+		COMPREPLY=($(compgen -f -- "$cur"))
+		return ;;
 	-o|--output)
 		if [[ $cmd == fetch || $cmd == fc ]]; then
 			COMPREPLY=($(compgen -d -- "$cur"))
@@ -76,7 +79,7 @@ _slxbps() {
 		remove-orphans|rmo) opts='--repack --no-repack' ;;
 		fetch|fc) opts='-o --output' ;;
 		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack' ;;
-		upgrade|up) opts='--no-sync -x --exclude --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack' ;;
+		upgrade|up) opts='--no-sync -x --exclude --exclude-from --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack' ;;
 		list-available|la) opts='-U --uninstalled' ;;
 		blame|bl) opts='-a --available' ;;
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps' ;;

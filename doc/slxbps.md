@@ -65,7 +65,7 @@ $ slxbps --json status | jq .upgrades
 | `remove` (`rm`) | `remove` (`rm`) | `xbps-remove` |
 | `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R` |
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o` |
-| `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run |
+| `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run, and `--exclude-from FILE` those whose name matches a pattern of a file |
 | `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory |
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
