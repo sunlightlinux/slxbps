@@ -238,3 +238,71 @@ func TestJSONValue(t *testing.T) {
 		t.Fatalf("%v\ngot  %s\nwant %s", err, b, want)
 	}
 }
+
+// list-installed --size: the largest first, equals by name, the sum
+// below; as a document, the same order with the bytes.
+func TestInstalledBySize(t *testing.T) {
+	r := root(t, "small-1.0_1", "big-2.0_1 +auto", "none-1_1", "mid-1.0_1", "mid2-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := string(data)
+	for pkgver, n := range map[string]string{"small-1.0_1": "10", "big-2.0_1": "3145728", "mid-1.0_1": "2048", "mid2-1.0_1": "2048"} {
+		old := "<key>pkgver</key><string>" + pkgver + "</string>"
+		if !strings.Contains(s, old) {
+			t.Fatal(pkgver)
+		}
+		s = strings.Replace(s, old, "<key>installed_size</key><integer>"+n+"</integer>"+old, 1)
+	}
+	os.WriteFile(db, []byte(s), 0o644)
+	out, _, rv := slx(t, &fake{}, "-r", r, "list-installed", "--size")
+	want := "PACKAGE      SIZE\nbig-2.0_1    3.0 MB\nmid-1.0_1    2.0 KB\nmid2-1.0_1   2.0 KB\nsmall-1.0_1  10 B\nnone-1_1     0 B\n\n5 packages, 3.0 MB\n"
+	if rv != 0 || out != want {
+		t.Fatalf("status %d\n%q\n%q", rv, out, want)
+	}
+	// A subset.
+	out, _, _ = slx(t, &fake{}, "-r", r, "li", "-s", "-m")
+	if strings.Contains(out, "big-2.0_1") || !strings.Contains(out, "4 packages, 4.0 KB") {
+		t.Fatalf("--manual:\n%s", out)
+	}
+	got := jsonOf(t, &fake{}, 0, "-r", r, "li", "-s").([]any)
+	var order []string
+	for _, p := range got {
+		m := p.(map[string]any)
+		order = append(order, m["name"].(string)+":"+compact(m["installed_size"]))
+	}
+	if strings.Join(order, " ") != "big:3145728 mid:2048 mid2:2048 small:10 none:0" {
+		t.Fatalf("order %q", order)
+	}
+	if first := got[0].(map[string]any); first["pkgver"] != "big-2.0_1" || first["automatic"] != true {
+		t.Fatalf("first: %s", compact(first))
+	}
+}
+
+// history --since: the difference between a recorded state and now.
+func TestHistorySince(t *testing.T) {
+	r := root(t, "a-1.0_1", "gone-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	out, _, rv := slx(t, &fake{}, "-r", r, "history", "--since", "1")
+	if rv != 0 || out != "The packages are as they were after operation 1.\n" {
+		t.Fatalf("status %d: %q", rv, out)
+	}
+	setPkgdb(t, r, "a-1.1_1", "new-1.0_1")
+	out, _, rv = slx(t, &fake{}, "-r", r, "history", "--since", "1")
+	for _, part := range []string{"Since operation 1 (snapshot, ", "  installed  new-1.0_1\n", "  upgraded   a 1.0_1 -> 1.1_1\n", "  removed    gone-1.0_1\n"} {
+		if !strings.Contains(out, part) {
+			t.Errorf("no %q in\n%s", part, out)
+		}
+	}
+	// It reads: nothing is recorded for the change it found.
+	if ents, _ := os.ReadDir(filepath.Join(r, "var/db/slxbps/history")); rv != 0 || len(ents) != 1 {
+		t.Fatalf("status %d, %d entries", rv, len(ents))
+	}
+	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "history", "--since", "1"))
+	want := `{"downgraded":[],"installed":[{"name":"new","new":"new-1.0_1"}],"marked":[],"removed":[{"name":"gone","old":"gone-1.0_1"}],"upgraded":[{"name":"a","new":"a-1.1_1","old":"a-1.0_1"}]}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--since", "7"); rv != exitFailure || !strings.Contains(stderr, "no operation 7") {
+		t.Fatalf("status %d: %q", rv, stderr)
+	}
+}

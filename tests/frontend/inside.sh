@@ -811,6 +811,30 @@ t 0 "$S --json list-pending"
 is <<'X'
 []
 X
+# By size, and what changed since an operation.
+t 0 $S list-installed --size
+is <<'X'
+PACKAGE  SIZE
+A-1.0_1  34 B
+B-1.0_1  8 B
+C-1.0_1  8 B
+E-1.0_1  0 B
+
+4 packages, 50 B
+X
+t 0 $S history --since 2
+is <<'X'
+Since operation 2 (upgrade, DATE):
+
+  installed  C-1.0_1
+  installed  E-1.0_1
+  downgraded A 1.1_1 -> 1.0_1
+  downgraded B 1.1_1 -> 1.0_1
+X
+t 0 "$S --json history --since 2 | $J '[len(d[k]) for k in (\"installed\", \"upgraded\", \"downgraded\", \"removed\", \"marked\")]'"
+is <<'X'
+[2, 0, 2, 0, 0]
+X
 # Options of xbps-query and xbps-reconfigure passed on.
 t 0 $S search --regex '^[AB]-1'
 is <<'X'

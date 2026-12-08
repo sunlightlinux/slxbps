@@ -67,6 +67,10 @@ All notable changes to slxbps are documented here. Format follows
   installed; odd characters in a file's version are refused;
   `search` passes its pattern after `--`; `-n list-upgrades --sync`
   says that it fetched nothing.
+- `slxbps history --since N` shows what changed since an operation;
+  `list-installed --size` lists the packages, or a subset, by the
+  space they take; the bash completion of `install` completes
+  package files.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

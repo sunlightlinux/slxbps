@@ -51,7 +51,7 @@ _slxbps() {
 			COMPREPLY=($(compgen -d -- "$cur"))
 			return
 		fi ;;
-	-R|--repository|-p|--priority|--property|-l|--last|-t|--takeback|-k|--keep|-g|--group)
+	-R|--repository|-p|--priority|--property|-l|--last|-t|--takeback|-k|--keep|--since|-g|--group)
 		return ;;
 	-s|--set)
 		if [[ $cmd == alternatives || $cmd == alt ]]; then
@@ -78,12 +78,12 @@ _slxbps() {
 		upgrade|up) opts='--no-sync' ;;
 		blame|bl) opts='-a --available' ;;
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps' ;;
-		list-installed|li) opts='-m --manual -H --hold -o --orphans --repolocked' ;;
+		list-installed|li) opts='-m --manual -H --hold -o --orphans --repolocked -s --size' ;;
 		list-upgrades|lu) opts='-S --sync' ;;
 		search|sr) opts='-i --installed -e --regex -p --property' ;;
 		search-file|sf) opts='-a --available' ;;
 		add-repo|ar) opts='-p --priority' ;;
-		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --unverified' ;;
+		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified' ;;
 		configure-pending|cp) opts='-f --force' ;;
 		delete-cache|dc) opts='-a --all' ;;
 		depends|deps) opts='-a --available --full' ;;
@@ -95,6 +95,10 @@ _slxbps() {
 	fi
 
 	case $cmd in
+	install|it)
+		# A package file, when what is typed looks like a path.
+		[[ $cur == */* || $cur == .* ]] &&
+			COMPREPLY=($(compgen -f -X '!*.xbps' -- "$cur") $(compgen -d -S / -- "$cur")) ;;
 	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	depends|deps|rdepends|rdeps|files|fl|repolock|repounlock)

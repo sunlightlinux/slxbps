@@ -54,7 +54,7 @@ verbose and debug.
 | `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
 | `why` | — | reads the package database: on request or as a dependency, and of what |
-| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs` |
+| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-s` by installed size |
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''` |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
@@ -147,6 +147,8 @@ removed once released; new ones may be added.
 | `list-upgrades` | list of `{name, installed, new, action, repository}`; `installed` is empty for a package that would be installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
+| `history --since N` | `{installed, upgraded, downgraded, removed, marked}`: what changed between the state after operation N and now |
+| `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `removed`, `marked` of `{name, old, new}` |
 | `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed` or `repository`, and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
 | `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, remote, packages}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes}}`; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null |
@@ -245,6 +247,9 @@ Packages:  2 afterwards
 `history --snapshot` records the present state on request.
 
 ### Going back
+
+`slxbps history --since N` shows what changed between the state after
+operation N and now, which is what a takeback to N would undo.
 
 `slxbps history --undo` goes back to the state before the last change:
 to the newest recorded state that is not the present one, which is the

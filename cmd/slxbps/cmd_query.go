@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"sort"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -222,13 +223,16 @@ func init() {
 		name: "list-installed", alias: "li", group: "Queries",
 		summary: "List the installed packages",
 		long: "Lists the installed packages with their state (\"ii\" is installed) and\n" +
-			"description, or one of the subsets below, by name and version.",
+			"description, or one of the subsets below, by name and version. With\n" +
+			"--size, the packages or the subset with the space each takes, as its\n" +
+			"package says, the largest first, and the sum.",
 		runs: "xbps-query -l",
 		flags: []flag{
 			{"manual", 'm', "", "Packages installed on request, not as dependencies"},
 			{"hold", 'H', "", "Packages on hold"},
 			{"orphans", 'o', "", "Dependencies that nothing needs any more"},
 			{"repolocked", 0, "", "Packages locked to the repository they came from"},
+			{"size", 's', "", "With the space each takes when installed, the largest first"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
@@ -240,6 +244,9 @@ func init() {
 			default:
 				e.errorf("list-installed: only one of --manual, --hold, --orphans and --repolocked")
 				return exitUsage
+			}
+			if e.opts.has("size") {
+				return installedBySize(e, mode[0])
 			}
 			if e.opts.has("json") {
 				return jsonInstalled(e, mode[0])
@@ -418,17 +425,72 @@ func toJSONPkg(name string, p history.Pkg) jsonPkg {
 // jsonInstalled is list-installed --json: the packages of the package
 // database, or the subset that mode, an option of xbps-query, names.
 func jsonInstalled(e *env, mode string) int {
-	cur, _, err := e.snapshot()
+	list, rv := installedSubset(e, mode)
+	if rv != exitOK {
+		return rv
+	}
+	return e.jsonOut(list)
+}
+
+// jsonSized is a package of list-installed --size.
+type jsonSized struct {
+	jsonPkg
+	InstalledSize int64 `json:"installed_size"`
+}
+
+// installedBySize is list-installed --size: the subset with the
+// installed size of each, as the package database has it from the
+// package, the largest first.
+func installedBySize(e *env, mode string) int {
+	pkgs, rv := installedSubset(e, mode)
+	if rv != exitOK {
+		return rv
+	}
+	h, err := e.handle()
 	if err != nil {
 		e.errorf("%v", err)
 		return exitFailure
+	}
+	list := []jsonSized{}
+	var total int64
+	for _, p := range pkgs {
+		var n int64
+		if d := h.PkgdbGetPkg(p.Name); d != nil {
+			if num, ok := d.GetNumber("installed_size"); ok {
+				n = num.Int64()
+			}
+		}
+		list = append(list, jsonSized{p, n})
+		total += n
+	}
+	// Names are in byte order already: that is the order among equals.
+	sort.SliceStable(list, func(i, j int) bool { return list[i].InstalledSize > list[j].InstalledSize })
+	if e.opts.has("json") {
+		return e.jsonOut(list)
+	}
+	rows := make([][]string, 0, len(list))
+	for _, p := range list {
+		rows = append(rows, []string{p.Pkgver, size(p.InstalledSize)})
+	}
+	e.table([]string{"PACKAGE", "SIZE"}, rows)
+	e.printf("\n%s, %s\n", plural(len(list), "package"), size(total))
+	return exitOK
+}
+
+// installedSubset is the packages of the package database, or the
+// subset that mode, an option of xbps-query, names; by name.
+func installedSubset(e *env, mode string) ([]jsonPkg, int) {
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, exitFailure
 	}
 	// What an orphan is, is xbps-query's to say.
 	orphans := map[string]bool{}
 	if mode == "-O" {
 		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-O"))
 		if rv != 0 {
-			return rv
+			return nil, rv
 		}
 		for _, pkgver := range strings.Fields(out) {
 			orphans[pkgver] = true
@@ -452,5 +514,5 @@ func jsonInstalled(e *env, mode string) int {
 			list = append(list, toJSONPkg(name, p))
 		}
 	}
-	return e.jsonOut(list)
+	return list, exitOK
 }

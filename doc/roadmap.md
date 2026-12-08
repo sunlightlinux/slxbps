@@ -23,3 +23,9 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | `slxbps`: one front end with eopkg's subcommands, running the tools | done: 38 commands, over the Go tools and the C ones |
 | history of operations, `--takeback` to an earlier state | done: versions from the repositories or, signature verified, from the cache |
 | repositories by name: add, remove, enable, disable, priority | done: files of `xbps.d`, system files overridden and not edited |
+| `history --undo`, `--keep N`; `delete-cache` that spares what the history needs | done |
+| `install FILE.xbps`, as `eopkg install` of a file; the copy installed is kept for the way back | done: no signature asked, as for a local repository |
+| `why`, `status`; `--json` for the lists, `info`, `status`, `history` and `why` | done |
+| one operation at a time on a root directory | done: a lock held across the runs of an operation |
+| a package of each installed version packed again before an upgrade, so that going back never depends on the cache | not started: it would have to reproduce what `xbps-create` writes from the files on disk, changed configuration files included |
+| components and delta packages, as eopkg has | not planned: XBPS has nothing under them |

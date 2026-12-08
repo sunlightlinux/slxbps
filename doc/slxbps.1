@@ -392,6 +392,9 @@ Packages on hold.
 Dependencies that nothing needs any more.
 .It Fl -repolocked
 Packages locked to the repository they came from.
+.It Fl s , Fl -size
+The packages, or the subset, with the space each takes when installed as
+its package says, the largest first, and the sum.
 .El
 .Pp
 Runs
@@ -547,6 +550,12 @@ Go back to the state after operation
 .It Fl u , Fl -undo
 Go back to the state before the last change: to the newest recorded state
 that is not the present one.
+.It Fl -since Ar N
+Show what changed between the state after operation
+.Ar N
+and now: what
+.Fl -takeback Ar N
+would undo.
 .It Fl k , Fl -keep Ar N
 Remove all but the newest
 .Ar N

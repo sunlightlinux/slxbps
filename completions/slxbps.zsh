@@ -135,7 +135,7 @@ _slxbps() {
 				'(-f --force)'{-f,--force}'[install again what is installed]' \
 				'(-A --automatic)'{-A,--automatic}'[mark the packages as installed automatically]' \
 				'--download-only[download the packages to the cache and install nothing]' \
-				'*:package:' ;;
+				'*:package or package file:_files -g "*.xbps"' ;;
 		upgrade|up)
 			_arguments $global \
 				'--no-sync[use the repository indexes as they were last fetched]' \
@@ -160,7 +160,8 @@ _slxbps() {
 				'(-m --manual)'{-m,--manual}'[packages installed on request]' \
 				'(-H --hold)'{-H,--hold}'[packages on hold]' \
 				'(-o --orphans)'{-o,--orphans}'[dependencies that nothing needs any more]' \
-				'--repolocked[packages locked to the repository they came from]' ;;
+				'--repolocked[packages locked to the repository they came from]' \
+				'(-s --size)'{-s,--size}'[with the space each takes, the largest first]' ;;
 		list-upgrades|lu)
 			_arguments $global \
 				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' ;;
@@ -193,6 +194,7 @@ _slxbps() {
 				'(-t --takeback)'{-t,--takeback}'[go back to the state after an operation]:operation:' \
 				'(-u --undo)'{-u,--undo}'[go back to the state before the last change]' \
 				'(-k --keep)'{-k,--keep}'[remove all but the newest operations from the record]:number:' \
+				'--since[show what changed between the state after an operation and now]:operation:' \
 				'--unverified[with --takeback or --undo, accept cached packages that have no valid signature]' \
 				'1:operation:' ;;
 		configure-pending|cp)

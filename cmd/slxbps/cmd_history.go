@@ -46,6 +46,7 @@ func init() {
 			{"takeback", 't', "N", "Go back to the state after operation N"},
 			{"undo", 'u', "", "Go back to the state before the last change"},
 			{"keep", 'k', "N", "Remove all but the newest N operations from the record"},
+			{"since", 0, "N", "Show what changed between the state after operation N and now"},
 			{"unverified", 0, "", "With --takeback or --undo: accept cached packages that have no valid signature"},
 		},
 		max:  1,
@@ -62,20 +63,48 @@ func runHistory(e *env, args []string) int {
 	}
 	st := history.Open(rootdir)
 	n := 0
-	for _, o := range []string{"snapshot", "takeback", "undo", "keep"} {
+	for _, o := range []string{"snapshot", "takeback", "undo", "keep", "since"} {
 		if e.opts.has(o) {
 			n++
 		}
 	}
 	if n+len(args) > 1 {
-		e.errorf("history: one of --snapshot, --takeback, --undo, --keep and an operation number")
+		e.errorf("history: one of --snapshot, --takeback, --undo, --keep, --since and an operation number")
 		return exitUsage
 	}
-	if e.opts.has("json") && n > 0 {
+	if e.opts.has("json") && n > 0 && !e.opts.has("since") {
 		e.errorf("history: --json is for the list and for one operation")
 		return exitUsage
 	}
 	switch {
+	case e.opts.has("since"):
+		// The difference a takeback to N would undo.
+		id, err := strconv.Atoi(e.opts.last("since", ""))
+		if err != nil || id < 1 {
+			e.errorf("history: invalid number %q", e.opts.last("since", ""))
+			return exitUsage
+		}
+		en, err := st.Load(id)
+		if err != nil {
+			e.errorf("%v", err)
+			return exitFailure
+		}
+		c := history.Diff(en.State, cur)
+		if e.opts.has("json") {
+			return e.jsonOut(jsonChanges{
+				Installed: jsonChangeList(c.Installed), Upgraded: jsonChangeList(c.Upgraded),
+				Downgraded: jsonChangeList(c.Downgraded), Removed: jsonChangeList(c.Removed),
+				Marked: jsonChangeList(c.Marked),
+			})
+		}
+		lines := changeLines(c)
+		if len(lines) == 0 {
+			e.printf("The packages are as they were after operation %d.\n", id)
+			return exitOK
+		}
+		e.printf("Since operation %d (%s, %s):\n\n%s\n", id, en.Type,
+			en.Date.Local().Format("2006-01-02 15:04"), strings.Join(lines, "\n"))
+		return exitOK
 	case e.opts.has("snapshot"):
 		if e.opts.has("dry-run") {
 			return exitOK
