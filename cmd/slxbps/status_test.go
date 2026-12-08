@@ -233,3 +233,21 @@ func TestHistoryKeepSetting(t *testing.T) {
 		}
 	}
 }
+
+// The status counts the configuration files with a new version
+// beside them, and says nothing of them when there are none.
+func TestStatusToMerge(t *testing.T) {
+	r := installedPkg(t, nil)
+	out, _, _ := slx(t, &fake{}, "-r", r, "status")
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); strings.Contains(out, "To merge") || !strings.Contains(got, `"to_merge":0`) {
+		t.Fatalf("none:\n%s\n%s", out, got)
+	}
+	os.WriteFile(filepath.Join(r, "etc/p.conf.new-1.1_1"), []byte("a=3\n"), 0o644)
+	os.WriteFile(filepath.Join(r, "etc/p.conf.new-1.2_1"), []byte("a=4\n"), 0o644)
+	os.WriteFile(filepath.Join(r, "etc/other.new-1_1"), []byte("x\n"), 0o644)
+	out, _, _ = slx(t, &fake{}, "-r", r, "status")
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"to_merge":1`) ||
+		!strings.Contains(out, "To merge:      1 configuration file with a new version beside it (\"slxbps check --conf-files\")\n") {
+		t.Fatalf("one file, two versions waiting:\n%s\n%s", out, got)
+	}
+}

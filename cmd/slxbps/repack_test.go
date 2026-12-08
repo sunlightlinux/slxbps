@@ -74,6 +74,11 @@ func installedPkg(t *testing.T, change func(filesd, pkgd *plist.Dict)) string {
 	deps := plist.NewArray()
 	deps.AddString("lib>=1")
 	pkgd.Set("run_depends", deps)
+	// As the package's properties have them: what xbps-create -F was
+	// given, patterns and not the files.
+	cf := plist.NewArray()
+	cf.AddString("/etc/p.conf")
+	pkgd.Set("conf_files", cf)
 	if change != nil {
 		change(filesd, pkgd)
 	}
@@ -106,7 +111,7 @@ func TestRepack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"architecture", "pkgname", "pkgver", "run_depends", "short_desc", "version"}
+	want := []string{"architecture", "conf_files", "pkgname", "pkgver", "run_depends", "short_desc", "version"}
 	if got := props.Keys(); !reflect.DeepEqual(got, want) || props.Str("pkgname") != "p" || props.Str("version") != "1.0_1" {
 		t.Fatalf("props: %q", got)
 	}

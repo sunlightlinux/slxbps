@@ -1269,9 +1269,18 @@ is <<'X'
 FILE  PACKAGE  STATE  TO MERGE
 /etc/q.conf  Q  changed  /etc/q.conf.new-1.1_1
 X
+t 0 "$S status | grep 'To merge'; $S --json status | grep -o '\"to_merge\": *[0-9]*' | tr -d ' '"
+is <<'X'
+To merge:  1 configuration file with a new version beside it ("slxbps check --conf-files")
+"to_merge":1
+X
 t 0 "mv root/etc/q.conf.new-1.1_1 root/etc/q.conf && $S check --conf-files Q"
 is <<'X'
 Every configuration file is as its package has it.
+X
+t 0 "$S status | grep -c 'To merge' || true"
+is <<'X'
+0
 X
 # The setting that repacks without being asked each time, the option
 # that leaves it out, and a file that says something else.

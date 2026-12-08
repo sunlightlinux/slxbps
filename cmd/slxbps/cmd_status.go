@@ -47,6 +47,9 @@ type jsonStatus struct {
 	KeptFiles jsonFiles     `json:"kept_files"`
 	History   jsonStatusLog `json:"history"`
 	Settings  jsonSettings  `json:"settings"`
+	// ToMerge counts the configuration files with a new version
+	// that XBPS left beside them.
+	ToMerge int `json:"to_merge"`
 }
 
 // jsonSettings is what etc/slxbps.conf says. Error is why it could
@@ -140,6 +143,7 @@ func runStatus(e *env, _ []string) int {
 	}
 	if rv := h.PkgdbInit(); rv == 0 {
 		s.Packages.Orphans = h.FindPkgOrphans(nil).Len()
+		s.ToMerge = filesToMerge(h, cur.Names())
 	}
 
 	// RpoolForeach drops from the list what it cannot open.
@@ -227,6 +231,10 @@ func runStatus(e *env, _ []string) int {
 	}
 	if p.Orphans > 0 {
 		e.printf("Orphans:       %d, dependencies that nothing needs any more (\"slxbps remove-orphans\")\n", p.Orphans)
+	}
+	if s.ToMerge > 0 {
+		e.printf("To merge:      %s with a new version beside %s (\"slxbps check --conf-files\")\n",
+			plural(s.ToMerge, "configuration file"), map[bool]string{true: "it", false: "them"}[s.ToMerge == 1])
 	}
 	switch {
 	case len(s.Repositories) == 0:

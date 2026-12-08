@@ -112,6 +112,8 @@ All notable changes to slxbps are documented here. Format follows
   files that XBPS left beside changed configuration files (column
   TO MERGE, `new` in the JSON), so that what an upgrade asked to be
   merged can be found afterwards.
+  `slxbps status` says how many files have one waiting (`to_merge`
+  in the JSON).
 - `slxbps history` refuses `--last` with anything but the list, and
   `--unverified` without `--takeback` or `--undo`, instead of ignoring
   them.
