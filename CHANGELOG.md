@@ -6,6 +6,12 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-12-08
+
+The `slxbps` command: a front end in the style of Solus's eopkg, in
+front of the `xbps-*` tools, which are unchanged. It works over the C
+tools as well. See doc/slxbps.md.
+
 ### Added
 
 - `slxbps remove --purge`, and `autoremove`, `remove-orphans`, as eopkg
@@ -21,7 +27,7 @@ All notable changes to slxbps are documented here. Format follows
   `--regex`, which `xbps-query -o` has.
 - `slxbps`, a command in front of the tools, with the subcommands and
   short names of Solus's eopkg (`slxbps install`, `it`, `upgrade`,
-  `up`, `list-upgrades`, `lu`, ...): 38 commands, each naming the xbps
+  `up`, `list-upgrades`, `lu`, ...): 44 commands, each naming the xbps
   tool it runs in its help. It works over the C tools as well. The
   `xbps-*` tools themselves are unchanged. See doc/slxbps.md.
 - `slxbps history`: a record of the operations that changed the
