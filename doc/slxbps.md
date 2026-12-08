@@ -76,7 +76,7 @@ $ slxbps --json status | jq .upgrades
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
 | `why` | — | reads the package database: on request or as a dependency, and of what |
 | `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-a` the dependencies, `-s` by installed size |
-| `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed |
+| `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed at that version |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
@@ -243,7 +243,14 @@ reads the state until after it has recorded the new one, and a second
 slxbps says that it waits and waits. The tools lock the package
 database themselves, for one run each; an operation here is several
 runs, and without the lock two operations at once would each record
-the other's change as their own. Queries and dry runs take no lock.
+the other's change as their own. Going back, `history --snapshot` and
+`--keep`, `delete-cache` and `repack` hold it too, from before they
+read the state or the record. Queries and dry runs take no lock.
+
+The lock is slxbps's own and ends with it: if slxbps is killed with a
+signal it cannot catch while a tool runs, that tool goes on without
+the lock. It is not handed down to the tools on purpose, since a
+service that a package's script starts would then hold it for good.
 
 Changes made otherwise, by `xbps-install` directly or by the C tools,
 are not missed: before recording an operation slxbps compares the

@@ -71,6 +71,17 @@ All notable changes to slxbps are documented here. Format follows
   `list-installed --size` lists the packages, or a subset, by the
   space they take; the bash completion of `install` completes
   package files.
+- `slxbps history --takeback`, `--undo`, `--snapshot` and `--keep`
+  and `delete-cache` read the state and the record after they have
+  the lock, not before: one that had waited for another slxbps went
+  on with the state from before that one's change, and a takeback
+  could end in a state that was not the one asked for, or
+  `delete-cache` remove the file an installation had just kept.
+- Packages that an interrupted `upgrade --exclude` left on hold are
+  released one by one: a name that was removed since no longer keeps
+  the others on hold, and what cannot be released stays noted and is
+  said each time. `upgrade --exclude xbps`, or the xbps package on
+  hold, while it has an update is explained instead of tried twice.
 - `slxbps repack PACKAGE...` makes the package file of an installed
   version again, out of its files, and keeps it for `history
   --takeback` and `--undo`; `slxbps upgrade --repack` does it for

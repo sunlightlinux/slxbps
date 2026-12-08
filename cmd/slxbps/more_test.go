@@ -258,7 +258,7 @@ func TestUpgradeExclude(t *testing.T) {
 	}
 	f := &fake{}
 	_, stderr, _ := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "-x", "held")
-	if !reflect.DeepEqual(f.calls, []string{p + " -m unhold -- a b", up}) || !strings.Contains(stderr, "interrupted \"upgrade --exclude\" left on hold: a b") || exists(note) {
+	if !reflect.DeepEqual(f.calls, []string{p + " -m unhold -- a", p + " -m unhold -- b", up}) || !strings.Contains(stderr, "interrupted \"upgrade --exclude\" left on hold: a b") || exists(note) {
 		t.Errorf("left held: ran %q, stderr %q, note %v", f.calls, stderr, exists(note))
 	}
 	f = &fake{}
@@ -276,6 +276,28 @@ func TestUpgradeExclude(t *testing.T) {
 	f = &fake{}
 	if slx(t, f, "-r", r, "-R", "/repo", "-n", "upgrade"); !exists(note) || strings.Contains(strings.Join(f.calls, "|"), "unhold") {
 		t.Errorf("dry run: ran %q, note %v", f.calls, exists(note))
+	}
+	// One name of the note is a package no more and another cannot be
+	// released: the first is passed over, the second stays noted and
+	// is said, and the one between them is released all the same. An
+	// --exclude of this run joins the note and leaves it again.
+	os.WriteFile(note, []byte("gone\na\nb\n"), 0o644)
+	f = &fake{answers: map[string]answer{p + " -m unhold -- a": {rv: 2}}}
+	// While the upgrade runs the note has both: killed then, the
+	// next operation would try both.
+	during := ""
+	var errb bytes.Buffer
+	dispatch(&env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+		if tool == "xbps-install" {
+			data, _ := os.ReadFile(note)
+			during = string(data)
+		}
+		return f.run(tool, args, w)
+	}}, []string{"-r", r, "-R", "/repo", "-y", "upgrade", "-x", "b"})
+	stderr = errb.String()
+	want := []string{p + " -m unhold -- a", p + " -m unhold -- b", p + " -m hold -- b", up, p + " -m unhold -- b"}
+	if data, _ := os.ReadFile(note); !reflect.DeepEqual(f.calls, want) || string(data) != "a\n" || during != "a\nb\n" || !strings.Contains(stderr, "still on hold, from --exclude: a\n") {
+		t.Errorf("partly released: note %q, during %q, stderr %q\n ran %q\nwant %q", data, during, stderr, f.calls, want)
 	}
 	os.Remove(note)
 	// A name that is no installed package, and a dry run: refused
@@ -318,5 +340,47 @@ func TestListSubsetsOfEopkg(t *testing.T) {
 	out, _, rv = slx(t, f, "-r", r, "-R", "/repo", "list-available", "--uninstalled")
 	if rv != 0 || out != "[-] lib-3.1_1   a library\n[-] new-1.0_1   [*] in its description\n" {
 		t.Fatalf("--uninstalled: status %d, %q", rv, out)
+	}
+}
+
+// The xbps package on hold while it has an update: XBPS does nothing
+// until it is updated and a hold keeps it from being. That is said,
+// once, and the update is not tried.
+func TestSelfUpdateOnHold(t *testing.T) {
+	r := root(t, "xbps-0.59_1", "a-1.0_1")
+	p := "xbps-pkgdb -r " + r
+	up := "xbps-install -r " + r + " --repository=/repo -y -u -S"
+	type answer = struct {
+		out string
+		rv  int
+	}
+	// The stand-in for xbps-pkgdb marks nothing: the hold is written
+	// when it is asked for.
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	plain, _ := os.ReadFile(db)
+	held := strings.Replace(string(plain), "<key>pkgver</key><string>xbps-0.59_1", "<key>hold</key><true/><key>pkgver</key><string>xbps-0.59_1", 1)
+	f := &fake{answers: map[string]answer{up: {rv: 16}}}
+	run := f.run
+	e := func(tool string, args []string, w io.Writer) int {
+		switch line := tool + " " + strings.Join(args, " "); line {
+		case p + " -m hold -- xbps":
+			os.WriteFile(db, []byte(held), 0o644)
+		case p + " -m unhold -- xbps":
+			os.WriteFile(db, plain, 0o644)
+		}
+		return run(tool, args, w)
+	}
+	var out, errb bytes.Buffer
+	rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: e},
+		[]string{"-r", r, "-R", "/repo", "-y", "upgrade", "-x", "xbps"})
+	want := []string{p + " -m hold -- xbps", up, p + " -m unhold -- xbps"}
+	if rv != 16 || !reflect.DeepEqual(f.calls, want) || !strings.Contains(errb.String(), "it is on hold or excluded: nothing was upgraded") {
+		t.Fatalf("status %d, stderr %q\n ran %q\nwant %q", rv, errb.String(), f.calls, want)
+	}
+	// Not on hold, it is updated first and the rest follows.
+	f = &fake{answers: map[string]answer{up: {rv: 16}}}
+	slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade")
+	if len(f.calls) != 3 || !strings.HasSuffix(f.calls[1], " -u xbps") {
+		t.Fatalf("ran %q", f.calls)
 	}
 }

@@ -54,6 +54,11 @@ func runDeleteCache(e *env, _ []string) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
+	if !e.opts.has("dry-run") {
+		// Before the record is read: an installation waited for
+		// here has by then recorded what it kept.
+		defer e.lock(h.Rootdir)()
+	}
 	if e.opts.has("all") {
 		rv := e.run("xbps-remove", e.toolArgs("xbps-remove", "-O"), nil)
 		if krv := cleanKept(e, h, nil); rv == 0 {

@@ -64,3 +64,66 @@ func TestLock(t *testing.T) {
 		t.Fatalf("the lock was left held: %v", err)
 	}
 }
+
+// whileLocked holds the lock of the root r as another slxbps would,
+// makes a change after a while and lets the lock go.
+func whileLocked(t *testing.T, r string, change func()) (wait func()) {
+	t.Helper()
+	path := filepath.Join(r, "var/db/slxbps/lock")
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	held, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd := int(held.Fd())
+	if err := syscall.Flock(fd, syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		time.Sleep(200 * time.Millisecond)
+		change()
+		held.Close()
+	}()
+	return func() { <-done }
+}
+
+// What changes the packages or the record starts from the state as
+// it is once the lock is had, not as it was when the command began
+// and another slxbps was still at work.
+func TestStateIsReadUnderTheLock(t *testing.T) {
+	// Going back: the other one installed b meanwhile, and the state
+	// of operation 1 is without it.
+	r := root(t, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	for _, how := range []string{"--takeback=1", "--undo"} {
+		setPkgdb(t, r, "a-1.0_1")
+		wait := whileLocked(t, r, func() { setPkgdb(t, r, "a-1.0_1", "b-1.0_1") })
+		f := &fake{}
+		_, stderr, rv := slx(t, f, "-r", r, "-y", "--no-history", "history", how)
+		wait()
+		if rv != 0 || len(f.calls) != 1 || !strings.HasPrefix(f.calls[0], "xbps-remove ") || !strings.HasSuffix(f.calls[0], " b") {
+			t.Errorf("%s: status %d, ran %q, stderr %q", how, rv, f.calls, stderr)
+		}
+	}
+	// A snapshot is of what the other one left.
+	r = root(t, "a-1.0_1")
+	wait := whileLocked(t, r, func() { setPkgdb(t, r, "a-1.0_1", "b-1.0_1") })
+	out, _, _ := slx(t, &fake{}, "-r", r, "history", "-s")
+	wait()
+	if !strings.Contains(out, "operation 1: 2 packages") {
+		t.Errorf("snapshot: %q", out)
+	}
+	// Cleaning: the other one installed c from a file and kept it.
+	r = root(t, "a-1.0_1")
+	kept := filepath.Join(r, "var/db/slxbps/files/c-1_1.noarch.xbps")
+	os.MkdirAll(filepath.Dir(kept), 0o755)
+	os.WriteFile(kept, []byte("package"), 0o644)
+	wait = whileLocked(t, r, func() { setPkgdb(t, r, "a-1.0_1", "c-1_1") })
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "delete-cache")
+	wait()
+	if rv != 0 || !exists(kept) {
+		t.Errorf("delete-cache: status %d, kept %v: %q %q", rv, exists(kept), out, stderr)
+	}
+}

@@ -60,10 +60,7 @@ func (e *env) recorded(kind string, op func() int) int {
 	if e.opts.has("dry-run") {
 		return op()
 	}
-	if h, err := e.handle(); err == nil {
-		defer e.lock(h.Rootdir)()
-		e.releaseLeftHeld(h.Rootdir)
-	}
+	defer e.lockForChange()()
 	if e.opts.has("no-history") {
 		return op()
 	}

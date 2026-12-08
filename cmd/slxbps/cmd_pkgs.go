@@ -32,6 +32,12 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
 		return rv
 	}
+	// On hold, the xbps package is not updated, and XBPS does nothing
+	// else until it is.
+	if cur, _, err := e.snapshot(); err == nil && cur["xbps"].Hold {
+		e.errorf("the xbps package has an update, which XBPS wants installed before anything else, and it is on hold or excluded: nothing was upgraded\n\"slxbps unhold xbps\", or an upgrade without --exclude xbps, lets it through.")
+		return rv
+	}
 	e.printf("\nThe xbps package is updated first, then the rest.\n\n")
 	self := e.toolArgs("xbps-install", "-u", "xbps")
 	before(self)
@@ -180,7 +186,8 @@ func init() {
 			"and first; that is done, and the upgrade goes on.\n" +
 			"\n" +
 			"--exclude leaves packages at their version for this upgrade: they are put\n" +
-			"on hold for the run and released after it, however it ends. A package\n" +
+			"on hold for the run and released after it, however it ends (by the next\n" +
+			"operation, when the run was killed). A package\n" +
 			"that needs a newer version of an excluded one stops the upgrade, as a\n" +
 			"package on hold does.\n" +
 			"\n" +
@@ -328,10 +335,13 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 	}
 	// Written down first: a run that is killed before it releases
 	// them leaves the note, and the next operation releases them.
-	note := ""
+	// A note that is there has names an earlier run could not
+	// release: they stay in it.
+	note, left := "", []string(nil)
 	if h, err := e.handle(); err == nil {
 		note = filepath.Join(h.Rootdir, heldNotePath)
-		if err := os.WriteFile(note, []byte(strings.Join(held, "\n")+"\n"), 0o644); err != nil {
+		left = notedNames(note)
+		if err := writeNote(note, append(append([]string{}, left...), held...)); err != nil {
 			e.errorf("upgrade: --exclude: %v; nothing was changed", err)
 			return release, exitFailure
 		}
@@ -339,7 +349,7 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 	unhold := func() int {
 		rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), held...), nil)
 		if rv == 0 && note != "" {
-			os.Remove(note)
+			writeNote(note, left)
 		}
 		return rv
 	}
@@ -366,23 +376,57 @@ const heldNotePath = "var/db/slxbps/held-for-upgrade"
 // the lock, so no such upgrade is running.
 func (e *env) releaseLeftHeld(rootdir string) {
 	note := filepath.Join(rootdir, heldNotePath)
-	data, err := os.ReadFile(note)
+	if _, err := os.Lstat(note); err != nil {
+		return
+	}
+	names := notedNames(note)
+	cur, _, err := e.snapshot()
 	if err != nil {
 		return
 	}
+	// One at a time: xbps-pkgdb stops at the first name it cannot
+	// mark, and a package removed since has no hold to release.
+	var released, left []string
+	for _, n := range names {
+		if _, ok := cur[n]; !ok {
+			continue
+		}
+		if len(released)+len(left) == 0 {
+			e.errorf("releasing the packages an interrupted \"upgrade --exclude\" left on hold: %s", strings.Join(names, " "))
+		}
+		if rv := e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", "-m", "unhold", "--", n), nil); rv != 0 {
+			left = append(left, n)
+		} else {
+			released = append(released, n)
+		}
+	}
+	if len(left) > 0 {
+		e.errorf("these packages are still on hold, from --exclude: %s\n\"slxbps unhold\" releases them.", strings.Join(left, " "))
+	}
+	writeNote(note, left)
+}
+
+// notedNames reads the note of held packages: the names in it that
+// are package names. The file is slxbps's own; all the same, what
+// goes from it to a tool is a name.
+func notedNames(note string) []string {
+	data, _ := os.ReadFile(note)
 	var names []string
 	for _, n := range strings.Fields(string(data)) {
-		// The file is slxbps's own; all the same, what goes to a
-		// tool is a name.
 		if plainName(n) {
 			names = append(names, n)
 		}
 	}
-	if len(names) > 0 {
-		e.errorf("releasing the packages an interrupted \"upgrade --exclude\" left on hold: %s", strings.Join(names, " "))
-		if rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), names...), nil); rv != 0 {
-			return
+	return names
+}
+
+// writeNote leaves names in the note, or no note when there are none.
+func writeNote(note string, names []string) error {
+	if len(names) == 0 {
+		if err := os.Remove(note); err != nil && !os.IsNotExist(err) {
+			return err
 		}
+		return nil
 	}
-	os.Remove(note)
+	return os.WriteFile(note, []byte(strings.Join(names, "\n")+"\n"), 0o644)
 }

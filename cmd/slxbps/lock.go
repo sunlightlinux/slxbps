@@ -47,3 +47,23 @@ func (e *env) lock(rootdir string) func() {
 	e.locked = true
 	return func() { e.locked = false; f.Close() }
 }
+
+// lockForChange takes the lock of the root directory this command
+// works on, and returns what releases it. Whoever changes the
+// packages or their record takes it before reading the state the
+// change starts from: read earlier, that state may be one that
+// another slxbps, waited for, has since replaced. With the lock newly
+// taken, what an interrupted "upgrade --exclude" left on hold is
+// released.
+func (e *env) lockForChange() func() {
+	h, err := e.handle()
+	if err != nil {
+		return func() {}
+	}
+	had := e.locked
+	unlock := e.lock(h.Rootdir)
+	if !had {
+		e.releaseLeftHeld(h.Rootdir)
+	}
+	return unlock
+}

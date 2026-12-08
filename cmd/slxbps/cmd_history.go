@@ -56,12 +56,6 @@ func init() {
 }
 
 func runHistory(e *env, args []string) int {
-	cur, rootdir, err := e.snapshot()
-	if err != nil {
-		e.errorf("%v", err)
-		return exitFailure
-	}
-	st := history.Open(rootdir)
 	n := 0
 	for _, o := range []string{"snapshot", "takeback", "undo", "keep", "since"} {
 		if e.opts.has(o) {
@@ -76,6 +70,20 @@ func runHistory(e *env, args []string) int {
 		e.errorf("history: --json is for the list and for one operation")
 		return exitUsage
 	}
+	// What changes the packages or the record starts from the state
+	// read under the lock.
+	for _, o := range []string{"snapshot", "takeback", "undo", "keep"} {
+		if e.opts.has(o) && !e.opts.has("dry-run") {
+			defer e.lockForChange()()
+			break
+		}
+	}
+	cur, rootdir, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	st := history.Open(rootdir)
 	switch {
 	case e.opts.has("since"):
 		// The difference a takeback to N would undo.
