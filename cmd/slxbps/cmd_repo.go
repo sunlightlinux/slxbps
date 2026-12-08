@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/repoconf"
 )
@@ -30,6 +32,41 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 		return exitFailure
 	}
 	e.printf("%s: %s (%s)\n", what, r.Name, r.URL)
+	return exitOK
+}
+
+// onlyRepository makes the rest of this command ask one repository
+// alone, by its name in list-repo or its URL: the tools are given it
+// with --repository and the configured ones are left out, as with
+// --ignore-conf-repos. A URL no file configures is taken when XBPS has
+// it all the same (an include=, a --repository).
+func (e *env) onlyRepository(nameOrURL string) int {
+	url := ""
+	if c, err := e.repoConf(); err == nil {
+		r, err := c.Find(nameOrURL)
+		switch {
+		case err == nil:
+			url = r.URL
+		case !errors.Is(err, repoconf.ErrNotFound):
+			e.errorf("%v", err)
+			return exitUsage
+		}
+	}
+	if url == "" {
+		if h, err := e.handle(); err == nil {
+			for _, u := range h.Repositories {
+				if u == nameOrURL {
+					url = u
+				}
+			}
+		}
+	}
+	if url == "" {
+		e.errorf("no repository %s: \"slxbps list-repo\" lists them", nameOrURL)
+		return int(syscall.ENOENT)
+	}
+	e.opts["repository"] = []string{url}
+	e.opts["ignore-conf-repos"] = []string{""}
 	return exitOK
 }
 

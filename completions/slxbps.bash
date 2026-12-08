@@ -62,6 +62,9 @@ _slxbps() {
 		fi ;;
 	-R|--repository|-p|--priority|--property|-l|--last|-t|--takeback|-k|--keep|--since|-g|--group)
 		return ;;
+	--from)
+		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur"))
+		return ;;
 	-s|--set)
 		if [[ $cmd == alternatives || $cmd == alt ]]; then
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
@@ -92,7 +95,7 @@ _slxbps() {
 		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date -i --install-info' ;;
 		list-upgrades|lu) opts='-S --sync' ;;
 		list-newest|ln) opts='-l --last --new' ;;
-		search|sr) opts='--name -i --installed -e --regex -p --property' ;;
+		search|sr) opts='--name -i --installed -e --regex -p --property --from' ;;
 		search-file|sf) opts='-a --available -e --regex' ;;
 		add-repo|ar) opts='-p --priority' ;;
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack --ignore-safety' ;;
@@ -140,6 +143,9 @@ _slxbps() {
 		COMPREPLY=($(compgen -W '$(_slxbps_keys)' -- "$cur")) ;;
 	remove-repo|rr|repo-priority|rp)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
+	list-available|la)
+		[[ $COMP_CWORD -le $((i + 1)) ]] &&
+			COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
 	enable-repo|er)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos disabled)' -- "$cur")) ;;
 	disable-repo|dr)

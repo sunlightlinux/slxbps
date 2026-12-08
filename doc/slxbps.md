@@ -85,7 +85,7 @@ $ slxbps --json status | jq .upgrades
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
 | `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
-| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property, `--name` a piece of text in the name or version only (eopkg: `--name`); several patterns list what each of them finds, as eopkg's `search font mono` |
+| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property, `--name` a piece of text in the name or version only (eopkg: `--name`); several patterns list what each of them finds, as eopkg's `search font mono`; `--from REPO` only that repository (eopkg: `search --repository`; here `--repository` is the global option) |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories, `-e` a regular expression; several paths in turn, as eopkg |
 | `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only; `-s` one line a package, `pkgver - description` (eopkg: `--short`) |
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`) |
@@ -95,7 +95,7 @@ $ slxbps --json status | jq .upgrades
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
 | `why` | — | reads the package database: on request or as a dependency, and of what |
 | `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-a` the dependencies, `-s` by installed size, `-i` a table of version, why installed, hold and lock, date and repository (eopkg: `--install-info`), `--date` by when each was installed or last updated (eopkg: `list-newest`, for what is installed) |
-| `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed at that version |
+| `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed at that version; `list-available REPO`, by its name in `list-repo` or its URL, only that repository's (`-i --repository=URL`), as eopkg |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table, with what there is to download and what the disk has more or less afterwards; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-newest` (`ln`) | `list-newest` (`ln`) | what the repositories did not have, or had at another version, before their indexes were last fetched; `-l N` the last N times, `--new` without the new versions. slxbps [remembers](#what-is-new) what they had |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |

@@ -610,10 +610,16 @@ Ask the repositories, installed or not.
 .Pp
 Runs
 .Ql xbps-query [-R] --cat=FILE PACKAGE .
-.It Cm list-available , Cm la
+.It Cm list-available , Cm la Op Ar REPOSITORY
 List every package of the repositories;
 .Ql [*]
 marks the ones installed at that version.
+With a repository, by its name in
+.Cm list-repo
+or its URL, only its packages, as eopkg's
+.Ql list-available REPO ;
+the other repositories are left out as with
+.Fl -ignore-conf-repos .
 .Bl -tag -width Ds
 .It Fl U , Fl -uninstalled
 Only the packages that are not installed at that version.
@@ -751,6 +757,13 @@ or
 .Fl -property ,
 nor a pattern
 .Pq Ql foo>=1.0 , Ql fo* .
+.It Fl -from Ar REPOSITORY
+Search only this repository, by its name in
+.Cm list-repo
+or its URL, as eopkg's
+.Ql search --repository ;
+not with
+.Fl -installed .
 .El
 .Pp
 Runs

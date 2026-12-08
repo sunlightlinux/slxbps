@@ -25,6 +25,9 @@ All notable changes to slxbps are documented here. Format follows
   of version, why each package is there, hold and lock, the date and
   the repository; `--json` too. `slxbps info --short` (`-s`): one line
   a package, `pkgver - description`.
+- `slxbps list-available REPO` and `slxbps search --from REPO`: only
+  that repository, by its name in `list-repo` or its URL, as eopkg's
+  `list-available REPO` and `search --repository`.
 
 ## [1.50.0] - 2026-12-08
 

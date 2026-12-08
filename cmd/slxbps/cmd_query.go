@@ -70,10 +70,20 @@ func init() {
 			{"regex", 'e', "", "The pattern is an extended regular expression"},
 			{"property", 'p', "PROPERTY", "Search this property instead (run_depends, maintainer, license, ...)"},
 			{"name", 0, "", "Only the packages that have the text in their name or version"},
+			{"from", 0, "REPOSITORY", "Search only this repository, by its name in list-repo or its URL"},
 		},
 		json: true,
 		min:  1, max: -1,
 		run: func(e *env, a []string) int {
+			if e.opts.has("from") {
+				if e.opts.has("installed") {
+					e.errorf("search: --from is a repository; not with --installed")
+					return exitUsage
+				}
+				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+					return rv
+				}
+			}
 			// The tool also finds a package by a pattern its name and
 			// version match ("foo>=1.0", "fo*"): the text is not in the
 			// name then, and --name would leave out what was found.
@@ -384,16 +394,24 @@ func init() {
 			return e.run("xbps-query", e.toolArgs("xbps-query", mode...), nil)
 		},
 	}, &command{
-		name: "list-available", alias: "la", group: "Queries",
+		name: "list-available", alias: "la", group: "Queries", operand: "[REPOSITORY]",
 		summary: "List the packages of the repositories",
 		long: "Lists every package of the repositories; \"[*]\" marks the ones installed\n" +
-			"at that version. With --uninstalled, only the others.",
-		runs: "xbps-query -Rs \"\"",
+			"at that version. With --uninstalled, only the others. With a repository,\n" +
+			"by its name in \"list-repo\" or its URL, only its packages, as eopkg's\n" +
+			"\"list-available REPO\".",
+		runs: "xbps-query -Rs \"\" [-i --repository=URL]",
 		flags: []flag{
 			{"uninstalled", 'U', "", "Only the packages that are not installed at that version"},
 		},
 		json: true,
-		run: func(e *env, _ []string) int {
+		max:  1,
+		run: func(e *env, a []string) int {
+			if len(a) == 1 {
+				if rv := e.onlyRepository(a[0]); rv != exitOK {
+					return rv
+				}
+			}
 			if e.opts.has("json") {
 				out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", ""))
 				if rv != 0 {

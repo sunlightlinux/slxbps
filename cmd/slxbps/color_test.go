@@ -185,3 +185,43 @@ func TestInfoShort(t *testing.T) {
 		}
 	}
 }
+
+// One repository alone: by its name in list-repo or its URL, the
+// configured ones left out.
+func TestOnlyRepository(t *testing.T) {
+	r := t.TempDir()
+	for _, line := range []string{"add-repo one https://example.org/one", "add-repo two /srv/two", "add-repo off /srv/off", "disable-repo off"} {
+		if _, stderr, rv := slx(t, &fake{}, append([]string{"-r", r}, strings.Fields(line)...)...); rv != 0 {
+			t.Fatalf("%s: %s", line, stderr)
+		}
+	}
+	for _, c := range []struct {
+		line string
+		want string
+	}{
+		{"la one", "xbps-query -r " + r + " --repository=https://example.org/one -i -Rs "},
+		{"la /srv/two", "xbps-query -r " + r + " --repository=/srv/two -i -Rs "},
+		// A disabled one is asked when it is named.
+		{"la off", "xbps-query -r " + r + " --repository=/srv/off -i -Rs "},
+		{"search --from two foo", "xbps-query -r " + r + " --repository=/srv/two -i -Rs -- foo"},
+		// A --repository given beside is not asked: the one named is.
+		{"-R /srv/x la two", "xbps-query -r " + r + " --repository=/srv/two -i -Rs "},
+		{"-R /srv/x la /srv/x", "xbps-query -r " + r + " --repository=/srv/x -i -Rs "},
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...)
+		if rv != 0 || len(f.calls) != 1 || f.calls[0] != c.want {
+			t.Errorf("%s: status %d, ran %q, %q\nwant %q", c.line, rv, f.calls, stderr, c.want)
+		}
+	}
+	f := &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "la", "nowhere"); rv != 2 || len(f.calls) != 0 || !strings.Contains(stderr, `no repository nowhere: "slxbps list-repo" lists them`) {
+		t.Errorf("unknown: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+	if _, stderr, rv := slx(t, f, "-r", r, "search", "-i", "--from", "one", "foo"); rv != exitUsage || !strings.Contains(stderr, "not with --installed") {
+		t.Errorf("--installed: status %d, %q", rv, stderr)
+	}
+	if _, stderr, rv := slx(t, f, "-r", r, "la", "one", "two"); rv != exitUsage || !strings.Contains(stderr, "too many arguments") {
+		t.Errorf("two: status %d, %q", rv, stderr)
+	}
+}

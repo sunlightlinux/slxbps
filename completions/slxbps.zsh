@@ -196,7 +196,8 @@ _slxbps() {
 			_arguments $global '*:package:_slxbps_installed' ;;
 		list-available|la)
 			_arguments $global \
-				'(-U --uninstalled)'{-U,--uninstalled}'[only the packages that are not installed at that version]' ;;
+				'(-U --uninstalled)'{-U,--uninstalled}'[only the packages that are not installed at that version]' \
+				'1:repository:_slxbps_repos' ;;
 		blame|bl)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[show the package of the repositories]' \
@@ -236,7 +237,8 @@ _slxbps() {
 				'(-e --regex)'{-e,--regex}'[the pattern is an extended regular expression]' \
 				'(-p --property)'{-p,--property}'[search this property instead]:property:' \
 				'--name[only the packages that have the text in their name or version]' \
-				'1:pattern:' ;;
+				'--from[search only this repository]:repository:_slxbps_repos' \
+				'*:pattern:' ;;
 		search-file|sf)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[search the packages of the repositories]' \

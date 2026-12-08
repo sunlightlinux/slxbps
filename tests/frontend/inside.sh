@@ -1850,6 +1850,14 @@ PG-1.1_1 - purged
 slxbps: no package nothere, installed or in the repositories
 X
 
+# One repository alone: list-available REPO, search --from.
+t 0 "$S -R $d/pg -R $d/r3 la $d/pg | cut -d' ' -f2; $S -R $d/pg -R $d/r3 search --from $d/r3 P | cut -d' ' -f2"
+is <<'X'
+PG-1.1_1
+base-minimal-1.0_1
+P-1.0_1
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else
