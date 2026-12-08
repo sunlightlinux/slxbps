@@ -45,8 +45,11 @@ has "repository="
 before=$(xbps-query -l | wc -l)
 t 0 slxbps list-upgrades --sync
 has "xbps "
-# --repack keeps a package file of each version the upgrade replaces.
-t 0 slxbps -y upgrade --repack
+# Repacking keeps a package file of each version the upgrade replaces.
+# By the setting, as a system would have it, and not by the option.
+echo "repack=true" >/etc/slxbps.conf
+t 0 slxbps -y upgrade
+rm /etc/slxbps.conf
 has "updated"
 has "Kept "
 cp $O /tmp/upgrade.out
@@ -71,7 +74,7 @@ t 0 /usr/bin/xbps-pkgdb -a
 # image changed configuration files of a few packages, which are
 # refused, and those are exactly the versions that going back lacks:
 # slxbps says so before it changes anything.
-[ "$kept" -gt 10 ] || { last="upgrade --repack"; fail "only $kept packages kept"; }
+[ "$kept" -gt 10 ] || { last="upgrade with repack=true"; fail "only $kept packages kept"; }
 if [ "$refused" -gt 0 ]; then
     t 1 slxbps -y history --takeback 1
     has "these versions are neither in the repositories nor in the cache"
