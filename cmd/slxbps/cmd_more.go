@@ -48,6 +48,26 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 	return e.jsonOut(list)
 }
 
+// dependencyGraph writes the full dependency tree of pkg as a graph
+// in the dot language: of the installed package, or, when it is not
+// installed or --available is given, of the one in the repositories.
+// xbps-dgraph has no --repository=URL, and no package file is taken.
+func dependencyGraph(e *env, pkg string) int {
+	if e.opts.has("json") || e.opts.has("full") {
+		e.errorf("depends: --graph is the whole tree, as a graph; not with --full or --json")
+		return exitUsage
+	}
+	if strings.HasSuffix(pkg, ".xbps") {
+		e.errorf("depends: --graph is for a package installed or in the repositories, not a package file")
+		return exitUsage
+	}
+	args := []string{"-f"}
+	if e.opts.has("available") || !e.installed(pkg) {
+		args = append(args, "-R")
+	}
+	return e.run("xbps-dgraph", e.toolArgs("xbps-dgraph", append(args, "--", pkg)...), nil)
+}
+
 // asIs is a line of the tool as an element of a list.
 func asIs(l string) any { return l }
 
@@ -83,12 +103,18 @@ func init() {
 			"of the installed one, or of the one in the repositories when it is not\n" +
 			"installed or --available is given. With --full, lists the packages that\n" +
 			"satisfy them, and the dependencies of those in turn, by name and version;\n" +
-			"that fails when one of them is nowhere to be found.",
-		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE",
-		flags: []flag{available, full},
+			"that fails when one of them is nowhere to be found.\n" +
+			"\n" +
+			"With --graph, writes that tree as a graph for Graphviz, which \"dot -Tsvg\"\n" +
+			"draws; the repositories are the configured ones.",
+		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE; with --graph, xbps-dgraph [-R] -f PACKAGE",
+		flags: []flag{available, full, {"graph", 0, "", "Write the whole tree as a Graphviz graph"}},
 		json:  true,
 		min:   1, max: 1,
 		run: func(e *env, a []string) int {
+			if e.opts.has("graph") {
+				return dependencyGraph(e, a[0])
+			}
 			if e.opts.has("full") {
 				return queryPackage(e, a[0], asIs, "--fulldeptree", "-x")
 			}

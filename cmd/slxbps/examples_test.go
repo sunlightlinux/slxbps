@@ -25,7 +25,9 @@ func TestExamples(t *testing.T) {
 			if !strings.Contains(help, "\nExamples:\n") || !strings.Contains(help, "\n  "+x.line+"\n      ") {
 				t.Errorf("help %s has not %q", name, x.line)
 			}
-			f := strings.Fields(x.line)
+			// What a pipe gives it to is not slxbps.
+			cmdline, _, _ := strings.Cut(x.line, " | ")
+			f := strings.Fields(cmdline)
 			if f[0] != "slxbps" || x.does == "" || strings.HasSuffix(x.does, ".") {
 				t.Errorf("%s: %q, %q", name, x.line, x.does)
 				continue

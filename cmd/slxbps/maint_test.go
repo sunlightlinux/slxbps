@@ -114,3 +114,25 @@ func TestEopkgOnly(t *testing.T) {
 		}
 	}
 }
+
+// depends --graph: xbps-dgraph of the installed package, or of the
+// one of the repositories.
+func TestDependencyGraph(t *testing.T) {
+	r := root(t, "vim-9.1_1")
+	for line, want := range map[string]string{
+		"depends --graph vim":    "xbps-dgraph -r " + r + " -f -- vim",
+		"depends --graph mpv":    "xbps-dgraph -r " + r + " -f -R -- mpv",
+		"depends -a --graph vim": "xbps-dgraph -r " + r + " -f -R -- vim",
+	} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...); rv != 0 || !reflect.DeepEqual(f.calls, []string{want}) {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	for _, line := range []string{"depends --graph --full vim", "depends --graph --json vim", "depends --graph ./vim-9.1_1.x86_64.xbps"} {
+		f := &fake{}
+		if _, _, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...); rv != exitUsage || len(f.calls) != 0 {
+			t.Errorf("%s: status %d, ran %q", line, rv, f.calls)
+		}
+	}
+}

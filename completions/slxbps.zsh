@@ -291,6 +291,7 @@ _slxbps() {
 				'(-a --all)'{-a,--all}'[also remove the packages the history could go back with]' ;;
 		depends|deps)
 			_arguments $global \
+				'--graph[write the whole tree as a Graphviz graph]' \
 				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
 				'--full[follow the dependencies all the way down]' \
 				'1:package:_slxbps_installed' ;;

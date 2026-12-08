@@ -807,6 +807,14 @@ t 2 $S alt --package NOTHERE
 is <<'X'
 slxbps: NOTHERE is not installed
 X
+t 0 "$S deps --graph ALT2 | grep -c ALT2"
+is <<'X'
+3
+X
+t 0 "$S deps --graph -a ALT1 | grep -c 'label=\"\\[XBPS\\] ALT1-1.0_1 full dependency graph \\[repo\\]\"'"
+is <<'X'
+1
+X
 t 0 $S check --only deps,alternatives
 is <<'X'
 X

@@ -73,6 +73,7 @@ var examples = map[string][]example{
 	},
 	"depends": {
 		{"slxbps depends --full mpv", "everything mpv needs, the dependencies of its dependencies too"},
+		{"slxbps depends --graph mpv | dot -Tsvg -o mpv.svg", "draw that tree, with Graphviz"},
 	},
 	"rdepends": {
 		{"slxbps rdepends glibc", "the installed packages that need glibc"},

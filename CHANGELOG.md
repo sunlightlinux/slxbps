@@ -22,6 +22,9 @@ All notable changes to slxbps are documented here. Format follows
   `list-components`, `delta`, `build`, `emerge`, or a short name of
   one) is answered with why and what comes nearest, not with "unknown
   command".
+- `slxbps depends --graph PACKAGE`: the whole dependency tree as a
+  graph for Graphviz (`xbps-dgraph -f`), installed or in the
+  repositories.
 - A command that changes the system, run by a user who may not write
   where it changes (the root directory, `/etc/xbps.d`, the cache, the
   keys), says so before it asks or runs anything, and that it is for

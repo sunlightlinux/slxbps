@@ -120,6 +120,8 @@ var toolTakes = map[string]string{
 	// It has -R too, but --repository=URL there empties the list of the
 	// installed alternatives rather than adding to it.
 	"xbps-alternatives": "rCdv",
+	// -c is its graph configuration, -R a mode with no URL.
+	"xbps-dgraph": "rCdM",
 }
 
 // toolLetter has the letter the tools give an option that this command

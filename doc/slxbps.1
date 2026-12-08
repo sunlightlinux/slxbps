@@ -589,10 +589,21 @@ by name and version; that fails when one of them is nowhere to be found.
 Ask the repositories, installed or not.
 .It Fl -full
 Follow the dependencies all the way down.
+.It Fl -graph
+Write the whole tree as a graph in the dot language of Graphviz, which
+.Ql dot -Tsvg
+draws; from the configured repositories when the package is not installed.
+Not with
+.Fl -full
+or
+.Fl -json .
 .El
 .Pp
 Runs
-.Ql xbps-query [-R] [--fulldeptree] -x PACKAGE .
+.Ql xbps-query [-R] [--fulldeptree] -x PACKAGE ;
+with
+.Fl -graph ,
+.Ql xbps-dgraph [-R] -f PACKAGE .
 .It Cm rdepends , Cm rdeps Ar PACKAGE
 List the installed packages that depend on the package; or, when it is not
 installed or
@@ -1462,6 +1473,9 @@ Those properties only:
 .Pp
 Everything mpv needs, the dependencies of its dependencies too:
 .Dl $ slxbps depends --full mpv
+.Pp
+Draw that tree, with Graphviz:
+.Dl $ slxbps depends --graph mpv | dot -Tsvg -o mpv.svg
 .Pp
 The installed packages that need glibc:
 .Dl $ slxbps rdepends glibc
