@@ -204,6 +204,14 @@ are numbered and never rewritten. They are readable by everybody, as
 the package database is; a password in a URL of the command line is
 replaced by `***`.
 
+One operation of slxbps changes the packages of a root directory at a
+time: it holds a lock on `<rootdir>/var/db/slxbps/lock` from before it
+reads the state until after it has recorded the new one, and a second
+slxbps says that it waits and waits. The tools lock the package
+database themselves, for one run each; an operation here is several
+runs, and without the lock two operations at once would each record
+the other's change as their own. Queries and dry runs take no lock.
+
 Changes made otherwise, by `xbps-install` directly or by the C tools,
 are not missed: before recording an operation slxbps compares the
 package database with the last entry, and records the difference as an

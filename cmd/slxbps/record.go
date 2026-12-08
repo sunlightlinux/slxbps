@@ -51,12 +51,19 @@ func catchUp(st *history.Store, cur history.State) error {
 }
 
 // recorded runs an operation that changes the packages and records it
-// in the history, when it changed anything. A failure to record is
+// in the history, when it changed anything. One such operation runs
+// at a time on a root directory: see lock. A failure to record is
 // reported and does not change the status of the operation: the
 // packages matter more than their record, and the next operation finds
 // the change and records it as external.
 func (e *env) recorded(kind string, op func() int) int {
-	if e.opts.has("dry-run") || e.opts.has("no-history") {
+	if e.opts.has("dry-run") {
+		return op()
+	}
+	if h, err := e.handle(); err == nil {
+		defer e.lock(h.Rootdir)()
+	}
+	if e.opts.has("no-history") {
 		return op()
 	}
 	before, rootdir, err := e.snapshot()

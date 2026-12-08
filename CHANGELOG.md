@@ -54,6 +54,10 @@ All notable changes to slxbps are documented here. Format follows
   PROP,...` (with `--json` too) and `configure-pending [--force]
   PACKAGE...`: options of `xbps-query` and `xbps-reconfigure` that
   the command did not pass on.
+- One `slxbps` changes the packages of a root directory at a time: a
+  lock on `/var/db/slxbps/lock` is held from before the state is read
+  until the operation is recorded, and a second one waits and says
+  so.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

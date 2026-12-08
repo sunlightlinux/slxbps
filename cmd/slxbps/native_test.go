@@ -111,7 +111,7 @@ func TestUnreadablePkgdb(t *testing.T) {
 			t.Errorf("%s: status %d, ran %q, stderr %q", line, rv, f.calls, stderr)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(r, "var/db/slxbps")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(r, "var/db/slxbps/history")); !os.IsNotExist(err) {
 		t.Errorf("a history was started: %v", err)
 	}
 }

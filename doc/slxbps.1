@@ -710,6 +710,10 @@ Configuration files of packages.
 They are never written to.
 .It Pa /var/db/slxbps/history
 The record of operations, under the root directory.
+.It Pa /var/db/slxbps/lock
+Locked by
+.Nm
+while it changes the packages; a second one waits.
 .It Pa /var/db/slxbps/files
 Copies of the package files that
 .Cm install

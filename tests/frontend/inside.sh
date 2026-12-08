@@ -994,6 +994,17 @@ Removed 0 packages from the cache (0 B).
 Removed 2 package files kept from installations (SIZE).
 A-1.0_1.noarch.xbps
 X
+# One at a time: while something holds the lock, an operation waits,
+# says so, and then runs.
+t 0 "flock root/var/db/slxbps/lock sleep 2 & sleep 0.5; $S -y install C 2>&1 | grep -c -e 'another slxbps is changing the packages; waiting' -e 'C-1.0_1: installed successfully'; wait"
+is <<'X'
+2
+X
+# A dry run changes nothing and waits for nobody.
+t 0 "flock root/var/db/slxbps/lock sleep 1 & sleep 0.3; $S -n remove C 2>&1 | grep -c waiting; wait"
+is <<'X'
+0
+X
 t 0 "ls -d /tmp/slxbps-repo-* 2>/dev/null | wc -l"
 is <<'X'
 0

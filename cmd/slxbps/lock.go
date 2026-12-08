@@ -1,0 +1,42 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+// lockPath is, under the root directory, the file one slxbps holds a
+// lock on while it changes the packages. The tools lock the package
+// database for one run each; an operation of slxbps is several runs,
+// a takeback above all, and its record is made from the state before
+// and after: two at once would each record the other's change as
+// their own.
+const lockPath = "var/db/slxbps/lock"
+
+// lock takes the lock for rootdir, waiting when another slxbps has
+// it, and returns what releases it. Where the file cannot be made,
+// by somebody who is not root say, there is no lock: the tools refuse
+// what such a user may not do.
+func (e *env) lock(rootdir string) func() {
+	path := filepath.Join(rootdir, lockPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return func() {}
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return func() {}
+	}
+	fd := int(f.Fd())
+	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err == syscall.EWOULDBLOCK {
+		e.errorf("another slxbps is changing the packages; waiting for it (%s)", path)
+		for {
+			if err = syscall.Flock(fd, syscall.LOCK_EX); err != syscall.EINTR {
+				break
+			}
+		}
+	}
+	// With any other error the operation goes on unlocked, as it
+	// would where the file system has no locks.
+	return func() { f.Close() }
+}
