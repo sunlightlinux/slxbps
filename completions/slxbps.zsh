@@ -135,11 +135,18 @@ _slxbps() {
 				'(-f --force)'{-f,--force}'[install again what is installed]' \
 				'(-A --automatic)'{-A,--automatic}'[mark the packages as installed automatically]' \
 				'--download-only[download the packages to the cache and install nothing]' \
+				'--ignore-file-conflicts[go on when two packages bring the same file]' \
 				'*:package or package file:_files -g "*.xbps"' ;;
 		upgrade|up)
 			_arguments $global \
 				'--no-sync[use the repository indexes as they were last fetched]' \
+				'*'{-x,--exclude}'[leave this installed package at its version]:package:_slxbps_installed' \
+				'--download-only[download the packages to the cache and install nothing]' \
+				'--ignore-file-conflicts[go on when two packages bring the same file]' \
 				'*:package:' ;;
+		list-available|la)
+			_arguments $global \
+				'(-U --uninstalled)'{-U,--uninstalled}'[only the packages that are not installed at that version]' ;;
 		blame|bl)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[show the package of the repositories]' \
@@ -158,6 +165,7 @@ _slxbps() {
 		list-installed|li)
 			_arguments $global \
 				'(-m --manual)'{-m,--manual}'[packages installed on request]' \
+				'(-a --automatic)'{-a,--automatic}'[packages installed as dependencies]' \
 				'(-H --hold)'{-H,--hold}'[packages on hold]' \
 				'(-o --orphans)'{-o,--orphans}'[dependencies that nothing needs any more]' \
 				'--repolocked[packages locked to the repository they came from]' \

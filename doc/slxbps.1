@@ -181,6 +181,8 @@ With a package file, also install it over a newer version.
 Mark the packages as installed automatically, as dependencies are.
 .It Fl -download-only
 Download the packages to the cache and install nothing.
+.It Fl -ignore-file-conflicts
+Go on when two packages bring the same file.
 .El
 .Pp
 Runs
@@ -260,10 +262,29 @@ and first; that is done, and the upgrade goes on.
 .Bl -tag -width Ds
 .It Fl -no-sync
 Use the repository indexes as they were last fetched.
+.It Fl x , Fl -exclude Ar PACKAGE
+Leave this installed package at its version for this upgrade; may be
+repeated.
+The package is put on hold for the run and released after it, however it
+ends.
+A package that needs a newer version of an excluded one stops the upgrade,
+as a package on hold does.
+Not with
+.Fl -dry-run .
+.It Fl -download-only
+Download the packages to the cache and install nothing.
+.It Fl -ignore-file-conflicts
+Go on when two packages bring the same file.
 .El
 .Pp
 Runs
-.Ql xbps-install -Su Op PACKAGE... .
+.Ql xbps-install -Su Op PACKAGE... ;
+with
+.Fl -exclude ,
+.Ql xbps-pkgdb -m hold
+before it and
+.Ql xbps-pkgdb -m unhold
+after.
 .El
 .Ss Queries
 .Bl -tag -width Ds
@@ -372,7 +393,11 @@ Runs
 .It Cm list-available , Cm la
 List every package of the repositories;
 .Ql [*]
-marks the installed ones.
+marks the ones installed at that version.
+.Bl -tag -width Ds
+.It Fl U , Fl -uninstalled
+Only the packages that are not installed at that version.
+.El
 .Pp
 Runs
 .Ql xbps-query -Rs \(dq\(dq .
@@ -386,6 +411,8 @@ version.
 .Bl -tag -width Ds
 .It Fl m , Fl -manual
 Packages installed on request, not as dependencies.
+.It Fl a , Fl -automatic
+Packages installed as dependencies.
 .It Fl H , Fl -hold
 Packages on hold.
 .It Fl o , Fl -orphans

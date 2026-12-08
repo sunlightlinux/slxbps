@@ -74,11 +74,12 @@ _slxbps() {
 		case $cmd in
 		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps' ;;
 		fetch|fc) opts='-o --output' ;;
-		install|it) opts='-S --sync -f --force -A --automatic --download-only' ;;
-		upgrade|up) opts='--no-sync' ;;
+		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts' ;;
+		upgrade|up) opts='--no-sync -x --exclude --download-only --ignore-file-conflicts' ;;
+		list-available|la) opts='-U --uninstalled' ;;
 		blame|bl) opts='-a --available' ;;
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps' ;;
-		list-installed|li) opts='-m --manual -H --hold -o --orphans --repolocked -s --size' ;;
+		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size' ;;
 		list-upgrades|lu) opts='-S --sync' ;;
 		search|sr) opts='-i --installed -e --regex -p --property' ;;
 		search-file|sf) opts='-a --available' ;;

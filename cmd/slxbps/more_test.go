@@ -209,3 +209,89 @@ func TestMoreMarksAreRecorded(t *testing.T) {
 		}
 	}
 }
+
+// upgrade --exclude: the packages named are on hold for the run and
+// released after it, whatever the run did; one that is on hold
+// already is left as it is.
+func TestUpgradeExclude(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1", "held-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := strings.Replace(string(data), "<key>pkgver</key><string>held-1.0_1", "<key>hold</key><true/><key>pkgver</key><string>held-1.0_1", 1)
+	if s == string(data) {
+		t.Fatal("no hold was set")
+	}
+	os.WriteFile(db, []byte(s), 0o644)
+	p := "xbps-pkgdb -r " + r
+	up := "xbps-install -r " + r + " --repository=/repo -y -u -S"
+	type answer = struct {
+		out string
+		rv  int
+	}
+	for _, c := range []struct {
+		name string
+		fail map[string]answer
+		want []string
+		rv   int
+		msg  string
+	}{
+		{"held, upgraded, released", nil, []string{p + " -m hold -- a b", up, p + " -m unhold -- a b"}, 0, ""},
+		{"released when the upgrade fails", map[string]answer{up: {rv: 19}}, []string{p + " -m hold -- a b", up, p + " -m unhold -- a b"}, 19, ""},
+		{"the hold fails: nothing runs, what was held is released", map[string]answer{p + " -m hold -- a b": {rv: 5}},
+			[]string{p + " -m hold -- a b", p + " -m unhold -- a b"}, 5, ""},
+		{"the release fails: said, with the way out", map[string]answer{p + " -m unhold -- a b": {rv: 5}},
+			[]string{p + " -m hold -- a b", up, p + " -m unhold -- a b"}, 5, "still on hold, from --exclude: a b"},
+	} {
+		f := &fake{answers: c.fail}
+		_, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "-x", "a", "--exclude=held", "-x", "b")
+		if rv != c.rv || !reflect.DeepEqual(f.calls, c.want) || !strings.Contains(stderr, c.msg) {
+			t.Errorf("%s: status %d, stderr %q\n ran %q\nwant %q", c.name, rv, stderr, f.calls, c.want)
+		}
+	}
+	// Only packages on hold already: no tool for the marks.
+	f := &fake{}
+	if slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "-x", "held"); !reflect.DeepEqual(f.calls, []string{up}) {
+		t.Errorf("held already: ran %q", f.calls)
+	}
+	// A name that is no installed package, and a dry run: refused
+	// before anything.
+	for _, c := range []struct {
+		args string
+		rv   int
+		msg  string
+	}{
+		{"-y upgrade -x a -x nothere", 2, "--exclude nothere: no such installed package"},
+		{"-n upgrade -x a", exitUsage, "a dry run does not do"},
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/repo"}, strings.Fields(c.args)...)...)
+		if rv != c.rv || len(f.calls) != 0 || !strings.Contains(stderr, c.msg) {
+			t.Errorf("%s: status %d, ran %q, stderr %q", c.args, rv, f.calls, stderr)
+		}
+	}
+}
+
+func TestListSubsetsOfEopkg(t *testing.T) {
+	r := root(t, "app-1.0_1 lib", "lib-3.0_1 +auto", "other-1_1 +auto")
+	f := &fake{}
+	out, _, rv := slx(t, f, "-r", r, "list-installed", "--automatic")
+	if rv != 0 || out != "lib-3.0_1\nother-1_1\n" || len(f.calls) != 0 {
+		t.Fatalf("--automatic: status %d, ran %q, %q", rv, f.calls, out)
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "li", "-a")); strings.Contains(got, `"app"`) || !strings.Contains(got, `"lib"`) {
+		t.Fatalf("--automatic --json: %s", got)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "li", "-a", "-m"); rv != exitUsage || !strings.Contains(stderr, "only one of") {
+		t.Fatalf("-a -m: status %d, %q", rv, stderr)
+	}
+	type answer = struct {
+		out string
+		rv  int
+	}
+	f = &fake{answers: map[string]answer{"xbps-query -r " + r + " --repository=/repo -Rs ": {
+		out: "[*] app-1.0_1   an application\n[-] lib-3.1_1   a library\n[-] new-1.0_1   [*] in its description\n"}}}
+	out, _, rv = slx(t, f, "-r", r, "-R", "/repo", "list-available", "--uninstalled")
+	if rv != 0 || out != "[-] lib-3.1_1   a library\n[-] new-1.0_1   [*] in its description\n" {
+		t.Fatalf("--uninstalled: status %d, %q", rv, out)
+	}
+}

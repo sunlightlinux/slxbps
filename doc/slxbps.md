@@ -61,7 +61,7 @@ $ slxbps --json status | jq .upgrades
 | `remove` (`rm`) | `remove` (`rm`) | `xbps-remove` |
 | `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R` |
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o` |
-| `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that |
+| `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run |
 | `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory |
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
@@ -75,8 +75,8 @@ $ slxbps --json status | jq .upgrades
 | `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
 | `why` | — | reads the package database: on request or as a dependency, and of what |
-| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-s` by installed size |
-| `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''` |
+| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-a` the dependencies, `-s` by installed size |
+| `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |

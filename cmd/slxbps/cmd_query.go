@@ -229,6 +229,7 @@ func init() {
 		runs: "xbps-query -l",
 		flags: []flag{
 			{"manual", 'm', "", "Packages installed on request, not as dependencies"},
+			{"automatic", 'a', "", "Packages installed as dependencies"},
 			{"hold", 'H', "", "Packages on hold"},
 			{"orphans", 'o', "", "Dependencies that nothing needs any more"},
 			{"repolocked", 0, "", "Packages locked to the repository they came from"},
@@ -236,17 +237,26 @@ func init() {
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
-			mode := passSwitches(e, nil, "manual", "-m", "hold", "-H", "orphans", "-O", "repolocked", "--list-repolock-pkgs")
+			// "auto" is no option of xbps-query: that subset is read
+			// from the package database here.
+			mode := passSwitches(e, nil, "manual", "-m", "automatic", "auto", "hold", "-H", "orphans", "-O", "repolocked", "--list-repolock-pkgs")
 			switch len(mode) {
 			case 0:
 				mode = []string{"-l"}
 			case 1:
 			default:
-				e.errorf("list-installed: only one of --manual, --hold, --orphans and --repolocked")
+				e.errorf("list-installed: only one of --manual, --automatic, --hold, --orphans and --repolocked")
 				return exitUsage
 			}
 			if e.opts.has("size") {
 				return installedBySize(e, mode[0])
+			}
+			if mode[0] == "auto" && !e.opts.has("json") {
+				list, rv := installedSubset(e, mode[0])
+				for _, p := range list {
+					e.printf("%s\n", p.Pkgver)
+				}
+				return rv
 			}
 			if e.opts.has("json") {
 				return jsonInstalled(e, mode[0])
@@ -256,10 +266,23 @@ func init() {
 	}, &command{
 		name: "list-available", alias: "la", group: "Queries",
 		summary: "List the packages of the repositories",
-		long:    "Lists every package of the repositories; \"[*]\" marks the installed ones.",
-		runs:    "xbps-query -Rs \"\"",
+		long: "Lists every package of the repositories; \"[*]\" marks the ones installed\n" +
+			"at that version. With --uninstalled, only the others.",
+		runs: "xbps-query -Rs \"\"",
+		flags: []flag{
+			{"uninstalled", 'U', "", "Only the packages that are not installed at that version"},
+		},
 		run: func(e *env, _ []string) int {
-			return e.run("xbps-query", e.toolArgs("xbps-query", "-Rs", ""), nil)
+			if !e.opts.has("uninstalled") {
+				return e.run("xbps-query", e.toolArgs("xbps-query", "-Rs", ""), nil)
+			}
+			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", ""))
+			for _, l := range strings.SplitAfter(out, "\n") {
+				if !strings.HasPrefix(l, "[*]") {
+					e.printf("%s", l)
+				}
+			}
+			return rv
 		},
 	}, &command{
 		name: "list-upgrades", alias: "lu", group: "Queries",
@@ -503,6 +526,8 @@ func installedSubset(e *env, mode string) ([]jsonPkg, int) {
 		switch mode {
 		case "-m":
 			keep = !p.Auto
+		case "auto":
+			keep = p.Auto
 		case "-H":
 			keep = p.Hold
 		case "-O":

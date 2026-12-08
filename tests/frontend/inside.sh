@@ -900,6 +900,30 @@ X
 t 64 $S --json search A
 has "search has no --json output"
 
+# Packages left out of an upgrade: on hold for the run, free after it.
+# B-1.1 needs A>=1.1, so leaving out A alone cannot be done.
+t 19 $S -y upgrade -x A
+t 0 $S list-installed --hold
+is <<'X'
+X
+t 0 "$S -y upgrade --exclude A --exclude B && $S list-installed --hold && $S list-installed | grep -c '1.0_1'"
+is <<'X'
+[*] Updating repository `URL/repo/x86_64-repodata' ...
+4
+X
+t 2 $S -y upgrade -x nothere
+has "--exclude nothere: no such installed package"
+t 64 $S -n upgrade -x A
+t 0 $S list-installed --automatic
+is <<'X'
+A-1.0_1
+E-1.0_1
+X
+t 0 "$S list-available --uninstalled | grep -c -e '^\[\*\]' -e '^\[-\] A-1.1_1'"
+is <<'X'
+1
+X
+
 # ---------------------------------------------------------------- package files
 # A file is installed through a repository made for it and removed
 # after. The repository configured has the first versions only.

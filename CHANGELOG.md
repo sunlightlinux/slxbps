@@ -71,6 +71,11 @@ All notable changes to slxbps are documented here. Format follows
   `list-installed --size` lists the packages, or a subset, by the
   space they take; the bash completion of `install` completes
   package files.
+- Options of eopkg that had no counterpart: `slxbps upgrade
+  --exclude PACKAGE` (on hold for the run, released after it),
+  `upgrade --download-only`, `--ignore-file-conflicts` for `install`
+  and `upgrade`, `list-installed --automatic`, `list-available
+  --uninstalled`.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

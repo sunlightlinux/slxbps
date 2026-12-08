@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -56,6 +57,7 @@ func init() {
 			{"force", 'f', "", "Install again what is installed; twice, also unpack its configuration files again"},
 			{"automatic", 'A', "", "Mark the packages as installed automatically, as dependencies are"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
+			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
 		},
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
@@ -100,7 +102,7 @@ func init() {
 				args = append(args, "--repository="+repo)
 			}
 			args = append(args, e.toolArgs("xbps-install")...)
-			args = passSwitches(e, args, "sync", "-S", "automatic", "-A", "download-only", "-D")
+			args = passSwitches(e, args, "sync", "-S", "automatic", "-A", "download-only", "-D", "ignore-file-conflicts", "-I")
 			for range e.opts["force"] {
 				args = append(args, "-f")
 			}
@@ -167,10 +169,18 @@ func init() {
 		long: "Fetches the repository indexes and updates every installed package that\n" +
 			"has a newer version, or only the packages named. Packages on hold stay.\n" +
 			"When the xbps package itself has an update, XBPS wants it installed alone\n" +
-			"and first; that is done, and the upgrade goes on.",
-		runs: "xbps-install -Su [PACKAGE...]",
+			"and first; that is done, and the upgrade goes on.\n" +
+			"\n" +
+			"--exclude leaves packages at their version for this upgrade: they are put\n" +
+			"on hold for the run and released after it, however it ends. A package\n" +
+			"that needs a newer version of an excluded one stops the upgrade, as a\n" +
+			"package on hold does.",
+		runs: "xbps-install -Su [PACKAGE...]; with --exclude, xbps-pkgdb -m hold before and -m unhold after",
 		flags: []flag{
 			{"no-sync", 0, "", "Use the repository indexes as they were last fetched"},
+			{"exclude", 'x', "PACKAGE", "Leave this installed package at its version; may be repeated"},
+			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
+			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
 		},
 		max: -1,
 		run: func(e *env, pkgs []string) int {
@@ -178,16 +188,32 @@ func init() {
 			if !e.opts.has("no-sync") {
 				args = append(args, "-S")
 			}
+			args = passSwitches(e, args, "download-only", "-D", "ignore-file-conflicts", "-I")
 			if len(pkgs) > 0 {
 				args = append(append(args, "--"), pkgs...)
 			}
 			if e.noRepositories() {
 				return exitFailure
 			}
+			exclude := e.opts["exclude"]
+			if len(exclude) > 0 && e.opts.has("dry-run") {
+				e.errorf("upgrade: --exclude puts packages on hold for the run, which a dry run does not do; nothing was changed")
+				return exitUsage
+			}
 			if !e.opts.has("no-sync") {
 				e.dryRunFetchesNothing()
 			}
-			return e.recorded("upgrade", func() int { return installWithSelfUpdate(e, args) })
+			return e.recorded("upgrade", func() int {
+				release, rv := holdFor(e, exclude)
+				if rv != exitOK {
+					return rv
+				}
+				rv = installWithSelfUpdate(e, args)
+				if hrv := release(); rv == 0 {
+					rv = hrv
+				}
+				return rv
+			})
 		},
 	})
 
@@ -240,4 +266,45 @@ func init() {
 			return e.run("xbps-install", args, nil)
 		},
 	})
+}
+
+// holdFor puts the installed packages named on hold, those that are
+// not already, and returns what releases them again. A name that is
+// not an installed package is an error before anything is held.
+func holdFor(e *env, names []string) (release func() int, rv int) {
+	release = func() int { return exitOK }
+	if len(names) == 0 {
+		return release, exitOK
+	}
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return release, exitFailure
+	}
+	var held []string
+	for _, n := range names {
+		p, ok := cur[n]
+		if !ok {
+			e.errorf("upgrade: --exclude %s: no such installed package; nothing was changed", n)
+			return release, int(syscall.ENOENT)
+		}
+		if !p.Hold {
+			held = append(held, n)
+		}
+	}
+	if len(held) == 0 {
+		return release, exitOK
+	}
+	if rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "hold", "--"), held...), nil); rv != 0 {
+		// Some may be on hold now.
+		e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), held...), nil)
+		return release, rv
+	}
+	return func() int {
+		rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), held...), nil)
+		if rv != 0 {
+			e.errorf("these packages are still on hold, from --exclude: %s\n\"slxbps unhold\" releases them.", strings.Join(held, " "))
+		}
+		return rv
+	}, exitOK
 }
