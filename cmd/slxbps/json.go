@@ -38,6 +38,13 @@ type jsonPkg struct {
 	Repolock  bool   `json:"repolock"`
 }
 
+// jsonInstallInfo is a package of list-installed --install-info.
+type jsonInstallInfo struct {
+	jsonPkg
+	InstallDate string `json:"install_date"` // empty when the database has none
+	Repository  string `json:"repository"`   // the same
+}
+
 // jsonFound is a package of search and of list-available: a line of
 // xbps-query -s.
 type jsonFound struct {

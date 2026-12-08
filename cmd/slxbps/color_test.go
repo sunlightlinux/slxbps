@@ -2,6 +2,8 @@ package main
 
 import (
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -123,5 +125,63 @@ func TestColoredTable(t *testing.T) {
 	e.table([]string{"PACKAGE", "ACTION", "REPOSITORY"}, [][]string{{"foo", "install", "/r"}, {"barbaz", "remove", "/r"}})
 	if got := strings.NewReplacer("\033[1m", "", "\033[32m", "", "\033[31m", "", "\033[0m", "").Replace(b.String()); got != p.String() {
 		t.Errorf("columns differ:\n%q\n%q", got, p.String())
+	}
+}
+
+// list-installed --install-info: what the package database says of
+// each package, as a table and as JSON.
+func TestInstallInfo(t *testing.T) {
+	r := root(t)
+	db := `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>bar</key><dict><key>automatic-install</key><true/><key>pkgver</key><string>bar-2.0_1</string><key>state</key><string>installed</string></dict>
+<key>foo</key><dict><key>hold</key><true/><key>install-date</key><string>2026-12-08 09:05 EET</string><key>pkgver</key><string>foo-1.0_1</string><key>repolock</key><true/><key>repository</key><string>https://e.org/r</string><key>state</key><string>installed</string></dict>
+</dict></plist>
+`
+	if err := os.WriteFile(filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist"), []byte(db), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, rv := slx(t, &fake{}, "-r", r, "li", "-i")
+	want := "PACKAGE  VERSION  REASON  FLAGS          INSTALLED             REPOSITORY\n" +
+		"bar      2.0_1    auto    -              -                     -\n" +
+		"foo      1.0_1    manual  hold,repolock  2026-12-08 09:05 EET  https://e.org/r\n"
+	if rv != 0 || out != want {
+		t.Errorf("status %d\n%s", rv, out)
+	}
+	if out, _, _ := slx(t, &fake{}, "-r", r, "li", "-i", "-H"); !strings.HasPrefix(out, "PACKAGE") || strings.Contains(out, "bar") || !strings.Contains(out, "foo") {
+		t.Errorf("-H:\n%s", out)
+	}
+	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "li", "--install-info"))
+	if want := `[{"automatic":true,"hold":false,"install_date":"","name":"bar","pkgver":"bar-2.0_1","repolock":false,"repository":"","state":"installed","version":"2.0_1"},{"automatic":false,"hold":true,"install_date":"2026-12-08 09:05 EET","name":"foo","pkgver":"foo-1.0_1","repolock":true,"repository":"https://e.org/r","state":"installed","version":"1.0_1"}]`; got != want {
+		t.Errorf("--json:\n%s\nwant\n%s", got, want)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "li", "-i", "--date"); rv != exitUsage || !strings.Contains(stderr, "only one of --size, --date and --install-info") {
+		t.Errorf("with --date: status %d, %q", rv, stderr)
+	}
+}
+
+// info --short: one line a package, of two properties the tool gives.
+func TestInfoShort(t *testing.T) {
+	type answers = map[string]struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: answers{
+		"xbps-query -p pkgver,short_desc -- foo":     {out: "foo-1.0_1\nThe foo\n"},
+		"xbps-query -p pkgver,short_desc -- bar":     {rv: 2},
+		"xbps-query -R -p pkgver,short_desc -- bar":  {out: "bar-2.0_1\nThe bar, in the repositories\n"},
+		"xbps-query -p pkgver,short_desc -- nodesc":  {out: "nodesc-1_1\n"},
+		"xbps-query -p pkgver,short_desc -- gone":    {rv: 2},
+		"xbps-query -R -p pkgver,short_desc -- gone": {rv: 2},
+	}}
+	out, stderr, rv := slx(t, f, "info", "-s", "foo", "bar", "nodesc", "gone")
+	want := "foo-1.0_1 - The foo\nbar-2.0_1 - The bar, in the repositories\nnodesc-1_1\n"
+	if rv != 2 || out != want || !strings.Contains(stderr, "no package gone, installed or in the repositories") {
+		t.Errorf("status %d, %q\n%q", rv, stderr, out)
+	}
+	for _, with := range []string{"-f", "-x", "-X", "--json", "-p=pkgver"} {
+		if _, stderr, rv := slx(t, &fake{}, "info", "--short", with, "foo"); rv != exitUsage || !strings.Contains(stderr, "--short is one line a package") {
+			t.Errorf("%s: status %d, %q", with, rv, stderr)
+		}
 	}
 }

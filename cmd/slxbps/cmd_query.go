@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strconv"
@@ -188,6 +189,7 @@ func init() {
 			{"files", 'f', "", "List its files instead"},
 			{"deps", 'x', "", "List what it depends on instead"},
 			{"revdeps", 'X', "", "List what depends on it instead"},
+			{"short", 's', "", "One line a package: its version and description, as eopkg's --short"},
 		},
 		min: 1, max: -1,
 		json: true,
@@ -203,6 +205,13 @@ func init() {
 				e.errorf("info: only one of --files, --deps, --revdeps and --property")
 				return exitUsage
 			}
+			if e.opts.has("short") {
+				if len(mode) > 0 || e.opts.has("property") || e.opts.has("json") {
+					e.errorf("info: --short is one line a package; not with --files, --deps, --revdeps, --property or --json")
+					return exitUsage
+				}
+				mode = []string{"-p", "pkgver,short_desc"}
+			}
 			if e.opts.has("property") && !e.opts.has("json") {
 				mode = []string{"-p", e.opts.last("property", "")}
 			}
@@ -214,23 +223,42 @@ func init() {
 				return jsonInfoRun(e, pkgs)
 			}
 			status := 0
+			// --short asks the tool for two properties, a line each,
+			// and makes of them one line: "pkgver - description".
+			run := e.run
+			if e.opts.has("short") {
+				run = func(tool string, args []string, out io.Writer) int {
+					got, rv := e.capture(tool, args)
+					if rv == 0 {
+						line, desc, _ := strings.Cut(strings.TrimSuffix(got, "\n"), "\n")
+						if desc != "" {
+							line += " - " + desc
+						}
+						if out == nil {
+							out = e.stdout
+						}
+						io.WriteString(out, line+"\n")
+					}
+					return rv
+				}
+			}
 			for i, pkg := range pkgs {
 				if i > 0 && len(mode) == 0 {
 					e.printf("\n")
 				}
 				rv := int(syscall.ENOENT)
 				if !e.available(pkg) {
-					rv = e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
+					rv = run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
 				}
 				if file := e.fromFile[pkg]; file != "" {
 					// Where it comes from is the file, not the
 					// repository made of it for this run.
-					var out string
-					out, rv = e.capture("xbps-query", e.toolArgs("xbps-query", append(append([]string{"-R"}, mode...), "--", pkg)...))
-					e.printf("%s", strings.ReplaceAll(out, e.fileRepo, file))
+					var out strings.Builder
+					rv = run("xbps-query", e.toolArgs("xbps-query", append(append([]string{"-R"}, mode...), "--", pkg)...), &out)
+					e.printf("%s", strings.ReplaceAll(out.String(), e.fileRepo, file))
 				} else if rv == int(syscall.ENOENT) {
 					args := append([]string{"-R"}, mode...)
-					rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
+					rv = run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
 				}
 				if rv == int(syscall.ENOENT) {
 					e.errorf("no package %s, installed or in the repositories", pkg)
@@ -309,6 +337,7 @@ func init() {
 			{"repolocked", 0, "", "Packages locked to the repository they came from"},
 			{"size", 's', "", "With the space each takes when installed, the largest first"},
 			{"date", 0, "", "With when each was installed or last updated, the latest first"},
+			{"install-info", 'i', "", "A table of version, why installed, hold and lock, date and repository, as eopkg's --install-info"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
@@ -323,9 +352,18 @@ func init() {
 				e.errorf("list-installed: only one of --manual, --automatic, --hold, --orphans and --repolocked")
 				return exitUsage
 			}
-			if e.opts.has("size") && e.opts.has("date") {
-				e.errorf("list-installed: only one of --size and --date")
+			n := 0
+			for _, o := range []string{"size", "date", "install-info"} {
+				if e.opts.has(o) {
+					n++
+				}
+			}
+			if n > 1 {
+				e.errorf("list-installed: only one of --size, --date and --install-info")
 				return exitUsage
+			}
+			if e.opts.has("install-info") {
+				return installedInfo(e, mode[0])
 			}
 			if e.opts.has("size") {
 				return installedBySize(e, mode[0])
@@ -802,6 +840,58 @@ func installedByDate(e *env, mode string) int {
 		rows = append(rows, []string{p.Pkgver, date})
 	}
 	e.table([]string{"PACKAGE", "INSTALLED"}, rows)
+	return exitOK
+}
+
+// installedInfo is list-installed --install-info: for each package
+// of the subset, by name, its version, whether it was asked for or
+// came as a dependency, whether it is on hold or locked to its
+// repository, when it was installed or last updated, and the
+// repository it came from, all as the package database has them.
+func installedInfo(e *env, mode string) int {
+	pkgs, rv := installedSubset(e, mode)
+	if rv != exitOK {
+		return rv
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	list := []jsonInstallInfo{}
+	for _, p := range pkgs {
+		i := jsonInstallInfo{jsonPkg: p}
+		if d := h.PkgdbGetPkg(p.Name); d != nil {
+			i.InstallDate, _ = d.GetString("install-date")
+			i.Repository, _ = d.GetString("repository")
+		}
+		list = append(list, i)
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(list)
+	}
+	dash := func(s string) string {
+		if s == "" {
+			return "-"
+		}
+		return s
+	}
+	rows := make([][]string, 0, len(list))
+	for _, p := range list {
+		reason := "manual"
+		if p.Automatic {
+			reason = "auto"
+		}
+		var flags []string
+		if p.Hold {
+			flags = append(flags, "hold")
+		}
+		if p.Repolock {
+			flags = append(flags, "repolock")
+		}
+		rows = append(rows, []string{p.Name, p.Version, reason, dash(strings.Join(flags, ",")), dash(p.InstallDate), dash(p.Repository)})
+	}
+	e.table([]string{"PACKAGE", "VERSION", "REASON", "FLAGS", "INSTALLED", "REPOSITORY"}, rows)
 	return exitOK
 }
 

@@ -1837,6 +1837,19 @@ is <<'X'
 P-1.0_1
 X
 
+# list-installed --install-info and info --short.
+t 0 "$S li -i | awk '{ print \$1, \$2, \$3, \$4, \$NF }'"
+is <<'X'
+PACKAGE VERSION REASON FLAGS REPOSITORY
+P 1.0_1 manual - DIR/r3
+X
+t 2 "$S -R $d/pg info -s P PG nothere"
+is <<'X'
+P-1.0_1 - to repack
+PG-1.1_1 - purged
+slxbps: no package nothere, installed or in the repositories
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

@@ -540,6 +540,13 @@ List its files instead.
 List what it depends on instead.
 .It Fl X , Fl -revdeps
 List what depends on it instead.
+.It Fl s , Fl -short
+One line a package,
+.Ql pkgver - description ,
+as eopkg's
+.Fl -short .
+Not with the options above, nor
+.Fl -json .
 .El
 .Pp
 Runs
@@ -643,6 +650,18 @@ A package without one, as
 leaves them, is last.
 Not with
 .Fl -size .
+.It Fl i , Fl -install-info
+The packages, or the subset, by name, as a table: version, why it is
+there
+.Pq Ql manual No or Ql auto ,
+whether it is on hold or locked to its repository, when it was installed
+or last updated, and the repository it came from, as the package database
+has them; eopkg's
+.Fl -install-info .
+Not with
+.Fl -size
+or
+.Fl -date .
 .El
 .Pp
 Runs

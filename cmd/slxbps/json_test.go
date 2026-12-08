@@ -348,7 +348,7 @@ func TestInstalledByDate(t *testing.T) {
 	if strings.Join(order, " ") != "new=2026-12-08 09:05 EET mid=2026-03-01 23:59 +0330 same=2026-03-01 23:59 +0330 old=2025-01-02 10:00 EET none= odd=yesterday" {
 		t.Fatalf("order %q", order)
 	}
-	if _, stderr, rv := slx(t, &fake{}, "-r", r, "li", "--date", "--size"); rv != exitUsage || !strings.Contains(stderr, "only one of --size and --date") {
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "li", "--date", "--size"); rv != exitUsage || !strings.Contains(stderr, "only one of --size, --date and --install-info") {
 		t.Fatalf("both: status %d, %q", rv, stderr)
 	}
 }

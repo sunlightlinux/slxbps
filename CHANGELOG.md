@@ -21,6 +21,10 @@ All notable changes to slxbps are documented here. Format follows
   `NO_COLOR` and `TERM=dumb` turn them off. On a terminal `search`
   cuts its lines to the width as `xbps-query` does, with several
   patterns too.
+- `slxbps list-installed --install-info` (`-i`), as eopkg has: a table
+  of version, why each package is there, hold and lock, the date and
+  the repository; `--json` too. `slxbps info --short` (`-s`): one line
+  a package, `pkgver - description`.
 
 ## [1.50.0] - 2026-12-08
 

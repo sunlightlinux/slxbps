@@ -87,14 +87,14 @@ $ slxbps --json status | jq .upgrades
 | `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
 | `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property, `--name` a piece of text in the name or version only (eopkg: `--name`); several patterns list what each of them finds, as eopkg's `search font mono` |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories, `-e` a regular expression; several paths in turn, as eopkg |
-| `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only |
+| `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only; `-s` one line a package, `pkgver - description` (eopkg: `--short`) |
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`) |
 | `rdepends` (`rdeps`) | — | `xbps-query -X` |
 | `files` (`fl`) | — | `xbps-query -f` |
 | `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
 | `why` | — | reads the package database: on request or as a dependency, and of what |
-| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-a` the dependencies, `-s` by installed size, `--date` by when each was installed or last updated (eopkg: `list-newest`, for what is installed) |
+| `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-a` the dependencies, `-s` by installed size, `-i` a table of version, why installed, hold and lock, date and repository (eopkg: `--install-info`), `--date` by when each was installed or last updated (eopkg: `list-newest`, for what is installed) |
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed at that version |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table, with what there is to download and what the disk has more or less afterwards; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-newest` (`ln`) | `list-newest` (`ln`) | what the repositories did not have, or had at another version, before their indexes were last fetched; `-l N` the last N times, `--new` without the new versions. slxbps [remembers](#what-is-new) what they had |
@@ -257,6 +257,7 @@ removed once released; new ones may be added.
 | Command | Result |
 |---|---|
 | `list-installed` (with `-m`, `-H`, `-o`, `--repolocked` too) | list of `{name, version, pkgver, state, automatic, hold, repolock}` |
+| `list-installed -i` | the same with `install_date` and `repository`, each empty when the package database has none |
 | `list-pending` | the same, for packages not in the `installed` state |
 | `search PATTERN` (with `-i`, `-e`, `--name` too), `list-available` (with `-U` too) | list of `{name, version, pkgver, installed, description}`; `installed` says whether that version is the one installed |
 | `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched (0 from a local repository or when the cache has it) and what it takes installed |

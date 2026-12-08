@@ -88,8 +88,8 @@ _slxbps() {
 		upgrade|up) opts='--no-sync -x --exclude --exclude-from --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack' ;;
 		list-available|la) opts='-U --uninstalled' ;;
 		blame|bl) opts='-a --available' ;;
-		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps' ;;
-		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date' ;;
+		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps -s --short' ;;
+		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date -i --install-info' ;;
 		list-upgrades|lu) opts='-S --sync' ;;
 		list-newest|ln) opts='-l --last --new' ;;
 		search|sr) opts='--name -i --installed -e --regex -p --property' ;;

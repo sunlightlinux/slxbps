@@ -211,6 +211,7 @@ _slxbps() {
 				'(-f --files)'{-f,--files}'[list its files instead]' \
 				'(-x --deps)'{-x,--deps}'[list what it depends on instead]' \
 				'(-X --revdeps)'{-X,--revdeps}'[list what depends on it instead]' \
+				'(-s --short)'{-s,--short}'[one line a package: version and description]' \
 				'*:package:_slxbps_installed' ;;
 		list-installed|li)
 			_arguments $global \
@@ -220,7 +221,8 @@ _slxbps() {
 				'(-o --orphans)'{-o,--orphans}'[dependencies that nothing needs any more]' \
 				'--repolocked[packages locked to the repository they came from]' \
 				'(-s --size)'{-s,--size}'[with the space each takes, the largest first]' \
-				'--date[with when each was installed or last updated, the latest first]' ;;
+				'--date[with when each was installed or last updated, the latest first]' \
+				'(-i --install-info)'{-i,--install-info}'[version, why installed, hold and lock, date, repository]' ;;
 		list-newest|ln)
 			_arguments $global \
 				'(-l --last)'{-l,--last}'[what was noticed the last N times]:count:' \
