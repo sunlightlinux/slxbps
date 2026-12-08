@@ -48,6 +48,24 @@ The mirrors limit clients that do not send xbps's request headers
 (see `fetch.cases`); a "Too Many Requests" here means the headers
 changed.
 
+## The builder's tools
+
+```sh
+./tests/real/builder.sh
+```
+
+`builder.sh` gives both sets of tools the same commands on real data
+and compares standard output, standard error and exit status:
+`xbps-checkvers` over the whole void-packages tree (some 15000
+templates) against the repository and against the installed packages,
+with its cache; `xbps-dgraph` for real packages from the repository
+and from the package database; `xbps-rindex` adding, signing (index
+and packages, the signatures must be the same bytes), cleaning and
+removing obsoletes among some 70 real packages. At the end each
+installs from the repository the other signed. `xbps-checkvers` prints
+in the order `readdir()` gives, so both get a copy of the tree made
+the same way.
+
 ## xbps-src
 
 ```sh
@@ -56,14 +74,23 @@ changed.
 ```
 
 `src.sh` clones void-packages and has `xbps-src` bootstrap two
-masterdirs and build the packages twice: with the C tools, and with the
-Go tools both as the host's xbps and, copied over the C ones after the
-bootstrap, inside the masterdir, where the build runs `xbps-create`,
-`xbps-rindex`, `xbps-install` and the others. The packages of the two
-runs must have the same members in the same order, with the same
-modes, owners, sizes and times, and the same contents, `props.plist`
-and `files.plist` among them; the two indexes must be the same but for
-the size and hash of the package files, whose compressed bytes differ.
+masterdirs and build the packages twice. First with the C tools. Then
+the Go tools are copied over the C ones in the container's `/usr/bin`
+and, after the bootstrap, in the masterdir, where the build runs
+`xbps-create`, `xbps-rindex`, `xbps-install` and the others. They have
+to be in `/usr/bin`: `xbps-src` puts that directory first in `PATH`
+before it runs `xbps-uunshare` or `xbps-uchroot`, so Go tools in a
+directory in front of `PATH` would leave those two the C ones. The
+packages of the two runs must have the same members in the same order,
+with the same modes, owners, sizes and times, and the same contents,
+`props.plist` and `files.plist` among them; the indexes must be the
+same but for the size and hash of the package files, whose compressed
+bytes differ.
+
+```sh
+CHROOT_CMD=uchroot ./tests/real/src.sh   # through the setuid xbps-uchroot
+CROSS=aarch64 ./tests/real/src.sh zlib   # a cross build, xbps-src -a
+```
 
 It takes some minutes and the network: a mirror, the void-packages
 tree, the sources of what is built.

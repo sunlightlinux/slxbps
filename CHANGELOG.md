@@ -104,7 +104,11 @@ All notable changes to slxbps are documented here. Format follows
   The files of each package are packed again by both `xbps-create`
   and indexed by both `xbps-rindex`, with the same bytes expected.
   `tests/real/src.sh` has `xbps-src` build packages with the C tools
-  and with the Go tools, inside the masterdir too, and compares them.
+  and with the Go tools, on the host and inside the masterdir, through
+  `xbps-uunshare` or `xbps-uchroot`, natively or cross, and compares
+  them. `tests/real/builder.sh` runs `xbps-checkvers` over the whole
+  void-packages tree, `xbps-dgraph` on the real repository and
+  `xbps-rindex` with signing on real packages, with both.
   `tests/real/update.sh` brings a Void Linux image of 2024 up to date
   with both and compares the two systems.
 - Fuzz targets: `FuzzArchive` (any bytes as a package) and

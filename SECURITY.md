@@ -157,8 +157,8 @@ made-up packages and with upstream's 295 shell tests, in containers.
 `xbps-create` packs the files of 135 real packages into the bytes the
 C tool writes and `xbps-rindex` indexes them the same (`tests/real`),
 but no repository that anybody installs from has been built or signed
-with them, and `xbps-uchroot` has run setuid only in the test
-container.
+with them, and `xbps-uchroot` has run setuid only in containers: in
+the cases, and under `xbps-src`, which built 18 packages through it.
 In a container they have installed 135 packages from Void's
 repository, signatures verified, into a root that is then the same,
 file for file, as the one the C tools make (`tests/real`), updated a

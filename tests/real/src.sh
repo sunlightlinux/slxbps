@@ -5,6 +5,8 @@
 #   ./tests/real/src.sh                  # zlib, which and ncurses
 #   ./tests/real/src.sh zlib             # these source packages
 #   MIRROR=... KEEP_IMAGE=1 ./tests/real/src.sh
+#   CHROOT_CMD=uchroot ./tests/real/src.sh   # through the setuid xbps-uchroot
+#   CROSS=aarch64 ./tests/real/src.sh zlib   # a cross build (xbps-src -a)
 #
 # Needs the network (a Void mirror, the void-packages tree, the sources
 # of the packages) and takes some minutes. See README.md.
@@ -26,6 +28,6 @@ fi
 build_tools || { echo "go build failed" >&2; exit 2; }
 
 # Privileged: xbps-src works in namespaces of its own.
-exec "$RUNTIME" run --rm --privileged -e VERBOSE="${VERBOSE:-}" -e MIRROR="${MIRROR:-}" \
+exec "$RUNTIME" run --rm --privileged -e VERBOSE="${VERBOSE:-}" -e MIRROR="${MIRROR:-}" -e CHROOT_CMD="${CHROOT_CMD:-}" -e CROSS="${CROSS:-}" \
     -v "$BUILD/bin:/slx:ro,z" -v "$REAL_DIR:/real:ro,z" \
     "$IMAGE" sh /real/inside-src.sh "$@"
