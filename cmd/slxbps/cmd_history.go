@@ -424,47 +424,8 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	// Where each version comes from: the repositories, if they have
-	// exactly it, else the cache.
-	var fromCache, fromKept, missing, unsigned []string
-	for _, pkgver := range plan.Install {
-		// Where the record knows which build of the version it had,
-		// a file of another build is not that version: it is as if
-		// it were not there. A file that is the build is taken before
-		// the repositories, whose package of that version cannot be
-		// looked into from here and may be another build.
-		build := plan.Builds[pkgver]
-		file := cachedPackage(h, pkgver)
-		if file != "" && build != "" && buildOf(file) != build {
-			file = ""
-		}
-		kept := keptPackage(h, pkgver, build)
-		known := build != "" && (kept != "" || (file != "" && (e.opts.has("unverified") || signedByTrustedKey(h, file))))
-		// A repository whose package is the file that was installed
-		// has the build that is there now, not the one to go back to.
-		if !known && !(build != "" && repoHasInstalledBuild(h, pkgver)) {
-			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", pkgver))
-			if rv == 0 && strings.TrimSpace(out) == pkgver {
-				continue
-			}
-		}
-		// What is signed comes first. A file slxbps kept is the one
-		// that was installed, on the word of whoever gave it, and is
-		// taken on that word again: before a cached package that
-		// nothing vouches for.
-		switch {
-		case file != "" && signedByTrustedKey(h, file):
-			fromCache = append(fromCache, file)
-		case kept != "":
-			fromKept = append(fromKept, kept)
-		case file == "":
-			missing = append(missing, pkgver)
-		case !e.opts.has("unverified"):
-			unsigned = append(unsigned, pkgver)
-		default:
-			fromCache = append(fromCache, file)
-		}
-	}
+	src := findSources(e, h, plan.Install, plan.Builds, true)
+	fromCache, fromKept, missing, unsigned := src.fromCache, src.fromKept, src.missing, src.unsigned
 	if len(missing) > 0 {
 		e.errorf("these versions are neither in the repositories nor in the cache (%s):\n  %s\nNothing was changed. (An operation given --repack keeps the versions it replaces.)",
 			h.Cachedir, strings.Join(missing, "\n  "))
@@ -665,4 +626,60 @@ func linkRepository(e *env, named [][2]string) (string, error) {
 		return dir, fmt.Errorf("xbps-rindex failed with %d: %s", rv, strings.TrimSpace(out))
 	}
 	return dir, nil
+}
+
+// sources says where versions to install come from: package files of
+// the cache and files slxbps kept, to be given to xbps-install as a
+// repository; what is in neither list and not missing or unsigned
+// comes from the repositories.
+type sources struct {
+	fromCache, fromKept []string // files
+	missing, unsigned   []string // pkgvers
+}
+
+// findSources looks for each of pkgvers: in the repositories, if they
+// have exactly it, else in the cache and among the kept files. builds
+// has the build wanted of a pkgver, where that is known. leaving says
+// that the versions installed now are being left: a repository whose
+// package is the file an installed version came from then has the
+// build that is there, and not another one that is wanted.
+func findSources(e *env, h *xbps.Handle, pkgvers []string, builds map[string]string, leaving bool) sources {
+	var src sources
+	for _, pkgver := range pkgvers {
+		// Where the build of the version is known, a file of another
+		// build is not that version: it is as if it were not there. A
+		// file that is the build is taken before the repositories,
+		// whose package of that version cannot be looked into from
+		// here and may be another build.
+		build := builds[pkgver]
+		file := cachedPackage(h, pkgver)
+		if file != "" && build != "" && buildOf(file) != build {
+			file = ""
+		}
+		kept := keptPackage(h, pkgver, build)
+		known := build != "" && (kept != "" || (file != "" && (e.opts.has("unverified") || signedByTrustedKey(h, file))))
+		if !known && !(leaving && build != "" && repoHasInstalledBuild(h, pkgver)) {
+			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", pkgver))
+			if rv == 0 && strings.TrimSpace(out) == pkgver {
+				continue
+			}
+		}
+		// What is signed comes first. A file slxbps kept is the one
+		// that was installed, on the word of whoever gave it, and is
+		// taken on that word again: before a cached package that
+		// nothing vouches for.
+		switch {
+		case file != "" && signedByTrustedKey(h, file):
+			src.fromCache = append(src.fromCache, file)
+		case kept != "":
+			src.fromKept = append(src.fromKept, kept)
+		case file == "":
+			src.missing = append(src.missing, pkgver)
+		case !e.opts.has("unverified"):
+			src.unsigned = append(src.unsigned, pkgver)
+		default:
+			src.fromCache = append(src.fromCache, file)
+		}
+	}
+	return src
 }

@@ -734,3 +734,129 @@ func TestTakebackRepacks(t *testing.T) {
 		t.Errorf("status %d, ran %q: %q", rv, tl.calls, stderr)
 	}
 }
+
+func TestFailedCheck(t *testing.T) {
+	out := "ERROR: b: unexistent file /usr/bin/b.\nERROR: b: files check FAILED.\n" +
+		"ERROR: a: conf files check FAILED.\nERROR: a: files check FAILED.\n" +
+		"ERROR: c: dependency not satisfied: x>=1\nERROR: d: broken symlink /x (target: /y)\n" +
+		"Failed to check `b'\nERROR: files check FAILED.\nWARNING: e: files check FAILED.\nERROR: f: files check FAILED\n"
+	if got := failedCheck(out); !reflect.DeepEqual(got, []string{"a", "b"}) {
+		t.Fatalf("%q", got)
+	}
+}
+
+// checkTools stands in for the tools of a check: xbps-pkgdb says the
+// files of p failed until xbps-install has run, xbps-query says the
+// repositories have a version when inRepo is set.
+type checkTools struct {
+	calls     []string
+	inRepo    bool
+	installed bool
+	installRv int
+}
+
+func (c *checkTools) run(tool string, args []string, w io.Writer) int {
+	c.calls = append(c.calls, tool+" "+strings.Join(args, " "))
+	switch {
+	case tool == "xbps-query":
+		if !c.inRepo {
+			return 2
+		}
+		io.WriteString(w, args[len(args)-1]+"\n")
+	case tool == "xbps-install":
+		c.installed = c.installRv == 0
+		return c.installRv
+	case tool == "xbps-pkgdb" && !strings.Contains(strings.Join(args, " "), " -m "):
+		if !c.installed {
+			io.WriteString(w, "ERROR: p: hash mismatch for /usr/bin/p.\nERROR: p: files check FAILED.\nERROR: q: dependency not satisfied: x\n")
+			return 1
+		}
+	}
+	return 0
+}
+
+func (c *checkTools) slx(stdin string, args ...string) (string, string, int) {
+	var out, errb bytes.Buffer
+	rv := dispatch(&env{stdin: strings.NewReader(stdin), stdout: &out, stderr: &errb, run: c.run}, args)
+	return out.String(), errb.String(), rv
+}
+
+// check --reinstall: the package whose files failed is installed
+// again at its version, its marks taken off for that and put back,
+// and checked again; what is not there to install from stops it
+// before anything is changed.
+func TestCheckReinstall(t *testing.T) {
+	r := installedPkg(t, nil) // p-1.0_1, on hold
+	R := "-r " + r
+	c := &checkTools{inRepo: true}
+	out, stderr, rv := c.slx("", "-r", r, "-y", "--no-history", "check", "--reinstall")
+	want := []string{
+		"xbps-pkgdb " + R + " -a",
+		"xbps-query " + R + " -R -p pkgver -- p-1.0_1",
+		"xbps-pkgdb " + R + " -m unhold -- p",
+		"xbps-install " + R + " -y -f -- p-1.0_1",
+		"xbps-pkgdb " + R + " -m hold -- p",
+		"xbps-pkgdb " + R + " -- p",
+	}
+	if rv != 0 || !reflect.DeepEqual(c.calls, want) || !strings.Contains(stderr, "ERROR: p: files check FAILED.\n") ||
+		!strings.Contains(out, "To be installed again:\n  p-1.0_1\n") {
+		t.Fatalf("status %d, ran %q\n%s\n%s", rv, c.calls, out, stderr)
+	}
+	// A dry run shows it and keeps the status of the check; so does
+	// an answer that is not yes.
+	for _, line := range [][]string{{"-n", "check", "--reinstall", "p"}, {"check", "--reinstall", "p"}} {
+		c = &checkTools{inRepo: true}
+		out, _, rv = c.slx("n\n", append([]string{"-r", r}, line...)...)
+		if rv != 1 || len(c.calls) != 2 || c.calls[0] != "xbps-pkgdb "+R+" -- p" || !strings.Contains(out, "Nothing was changed.\n") {
+			t.Errorf("%q: status %d, ran %q\n%s", line, rv, c.calls, out)
+		}
+	}
+	// Nowhere to install it from.
+	c = &checkTools{}
+	if _, stderr, rv = c.slx("", "-r", r, "-y", "check", "--reinstall"); rv != exitFailure || len(c.calls) != 2 ||
+		!strings.Contains(stderr, "and cannot be installed again:\n  p-1.0_1\nNothing was changed.") {
+		t.Errorf("nowhere: status %d, ran %q: %q", rv, c.calls, stderr)
+	}
+	// The file slxbps kept of this build is taken, before the
+	// repositories are asked.
+	slx(t, &fake{}, "-r", r, "repack", "p")
+	c = &checkTools{}
+	if _, _, rv = c.slx("", "-r", r, "-y", "--no-history", "check", "--reinstall"); rv != 0 || len(c.calls) != 6 ||
+		!strings.HasPrefix(c.calls[1], "xbps-rindex -a -- ") || !strings.Contains(c.calls[3], " -f --repository=") {
+		t.Errorf("from the kept file: status %d, ran %q", rv, c.calls)
+	}
+	// An installation that fails: the marks are back, the status is
+	// its own, and no second check passes for success.
+	c = &checkTools{inRepo: true, installRv: 19}
+	if _, _, rv = c.slx("", "-r", r, "-y", "--no-history", "check", "--reinstall", "--unverified"); rv != 19 || len(c.calls) != 5 ||
+		c.calls[len(c.calls)-1] != "xbps-pkgdb "+R+" -m hold -- p" {
+		t.Errorf("failed install: status %d, ran %q", rv, c.calls)
+	}
+	// Still broken afterwards: the second check says so.
+	c = &checkTools{inRepo: true}
+	run := func(tool string, args []string, w io.Writer) int {
+		rv := c.run(tool, args, w)
+		c.installed = false
+		return rv
+	}
+	var o, eb bytes.Buffer
+	if rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &o, stderr: &eb, run: run}, []string{"-r", r, "-y", "--no-history", "check", "--reinstall"}); rv != 1 {
+		t.Errorf("still broken: status %d", rv)
+	}
+	// Nothing that installing again puts right: the check alone.
+	f := &fake{}
+	if _, _, rv := slx(t, f, "-r", r, "-y", "check", "--reinstall", "p"); rv != 0 || len(f.calls) != 1 {
+		t.Errorf("nothing broken: status %d, ran %q", rv, f.calls)
+	}
+	for _, c := range []struct{ line, msg string }{
+		{"check --conf-files --reinstall", "--conf-files lists"},
+		{"-n check --conf-files", "--conf-files lists"},
+		{"-n check", "--dry-run and --unverified are for --reinstall"},
+		{"check --unverified p", "--dry-run and --unverified are for --reinstall"},
+	} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...); rv != exitUsage || !strings.Contains(stderr, c.msg) || len(f.calls) != 0 {
+			t.Errorf("%s: status %d, ran %q: %q", c.line, rv, f.calls, stderr)
+		}
+	}
+}

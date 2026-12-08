@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -44,6 +45,10 @@ func waitingNew(path, file string) []string {
 // the packages named, or of all, that differ from what the package
 // brought. XBPS keeps such a file through upgrades; this lists them.
 func checkConfFiles(e *env, names []string) int {
+	if e.opts.has("reinstall") || e.opts.has("dry-run") || e.opts.has("unverified") {
+		e.errorf("check: --conf-files lists, and takes none of --reinstall, --dry-run and --unverified")
+		return exitUsage
+	}
 	h, err := e.handle()
 	if err != nil {
 		e.errorf("%v", err)
@@ -150,4 +155,156 @@ func filesToMerge(h *xbps.Handle, names []string) int {
 		}
 	}
 	return n
+}
+
+// failedCheck reads what xbps-pkgdb wrote and returns the names of
+// the packages whose files failed its check: missing, or not what the
+// package had. Those are the faults that installing again puts right;
+// an unmet dependency or a wrong alternative is not one.
+func failedCheck(out string) []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, l := range strings.Split(out, "\n") {
+		rest, ok := strings.CutPrefix(l, "ERROR: ")
+		if !ok {
+			continue
+		}
+		name, what, ok := strings.Cut(rest, ": ")
+		if !ok || (what != "files check FAILED." && what != "conf files check FAILED.") {
+			continue
+		}
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// checkReinstall is check --reinstall: the check, then the packages
+// whose files failed it installed again as they are recorded, version
+// and build, and checked again.
+func checkReinstall(e *env, pkgs []string) int {
+	check := func(names []string) (string, int) {
+		args := e.toolArgs("xbps-pkgdb", "-a")
+		if len(names) > 0 {
+			args = append(e.toolArgs("xbps-pkgdb", "--"), names...)
+		}
+		// What the check says is shown as it would be without
+		// --reinstall, and read.
+		var out both
+		rv := e.run("xbps-pkgdb", args, &out)
+		io.WriteString(e.stderr, out.String())
+		return out.String(), rv
+	}
+	out, rv := check(pkgs)
+	failed := failedCheck(out)
+	if len(failed) == 0 {
+		// Nothing that installing again would put right; the status
+		// is the check's.
+		return rv
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	var pkgvers, names, held, locked []string
+	builds := map[string]string{}
+	for _, name := range failed {
+		p, ok := cur[name]
+		if !ok {
+			continue
+		}
+		names = append(names, name)
+		pkgvers = append(pkgvers, p.Pkgver)
+		if p.Build != "" {
+			builds[p.Pkgver] = p.Build
+		}
+		if p.Hold {
+			held = append(held, name)
+		}
+		if p.Repolock {
+			locked = append(locked, name)
+		}
+	}
+	if len(pkgvers) == 0 {
+		return rv
+	}
+	src := findSources(e, h, pkgvers, builds, false)
+	if len(src.missing) > 0 {
+		e.errorf("these versions are neither in the repositories nor in the cache (%s), and cannot be installed again:\n  %s\nNothing was changed.",
+			h.Cachedir, strings.Join(src.missing, "\n  "))
+		return exitFailure
+	}
+	if len(src.unsigned) > 0 {
+		e.errorf("these cached packages have no signature by a repository key you trust:\n  %s\n"+
+			"Nothing was changed. --unverified installs them as they are.", strings.Join(src.unsigned, "\n  "))
+		return exitFailure
+	}
+	e.printf("To be installed again:\n  %s\n", strings.Join(pkgvers, "\n  "))
+	if e.opts.has("dry-run") {
+		e.printf("Every version is available: %d from the cache, %d from the repositories",
+			len(src.fromCache), len(pkgvers)-len(src.fromCache)-len(src.fromKept))
+		if len(src.fromKept) > 0 {
+			e.printf(", %d from the package files slxbps kept", len(src.fromKept))
+		}
+		e.printf(".\nNothing was changed.\n")
+		return rv
+	}
+	if !confirm(e, "Do you want to install them again?") {
+		e.printf("Nothing was changed.\n")
+		return rv
+	}
+	return e.recorded("check", func() int {
+		// The packages are answered for above; the tools need not ask.
+		e.opts["yes"] = []string{""}
+		install := e.toolArgs("xbps-install", "-f")
+		if files := append(src.fromCache, src.fromKept...); len(files) > 0 {
+			repo, err := cacheRepository(e, files)
+			if repo != "" {
+				defer os.RemoveAll(repo)
+			}
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			install = append(install, "--repository="+repo)
+		}
+		install = append(append(install, "--"), pkgvers...)
+		// As for going back: XBPS does not install over a package
+		// on hold or locked to its repository. The marks come off
+		// for the run and are put back whatever comes of it.
+		setMode := func(mode string, names []string) int {
+			if len(names) == 0 {
+				return 0
+			}
+			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
+		}
+		if rv := setMode("unhold", held); rv != 0 {
+			return rv
+		}
+		if rv := setMode("repounlock", locked); rv != 0 {
+			setMode("hold", held)
+			return rv
+		}
+		irv := e.run("xbps-install", install, nil)
+		hrv, lrv := setMode("hold", held), setMode("repolock", locked)
+		switch {
+		case irv != 0:
+			return irv
+		case hrv != 0 || lrv != 0:
+			e.errorf("the packages are installed again; putting their marks back failed")
+			return exitFailure
+		}
+		// And whether that put them right.
+		_, rv := check(names)
+		return rv
+	})
 }

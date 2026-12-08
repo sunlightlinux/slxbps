@@ -80,7 +80,7 @@ $ slxbps --json status | jq .upgrades
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table, with what there is to download and what the disk has more or less afterwards; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
-| `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`) |
+| `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`) |
 | — | `repack` | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--set PACKAGE` runs `-s` |

@@ -420,6 +420,7 @@ func init() {
 
 	register(&command{
 		reads: true,
+		dry:   true,
 		name:  "check", group: "Maintenance", operand: "[PACKAGE...]",
 		summary: "Verify the files of installed packages",
 		long: "Checks the packages named, or all of them: that their files are there\n" +
@@ -430,10 +431,18 @@ func init() {
 			"With --conf-files it lists instead the configuration files that are not\n" +
 			"as their package brought them: changed, or missing. That is no fault:\n" +
 			"XBPS keeps a changed configuration file through upgrades. It is what\n" +
-			"was configured on this system, and the packages \"repack\" refuses.",
-		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE...",
+			"was configured on this system, and the packages \"repack\" refuses.\n" +
+			"\n" +
+			"With --reinstall the packages whose files are missing or not what the\n" +
+			"package had are installed again, at the version and in the build they\n" +
+			"have, from where \"history --undo\" takes versions: the repositories, a\n" +
+			"signed package of the cache, a file slxbps kept. They are checked again\n" +
+			"afterwards. Changed configuration files are left as they are.",
+		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE...; with --reinstall, then xbps-install -f PKGVER... and the check again",
 		flags: []flag{
 			{"conf-files", 0, "", "List the configuration files changed since they were installed"},
+			{"reinstall", 0, "", "Install again the packages whose files fail the check"},
+			{"unverified", 0, "", "With --reinstall: accept cached packages that have no valid signature"},
 		},
 		json: true,
 		max:  -1,
@@ -443,6 +452,13 @@ func init() {
 			}
 			if e.opts.has("json") {
 				e.errorf("check: --json is for --conf-files")
+				return exitUsage
+			}
+			if e.opts.has("reinstall") {
+				return checkReinstall(e, pkgs)
+			}
+			if e.opts.has("dry-run") || e.opts.has("unverified") {
+				e.errorf("check: --dry-run and --unverified are for --reinstall")
 				return exitUsage
 			}
 			if len(pkgs) == 0 {

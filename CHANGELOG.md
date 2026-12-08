@@ -95,6 +95,13 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps check --reinstall` installs again the packages whose files
+  are missing or not what the package had, at the version and in the
+  build that is installed, from the repositories, a signed package of
+  the cache or a kept file, and checks them again. XBPS can say that
+  a file is broken and has nothing that puts it right short of
+  `xbps-install -f`, which takes whatever version the repositories
+  have now. `-n` shows what would be done.
 - `slxbps list-upgrades` ends with how much there is to download and
   how much more or less the disk holds afterwards; the JSON has
   `download_size` and `installed_size` for each package.

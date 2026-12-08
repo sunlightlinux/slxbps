@@ -1310,6 +1310,54 @@ is <<'X'
 1
 X
 rm root/etc/slxbps.conf
+# check --reinstall: a file gone and a file changed are put right by
+# installing the package again as it is recorded, on hold or not, and
+# the history has nothing to say of it: nothing is at another version.
+t 0 "$S hold P && rm root/usr/bin/p && echo broken >root/usr/bin/p2; ls root/var/db/slxbps/history | wc -l"
+is <<'X'
+3
+X
+t 1 $S -n check --reinstall P
+is <<'X'
+ERROR: P: unexistent file /usr/bin/p.
+ERROR: P: hash mismatch for /usr/bin/p2.
+ERROR: P: files check FAILED.
+Failed to check `P'
+To be installed again:
+  P-1.0_1
+Every version is available: 0 from the cache, 0 from the repositories, 1 from the package files slxbps kept.
+Nothing was changed.
+X
+t 1 "$S check P 2>&1 | grep -c FAILED; test -e root/usr/bin/p"
+t 0 "$S -y check --reinstall P >/dev/null 2>&1; echo status \$?; cat root/usr/bin/p root/usr/bin/p2; $S li -H; ls root/var/db/slxbps/history | wc -l"
+is <<'X'
+status 0
+four
+four
+P-1.0_1
+3
+X
+t 0 $S check P
+is <<'X'
+X
+# Nothing broken: the check, and nothing else.
+t 0 $S -y check --reinstall P
+is <<'X'
+X
+# Without the kept file: the repository has the very file that is
+# installed, and that is the build wanted here.
+t 1 "rm root/var/db/slxbps/files/P-1.0_1.noarch.xbps && rm root/usr/bin/p && $S -n check --reinstall P 2>/dev/null"
+is <<'X'
+To be installed again:
+  P-1.0_1
+Every version is available: 0 from the cache, 1 from the repositories.
+Nothing was changed.
+X
+t 0 "$S -y check --reinstall P >/dev/null 2>&1 && cat root/usr/bin/p && $S check P"
+is <<'X'
+four
+X
+t 0 $S unhold P
 
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"

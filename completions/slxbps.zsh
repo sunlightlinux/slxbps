@@ -137,6 +137,8 @@ _slxbps() {
 		check)
 			_arguments $global \
 				'--conf-files[list the configuration files changed since they were installed]' \
+				'--reinstall[install again the packages whose files fail the check]' \
+				'--unverified[with --reinstall, accept cached packages that have no valid signature]' \
 				'*:package:_slxbps_installed' ;;
 		hold|unhold|repolock|repounlock)
 			_arguments $global '*:package:_slxbps_installed' ;;
