@@ -536,7 +536,9 @@ func init() {
 			}
 			if e.opts.has("force") && !e.opts.has("memory-sync") {
 				restore := setIndexesAside(e, h)
-				defer restore()
+				rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
+				restore(rv)
+				return rv
 			}
 			return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
 		},
@@ -1119,10 +1121,13 @@ func parseChecks(e *env, values []string) (string, bool) {
 // repositories to the epoch, so that the next fetch takes each whole
 // whatever the date of the server's (XBPS fetches when the server's
 // is newer, and asks nothing of a file of the epoch), and returns what
-// ends that: a copy whose fetch failed gets its date back. Each copy
+// ends that, given the status of the fetch: when it failed, a copy
+// still of the epoch, not fetched, gets its date back. One fetched is
+// of the epoch too when its server gives no date, as XBPS leaves it, and
+// a fetch that went well restores nothing. Each copy
 // stays where it is meanwhile, for whatever else reads it; one that a
 // killed run left of the epoch is fetched whole next time, no more.
-func setIndexesAside(e *env, h *xbps.Handle) func() {
+func setIndexesAside(e *env, h *xbps.Handle) func(rv int) {
 	type dated struct {
 		path         string
 		atime, mtime time.Time
@@ -1154,7 +1159,10 @@ func setIndexesAside(e *env, h *xbps.Handle) func() {
 		}
 		list = append(list, dated{path, atime, fi.ModTime()})
 	}
-	return func() {
+	return func(rv int) {
+		if rv == 0 {
+			return
+		}
 		for _, d := range list {
 			if fi, err := os.Stat(d.path); err == nil && fi.ModTime().Equal(epoch) {
 				os.Chtimes(d.path, d.atime, d.mtime)

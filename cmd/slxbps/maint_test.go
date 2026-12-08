@@ -185,6 +185,20 @@ func TestUpdateRepoForce(t *testing.T) {
 			t.Errorf("fetched %v: status %d, index %q of %v, of the epoch during the run %v, %q", fetched, rv, got, fi.ModTime(), during, errb.String())
 		}
 	}
+	// Fetched from a server that gives no date, the copy is of the
+	// epoch, as XBPS leaves it: a fetch that went well restores none.
+	os.WriteFile(path, []byte("old"), 0o644)
+	os.Chtimes(path, was, was)
+	dateless := func(string, []string, io.Writer) int {
+		os.WriteFile(path, []byte("new"), 0o644)
+		os.Chtimes(path, time.Unix(0, 0), time.Unix(0, 0))
+		return 0
+	}
+	dispatch(&env{stdin: strings.NewReader(""), stdout: &strings.Builder{}, stderr: &strings.Builder{}, run: dateless}, []string{"-r", r, "-R", uri, "update-repo", "-f"})
+	if !epoch() {
+		t.Errorf("a dateless index fetched got another date back")
+	}
+	os.Chtimes(path, was, was)
 	// Without --force the copy keeps its date.
 	var during []bool
 	run := func(string, []string, io.Writer) int {

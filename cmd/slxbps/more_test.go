@@ -400,6 +400,13 @@ func TestSelfUpdateOnHold(t *testing.T) {
 	if !reflect.DeepEqual(f.calls, want) || rv != 16 || stderr != "" {
 		t.Fatalf("status %d, %q\n ran %q\nwant %q", rv, stderr, f.calls, want)
 	}
+	// Stopped so, with no update of xbps to be had: the run says why,
+	// which the dry run's word was not shown for.
+	f = &fake{answers: map[string]answer{up: {rv: 16}, dry: {rv: 16}}}
+	_, _, rv = slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade")
+	if want := []string{sync, dry, up + " -n xbps", up}; !reflect.DeepEqual(f.calls, want) || rv != 16 {
+		t.Fatalf("no update of xbps: status %d\n ran %q\nwant %q", rv, f.calls, want)
+	}
 	// On hold so, nothing runs that changes anything.
 	f = &fake{answers: map[string]answer{up: {rv: 16}, dry: {rv: 16}}}
 	run = f.run

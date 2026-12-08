@@ -79,6 +79,11 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 		}
 	}
 	if !has {
+		// The dry run's word was not shown: the run says it.
+		if busy {
+			before(args)
+			return runChange(e, "xbps-install", args)
+		}
 		return rv
 	}
 	e.printf("\nThe xbps package is updated first, then the rest.\n\n")

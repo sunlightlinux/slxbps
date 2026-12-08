@@ -418,8 +418,9 @@ no way in:
   another user may have made under the root directory: the command is
   refused. `--purge` removes nothing out of the root directory, and a
   repository file that is a link out of it is not written through.
-- A tool in `SLXBPS_TOOLS` is run only when root alone may change it
-  and the directories above it (`sudo -E` keeps a user's environment).
+- A tool in `SLXBPS_TOOLS` is run only when root alone may change it,
+  the directories above it and where the links on the way lead
+  (`sudo -E` keeps a user's environment).
 - A password in a repository URL is `***` in the history and in what
   slxbps itself prints (the tools print it as it is); a repository
   file made with one is `0600`.

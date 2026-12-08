@@ -113,7 +113,9 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		// To the second, as libfetch compares them.
 		mtime = time.Unix(st.ModTime().Unix(), 0)
 		atime = time.Unix(fileAtime(st), 0)
-		if refetch && since.Unix() >= mtime.Unix() {
+		// A copy of the epoch is not asked about, as libfetch's
+		// file.c has it (last_modified > 0).
+		if refetch && since.Unix() > 0 && since.Unix() >= mtime.Unix() {
 			return FetchUnchanged, nil
 		}
 		if _, err := src.Seek(offset, io.SeekStart); err != nil {
@@ -244,7 +246,9 @@ func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time
 	if offset > 0 {
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
 	}
-	if refetch {
+	// libfetch's http.c sends none for a copy of the epoch
+	// (last_modified > 0): that copy is fetched whole.
+	if refetch && since.Unix() > 0 {
 		req.Header.Set("If-Modified-Since", since.UTC().Format(http.TimeFormat))
 	}
 	resp, err = httpClient.Do(req)

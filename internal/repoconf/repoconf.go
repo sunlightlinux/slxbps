@@ -245,16 +245,23 @@ func (c Conf) writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	// A link of a directory under the root directory may not lead
-	// out of it. A configuration directory given elsewhere (-C) is
-	// whoever gave it's to answer for.
-	dir, derr := filepath.EvalSymlinks(filepath.Dir(path))
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		if derr == nil && c.inRoot(dir) && !c.inRoot(real) {
-			return fmt.Errorf("%s is a link out of the root directory, to %s: not written through", path, real)
+	// What is written under the root directory, as the path is
+	// given, may not land out of it through a link: of the file, or
+	// of a directory on the way (etc/xbps.d a link to the host's). A
+	// configuration directory given elsewhere (-C) is whoever gave
+	// it's to answer for.
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		dir, derr := filepath.EvalSymlinks(filepath.Dir(path))
+		if derr != nil {
+			return derr
 		}
-		path = real
+		real = filepath.Join(dir, filepath.Base(path))
 	}
+	if c.underRoot(path) && !c.inRoot(real) {
+		return fmt.Errorf("%s is a link out of the root directory, to %s: not written through", path, real)
+	}
+	path = real
 	mode := os.FileMode(0o644)
 	if credentialsRE.Match(data) {
 		mode = 0o600
@@ -513,6 +520,17 @@ var credentialsRE = regexp.MustCompile(`://[^/@\s]*:[^/@\s]*@`)
 
 // inRoot says whether path, links resolved, is in the root directory
 // of the configuration.
+// underRoot says whether path, as it is written, is under the root
+// directory.
+func (c Conf) underRoot(path string) bool {
+	if c.Rootdir == "" || c.Rootdir == "/" {
+		return true
+	}
+	root := filepath.Clean(c.Rootdir)
+	path = filepath.Clean(path)
+	return path == root || strings.HasPrefix(path, root+"/")
+}
+
 func (c Conf) inRoot(path string) bool {
 	if c.Rootdir == "" || c.Rootdir == "/" {
 		return true

@@ -200,13 +200,22 @@ func TestToolsForRoot(t *testing.T) {
 	if p, err := toolPath("xbps-query"); err != nil || p != filepath.Join(mine, "xbps-query") {
 		t.Errorf("as a user: %q, %v", p, err)
 	}
-	// The root of a user namespace of a user's is that user.
+	// In a user namespace (a container), a directory of another user
+	// of it is refused as well; one of an owner the namespace does not
+	// map, as the system's root is, is taken.
 	asRoot = func() bool { return true }
-	oldNS := inUserNamespace
+	oldNS, oldOver := inUserNamespace, overflowUID
 	inUserNamespace = func() bool { return true }
-	t.Cleanup(func() { inUserNamespace = oldNS })
+	overflowUID = func() uint32 { return 4000000000 }
+	t.Cleanup(func() { inUserNamespace, overflowUID = oldNS, oldOver })
+	if os.Geteuid() != 0 {
+		if _, err := toolPath("xbps-query"); err == nil {
+			t.Errorf("a user's directory in a user namespace was taken")
+		}
+	}
+	overflowUID = func() uint32 { return uint32(os.Getuid()) }
 	if p, err := toolPath("xbps-query"); err != nil || p != filepath.Join(mine, "xbps-query") {
-		t.Errorf("in a user namespace: %q, %v", p, err)
+		t.Errorf("an unmapped owner's directory in a user namespace: %q, %v", p, err)
 	}
 }
 
@@ -236,5 +245,40 @@ func TestLeftReposRemoved(t *testing.T) {
 		if _, err := os.Lstat(d); (err == nil) != want {
 			t.Errorf("%s: there %v, want %v", filepath.Base(d), err == nil, want)
 		}
+	}
+}
+
+// A link on the way to a tool is followed, and where it leads is asked
+// the same: a link of root's into a directory others may write is no
+// better than that directory.
+func TestToolsThroughLinks(t *testing.T) {
+	oldRoot, oldNS := asRoot, inUserNamespace
+	asRoot = func() bool { return true }
+	inUserNamespace = func() bool { return false }
+	t.Cleanup(func() { asRoot, inUserNamespace, rootUID = oldRoot, oldNS, 0 })
+	rootUID = uint32(os.Getuid())
+	base := t.TempDir()
+	if rootsAlone(base) != nil {
+		t.Skip("the test's directories are not the test's alone")
+	}
+	inner := filepath.Join(base, "open/inner/tools")
+	os.MkdirAll(inner, 0o755)
+	os.WriteFile(filepath.Join(inner, "xbps-query"), []byte("#!/bin/sh\n"), 0o755)
+	os.Symlink("open/inner/tools", filepath.Join(base, "tools"))
+	t.Setenv("SLXBPS_TOOLS", filepath.Join(base, "tools"))
+	if _, err := toolPath("xbps-query"); err != nil {
+		t.Errorf("all root's: %v", err)
+	}
+	os.Chmod(filepath.Join(base, "open"), 0o777)
+	defer os.Chmod(filepath.Join(base, "open"), 0o755)
+	if _, err := toolPath("xbps-query"); err == nil || !strings.Contains(err.Error(), filepath.Join(base, "open")+" may be changed by another user") {
+		t.Errorf("through a link into a directory others write: %v", err)
+	}
+	// A loop of links ends.
+	os.Chmod(filepath.Join(base, "open"), 0o755)
+	os.Symlink("loop", filepath.Join(base, "loop"))
+	t.Setenv("SLXBPS_TOOLS", filepath.Join(base, "loop"))
+	if _, err := toolPath("xbps-query"); err == nil {
+		t.Errorf("a loop was taken")
 	}
 }

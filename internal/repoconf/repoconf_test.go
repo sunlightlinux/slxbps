@@ -426,6 +426,27 @@ func TestWriteStaysInRoot(t *testing.T) {
 			t.Errorf("%s: %v, %v", name, fi.Mode(), err)
 		}
 	}
+	// The configuration directory under the root directory a link to
+	// the host's: neither a file there nor a new one is written.
+	host2 := t.TempDir()
+	os.WriteFile(filepath.Join(host2, "10-repository-w.conf"), []byte("repository=https://w.example.org/\n"), 0o644)
+	lr := t.TempDir()
+	os.MkdirAll(filepath.Join(lr, "etc"), 0o755)
+	os.Symlink(host2, filepath.Join(lr, "etc/xbps.d"))
+	linked := Conf{Rootdir: lr, Confdir: filepath.Join(lr, "etc/xbps.d"), Sysconfdir: c.Sysconfdir}
+	if _, err := linked.SetEnabled("w", false); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
+		t.Errorf("disable through a directory link out: %v", err)
+	}
+	if err := linked.Add("v", "https://v.example.org/", 20); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
+		t.Errorf("add through a directory link out: %v", err)
+	}
+	if ents, _ := os.ReadDir(host2); len(ents) != 1 {
+		t.Errorf("the host's directory has %v", ents)
+	}
+	if b, _ := os.ReadFile(filepath.Join(host2, "10-repository-w.conf")); string(b) != "repository=https://w.example.org/\n" {
+		t.Errorf("the host's file is %q", b)
+	}
+
 	// A configuration directory out of the root directory (-C) is
 	// written in, its links followed, as the one who named it wants.
 	out := conf(t)

@@ -93,6 +93,18 @@ func TestFetchUnchanged(t *testing.T) {
 	if b, _ := os.ReadFile(dest); string(b) != "local edit, same mtime" {
 		t.Error("an unchanged file was rewritten")
 	}
+	// A copy of the epoch is not asked about, as libfetch's http.c
+	// does (last_modified > 0): it is fetched whole, even from a
+	// server whose file is of the epoch too.
+	os.Chtimes(dest, time.Unix(0, 0), time.Unix(0, 0))
+	if rv, err := h.FetchFileDest(srv.URL+"/f", dest); rv != FetchDone || err != nil {
+		t.Fatalf("of the epoch: rv %d, err %v", rv, err)
+	}
+	if ims := seen.Get("If-Modified-Since"); ims != "" {
+		t.Errorf("of the epoch: If-Modified-Since = %q", ims)
+	}
+	os.WriteFile(dest, []byte("local edit, same mtime"), 0o644)
+	os.Chtimes(dest, fetchMtime, fetchMtime)
 	// An older local file is replaced.
 	old := fetchMtime.Add(-time.Hour)
 	os.Chtimes(dest, old, old)
@@ -331,5 +343,32 @@ func TestFetchFileScheme(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "x")); err == nil {
 		t.Error("a failed fetch left its destination behind")
+	}
+}
+
+// A copy of the epoch is fetched whole from a file: URL too, its
+// source of the epoch as well: libfetch's file.c asks about none.
+func TestFetchFileEpoch(t *testing.T) {
+	dir := t.TempDir()
+	src, dest := filepath.Join(dir, "src"), filepath.Join(dir, "dest")
+	os.WriteFile(src, []byte("new"), 0o644)
+	os.WriteFile(dest, []byte("old"), 0o644)
+	epoch := time.Unix(0, 0)
+	os.Chtimes(src, epoch, epoch)
+	os.Chtimes(dest, epoch, epoch)
+	h := &Handle{}
+	if rv, err := h.FetchFileDest("file://"+src, dest); rv != FetchDone || err != nil {
+		t.Fatalf("rv %d, err %v", rv, err)
+	}
+	if b, _ := os.ReadFile(dest); string(b) != "new" {
+		t.Errorf("dest is %q", b)
+	}
+	// Of a real date, the same as the source's: unchanged.
+	now := time.Unix(1700000000, 0)
+	os.Chtimes(src, now, now)
+	os.WriteFile(dest, []byte("kept"), 0o644)
+	os.Chtimes(dest, now, now)
+	if rv, _ := h.FetchFileDest("file://"+src, dest); rv != FetchUnchanged {
+		t.Errorf("same date: rv %d", rv)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -24,10 +25,9 @@ func toolPath(tool string) (string, error) {
 		p := filepath.Join(dir, tool)
 		// Root runs what the variable names, and "sudo -E" keeps a
 		// user's environment: a tool another user may replace is not
-		// run as root. The root of a user namespace a user made
-		// ("unshare -r", xbps-src) has no more power than that user,
-		// and sees the files of the system's root as nobody's.
-		if asRoot() && !inUserNamespace() {
+		// run as root. So in a user namespace too (a container), where
+		// another user of it is as much another user.
+		if asRoot() {
 			if err := rootsAlone(p); err != nil {
 				return "", fmt.Errorf("SLXBPS_TOOLS: %v: not run as root", err)
 			}
@@ -46,23 +46,65 @@ func toolPath(tool string) (string, error) {
 	return exec.LookPath(tool)
 }
 
-// rootsAlone says whether path, and every directory above it, may be
-// changed by root alone: owned by root, and writable by nobody else
-// but in a directory with the sticky bit (/tmp), where others cannot
-// replace what root has.
+// rootsAlone says whether path, and every directory on the way to it,
+// may be changed by root alone: owned by root, and writable by nobody
+// else but in a directory with the sticky bit (/tmp), where others
+// cannot replace what root has. A symbolic link on the way is
+// followed, and where it leads is asked the same, from /: a link of
+// root's to a directory another user may write is no better than that
+// directory.
 func rootsAlone(path string) error {
-	for p := filepath.Clean(path); ; p = filepath.Dir(p) {
-		fi, err := os.Stat(p)
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	_, err = rootsWay(abs, 0)
+	return err
+}
+
+// rootsWay is rootsAlone of the absolute path abs, and returns where it
+// leads, its links followed; depth counts the links, as the kernel
+// does, to stop a loop.
+func rootsWay(abs string, depth int) (string, error) {
+	if depth > 40 {
+		return "", &os.PathError{Op: "stat", Path: abs, Err: syscall.ELOOP}
+	}
+	fi, err := os.Stat("/")
+	if err != nil {
+		return "", err
+	}
+	if !rootsOnly(fi) {
+		return "", fmt.Errorf("/ may be changed by another user than root")
+	}
+	cur := "/"
+	for _, part := range strings.Split(strings.TrimPrefix(filepath.Clean(abs), "/"), "/") {
+		if part == "" {
+			continue
+		}
+		next := filepath.Join(cur, part)
+		fi, err := os.Lstat(next)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if !rootsOnly(fi) {
-			return fmt.Errorf("%s may be changed by another user than root", p)
+			return "", fmt.Errorf("%s may be changed by another user than root", next)
 		}
-		if p == "/" {
-			return nil
+		if fi.Mode()&os.ModeSymlink == 0 {
+			cur = next
+			continue
+		}
+		target, err := os.Readlink(next)
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(cur, target)
+		}
+		if cur, err = rootsWay(target, depth+1); err != nil {
+			return "", err
 		}
 	}
+	return cur, nil
 }
 
 // inUserNamespace says whether slxbps runs in a user namespace other
@@ -77,6 +119,20 @@ var inUserNamespace = func() bool {
 	return !(len(f) == 3 && f[0] == "0" && f[1] == "0" && f[2] == "4294967295")
 }
 
+// overflowUID is the owner a user namespace shows of a file whose owner
+// it does not map: the system's root among them. The tests replace it.
+var overflowUID = func() uint32 {
+	b, err := os.ReadFile("/proc/sys/kernel/overflowuid")
+	if err != nil {
+		return 65534
+	}
+	n, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 32)
+	if err != nil {
+		return 65534
+	}
+	return uint32(n)
+}
+
 // rootUID is root's; the tests make it theirs.
 var rootUID uint32 = 0
 
@@ -84,9 +140,15 @@ var rootUID uint32 = 0
 // changed by root alone: it is root's, and nobody else may write it,
 // but in a directory with the sticky bit (/tmp), where others cannot
 // replace what root has. A symbolic link is root's if root owns it.
+// In a user namespace, a file of an owner the namespace does not map
+// is taken as root's: the system's root is such an owner, and the
+// users of the namespace cannot change what is not theirs.
 func rootsOnly(fi os.FileInfo) bool {
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	if !ok || (st.Uid != 0 && st.Uid != rootUID) {
+	if !ok {
+		return false
+	}
+	if st.Uid != 0 && st.Uid != rootUID && !(inUserNamespace() && st.Uid == overflowUID()) {
 		return false
 	}
 	if fi.Mode()&os.ModeSymlink != 0 {

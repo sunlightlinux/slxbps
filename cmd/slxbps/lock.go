@@ -51,8 +51,8 @@ func (e *env) lock(rootdir string) func() {
 	}
 	// With any other error the operation goes on unlocked, as it
 	// would where the file system has no locks.
-	e.locked = true
-	return func() { e.locked = false; f.Close() }
+	e.locked, e.lockHeld = true, err == nil
+	return func() { e.locked, e.lockHeld = false, false; f.Close() }
 }
 
 // mayWrite is access(2) for writing. The tests of commands that run
@@ -145,7 +145,11 @@ func (e *env) lockForChange() func() {
 	unlock := e.lock(h.Rootdir)
 	if !had {
 		e.releaseLeftHeld(h.Rootdir)
-		removeLeftRepos(h.Rootdir)
+		// Only under the lock: a root directory shared with another
+		// host, without locks, may have its repository in use.
+		if e.lockHeld {
+			removeLeftRepos(h.Rootdir)
+		}
 	}
 	return unlock
 }

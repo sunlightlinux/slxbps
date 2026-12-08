@@ -57,6 +57,9 @@ type env struct {
 	stderr io.Writer
 	// locked says this command holds the lock of the root directory.
 	locked bool
+	// lockHeld says that the lock is held indeed: not where the file
+	// system has no locks, or the file could not be made.
+	lockHeld bool
 	// name is the command that runs, for what it says.
 	name string
 	// tempRepos are the repositories made for this run out of package

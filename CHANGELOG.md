@@ -18,17 +18,23 @@ All notable changes to slxbps are documented here. Format follows
   there had root create or truncate files wherever it pointed.
 - `--purge` takes no path of the package database out of the root
   directory, by `..` or through a directory that is a link.
-- A repository file that is a link out of the root directory is not
-  written through by `disable-repo`, `enable-repo`, `remove-repo` or
-  `repo-priority`; a new repository file with a password in its URL
+- A repository file that is a link out of the root directory, or in a
+  configuration directory that is one (`etc/xbps.d` a link to the
+  host's), is not written through by `add-repo`, `disable-repo`,
+  `enable-repo`, `remove-repo` or `repo-priority`; a `-C` directory
+  given out of the root directory is written as given. A new
+  repository file with a password in its URL
   is made readable by its owner alone (0600).
 - A FIFO in place of `/etc/slxbps.conf` is refused instead of waited
   on.
 - As root, a tool in `SLXBPS_TOOLS` is run only when it and every
   directory above it may be changed by root alone: `sudo -E` keeps a
   user's environment, and the variable would have root run what that
-  user put there. The root of a user namespace (`unshare -r`) is not
-  asked it: it is the user who made it.
+  user put there. A link on the way is followed, and where it leads
+  asked the same. In a user namespace (a container, `unshare -r`), a
+  file of an owner the namespace does not map, as the system's root
+  is, counts as root's; one of another user of the namespace does
+  not.
 - `history --takeback`/`--undo` and `check --reinstall` install a file
   of the cache that another user may change (a `-c DIR` of a user's)
   from a copy, made in slxbps's own directory, whose signature must
@@ -81,8 +87,8 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps update-repo --force` (`-f`), as eopkg's: every index is
   fetched whole again, which mends a damaged copy; XBPS fetches only
   an index newer than the copy. Each copy is dated to the epoch for
-  the fetch, and stays meanwhile for whatever else reads it; one whose
-  fetch fails gets its date back.
+  the fetch, and stays meanwhile for whatever else reads it; when the
+  fetch fails, a copy not fetched gets its date back.
 - `slxbps depends --graph PACKAGE`: the whole dependency tree as a
   graph for Graphviz (`xbps-dgraph -f`), installed or in the
   repositories; not with `--repository`, which xbps-dgraph does not
@@ -119,6 +125,13 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps list-available REPO` and `slxbps search --from REPO`: only
   that repository, by its name in `list-repo` or its URL, as eopkg's
   `list-available REPO` and `search --repository`.
+
+### Fixed
+
+- The Go fetch asked a server with `If-Modified-Since: Thu, 01 Jan 1970`
+  of a copy of the epoch, and took a file of the epoch for unchanged,
+  where libfetch asks nothing (`last_modified > 0`, http.c and
+  file.c) and fetches it whole.
 
 ## [1.50.0] - 2026-12-08
 
