@@ -196,8 +196,8 @@ pkg/xbps/         libxbps: configuration, pkgdb, repositories, versions, archive
 internal/         what the tools share and libxbps does not have: getopt_long,
                   fnmatch, C's stdio buffering, syslog(3), execvp(3), the
                   transaction's questions and tables (txn); for slxbps, the
-                  record of operations (history) and the repository files
-                  (repoconf)
+                  record of operations (history), the repository files
+                  (repoconf) and its settings file (settings)
 completions/      bash and zsh completions (upstream's)
 data/             xbps.conf, repository configuration and key (upstream's)
 doc/man/          18 man pages (upstream's)

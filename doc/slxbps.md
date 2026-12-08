@@ -331,32 +331,12 @@ given to `upgrade`, `install`, `remove`, `autoremove` or
 replace or remove and that has no kept file and no signed package in
 the cache. Going back then works whatever the repositories have.
 
-To have that without asking each time, write `repack=true` into
-`<rootdir>/etc/slxbps.conf`: every operation that has `--repack` then
-works as if it were given, and `--no-repack` leaves it out for one
-run. `history --takeback` and `--undo` are among them: going back
-removes and replaces versions like any operation, and with the
-versions it leaves repacked an undo can itself be undone. The file is slxbps' own (the keys of `xbps.d` are XBPS' to give a
-meaning to, and one that is not known is passed over there without a
-word): lines `key=value`, comments from a `#` at the start of a
-line. A line that cannot be understood, or a key that is not known,
-stops every operation that changes the packages before it starts: a
-setting that is not applied is to be found out then, not on the day
-the way back is needed. `slxbps status` shows the settings, or what
-is wrong with the file.
-
-The other setting is `history-keep=N`: each time an operation is
-recorded, the oldest entries go and the newest N stay, as `history
---keep N` does by hand. Every entry holds the whole list of packages,
-so a record that is never cut grows by that much per operation; the
-states that go cannot be gone back to, and `delete-cache` then lets
-go of the package files only they needed.
-
-```
-# /etc/slxbps.conf
-repack=true
-history-keep=100
-```
+To have that without asking each time, write `repack=true` into the
+[settings](#settings): every operation that has `--repack` then works
+as if it were given, and `--no-repack` leaves it out for one run.
+`history --takeback` and `--undo` are among them: going back removes
+and replaces versions like any operation, and with the versions it
+leaves repacked an undo can itself be undone.
 
 `slxbps check --conf-files` lists the configuration files that differ
 from their packages, which is to say the packages that cannot be
@@ -439,6 +419,37 @@ notes the result as `external`.
 
 The manual page is [slxbps.1](slxbps.1); bash and zsh completions are
 in [completions/](../completions).
+
+## Settings
+
+`<rootdir>/etc/slxbps.conf` holds the settings of the slxbps command:
+lines `key=value`, empty lines, and comments from a `#` at the start
+of a line. Without the file nothing is set.
+
+```
+# /etc/slxbps.conf
+repack=true
+history-keep=100
+```
+
+| Key | Value | Meaning |
+|---|---|---|
+| `repack` | `true`, `false` | Operations that replace or remove versions repack them first, as with `--repack` (see [Going back](#going-back)); `--no-repack` leaves it out for one run |
+| `history-keep` | 1 to 1000000 | Each time an operation is recorded, the oldest entries of the history go and the newest N stay, as `history --keep N` does by hand |
+
+Every entry of the history holds the whole list of packages, so a
+record that is never cut grows by that much per operation. The states
+that go cannot be gone back to, and `delete-cache` then lets go of
+the package files only they needed.
+
+The file is slxbps' own. The keys of `xbps.d` are XBPS' to give a
+meaning to, and one that is not known is passed over there without a
+word, a misspelt one included. Here a line that cannot be understood,
+a key that is not known or a value out of range stops every operation
+that changes the packages before it starts: a setting that is not
+applied is to be found out then, not on the day the way back is
+needed. What only reads goes on, and `slxbps status` shows the
+settings, or what is wrong with the file.
 
 ## Testing
 
