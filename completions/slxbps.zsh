@@ -69,6 +69,8 @@ _slxbps() {
 		'la:list the packages of the repositories'
 		'list-installed:list the installed packages'
 		'li:list the installed packages'
+		'list-newest:list the packages that came new to the repositories'
+		'ln:list the packages that came new to the repositories'
 		'list-pending:list packages whose installation or removal did not finish'
 		'lp:list packages whose installation or removal did not finish'
 		'list-upgrades:list the packages an upgrade would change'
@@ -211,6 +213,10 @@ _slxbps() {
 				'--repolocked[packages locked to the repository they came from]' \
 				'(-s --size)'{-s,--size}'[with the space each takes, the largest first]' \
 				'--date[with when each was installed or last updated, the latest first]' ;;
+		list-newest|ln)
+			_arguments $global \
+				'(-l --last)'{-l,--last}'[what was noticed the last N times]:count:' \
+				'--new[only the packages that were not there]' ;;
 		list-upgrades|lu)
 			_arguments $global \
 				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' ;;

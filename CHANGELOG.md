@@ -95,6 +95,11 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps list-newest`, as eopkg has: the packages that came new to
+  the repositories, or at a new version, since their indexes were
+  fetched before. An index of XBPS has no dates, so slxbps remembers
+  what each repository had and notes the differences when an index
+  changes (`internal/reponews`).
 - `slxbps config`: the configuration as XBPS ends up with it after
   every file of `xbps.d`, which no tool shows; `--json` too.
 - `slxbps list-keys` and `remove-key`: the repository keys accepted on

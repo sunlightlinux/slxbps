@@ -84,6 +84,7 @@ $ slxbps --json status | jq .upgrades
 | `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-a` the dependencies, `-s` by installed size, `--date` by when each was installed or last updated (eopkg: `list-newest`, for what is installed) |
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed at that version |
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table, with what there is to download and what the disk has more or less afterwards; `--sync` runs `xbps-install -S` first, which a dry run does not do |
+| `list-newest` (`ln`) | `list-newest` (`ln`) | what the repositories did not have, or had at another version, before their indexes were last fetched; `-l N` the last N times, `--new` without the new versions. slxbps [remembers](#what-is-new) what they had |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`) |
@@ -107,8 +108,7 @@ What eopkg has and this command does not, because XBPS has nothing
 under it: components (`list-components`, `-c`), delta packages
 (`delta`), building (`build`, `emerge`: that is `xbps-src`), `index`
 (use `xbps-rindex -a`), `rebuild-db` (the package database is one file;
-`check` reports what is wrong with it), `list-newest` (a repository
-index of XBPS does not say when a package was built).
+`check` reports what is wrong with it).
 
 A mistyped command is answered with the nearest one, a prefix with the
 commands it begins.
@@ -189,6 +189,7 @@ removed once released; new ones may be added.
 | `depends PACKAGE` (with `-a`, `--full` too), `rdepends PACKAGE` | list of strings, the lines of the command: patterns (`foo>=1.0`) for `depends`, packages with their version for `depends --full` and `rdepends` |
 | `files PACKAGE` | list of `{path, target}`, `target` being there for a link |
 | `config` | `{rootdir, confdir, sysconfdir, cachedir, metadir, architecture, native_architecture, syslog, bestmatching, keepconf, repositories, ignorepkg, noextract, preserve}`, the last four lists of strings |
+| `list-newest` | list of `{name, version, pkgver, was, repository, noticed}`: `was` is the version before, empty for a package that was not there; `noticed` the time in UTC as RFC 3339 |
 | `list-keys` | list of `{fingerprint, sha256, bits, signed_by, state, repositories}`; `state` is `ok`, `mismatch` or `unreadable` |
 | `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
 
@@ -241,6 +242,35 @@ repository is not enabled beside another that has its URL.
   abbreviated key (`repo=`) is seen too.
 
 The files are written whole, to a temporary name, synced and renamed.
+
+### What is new
+
+An index of XBPS says what a repository has, not since when. To say
+what is new, slxbps remembers: each time it finds the index of a
+repository changed, it compares it with what the repository had the
+time before and writes down the packages that were not there and
+those at another version, with the time. That is done after a command
+of its own that fetches the indexes (`update-repo`, `upgrade`,
+`--sync`) and by `list-newest` itself, which so catches up with an
+index fetched by `xbps-install -S`.
+
+```
+# slxbps list-newest
+PACKAGE  VERSION  WAS     NOTICED           REPOSITORY
+foo      1.3_1    1.2_4   2026-12-08 14:20  https://repo-default.voidlinux.org/current
+newpkg   0.1_1    -       2026-12-08 14:20  https://repo-default.voidlinux.org/current
+
+2 packages: 1 new, 1 with a new version
+```
+
+The time is when the change was noticed, not when the repository got
+the package. A repository seen for the first time has nothing new;
+one that was not looked at for 180 days is forgotten and starts
+again. The newest 20000 changes are kept, in
+`/var/db/slxbps/repo-news`, with what the repositories had in
+`/var/db/slxbps/repo-index`; removing the two starts the list anew.
+Anybody may ask: what is found is shown, and written down when the
+command may write there.
 
 ### Keys
 

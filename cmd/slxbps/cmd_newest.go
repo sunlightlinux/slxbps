@@ -1,0 +1,201 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sunlightlinux/slxbps/internal/reponews"
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+// repodataPath is where the index of a repository is on this system:
+// in the repository itself, or for a remote one under the package
+// database's directory, where it was last fetched to.
+func repodataPath(h *xbps.Handle, uri string) string {
+	if !xbps.IsRemote(uri) {
+		return filepath.Join(uri, h.Arch()+"-repodata")
+	}
+	dir, ok := xbps.RemoteRepoString(uri)
+	if !ok {
+		return ""
+	}
+	return filepath.Join(h.Metadir, dir, h.Arch()+"-repodata")
+}
+
+// lookAtRepos compares the indexes of the repositories with what they
+// had when they were last looked at: see package reponews. With
+// save, what is found is written down. A repository without an index
+// here is not looked at.
+func lookAtRepos(e *env, h *xbps.Handle, now time.Time, save bool) ([]reponews.Change, error) {
+	var repos []reponews.Repo
+	for _, uri := range h.Repositories {
+		uri := uri
+		path := repodataPath(h, uri)
+		fi, err := os.Stat(path)
+		if path == "" || err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		repos = append(repos, reponews.Repo{
+			URL:   redactURL(uri),
+			Stamp: fmt.Sprintf("%d-%d", fi.ModTime().UnixNano(), fi.Size()),
+			Load: func() (map[string]string, error) {
+				r, rv := h.RepoOpen(uri)
+				if rv != 0 {
+					return nil, fmt.Errorf("%s", xbps.Strerror(rv))
+				}
+				pkgs := map[string]string{}
+				xbps.DictForeach(r.Idx, func(d *plist.Dict, name string, _ *bool) int {
+					if pkgver := d.Str("pkgver"); pkgver != "" {
+						pkgs[name] = pkgver
+					}
+					return 0
+				})
+				return pkgs, nil
+			},
+		})
+	}
+	return reponews.Update(h.Rootdir, repos, now, save)
+}
+
+// noteRepoNews is called after a command that fetched the indexes:
+// what came new with them is written down, for "list-newest". It
+// says nothing: a system where that cannot be written has no such
+// list, and the command that was asked for has been done.
+func noteRepoNews(e *env) {
+	h, err := e.handle()
+	if err != nil {
+		return
+	}
+	defer e.lock(h.Rootdir)()
+	lookAtRepos(e, h, time.Now(), true)
+}
+
+// jsonNews is a package of list-newest.
+type jsonNews struct {
+	Name       string `json:"name"`
+	Version    string `json:"version"`
+	Pkgver     string `json:"pkgver"`
+	Was        string `json:"was"` // the version before, empty for a new package
+	Repository string `json:"repository"`
+	Noticed    string `json:"noticed"` // RFC 3339, UTC
+}
+
+func init() {
+	register(&command{
+		name: "list-newest", alias: "ln", group: "Queries",
+		summary: "List the packages that came new to the repositories",
+		long: "Lists the packages that the repositories did not have, or had at another\n" +
+			"version, before their indexes were last fetched. An index of XBPS does\n" +
+			"not say since when a package is there, so slxbps remembers what each\n" +
+			"repository had and writes down what is different each time it finds an\n" +
+			"index changed: after \"update-repo\", an \"upgrade\" or a --sync of its\n" +
+			"own, and here, for indexes fetched otherwise. The time shown is when\n" +
+			"that was noticed.\n" +
+			"\n" +
+			"Without options, what was noticed the last time there was something;\n" +
+			"--last N goes back N such times. A repository seen for the first time\n" +
+			"has nothing new: what it has is where the list starts.",
+		flags: []flag{
+			{"last", 'l', "N", "What was noticed the last N times, not the last one only"},
+			{"new", 0, "", "Only the packages that were not there, not the new versions"},
+		},
+		json: true, reads: true,
+		run: func(e *env, _ []string) int {
+			// With --memory-sync an index is what the repository has
+			// at this moment and is not kept: the indexes compared
+			// here are those on this system.
+			if e.opts.has("memory-sync") {
+				e.errorf("list-newest: not with --memory-sync: it compares the indexes as they were fetched to this system")
+				return exitUsage
+			}
+			last := 1
+			if e.opts.has("last") {
+				n, err := strconv.Atoi(e.opts.last("last", ""))
+				if err != nil || n < 1 {
+					e.errorf("list-newest: --last %s: not a number of times, 1 or more", e.opts.last("last", ""))
+					return exitUsage
+				}
+				last = n
+			}
+			h, err := e.handle()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			defer e.lock(h.Rootdir)()
+			news, err := reponews.News(h.Rootdir)
+			if err != nil {
+				e.errorf("list-newest: %v", err)
+				return exitFailure
+			}
+			// What is found now is shown whether or not it can be
+			// written down, which only root can.
+			now := time.Now()
+			pending, err := lookAtRepos(e, h, now, false)
+			if err != nil {
+				e.errorf("list-newest: %v", err)
+			}
+			news = append(news, pending...)
+			// Also when nothing is new: a repository seen for the
+			// first time is remembered from now.
+			if !e.opts.has("dry-run") {
+				lookAtRepos(e, h, now, true)
+			}
+			// The last times, the latest first; within one, as written.
+			var times []time.Time
+			for i := len(news) - 1; i >= 0; i-- {
+				if len(times) == 0 || !times[len(times)-1].Equal(news[i].Time) {
+					if len(times) == last {
+						break
+					}
+					times = append(times, news[i].Time)
+				}
+			}
+			list := []jsonNews{}
+			added := 0
+			for _, t := range times {
+				for _, c := range news {
+					if !c.Time.Equal(t) || (e.opts.has("new") && c.Old != "") {
+						continue
+					}
+					if c.Old == "" {
+						added++
+					}
+					list = append(list, jsonNews{
+						Name: c.Name, Version: strings.TrimPrefix(c.Pkgver, c.Name+"-"), Pkgver: c.Pkgver,
+						Was: strings.TrimPrefix(c.Old, c.Name+"-"), Repository: c.Repository,
+						Noticed: c.Time.UTC().Format(time.RFC3339),
+					})
+				}
+			}
+			if e.opts.has("json") {
+				return e.jsonOut(list)
+			}
+			if len(news) == 0 {
+				e.printf("Nothing new was noticed in the repositories yet: what they have is compared each time their indexes are fetched (\"slxbps update-repo\").\n")
+				return exitOK
+			}
+			if len(list) == 0 {
+				e.printf("No new package among what was noticed; without --new, the new versions.\n")
+				return exitOK
+			}
+			rows := make([][]string, 0, len(list))
+			for _, p := range list {
+				was := p.Was
+				if was == "" {
+					was = "-"
+				}
+				when, _ := time.Parse(time.RFC3339, p.Noticed)
+				rows = append(rows, []string{p.Name, p.Version, was, when.Local().Format("2006-01-02 15:04"), p.Repository})
+			}
+			e.table([]string{"PACKAGE", "VERSION", "WAS", "NOTICED", "REPOSITORY"}, rows)
+			e.printf("\n%s: %d new, %d with a new version\n", plural(len(list), "package"), added, len(list)-added)
+			return exitOK
+		},
+	})
+}

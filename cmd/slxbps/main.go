@@ -253,7 +253,14 @@ func dispatch(e *env, args []string) int {
 		e.errorf("delete-cache: not with --ignore-conf-repos: what the configured repositories still have stays in the cache")
 		return exitUsage
 	}
-	return c.run(e, operands)
+	rv := c.run(e, operands)
+	// A command that fetched the indexes: what came new with them is
+	// written down, however it ended.
+	fetched := c.name == "update-repo" || (c.name == "upgrade" && !e.opts.has("no-sync")) || e.opts.has("sync")
+	if fetched && !e.opts.has("dry-run") {
+		noteRepoNews(e)
+	}
+	return rv
 }
 
 // suggest returns the commands s may have been meant for: those whose

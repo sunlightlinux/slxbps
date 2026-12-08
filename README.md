@@ -87,7 +87,7 @@ all three are upstream's files, unmodified.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); installed setuid root, as upstream's |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
-| `slxbps` | not part of XBPS: 42 commands in front of the tools above, the history with takeback and undo, repository management, package files, status, JSON — [doc/slxbps.md](doc/slxbps.md) |
+| `slxbps` | not part of XBPS: 43 commands in front of the tools above, the history with takeback and undo, repository management, package files, status, JSON — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 
@@ -225,7 +225,7 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 206 test functions, upstream's ATF cases among them
+go test ./...                             # 211 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 1560 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools

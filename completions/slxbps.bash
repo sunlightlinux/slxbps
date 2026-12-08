@@ -30,7 +30,7 @@ _slxbps() {
 		list-available la list-installed li list-pending lp
 		list-upgrades lu search sr search-file sf add-repo ar
 		disable-repo dr enable-repo er list-repo lr remove-repo rr
-		list-keys lk remove-key rk
+		list-keys lk remove-key rk list-newest ln
 		repo-priority rp update-repo ur history hs check
 		configure-pending cp delete-cache dc depends deps rdepends rdeps
 		files fl show-file cat mark repolock repounlock alternatives alt
@@ -91,6 +91,7 @@ _slxbps() {
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps' ;;
 		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date' ;;
 		list-upgrades|lu) opts='-S --sync' ;;
+		list-newest|ln) opts='-l --last --new' ;;
 		search|sr) opts='--name -i --installed -e --regex -p --property' ;;
 		search-file|sf) opts='-a --available' ;;
 		add-repo|ar) opts='-p --priority' ;;

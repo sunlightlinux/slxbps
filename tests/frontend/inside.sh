@@ -1450,6 +1450,25 @@ t 1 slxbps -r $d/uroot0 -R $d/r3 --ignore-conf-repos -y upgrade --exclude-from $
 is <<'X'
 slxbps: upgrade: --exclude-from: open DIR/nofile: no such file or directory; nothing was changed
 X
+# list-newest: a repository is seen, then has a package more, which
+# an update-repo writes down and the list shows.
+cp -r $d/r3 $d/n3
+N="slxbps -r $d/nroot -R $d/n3 --ignore-conf-repos"
+t 0 "$N list-newest | cut -c1-47"
+is <<'X'
+Nothing new was noticed in the repositories yet
+X
+(cd n3 && /ref/xbps-create -q -A noarch -n Q-2.0_1 -s "new here" ../p && /ref/xbps-create -q -A noarch -n P-1.1_1 -s "to repack" ../p && /ref/xbps-rindex -a "$d"/n3/Q-2.0_1.noarch.xbps "$d"/n3/P-1.1_1.noarch.xbps >/dev/null 2>&1)
+t 0 "$N update-repo >/dev/null 2>&1; wc -l <$d/nroot/var/db/slxbps/repo-news; $N list-newest | sed 's/20[0-9-]* [0-9:]*/WHEN/'; $N --json list-newest | grep -c '\"was\": \"\"'"
+is <<'X'
+2
+PACKAGE  VERSION  WAS  NOTICED  REPOSITORY
+P  1.1_1  1.0_1  WHEN  DIR/n3
+Q  2.0_1  -  WHEN  DIR/n3
+
+2 packages: 1 new, 1 with a new version
+1
+X
 # config: what the tools work with, as this command reads it.
 mkdir -p $d/croot/etc/xbps.d && printf 'repository=%s\nignorepkg=nothere\nkeepconf=true\n' "$d/r3" >$d/croot/etc/xbps.d/a.conf
 t 0 "slxbps -r $d/croot config | grep -v '^Architecture'"

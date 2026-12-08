@@ -111,6 +111,7 @@ The commands
 .Cm list-installed ,
 .Cm list-upgrades ,
 .Cm list-pending ,
+.Cm list-newest ,
 .Cm list-available ,
 .Cm list-repo ,
 .Cm search ,
@@ -565,6 +566,32 @@ Not with
 .Pp
 Runs
 .Ql xbps-query -l .
+.It Cm list-newest , Cm ln
+List the packages that the repositories did not have, or had at another
+version, before their indexes were last fetched.
+An index of XBPS does not say since when a package is there:
+.Nm
+remembers what each repository had, in
+.Pa /var/db/slxbps/repo-index ,
+and each time it finds an index changed writes down what is different, in
+.Pa /var/db/slxbps/repo-news .
+It looks after
+.Cm update-repo ,
+.Cm upgrade
+and
+.Fl -sync ,
+and when this command is run, which so catches up with an index fetched by
+.Xr xbps-install 1 .
+The time shown is when the change was noticed.
+A repository seen for the first time has nothing new.
+.Bl -tag -width Ds
+.It Fl l , Fl -last Ar N
+What was noticed the last
+.Ar N
+times there was something, not the last one only.
+.It Fl -new
+Only the packages that were not there, not the new versions.
+.El
 .It Cm list-pending , Cm lp
 List the packages that are not in the installed state: unpacked and not
 configured, or half removed.
