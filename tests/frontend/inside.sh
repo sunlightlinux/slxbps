@@ -1358,6 +1358,29 @@ is <<'X'
 four
 X
 t 0 $S unhold P
+# --ignore-conf-repos: only what -R names. The configured repositories
+# have upgrades waiting or not; with one repository named and the
+# others left out, a new root gets its packages from that one, and
+# without -R there is none to ask.
+t 0 "slxbps -r $d/newroot -C $d/root/etc/xbps.d -R $d/r3 --ignore-conf-repos -y install P >/dev/null 2>&1; slxbps -r $d/newroot list-installed"
+is <<'X'
+ii P-1.0_1 to repack
+X
+t 1 slxbps -r $d/newroot -C $d/root/etc/xbps.d --ignore-conf-repos list-upgrades
+is <<'X'
+slxbps: no repository is enabled: see "slxbps list-repo"; "slxbps add-repo NAME URL" adds one
+X
+# --memory-sync: what a remote repository has, asked without its
+# index being written under the root directory.
+(cd r3 && exec python3 -m http.server 18473 --bind 127.0.0.1 >/dev/null 2>&1) &
+srv=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do python3 -c "import socket; socket.create_connection(('127.0.0.1', 18473), 1)" 2>/dev/null && break; sleep 0.3; done
+t 0 "slxbps -r $d/memroot --ignore-conf-repos --memory-sync -R http://127.0.0.1:18473 search P 2>&1; find memroot -type f 2>/dev/null | wc -l"
+is <<'X'
+[-] P-1.0_1 to repack
+0
+X
+kill $srv 2>/dev/null
 
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"

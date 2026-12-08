@@ -95,6 +95,10 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps --ignore-conf-repos` and `--memory-sync`, the `-i` and `-M`
+  of `xbps-install` and `xbps-query`: only the repositories given
+  with `-R`, and remote indexes fetched into memory without being
+  written. What slxbps reads itself follows them too.
 - `slxbps check --reinstall` installs again the packages whose files
   are missing or not what the package had, at the version and in the
   build that is installed, from the repositories, a signed package of

@@ -35,6 +35,8 @@ var globalFlags = []flag{
 	{"config", 'C', "DIR", "Configuration directory instead of <rootdir>/etc/xbps.d"},
 	{"cachedir", 'c', "DIR", "Package cache instead of <rootdir>/var/cache/xbps"},
 	{"repository", 'R', "URL", "Use this repository before the configured ones; may be repeated"},
+	{"ignore-conf-repos", 0, "", "Use the repositories given with --repository only, not the configured ones"},
+	{"memory-sync", 0, "", "Fetch the indexes of remote repositories into memory, and write none"},
 	{"yes", 'y', "", "Assume yes for every question"},
 	{"dry-run", 'n', "", "Show what would be done and do nothing; refused where that cannot be"},
 	{"no-history", 0, "", "Do not record this operation in the history"},

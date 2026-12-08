@@ -28,7 +28,11 @@ slxbps [OPTIONS] COMMAND [ARGUMENTS]
 Options may stand before or after the command. `-r DIR` works on the
 system under a directory, `-C DIR` and `-c DIR` name the configuration
 and cache directories, `-R URL` puts a repository before the configured
-ones, `-y` answers yes, `-n` shows what would be done (a command that
+ones, `--ignore-conf-repos` leaves the configured ones out (the tools'
+`-i`: to install into a new root from one known repository),
+`--memory-sync` fetches the indexes of remote repositories into memory
+and writes none (the tools' `-M`: `slxbps --memory-sync search foo`
+asks what the repositories have now, as any user), `-y` answers yes, `-n` shows what would be done (a command that
 changes something and cannot show it first refuses `-n`), `--no-history`
 keeps the operation out of the record, `--json` gives a list as JSON,
 `-v` and `-d` are the tools' verbose and debug.

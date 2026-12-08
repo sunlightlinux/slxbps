@@ -18,7 +18,7 @@ _slxbps() {
 	COMPREPLY=()
 
 	local global_opts='-r --rootdir -C --config -c --cachedir -R --repository
-		-y --yes -n --dry-run --no-history --json -v --verbose -d --debug
+		--ignore-conf-repos --memory-sync -y --yes -n --dry-run --no-history --json -v --verbose -d --debug
 		-h --help -V --version'
 	local commands='autoremove rmf fetch fc hold install it remove rm
 		remove-orphans rmo unhold upgrade up blame bl info why

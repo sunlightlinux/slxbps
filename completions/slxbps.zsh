@@ -28,6 +28,8 @@ _slxbps() {
 		'(-C --config)'{-C,--config}'[configuration directory instead of <rootdir>/etc/xbps.d]:directory:_files -/'
 		'(-c --cachedir)'{-c,--cachedir}'[package cache instead of <rootdir>/var/cache/xbps]:directory:_files -/'
 		'*'{-R,--repository}'[use this repository before the configured ones]:repository URL:'
+		'--ignore-conf-repos[use the repositories given with --repository only]'
+		'--memory-sync[fetch the indexes of remote repositories into memory, and write none]'
 		'(-y --yes)'{-y,--yes}'[assume yes for every question]'
 		'(-n --dry-run)'{-n,--dry-run}'[show what would be done and do nothing]'
 		'--no-history[do not record this operation in the history]'

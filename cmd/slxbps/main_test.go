@@ -93,6 +93,11 @@ func TestCommandsRun(t *testing.T) {
 		{"-n -r /mnt -C /c -c /cache -R /repo1 -R https://e.org/r -y -v -d install foo",
 			[]string{"xbps-install -r /mnt -C /c -c /cache --repository=/repo1 --repository=https://e.org/r -y -n -v -d -- foo"}},
 		{"install -n foo -r /mnt", []string{"xbps-install -r /mnt -n -- foo"}},
+		// The tools' -i and -M, to those that have them.
+		{"-n -R /r --ignore-conf-repos --memory-sync install foo", []string{"xbps-install --repository=/r -i -M -n -- foo"}},
+		{"--memory-sync search foo", []string{"xbps-query -M -Rs -- foo"}},
+		{"sr -i --ignore-conf-repos foo", []string{"xbps-query -i -s -- foo"}},
+		{"-n --ignore-conf-repos --memory-sync remove foo", []string{"xbps-remove -n -- foo"}},
 		{"-n install -- -odd", []string{"xbps-install -n -- -odd"}},
 		{"-n remove foo", []string{"xbps-remove -n -- foo"}},
 		{"-n rm -f -F foo", []string{"xbps-remove -n -f -F -- foo"}},

@@ -111,9 +111,9 @@ func runTool(tool string, args []string, out io.Writer) int {
 
 // Which of the common options each tool takes.
 var toolTakes = map[string]string{
-	"xbps-install":     "rCcRdvyn",
+	"xbps-install":     "rCcRdvyniM",
 	"xbps-remove":      "rCcdvyn",
-	"xbps-query":       "rCcRdv",
+	"xbps-query":       "rCcRdviM",
 	"xbps-pkgdb":       "rCdv",
 	"xbps-reconfigure": "rCdv",
 	"xbps-rindex":      "dv",
@@ -121,6 +121,10 @@ var toolTakes = map[string]string{
 	// installed alternatives rather than adding to it.
 	"xbps-alternatives": "rCdv",
 }
+
+// toolLetter has the letter the tools give an option that this command
+// has under its long name alone, its letter being a command's here.
+var toolLetter = map[string]byte{"ignore-conf-repos": 'i', "memory-sync": 'M'}
 
 // toolArgs starts the arguments of a tool with the options this
 // command was given that the tool takes, followed by more.
@@ -146,6 +150,10 @@ func (e *env) toolArgs(tool string, more ...string) []string {
 	}
 	var args []string
 	for _, f := range globalFlags {
+		// An option that has no letter here has the tool's.
+		if c := toolLetter[f.long]; c != 0 {
+			f.short = c
+		}
 		if f.short == 0 || !has(f.short) || !e.opts.has(f.long) {
 			continue
 		}
@@ -194,6 +202,14 @@ func (e *env) handle() (*xbps.Handle, error) {
 		Rootdir:  e.opts.last("rootdir", ""),
 		Confdir:  e.opts.last("config", ""),
 		Cachedir: e.opts.last("cachedir", ""),
+	}
+	// As the tools are told: what this command reads itself, it
+	// reads of the same repositories.
+	if e.opts.has("ignore-conf-repos") {
+		h.Flags |= xbps.FlagIgnoreConfRepos
+	}
+	if e.opts.has("memory-sync") {
+		h.Flags |= xbps.FlagReposMemsync
 	}
 	for _, r := range e.opts["repository"] {
 		h.RepoStore(r)

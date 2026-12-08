@@ -59,6 +59,24 @@ Package cache instead of
 .It Fl R , Fl -repository Ar URL
 Use this repository before the configured ones.
 It may be repeated.
+.It Fl -ignore-conf-repos
+Use the repositories given with
+.Fl -repository
+only, and none of those the configuration has: to install into a new root
+directory from one known repository, say.
+It is the
+.Fl i
+of
+.Xr xbps-install 1
+and
+.Xr xbps-query 1 .
+.It Fl -memory-sync
+Fetch the indexes of remote repositories into memory for this run, and write
+none: what the repositories have now can then be asked without the right to
+write under the root directory, and without changing what the next upgrade
+sees.
+It is the tools'
+.Fl M .
 .It Fl y , Fl -yes
 Assume yes for every question.
 .It Fl n , Fl -dry-run
