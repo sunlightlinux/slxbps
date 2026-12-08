@@ -95,6 +95,9 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps list-upgrades` ends with how much there is to download and
+  how much more or less the disk holds afterwards; the JSON has
+  `download_size` and `installed_size` for each package.
 - `<rootdir>/etc/slxbps.conf` holds settings of the `slxbps` command.
   `repack=true` makes every operation that has `--repack` work as if
   it were given; `--no-repack` leaves it out for one run. A file that

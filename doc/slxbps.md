@@ -77,7 +77,7 @@ $ slxbps --json status | jq .upgrades
 | `why` | — | reads the package database: on request or as a dependency, and of what |
 | `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-a` the dependencies, `-s` by installed size |
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed at that version |
-| `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table; `--sync` runs `xbps-install -S` first, which a dry run does not do |
+| `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table, with what there is to download and what the disk has more or less afterwards; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`) |
@@ -166,7 +166,7 @@ removed once released; new ones may be added.
 |---|---|
 | `list-installed` (with `-m`, `-H`, `-o`, `--repolocked` too) | list of `{name, version, pkgver, state, automatic, hold, repolock}` |
 | `list-pending` | the same, for packages not in the `installed` state |
-| `list-upgrades` | list of `{name, installed, new, action, repository}`; `installed` is empty for a package that would be installed |
+| `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched and what it takes installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |

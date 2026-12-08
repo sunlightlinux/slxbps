@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -312,8 +313,17 @@ func init() {
 				e.errorf("%v", err)
 				return exitFailure
 			}
+			h, err := e.handle()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
 			var rows [][]string
 			list := []jsonUpgrade{}
+			// What is fetched, and what the disk has more (or less)
+			// afterwards: the new sizes less those of the versions
+			// that go.
+			var download, disk int64
 			for _, f := range lines {
 				name, _ := xbps.PkgName(f[0])
 				ver, _ := xbps.PkgVersion(f[0])
@@ -322,13 +332,44 @@ func init() {
 					old, _ = xbps.PkgVersion(p.Pkgver)
 					installed = old
 				}
+				// The line is "pkgver action arch repository
+				// installed-size download-size".
+				var isize, dsize int64
+				if len(f) >= 6 {
+					isize, _ = strconv.ParseInt(f[4], 10, 64)
+					dsize, _ = strconv.ParseInt(f[5], 10, 64)
+				}
+				if isize < 0 || dsize < 0 {
+					isize, dsize = 0, 0
+				}
+				var was int64
+				if d := h.PkgdbGetPkg(name); d != nil {
+					if n, ok := d.GetNumber("installed_size"); ok {
+						was = n.Int64()
+					}
+				}
+				switch f[1] {
+				case "install", "update", "downgrade", "reinstall":
+					download += dsize
+					disk += isize - was
+				case "remove":
+					disk -= was
+				}
 				rows = append(rows, []string{name, old, ver, f[1], f[3]})
-				list = append(list, jsonUpgrade{name, installed, ver, f[1], f[3]})
+				list = append(list, jsonUpgrade{name, installed, ver, f[1], f[3], dsize, isize})
 			}
 			if e.opts.has("json") {
 				return e.jsonOut(list)
 			}
 			e.table([]string{"PACKAGE", "INSTALLED", "NEW", "ACTION", "REPOSITORY"}, rows)
+			sum := plural(len(rows), "package") + "; " + size(download) + " to download"
+			switch {
+			case disk > 0:
+				sum += "; " + size(disk) + " more on disk afterwards"
+			case disk < 0:
+				sum += "; " + size(-disk) + " less on disk afterwards"
+			}
+			e.printf("\n%s\n", sum)
 			return exitOK
 		},
 	}, &command{

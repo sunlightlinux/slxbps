@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -240,10 +242,38 @@ func TestListUpgrades(t *testing.T) {
 	}
 	want := "PACKAGE  INSTALLED  NEW    ACTION   REPOSITORY\n" +
 		"foo      1.0_1      1.1_1  update   /repo\n" +
-		"newdep   -          0.3_2  install  /repo\n"
+		"newdep   -          0.3_2  install  /repo\n" +
+		"\n2 packages; 22 B to download; 11 B more on disk afterwards\n"
 	if out != want {
 		t.Fatalf("got:\n%s", out)
 	}
+	if got := compact(jsonOf(t, f, 0, "-r", r, "-R", "/repo", "list-upgrades")); !strings.Contains(got, `{"action":"update","download_size":20,"installed":"1.0_1","installed_size":10,"name":"foo","new":"1.1_1","repository":"/repo"}`) {
+		t.Fatalf("%s", got)
+	}
+	// What the versions that go took is taken off; a package in the
+	// cache is not fetched; one removed frees what it had; a line
+	// without sizes, or with sizes that are none, counts nothing.
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	sized := strings.Replace(string(data), "<key>pkgver</key><string>foo-1.0_1</string>", "<key>installed_size</key><integer>4096</integer><key>pkgver</key><string>foo-1.0_1</string>", 1)
+	if sized == string(data) {
+		t.Fatal("the database was not changed")
+	}
+	os.WriteFile(db, []byte(sized), 0o644)
+	for _, c := range []struct{ lines, sum string }{
+		{"foo-1.1_1 update noarch /repo 1024 0\n", "1 package; 0 B to download; 3.0 KB less on disk afterwards"},
+		{"foo-1.1_1 update noarch /repo 4096 2048\n", "1 package; 2.0 KB to download"},
+		{"foo-1.0_1 remove noarch /repo 1 0\nnew-1_1 install noarch /repo 96 7\n", "2 packages; 7 B to download; 3.9 KB less on disk afterwards"},
+		{"foo-1.1_1 update noarch /repo\n", "1 package; 0 B to download; 4.0 KB less on disk afterwards"},
+		{"foo-1.1_1 update noarch /repo -99999 7\n", "1 package; 0 B to download; 4.0 KB less on disk afterwards"},
+		{"foo-1.0_1 hold noarch /repo 9999 9999\n", "1 package; 0 B to download"},
+	} {
+		f := &fake{answers: map[string]answer{"xbps-install -r " + r + " --repository=/repo -u -n": {out: c.lines}}}
+		if out, _, _ := slx(t, f, "-r", r, "-R", "/repo", "list-upgrades"); !strings.HasSuffix(out, "\n\n"+c.sum+"\n") {
+			t.Errorf("%q:\n%s", c.lines, out)
+		}
+	}
+	os.WriteFile(db, data, 0o644)
 	// --sync fetches the indexes in a run of its own, before the dry
 	// run: xbps-install fetches nothing in a dry run. What the fetch
 	// prints is not part of the list.
@@ -252,7 +282,7 @@ func TestListUpgrades(t *testing.T) {
 		sync: {out: "[*] Updating repository `https://e.org/current/x86_64-repodata' ...\n"},
 		"xbps-install -r " + r + " --repository=/repo -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\n"},
 	}}
-	if out, _, _ := slx(t, f, "-r", r, "-R", "/repo", "lu", "-S"); strings.Count(out, "\n") != 2 || !strings.Contains(out, "foo ") ||
+	if out, _, _ := slx(t, f, "-r", r, "-R", "/repo", "lu", "-S"); strings.Count(out, "\n") != 4 || !strings.Contains(out, "foo ") ||
 		strings.Contains(out, "Updating") || len(f.calls) != 2 || f.calls[0] != sync {
 		t.Fatalf("with --sync: ran %q\n%s", f.calls, out)
 	}

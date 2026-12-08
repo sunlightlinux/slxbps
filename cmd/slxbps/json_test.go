@@ -69,8 +69,8 @@ func TestJSONUpgrades(t *testing.T) {
 	f := &fake{answers: map[string]answer{
 		"xbps-install -r " + r + " --repository=/repo -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
 	}}
-	want := `[{"action":"update","installed":"1.0_1","name":"foo","new":"1.1_1","repository":"/repo"},` +
-		`{"action":"install","installed":"","name":"newdep","new":"0.3_2","repository":"/repo"}]`
+	want := `[{"action":"update","download_size":20,"installed":"1.0_1","installed_size":10,"name":"foo","new":"1.1_1","repository":"/repo"},` +
+		`{"action":"install","download_size":2,"installed":"","installed_size":1,"name":"newdep","new":"0.3_2","repository":"/repo"}]`
 	if got := compact(jsonOf(t, f, 0, "-r", r, "-R", "/repo", "list-upgrades")); got != want {
 		t.Errorf("got %s", got)
 	}

@@ -43,6 +43,11 @@ type jsonUpgrade struct {
 	New        string `json:"new"`
 	Action     string `json:"action"`
 	Repository string `json:"repository"`
+	// The sizes the tool gives for the new package, in bytes: what
+	// is fetched (0 when it is in the cache) and what it takes
+	// installed.
+	DownloadSize  int64 `json:"download_size"`
+	InstalledSize int64 `json:"installed_size"`
 }
 
 type jsonRepo struct {

@@ -151,11 +151,13 @@ is <<'X'
 Every package is up to date.
 X
 t 0 $S repo-priority new 10
-t 0 $S list-upgrades
+t 0 "$S list-upgrades | sed 's/[0-9.]* [KMG]*B /SIZE /g'"
 is <<'X'
 PACKAGE  INSTALLED  NEW    ACTION  REPOSITORY
 A        1.0_1      1.1_1  update  DIR/repo2
 B        1.0_1      1.1_1  update  DIR/repo2
+
+2 packages; SIZE to download; SIZE more on disk afterwards
 X
 t 0 $S -n upgrade
 t 0 $S history
@@ -623,11 +625,13 @@ has "C-1.0_1"
 
 # What the lock is for: a package stays with the repository it came
 # from, where there is nothing newer.
-t 0 $S list-upgrades
+t 0 "$S list-upgrades | sed 's/[0-9.]* [KMG]*B /SIZE /g'"
 is <<'X'
 PACKAGE  INSTALLED  NEW    ACTION  REPOSITORY
 A        1.0_1      1.1_1  update  DIR/repo2
 B        1.0_1      1.1_1  update  DIR/repo2
+
+2 packages; SIZE to download; SIZE more on disk afterwards
 X
 t 0 $S repolock A B
 is <<'X'
@@ -646,10 +650,12 @@ t 0 $S li --repolocked
 is <<'X'
 B-1.0_1
 X
-t 0 $S list-upgrades
+t 0 "$S list-upgrades | sed 's/[0-9.]* [KMG]*B /SIZE /g'"
 is <<'X'
 PACKAGE  INSTALLED  NEW    ACTION  REPOSITORY
 A        1.0_1      1.1_1  update  DIR/repo2
+
+1 package; SIZE to download; SIZE more on disk afterwards
 X
 t 1 $S repolock nothing
 has "failed to change to repolock mode to nothing"
