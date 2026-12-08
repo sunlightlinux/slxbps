@@ -10,6 +10,13 @@ XBPS, and what it promises is that they stay the ones XBPS has.
   XBPS version named in `xbps-uhelper -V` (currently 0.60.7, API
   20250629). A difference is a bug, unless it is listed in
   [doc/divergences.md](doc/divergences.md).
+- **Compared on x86_64 with glibc.** That is the build of XBPS the
+  suites run beside. What the C tools get from the C library there
+  (the text of an error number, getopt's messages) slxbps prints the
+  same on every system, a musl one included, where the C tools print
+  musl's. The tools build for i686,
+  armv7, aarch64, riscv64 and ppc64le and their unit tests pass as a
+  32-bit build, but no suite has compared them there with a C build.
 - **Files on disk are shared with the C tools.** A package database,
   repository index or binary package written by one implementation is
   read by the other. slxbps writes property lists byte for byte as
