@@ -36,6 +36,9 @@ All notable changes to slxbps are documented here. Format follows
   before the others. The package, version and architecture are read
   from the file's properties; no signature is asked, as for a local
   repository; a file older than the installed package needs `--force`.
+  A copy of what was installed is kept in `/var/db/slxbps/files`, so
+  that `history --takeback` can go back to that version;
+  `delete-cache` removes the copies no state of the record needs.
 - A second review of the `slxbps` command: `delete-cache` also keeps
   the cached packages of the versions installed now, and removes
   nothing when an entry of the history cannot be read; a repository

@@ -875,16 +875,36 @@ has "no such file"
 t 1 "cp /etc/passwd files/junk.xbps; $S -y install files/junk.xbps"
 has "files/junk.xbps is not a package of XBPS"
 # The record has it as any installation. The way back to versions the
-# repository has is open; the one to a version that came from a file
-# is not, the file being nowhere slxbps looks.
+# repository has is open, and so is the one to a version that came
+# from a file: slxbps kept what it installed, under the name the
+# package has, and the file that was given can be gone.
 t 0 $S -y history --undo
 t 0 $S list-installed
 is <<'X'
 ii A-1.0_1 test package
 ii B-1.0_1 test package
 X
-t 1 $S -y history --takeback 2
-has "these versions are neither in the repositories nor in the cache"
+t 0 ls root/var/db/slxbps/files
+is <<'X'
+A-1.0_1.noarch.xbps
+A-1.1_1.noarch.xbps
+B-1.1_1.noarch.xbps
+X
+rm -r files
+t 0 $S -n history --takeback 2
+has "Every version is available: 0 from the cache, 0 from the repositories, 1 from the package files slxbps kept."
+t 0 $S -y history --takeback 2
+t 0 $S list-installed
+is <<'X'
+ii A-1.1_1 test package
+ii B-1.0_1 test package
+X
+t 0 $S -y history --undo
+t 0 $S list-installed
+is <<'X'
+ii A-1.0_1 test package
+ii B-1.0_1 test package
+X
 t 0 /ref/xbps-pkgdb -r $d/root -a
 # A cached file of a version the repository has stays when it is the
 # repository's file, and goes when it is not: nobody would use it.
@@ -909,6 +929,14 @@ has "several repositories have that URL (main, second): give the name"
 t 0 $S enable-repo main
 t 1 $S enable-repo second
 has "repository main has that URL already"
+# With the record shortened, the files only older states had go.
+t 0 $S history --keep 1
+t 0 "$S delete-cache | sed 's/([0-9.]* KB)/(SIZE)/' && ls root/var/db/slxbps/files"
+is <<'X'
+Removed 0 packages from the cache (0 B).
+Removed 2 package files kept from installations (SIZE).
+A-1.0_1.noarch.xbps
+X
 t 0 "ls -d /tmp/slxbps-repo-* 2>/dev/null | wc -l"
 is <<'X'
 0

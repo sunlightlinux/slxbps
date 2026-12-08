@@ -49,13 +49,17 @@ func cachedName(name string) (pkgver, arch string, ok bool) {
 }
 
 func runDeleteCache(e *env, _ []string) int {
-	if e.opts.has("all") {
-		return e.run("xbps-remove", e.toolArgs("xbps-remove", "-O"), nil)
-	}
 	h, err := e.handle()
 	if err != nil {
 		e.errorf("%v", err)
 		return exitFailure
+	}
+	if e.opts.has("all") {
+		rv := e.run("xbps-remove", e.toolArgs("xbps-remove", "-O"), nil)
+		if krv := cleanKept(e, h, nil); rv == 0 {
+			rv = krv
+		}
+		return rv
 	}
 	// Every version that a state of the record has. The present state
 	// is one: the next operation records it, if no entry has it yet.
@@ -157,6 +161,50 @@ func runDeleteCache(e *env, _ []string) int {
 	if kept > 0 {
 		e.printf("Kept %d that no repository has any more and the history can go back with;\n"+
 			"\"slxbps history --keep N\" shortens the record, --all removes them all the same.\n", kept)
+	}
+	if rv := cleanKept(e, h, recorded); status == exitOK {
+		status = rv
+	}
+	return status
+}
+
+// cleanKept removes the package files slxbps kept from installations
+// (see keptPath) whose version is not among those recorded: all of
+// them when there is no such list.
+func cleanKept(e *env, h *xbps.Handle, recorded map[string]bool) int {
+	dir := keptDir(h)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return exitOK
+		}
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	removed, status := 0, exitOK
+	var freed int64
+	for _, de := range ents {
+		pkgver, _, ok := cachedName(de.Name())
+		fi, err := de.Info()
+		if !ok || err != nil || !fi.Mode().IsRegular() || recorded[pkgver] {
+			continue
+		}
+		if !e.opts.has("dry-run") {
+			if err := os.Remove(filepath.Join(dir, de.Name())); err != nil {
+				e.errorf("%v", err)
+				status = exitFailure
+				continue
+			}
+		}
+		removed++
+		freed += fi.Size()
+	}
+	if removed > 0 {
+		verb := "Removed"
+		if e.opts.has("dry-run") {
+			verb = "Would remove"
+		}
+		e.printf("%s %d package files kept from installations (%s).\n", verb, removed, size(freed))
 	}
 	return status
 }

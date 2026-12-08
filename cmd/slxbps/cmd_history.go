@@ -359,10 +359,16 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 	}
 	// Where each version comes from: the repositories, if they have
 	// exactly it, else the cache.
-	var fromCache, missing, unsigned []string
+	var fromCache, fromKept, missing, unsigned []string
 	for _, pkgver := range plan.Install {
 		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", pkgver))
 		if rv == 0 && strings.TrimSpace(out) == pkgver {
+			continue
+		}
+		// A file slxbps kept is the one that was installed, on the
+		// word of whoever gave it; it is taken on that word again.
+		if file := keptPackage(h, pkgver); file != "" {
+			fromKept = append(fromKept, file)
 			continue
 		}
 		file := cachedPackage(h, pkgver)
@@ -387,8 +393,12 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 	}
 	if e.opts.has("dry-run") {
 		if len(plan.Install) > 0 {
-			e.printf("Every version is available: %d from the cache, %d from the repositories.\n",
-				len(fromCache), len(plan.Install)-len(fromCache))
+			e.printf("Every version is available: %d from the cache, %d from the repositories",
+				len(fromCache), len(plan.Install)-len(fromCache)-len(fromKept))
+			if len(fromKept) > 0 {
+				e.printf(", %d from the package files slxbps kept", len(fromKept))
+			}
+			e.printf(".\n")
 		}
 		e.printf("Nothing was changed.\n")
 		return exitOK
@@ -402,7 +412,7 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		// The packages are answered for above; the tools need not ask.
 		e.opts["yes"] = []string{""}
 		install := e.toolArgs("xbps-install", "-f")
-		if len(fromCache) > 0 {
+		if fromCache = append(fromCache, fromKept...); len(fromCache) > 0 {
 			repo, err := cacheRepository(e, fromCache)
 			if repo != "" {
 				defer os.RemoveAll(repo)

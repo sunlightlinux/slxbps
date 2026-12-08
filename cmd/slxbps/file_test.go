@@ -43,9 +43,20 @@ func TestInstallFile(t *testing.T) {
 		if tool == "xbps-rindex" {
 			repo = filepath.Dir(args[len(args)-1])
 			ents, _ := os.ReadDir(repo)
+			// Each link is to a copy among the kept files, not
+			// yet under its name; which file it is a copy of is
+			// told by the contents.
 			for _, e := range ents {
 				target, _ := os.Readlink(filepath.Join(repo, e.Name()))
-				listed = append(listed, e.Name()+" -> "+target)
+				if filepath.Dir(target) != filepath.Join(r, "var/db/slxbps/files") {
+					t.Errorf("%s points to %s", e.Name(), target)
+				}
+				got, _ := os.ReadFile(target)
+				for _, orig := range []string{a, old} {
+					if want, _ := os.ReadFile(orig); bytes.Equal(got, want) {
+						listed = append(listed, e.Name()+" -> "+orig)
+					}
+				}
 			}
 		}
 		return f.run(tool, args, out)
@@ -65,6 +76,86 @@ func TestInstallFile(t *testing.T) {
 	}
 	if _, err := os.Stat(repo); !os.IsNotExist(err) {
 		t.Fatalf("the repository %s was left behind", repo)
+	}
+	// The fake tools installed nothing: no copy is kept.
+	if ents, _ := os.ReadDir(filepath.Join(r, "var/db/slxbps/files")); len(ents) != 0 {
+		t.Fatalf("%d files kept of packages that were not installed", len(ents))
+	}
+}
+
+// The file of a package that got installed is kept, the history goes
+// back with it, and cleaning lets go of it when no state has it.
+func TestInstalledFileIsKept(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	d := t.TempDir()
+	a := binpkg(t, filepath.Join(d, "x.xbps"), "a-1.1_1", "x86_64")
+	b := binpkg(t, filepath.Join(d, "y.xbps"), "b-1.0_1", "noarch")
+	orig, _ := os.ReadFile(a)
+	// These tools install a and not b.
+	f := &tools{}
+	run := func(tool string, args []string, out io.Writer) int {
+		if tool == "xbps-install" {
+			setPkgdb(t, r, "a-1.1_1")
+		}
+		return f.run(tool, args, out)
+	}
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}
+	if rv := dispatch(e, []string{"-r", r, "-y", "install", a, b}); rv != 0 {
+		t.Fatalf("status %d: %s", rv, errb.String())
+	}
+	keptDir := filepath.Join(r, "var/db/slxbps/files")
+	list := func() string {
+		ents, _ := os.ReadDir(keptDir)
+		var names []string
+		for _, e := range ents {
+			names = append(names, e.Name())
+		}
+		return strings.Join(names, " ")
+	}
+	kept := filepath.Join(keptDir, "a-1.1_1.x86_64.xbps")
+	if got, _ := os.ReadFile(kept); list() != "a-1.1_1.x86_64.xbps" || !bytes.Equal(got, orig) {
+		t.Fatalf("kept: %q", list())
+	}
+	// Back at 1.0 by other means, the way to 1.1 is the kept file: no
+	// repository has it (the stand-in for xbps-query here says every
+	// version is in the repositories, so ask the dry run).
+	os.Remove(a)
+	setPkgdb(t, r, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	stdout, stderr, rv := slx(t, &fake{}, "-r", r, "-n", "history", "-t", "2")
+	if rv != 0 || !strings.Contains(stdout, "0 from the cache, 0 from the repositories, 1 from the package files slxbps kept.") {
+		t.Fatalf("takeback: status %d\n%s%s", rv, stdout, stderr)
+	}
+	f = &tools{}
+	norepo := func(tool string, args []string, out io.Writer) int {
+		if tool == "xbps-query" {
+			return 2
+		}
+		return f.run(tool, args, out)
+	}
+	e = &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: norepo}
+	if rv := dispatch(e, []string{"-r", r, "-y", "history", "-t", "2"}); rv != 0 || len(f.calls) < 2 ||
+		!strings.HasPrefix(f.calls[0], "xbps-rindex ") || !strings.HasSuffix(f.calls[0], "/a-1.1_1.x86_64.xbps") {
+		t.Fatalf("takeback: status %d, ran %q", rv, f.calls)
+	}
+	// Cleaning keeps it while a state has its version.
+	if out, _, _ := slx(t, &fake{}, "-r", r, "delete-cache"); list() == "" || strings.Contains(out, "kept from installations") {
+		t.Fatalf("delete-cache: %q\n%s", list(), out)
+	}
+	slx(t, &fake{}, "-r", r, "history", "--keep", "1")
+	if out, _, _ := slx(t, &fake{}, "-r", r, "-n", "delete-cache"); list() == "" || !strings.Contains(out, "Would remove 1 package files kept from installations") {
+		t.Fatalf("dry run: %q\n%s", list(), out)
+	}
+	if out, _, _ := slx(t, &fake{}, "-r", r, "delete-cache"); list() != "" || !strings.Contains(out, "Removed 1 package files kept from installations") {
+		t.Fatalf("after --keep 1: %q\n%s", list(), out)
+	}
+	// --all takes them whatever the record says.
+	os.WriteFile(filepath.Join(keptDir, "a-1.0_1.x86_64.xbps"), orig, 0o644)
+	if slx(t, &fake{}, "-r", r, "delete-cache", "--all"); list() != "" {
+		t.Fatalf("--all: %q", list())
 	}
 }
 

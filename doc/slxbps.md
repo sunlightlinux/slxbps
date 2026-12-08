@@ -105,9 +105,13 @@ another file on the same command line.
 - The package database records the temporary directory as the
   repository the package came from. `repolock` on such a package
   would tie it to a directory that is gone.
-- slxbps does not keep the file. Going back, later, to a version that
-  came from a file works only while a repository or the cache has
-  that version.
+- slxbps keeps what it installed: a copy of the file is made in
+  `/var/db/slxbps/files` before the installation, the copy is what is
+  installed, and it stays there, under the name the package has, when
+  the package got installed. `history --takeback` goes back to that
+  version with it, on the same word it was installed on, whatever
+  became of the file you gave. `delete-cache` removes the copies that
+  no state of the record needs, and `delete-cache --all` all of them.
 
 ## Exit status
 

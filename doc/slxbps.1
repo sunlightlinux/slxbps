@@ -162,6 +162,13 @@ with it.
 An installed package that is newer than the file is left alone unless
 .Fl -force
 is given.
+A copy of each file that got installed is kept in
+.Pa /var/db/slxbps/files ,
+for
+.Cm history Fl -takeback
+to go back to that version with;
+.Cm delete-cache
+removes the copies no state of the history needs.
 .Bl -tag -width Ds
 .It Fl S , Fl -sync
 Fetch the repository indexes first.
@@ -670,6 +677,10 @@ Configuration files of packages.
 They are never written to.
 .It Pa /var/db/slxbps/history
 The record of operations, under the root directory.
+.It Pa /var/db/slxbps/files
+Copies of the package files that
+.Cm install
+was given and installed.
 .It Pa /var/cache/xbps
 Package cache, from where
 .Cm history Fl -takeback

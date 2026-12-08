@@ -66,7 +66,7 @@ the change of key.
 ### The slxbps command
 
 `slxbps` verifies nothing and unpacks nothing itself: it runs the
-tools. Three things are its own.
+tools. Four things are its own.
 
 - **The history** (`<rootdir>/var/db/slxbps/history`) is written by
   root and trusted as the package database is. An entry is still
@@ -97,6 +97,17 @@ tools. Three things are its own.
   which may be what hides a password in a URL. The history, which
   everybody can read, has such a password replaced in the command
   lines it keeps.
+- **Package files**: `slxbps install FILE.xbps` installs a file with
+  no signature asked, exactly as XBPS installs from a local
+  repository; whoever runs it vouches for the file. The package name,
+  version and architecture are read from the properties inside the
+  file and checked before they become part of a file name. The file
+  is first copied to `<rootdir>/var/db/slxbps/files`, and it is the
+  copy that is installed, so the file given cannot be exchanged
+  between the checks and the installation by somebody who can write
+  where it lies. The copy of an installed package stays there, is
+  trusted as the package database beside it is, and is what going
+  back to that version installs, without a signature again.
 
 ### Scripts
 

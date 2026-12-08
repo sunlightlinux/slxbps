@@ -50,7 +50,9 @@ func init() {
 			"packages of a local repository are: no signature is asked of it, so it\n" +
 			"is as trustworthy as where it came from. What it depends on comes from\n" +
 			"the repositories. An installed package that is newer than the file is\n" +
-			"left alone unless --force is given.",
+			"left alone unless --force is given. A copy of what was installed is kept\n" +
+			"for the history to go back with; \"delete-cache\" removes those no longer\n" +
+			"needed.",
 		runs: "xbps-install PACKAGE...; for files, xbps-rindex -a on links to them, then xbps-install --repository=THAT PKGVER...",
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
@@ -65,7 +67,20 @@ func init() {
 				return rv
 			}
 			var args []string
+			var kept []keptFile
 			if len(files) > 0 {
+				// A copy of each file is what gets installed, and is
+				// kept when it was: the history can then go back to
+				// that version. A dry run installs nothing and keeps
+				// nothing.
+				if !e.opts.has("dry-run") && !e.opts.has("download-only") {
+					kept = keepFiles(e, files)
+					defer func() {
+						for _, k := range kept {
+							os.Remove(k.tmp)
+						}
+					}()
+				}
 				// Before every other repository: it is these files
 				// that were asked for.
 				repo, err := linkRepository(e, files)
@@ -87,7 +102,11 @@ func init() {
 			if e.opts.has("sync") {
 				e.dryRunFetchesNothing()
 			}
-			return e.recorded("install", func() int { return installWithSelfUpdate(e, args) })
+			rv = e.recorded("install", func() int { return installWithSelfUpdate(e, args) })
+			if rv == 0 {
+				settleKept(e, kept)
+			}
+			return rv
 		},
 	})
 
