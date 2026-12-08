@@ -1903,6 +1903,12 @@ base-minimal-1.0_1
 X
 $S -y autoremove --ignore-safety base-minimal EVIL >/dev/null 2>&1
 
+# The repositories made of cached files for a takeback are gone after.
+t 0 "ls -d root/var/db/slxbps/tmp-repo-* 2>/dev/null | wc -l"
+is <<'X'
+0
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

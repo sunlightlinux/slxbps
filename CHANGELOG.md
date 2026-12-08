@@ -22,6 +22,11 @@ All notable changes to slxbps are documented here. Format follows
   is made readable by its owner alone (0600).
 - A FIFO in place of `/etc/slxbps.conf` is refused instead of waited
   on.
+- `history --takeback`/`--undo` and `check --reinstall` install from
+  copies of the cached files, made in slxbps's own directory, whose
+  signatures are checked again, instead of links to the cache: a file
+  of the cache changed between the check and the installation (in a
+  `-c DIR` another user may write) is not what gets installed.
 
 ### Added
 

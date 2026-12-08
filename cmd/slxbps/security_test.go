@@ -96,3 +96,38 @@ func TestPurgeStaysInRoot(t *testing.T) {
 		t.Errorf("the file in the root stays")
 	}
 }
+
+// The repository installed from at a takeback has copies of the
+// cached files, in slxbps's own directory, not links to the cache;
+// a copy whose signature does not stand is refused.
+func TestCacheRepositoryCopies(t *testing.T) {
+	r := root(t, "p-1.0_1")
+	cache := t.TempDir()
+	f := filepath.Join(cache, "p-1.0_1.noarch.xbps")
+	os.WriteFile(f, []byte("package"), 0o644)
+	tl := &tools{}
+	e := &env{stdin: strings.NewReader(""), stdout: &strings.Builder{}, stderr: &strings.Builder{}, run: tl.run}
+	e.opts = options{"rootdir": {r}}
+	dir, err := cacheRepository(e, []string{f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy := filepath.Join(dir, "p-1.0_1.noarch.xbps")
+	fi, err := os.Lstat(copy)
+	if err != nil || !fi.Mode().IsRegular() || !strings.HasPrefix(dir, filepath.Join(r, "var/db/slxbps")+"/") {
+		t.Errorf("%s: %v, %v", copy, fi, err)
+	}
+	os.WriteFile(f, []byte("another"), 0o644)
+	if b, _ := os.ReadFile(copy); string(b) != "package" {
+		t.Errorf("the copy follows the cache: %q", b)
+	}
+	// A signature beside it that no accepted key made.
+	os.WriteFile(f+".sig2", []byte("not a signature"), 0o644)
+	if _, err := cacheRepository(e, []string{f}); err == nil || !strings.Contains(err.Error(), "its signature does not stand any more") {
+		t.Errorf("unsigned copy: %v", err)
+	}
+	e.opts["unverified"] = []string{""}
+	if _, err := cacheRepository(e, []string{f}); err != nil {
+		t.Errorf("--unverified: %v", err)
+	}
+}

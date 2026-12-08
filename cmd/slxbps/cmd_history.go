@@ -611,11 +611,29 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 	})
 }
 
-// cacheRepository makes a repository of the cached packages given: a
-// directory of links to them, indexed by xbps-rindex. The caller
-// removes it.
+// cacheRepository makes a repository of package files of the cache
+// and of those slxbps kept, for xbps-install to install them from. A
+// repository of a directory is not verified by XBPS: what is in it is
+// what gets installed. So the files are copied, into a directory of
+// slxbps's own under the root directory, and a copy of a file that
+// had its signature checked is checked again: whoever may write the
+// cache (a -c DIR of a user's, say) cannot put another file in its
+// place between the check and the installation.
 func cacheRepository(e *env, files []string) (string, error) {
-	var links [][2]string
+	h, err := e.handle()
+	if err != nil {
+		return "", err
+	}
+	state := filepath.Join(h.Rootdir, "var/db/slxbps")
+	if err := os.MkdirAll(state, 0o755); err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(state, "tmp-repo-")
+	if err != nil {
+		return "", err
+	}
+	e.tempRepos = append(e.tempRepos, dir)
+	var copies []string
 	for _, f := range files {
 		// A kept file of a build set aside goes by the plain name
 		// of its version, which is what XBPS looks for.
@@ -623,9 +641,37 @@ func cacheRepository(e *env, files []string) (string, error) {
 		if pkgver, arch, ok := keptName(name); ok {
 			name = pkgver + "." + arch + ".xbps"
 		}
-		links = append(links, [2]string{name, f})
+		dest := filepath.Join(dir, name)
+		if err := copyAs(dir, f, dest); err != nil {
+			return dir, err
+		}
+		if _, err := os.Lstat(f + ".sig2"); err == nil {
+			if err := copyAs(dir, f+".sig2", dest+".sig2"); err != nil {
+				return dir, err
+			}
+			if !e.opts.has("unverified") && !signedByTrustedKey(h, dest) {
+				return dir, fmt.Errorf("%s: its signature does not stand any more: it was changed while it was used", f)
+			}
+		}
+		copies = append(copies, dest)
 	}
-	return linkRepository(e, links)
+	if out, rv := e.capture("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), copies...)); rv != 0 {
+		return dir, fmt.Errorf("xbps-rindex failed with %d: %s", rv, strings.TrimSpace(out))
+	}
+	return dir, nil
+}
+
+// copyAs copies the file at path to dest, through a new file of dir.
+func copyAs(dir, path, dest string) error {
+	tmp, err := copyInto(dir, path)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // linkRepository makes a repository in a new directory: links, each a
