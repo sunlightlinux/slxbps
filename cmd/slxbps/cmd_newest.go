@@ -130,7 +130,7 @@ func init() {
 			defer e.lock(h.Rootdir)()
 			news, err := reponews.News(h.Rootdir)
 			if err != nil {
-				e.errorf("list-newest: %v", err)
+				e.errorf("list-newest: %v\nRemoving %s starts the list anew.", err, filepath.Join(h.Rootdir, reponews.NewsPath))
 				return exitFailure
 			}
 			// What is found now is shown whether or not it can be

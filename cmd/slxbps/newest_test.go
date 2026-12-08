@@ -126,6 +126,13 @@ func TestListNewest(t *testing.T) {
 	if _, stderr, rv := run("--memory-sync", "list-newest"); rv != exitUsage || !strings.Contains(stderr, "not with --memory-sync") {
 		t.Errorf("--memory-sync: status %d, %q", rv, stderr)
 	}
+	// News that cannot be read: said, with the way out.
+	saved, _ := os.ReadFile(filepath.Join(r, reponews.NewsPath))
+	os.WriteFile(filepath.Join(r, reponews.NewsPath), []byte("damaged\n"), 0o644)
+	if _, stderr, rv := run("list-newest"); rv != exitFailure || !strings.Contains(stderr, "line 1") || !strings.Contains(stderr, "repo-news starts the list anew.") {
+		t.Errorf("damaged: status %d, %q", rv, stderr)
+	}
+	os.WriteFile(filepath.Join(r, reponews.NewsPath), saved, 0o644)
 	for _, bad := range []string{"0", "x", "-1"} {
 		if _, stderr, rv := run("list-newest", "--last="+bad); rv != exitUsage || !strings.Contains(stderr, "not a number of times") {
 			t.Errorf("--last %s: status %d, %q", bad, rv, stderr)
