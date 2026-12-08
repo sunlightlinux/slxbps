@@ -35,11 +35,12 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	if before == nil {
 		before = func([]string) {}
 	}
-	if rv := safeToInstall(e, args); rv != exitOK {
+	args, rv := safeToInstall(e, args)
+	if rv != exitOK {
 		return rv
 	}
 	before(args)
-	rv := runChange(e, "xbps-install", args)
+	rv = runChange(e, "xbps-install", args)
 	if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
 		return rv
 	}
@@ -76,11 +77,14 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	}
 	e.printf("\nThe xbps package is updated first, then the rest.\n\n")
 	self := append(selfUpdateArgs(e, args), "xbps")
+	if self, rv = safeToInstall(e, self); rv != exitOK {
+		return rv
+	}
 	before(self)
 	if rv := e.run("xbps-install", self, nil); rv != 0 {
 		return rv
 	}
-	if rv := safeToInstall(e, args); rv != exitOK {
+	if args, rv = safeToInstall(e, args); rv != exitOK {
 		return rv
 	}
 	before(args)

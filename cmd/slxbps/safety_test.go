@@ -178,6 +178,22 @@ func TestSafetyOfInstall(t *testing.T) {
 	if _, _, rv := slx(t, f, "-r", r, "-y", "-n", "install", "evil"); rv != 0 || len(f.calls) != 1 {
 		t.Errorf("-n: status %d, ran %q", rv, f.calls)
 	}
+	// With -S the indexes are fetched first, by themselves: the dry
+	// run plans with what the run will have, and the run is without -S.
+	f = &fake{answers: map[string]answer{dry: {out: plan}}}
+	if _, _, rv := slx(t, f, "-r", r, "-y", "install", "-S", "evil"); rv != exitFailure ||
+		!reflect.DeepEqual(f.calls, []string{"xbps-install -r " + r + " -y -S", dry}) {
+		t.Errorf("-S: status %d, ran %q", rv, f.calls)
+	}
+	f = &fake{answers: map[string]answer{dry: {out: "evil-1.0_1 install x86_64 /r 1 2\n"}}}
+	if _, _, rv := slx(t, f, "-r", r, "-y", "install", "-S", "evil"); rv != 0 || len(f.calls) != 3 || f.calls[2] != "xbps-install -r "+r+" -y -- evil" {
+		t.Errorf("-S, harmless: status %d, ran %q", rv, f.calls)
+	}
+	// A dry run that fails is the answer; the run is not made.
+	f = &fake{answers: map[string]answer{dry: {out: "evil-1.0_1 (update) breaks installed pkg `xbps-0.60.7_1'\n", rv: 19}}}
+	if out, _, rv := slx(t, f, "-r", r, "-y", "install", "evil"); rv != 19 || len(f.calls) != 1 || !strings.Contains(out, "breaks installed pkg") {
+		t.Errorf("failing dry run: status %d, ran %q, %q", rv, f.calls, out)
+	}
 	up := "xbps-install -n -r " + r + " --repository=/r -y -u"
 	f = &fake{answers: map[string]answer{up: {out: plan}}}
 	if _, stderr, rv := slx(t, f, "-r", r, "-R", "/r", "-y", "--no-history", "upgrade", "--no-sync"); rv != exitFailure || len(f.calls) != 1 || !strings.Contains(stderr, "not removed") {

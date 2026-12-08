@@ -350,7 +350,11 @@ func TestListSubsetsOfEopkg(t *testing.T) {
 func TestSelfUpdateOnHold(t *testing.T) {
 	r := root(t, "xbps-0.59_1", "a-1.0_1")
 	p := "xbps-pkgdb -r " + r
-	up := "xbps-install -r " + r + " --repository=/repo -y -u -S"
+	// xbps is installed, so what the run removes is asked first, of a
+	// dry run: the indexes are fetched before it, and the run itself
+	// is then without -S.
+	sync := "xbps-install -r " + r + " --repository=/repo -y -S"
+	up := "xbps-install -r " + r + " --repository=/repo -y -u"
 	type answer = struct {
 		out string
 		rv  int
@@ -374,15 +378,17 @@ func TestSelfUpdateOnHold(t *testing.T) {
 	var out, errb bytes.Buffer
 	rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: e},
 		[]string{"-r", r, "-R", "/repo", "-y", "upgrade", "-x", "xbps"})
-	// xbps is installed, so what the run removes is asked first.
-	want := []string{p + " -m hold -- xbps", "xbps-install -n" + strings.TrimPrefix(up, "xbps-install"), up, p + " -m unhold -- xbps"}
+	want := []string{p + " -m hold -- xbps", sync, "xbps-install -n" + strings.TrimPrefix(up, "xbps-install"), up, p + " -m unhold -- xbps"}
 	if rv != 16 || !reflect.DeepEqual(f.calls, want) || !strings.Contains(errb.String(), "it is on hold or excluded: nothing was upgraded") {
 		t.Fatalf("status %d, stderr %q\n ran %q\nwant %q", rv, errb.String(), f.calls, want)
 	}
 	// Not on hold, it is updated first and the rest follows.
-	f = &fake{answers: map[string]answer{up: {rv: 16}, strings.TrimSuffix(up, " -S") + " -n xbps": {out: "xbps-0.60_1 update x86_64 /repo 1 2\n"}}}
+	f = &fake{answers: map[string]answer{up: {rv: 16}, up + " -n xbps": {out: "xbps-0.60_1 update x86_64 /repo 1 2\n"}}}
 	slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade")
-	if len(f.calls) != 6 || !strings.HasSuffix(f.calls[3], " -u xbps") || !strings.HasPrefix(f.calls[4], "xbps-install -n ") {
+	// The fetch, the dry run and the run that stops for xbps; the
+	// question whether xbps has an update; the dry run and the run of
+	// its update; the dry run and the run again.
+	if len(f.calls) != 8 || f.calls[0] != sync || !strings.HasPrefix(f.calls[4], "xbps-install -n ") || !strings.HasSuffix(f.calls[5], " -u xbps") || f.calls[7] != up {
 		t.Fatalf("ran %q", f.calls)
 	}
 }

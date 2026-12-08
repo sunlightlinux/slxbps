@@ -488,7 +488,8 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		remove := append(e.toolArgs("xbps-remove", "--"), plan.Remove...)
 		// An old version may replace a package, which XBPS then removes.
 		if len(plan.Install) > 0 {
-			if rv := safeToInstall(e, install); rv != exitOK {
+			var rv int
+			if install, rv = safeToInstall(e, install); rv != exitOK {
 				return rv
 			}
 		}

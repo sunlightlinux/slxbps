@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 
@@ -204,21 +206,48 @@ func safeToRemove(e *env, h *xbps.Handle, gone []string) int {
 // safeToInstall is safeToRemove for a run of xbps-install with args:
 // what a dry run of it says it removes, the packages a new one
 // replaces. It is not asked when nothing is protected, nor for a dry
-// run, which removes nothing.
-func safeToInstall(e *env, args []string) int {
+// run, which removes nothing; it returns args then.
+//
+// A dry run fetches no index: with -S in args the indexes are fetched
+// first, in a run of their own, and the arguments returned are args
+// without -S, so that what runs is what the dry run planned. A dry run
+// that fails is the answer, said once: the run would fail the same
+// way, but for EBUSY, the xbps package to update first, which is
+// checked when it is updated and again after it.
+func safeToInstall(e *env, args []string) ([]string, int) {
 	if e.opts.has("ignore-safety") || e.opts.has("dry-run") {
-		return exitOK
+		return args, exitOK
 	}
 	h, err := e.handle()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
+		return args, exitFailure
 	}
 	p := protected(e, h)
 	if len(p.why) == 0 {
-		return exitOK
+		return args, exitOK
 	}
-	out, _ := e.capture("xbps-install", append([]string{"-n"}, args...))
+	var rest []string
+	for i, a := range args {
+		if a == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
+		if a != "-S" {
+			rest = append(rest, a)
+		}
+	}
+	if len(rest) != len(args) {
+		if rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil); rv != 0 {
+			return args, rv
+		}
+		args = rest
+	}
+	out, rv := e.capture("xbps-install", append([]string{"-n"}, args...))
+	if rv != 0 && rv != int(syscall.EBUSY) {
+		io.WriteString(e.stdout, out)
+		return args, rv
+	}
 	lines, _ := planLines(out)
 	var gone []string
 	for _, f := range lines {
@@ -226,7 +255,7 @@ func safeToInstall(e *env, args []string) int {
 			gone = append(gone, f[0])
 		}
 	}
-	return refuseProtected(e, p, gone)
+	return args, refuseProtected(e, p, gone)
 }
 
 // refuseProtected is safeToRemove with what is protected known.
