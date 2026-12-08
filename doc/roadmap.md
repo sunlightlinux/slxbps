@@ -28,4 +28,7 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | `why`, `status`; `--json` for the lists, `info`, `status`, `history` and `why` | done |
 | one operation at a time on a root directory | done: a lock held across the runs of an operation |
 | a package of each installed version packed again before an upgrade, so that going back never depends on the cache | done: `slxbps repack`, `upgrade --repack`; a package with changed files is refused, not approximated |
-| components and delta packages, as eopkg has | not planned: XBPS has nothing under them |
+| a check before an install or an upgrade that would remove a package the system needs (eopkg's "system.base" safety) | done: the plan of the dry run, after a sync; `--ignore-safety` |
+| as root, nothing of slxbps's own written through a link another user may have put under the root directory; no tool of `SLXBPS_TOOLS` another user may change | done: state paths, `--purge`, repository files, the cache repository of a takeback copied and verified again |
+| examples for each command, in `help COMMAND` and the manual page | done: each one run by a test |
+| components and delta packages, as eopkg has | not planned: XBPS has nothing under them; their commands say so and what to use instead |
