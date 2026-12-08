@@ -18,6 +18,13 @@ import (
 // index, unsigned, as xbps-rindex lays one out.
 func writeRepo(t *testing.T, dir string, pkgvers ...string) {
 	t.Helper()
+	writeRepoMeta(t, dir, []byte("DEADBEEF"), pkgvers...)
+}
+
+// writeRepoMeta is writeRepo with the index-meta.plist given: what
+// says whether the repository is signed.
+func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
+	t.Helper()
 	h := &xbps.Handle{Rootdir: t.TempDir()}
 	if rv := h.Init(); rv != 0 {
 		t.Fatal(rv)
@@ -34,7 +41,7 @@ func writeRepo(t *testing.T, dir string, pkgvers ...string) {
 	for _, m := range []struct {
 		name string
 		data []byte
-	}{{"index.plist", plist.Externalize(index)}, {"index-meta.plist", []byte("DEADBEEF")}, {"stage.plist", plist.Externalize(plist.NewDict())}} {
+	}{{"index.plist", plist.Externalize(index)}, {"index-meta.plist", meta}, {"stage.plist", plist.Externalize(plist.NewDict())}} {
 		w.WriteHeader(&tar.Header{Name: m.name, Mode: 0o644, Size: int64(len(m.data))})
 		w.Write(m.data)
 	}
@@ -165,5 +172,22 @@ func TestNewsAfterSync(t *testing.T) {
 		if (len(after) > len(before)) != c.notes {
 			t.Errorf("%s: %d written down before, %d after", c.line, len(before), len(after))
 		}
+	}
+}
+
+// status and a signed local repository: XBPS asks no signature of a
+// local one, so a key that was not accepted is not in the way.
+func TestStatusLocalSigned(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	repo := filepath.Join(t.TempDir(), "repo")
+	writeRepo(t, repo, "a-1.0_1")
+	// The same index, with the metadata of a signed one.
+	meta := plist.NewDict()
+	meta.Set("public-key", plist.Data("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"))
+	meta.SetString("signature-by", "Someone")
+	writeRepoMeta(t, repo, plist.Externalize(meta), "a-1.0_1")
+	out, _, rv := slx(t, &fake{}, "-r", r, "-R", repo, "status")
+	if rv != 0 || !strings.Contains(out, repo+": 1 package, signed\n") || strings.Contains(out, "NOT ACCEPTED") {
+		t.Fatalf("status %d\n%s", rv, out)
 	}
 }

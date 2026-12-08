@@ -639,12 +639,14 @@ Search this property of the packages in place of name and description, and
 print its value:
 .Ql search -p maintainer @example.org .
 .It Fl -name
-Only the packages that have the text in their name or version: those that
-have it in the description alone are left out.
-Not with
+Only the packages that have the text in their name or version: those
+found by their description, or by what they provide, are left out.
+It takes a piece of text: not with
 .Fl -regex
 or
-.Fl -property .
+.Fl -property ,
+nor a pattern
+.Pq Ql foo>=1.0 , Ql fo* .
 .El
 .Pp
 Runs
@@ -725,7 +727,8 @@ and the command then ends with status 1.
 XBPS does not compare them: it verifies with the key the file has.
 .It Cm remove-key , Cm rk Ar FINGERPRINT
 Remove an accepted key.
-The packages of a repository signed with it, those in the cache too, are
+Of a local repository XBPS asks no signature.
+The packages of a remote repository signed with it, those in the cache too, are
 refused until the key is accepted again, which XBPS asks when the index of
 such a repository is next fetched.
 The repositories concerned are named, and the removal is confirmed.

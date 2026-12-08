@@ -66,8 +66,9 @@ func TestListKeys(t *testing.T) {
 	if f := strings.Fields(strings.Split(out, "\n")[1]); len(f) != 7 || len(f[6]) != 64 || !strings.HasSuffix(strings.Split(out, "\n")[0], "SHA256") {
 		t.Fatalf("--verbose:\n%s", out)
 	}
-	// Another key under a name that is not its own, a file that is
-	// no key, and files that are not keys' at all.
+	// Another key under a name that is not its own (a link to one
+	// is read as the tools read it), a file that is no key, and
+	// files that are not keys' at all.
 	wrong := "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
 	acceptKey(t, r, wrong, "someone", 1024)
 	bad := "ff:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
@@ -89,7 +90,7 @@ func TestListKeys(t *testing.T) {
 		return ""
 	}
 	if rv != exitFailure || strings.Count(out, "\n") != 5 || row(fp) != "2048 ok Void Linux 0" ||
-		row(wrong) != "1024 mismatch someone 0" || row(link) != "- unreadable - 0" || row(bad) != "- unreadable - 0" {
+		row(wrong) != "1024 mismatch someone 0" || row(link) != "2048 mismatch Void Linux 0" || row(bad) != "- unreadable - 0" {
 		t.Fatalf("status %d\n%s", rv, out)
 	}
 	states := map[string]string{}
@@ -100,7 +101,7 @@ func TestListKeys(t *testing.T) {
 		order = append(order, m["fingerprint"].(string))
 	}
 	if len(states) != 4 || states[fp] != "ok:2048:[]:Void Linux" || states[wrong] != "mismatch:1024:[]:someone" ||
-		states[link] != "unreadable:0:[]:" || states[bad] != "unreadable:0:[]:" || !sort.StringsAreSorted(order) {
+		states[link] != "mismatch:2048:[]:Void Linux" || states[bad] != "unreadable:0:[]:" || !sort.StringsAreSorted(order) {
 		t.Fatalf("states %q, order %q", states, order)
 	}
 }
@@ -136,6 +137,14 @@ func TestRemoveKey(t *testing.T) {
 	}
 	if _, _, rv := slx(t, &fake{}, "-r", r, "-y", "remove-key", fp); rv != 2 {
 		t.Errorf("again: status %d", rv)
+	}
+	// A directory of that name is no key and is not removed.
+	os.Mkdir(file, 0o755)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "remove-key", fp); rv != exitFailure || !strings.Contains(stderr, "is a directory, not a key") {
+		t.Errorf("a directory: status %d, %q", rv, stderr)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Errorf("the directory is gone")
 	}
 }
 

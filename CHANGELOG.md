@@ -130,6 +130,10 @@ All notable changes to slxbps are documented here. Format follows
   `--reproducible`, the `-U`, `--staging` and `--reproducible` of
   `xbps-install`. The run that updates the `xbps` package first is
   given them too, and `--ignore-file-conflicts`, which it was not.
+- `slxbps upgrade --download-only` and `install --download-only` no
+  longer install an update of the `xbps` package when a download
+  fails: `xbps-install` ends such a failure with the status it has for
+  "update xbps first".
 - When `xbps-install` ends with status 16 and the `xbps` package has
   no update, `slxbps` no longer tries to update it: the tool's own
   error stands (a signature that cannot be fetched ends that way).

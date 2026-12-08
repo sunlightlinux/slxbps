@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // passSwitches appends the tool's option for each switch of this
@@ -38,6 +39,17 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
 		return rv
 	}
+	// A run that only downloads is not stopped for the xbps package:
+	// that status is then a download that failed, and nothing is to
+	// be installed, the xbps package least of all.
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "-D" {
+			return rv
+		}
+	}
 	// On hold, the xbps package is not updated, and XBPS does nothing
 	// else until it is.
 	if cur, _, err := e.snapshot(); err == nil && cur["xbps"].Hold {
@@ -47,8 +59,20 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	// The tool ends with that status for other things too, a
 	// signature that cannot be fetched among them: when the xbps
 	// package has no update, what it said stands.
+	// (What the question itself has to say, "is up to date" among
+	// it, is not shown.)
 	probe := append(selfUpdateArgs(e, args), "-n", "xbps")
-	if out, _ := e.capture("xbps-install", probe); strings.TrimSpace(out) == "" {
+	var out both
+	e.run("xbps-install", probe, &out)
+	has := false
+	for _, l := range strings.Split(out.String(), "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[1] == "update" {
+			if name, _ := xbps.PkgName(f[0]); name == "xbps" {
+				has = true
+			}
+		}
+	}
+	if !has {
 		return rv
 	}
 	e.printf("\nThe xbps package is updated first, then the rest.\n\n")

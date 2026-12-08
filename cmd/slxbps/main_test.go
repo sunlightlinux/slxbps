@@ -247,6 +247,18 @@ func TestUpgradeUpdatesXbpsFirst(t *testing.T) {
 		!reflect.DeepEqual(f.calls, []string{how, how + " -n xbps", how + " xbps", how}) {
 		t.Fatalf("status %d, ran %q", rv, f.calls)
 	}
+	// A run that only downloads installs nothing, the xbps package
+	// neither: that status is a download that failed.
+	f = &fake{answers: map[string]answer{"xbps-install --repository=/r -y -u -D": {rv: 16}, "xbps-install --repository=/r -y -u -n xbps": {out: "xbps-0.60_1 update x86_64 /r 1 2\n"}}}
+	if _, _, rv := slx(t, f, "--no-history", "-R", "/r", "-y", "upgrade", "--no-sync", "--download-only"); rv != 16 || len(f.calls) != 1 {
+		t.Fatalf("download only: status %d, ran %q", rv, f.calls)
+	}
+	// What the question about the xbps package says is not shown,
+	// and something that is not an update of it is no update.
+	f = &fake{answers: map[string]answer{"xbps-install --repository=/r -y -u": {rv: 16}, "xbps-install --repository=/r -y -u -n xbps": {out: "Package 'xbps' is up to date.\nxbps-triggers-1_1 update noarch /r 1 2\n"}}}
+	if stdout, stderr, rv := slx(t, f, "--no-history", "-R", "/r", "-y", "upgrade", "--no-sync"); rv != 16 || len(f.calls) != 2 || strings.Contains(stdout+stderr, "up to date") {
+		t.Fatalf("no update, said: status %d, ran %q, %q %q", rv, f.calls, stdout, stderr)
+	}
 	// That status with no update of the xbps package is another
 	// failure of the tool: it stands, and nothing more is run.
 	f = &fake{answers: map[string]answer{"xbps-install --repository=/r -y -u": {rv: 16}}}
@@ -608,6 +620,14 @@ func TestSearchName(t *testing.T) {
 		f = &fake{}
 		if _, stderr, rv := slx(t, f, "search", "--name", with, "git"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "not with --regex or --property") {
 			t.Errorf("%s: status %d, ran %q, %q", with, rv, f.calls, stderr)
+		}
+	}
+	// A pattern is matched by the tool against name and version,
+	// and is no text that is in them.
+	for _, pattern := range []string{"git>=2", "gi*", "g?t", "[g]it"} {
+		f = &fake{}
+		if _, stderr, rv := slx(t, f, "search", "--name", pattern); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "nor a pattern") {
+			t.Errorf("%s: status %d, ran %q, %q", pattern, rv, f.calls, stderr)
 		}
 	}
 }

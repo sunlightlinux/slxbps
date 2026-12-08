@@ -57,6 +57,9 @@ type jsonStatus struct {
 	Keys struct {
 		Accepted int `json:"accepted"`
 		Faulty   int `json:"faulty"`
+		// Error is why the keys could not be listed, when they could
+		// not: key_accepted of the repositories then says nothing.
+		Error string `json:"error,omitempty"`
 	} `json:"keys"`
 }
 
@@ -162,7 +165,10 @@ func runStatus(e *env, _ []string) int {
 	h.RpoolForeach(func(*xbps.Repo, *bool) int { return 0 })
 	s.Repositories = []jsonStatusRepo{}
 	good := map[string]bool{}
-	if keys, err := acceptedKeys(h); err == nil {
+	keys, err := acceptedKeys(h)
+	if err != nil {
+		s.Keys.Error = err.Error()
+	} else {
 		for _, k := range keys {
 			s.Keys.Accepted++
 			if k.State != "ok" {
@@ -272,7 +278,8 @@ func runStatus(e *env, _ []string) int {
 				what = "its index was never fetched (\"slxbps update-repo\")"
 			case !r.Indexed:
 				what = "no index there"
-			case r.Signed && !r.KeyAccepted:
+			// Of a local repository XBPS asks no signature.
+			case r.Signed && r.Remote && !r.KeyAccepted && s.Keys.Error == "":
 				what = plural(r.Packages, "package") + ", signed with a key that is NOT ACCEPTED: nothing can be installed from it (\"slxbps update-repo\" asks)"
 			case r.Signed:
 				what = plural(r.Packages, "package") + ", signed"
@@ -291,6 +298,9 @@ func runStatus(e *env, _ []string) int {
 		default:
 			e.printf("Upgrades:      %s would change (\"slxbps list-upgrades\")\n", plural(*s.Upgrades, "package"))
 		}
+	}
+	if s.Keys.Error != "" {
+		e.printf("Keys:          cannot be listed: %s\n", s.Keys.Error)
 	}
 	if s.Keys.Faulty > 0 {
 		e.printf("Keys:          %d of the %s accepted %s not the key its file is named for, or cannot be read (\"slxbps list-keys\")\n",

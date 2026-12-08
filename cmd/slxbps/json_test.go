@@ -316,7 +316,7 @@ func TestInstalledByDate(t *testing.T) {
 	data, _ := os.ReadFile(db)
 	s := string(data)
 	for pkgver, d := range map[string]string{"old-1.0_1": "2025-01-02 10:00 EET", "new-2.0_1": "2026-12-08 09:05 EET",
-		"same-1.0_1": "2026-03-01 23:59 EET", "mid-1.0_1": "2026-03-01 23:59 EET", "odd-1_1": "yesterday"} {
+		"same-1.0_1": "2026-03-01 23:59 +0330", "mid-1.0_1": "2026-03-01 23:59 +0330", "odd-1_1": "yesterday"} {
 		old := "<key>pkgver</key><string>" + pkgver + "</string>"
 		if !strings.Contains(s, old) {
 			t.Fatal(pkgver)
@@ -327,8 +327,8 @@ func TestInstalledByDate(t *testing.T) {
 	out, _, rv := slx(t, &fake{}, "-r", r, "list-installed", "--date")
 	want := "PACKAGE     INSTALLED\n" +
 		"new-2.0_1   2026-12-08 09:05 EET\n" +
-		"mid-1.0_1   2026-03-01 23:59 EET\n" +
-		"same-1.0_1  2026-03-01 23:59 EET\n" +
+		"mid-1.0_1   2026-03-01 23:59 +0330\n" +
+		"same-1.0_1  2026-03-01 23:59 +0330\n" +
 		"old-1.0_1   2025-01-02 10:00 EET\n" +
 		"none-1_1    -\n" +
 		"odd-1_1     yesterday\n"
@@ -345,7 +345,7 @@ func TestInstalledByDate(t *testing.T) {
 		m := p.(map[string]any)
 		order = append(order, m["name"].(string)+"="+m["install_date"].(string))
 	}
-	if strings.Join(order, " ") != "new=2026-12-08 09:05 EET mid=2026-03-01 23:59 EET same=2026-03-01 23:59 EET old=2025-01-02 10:00 EET none= odd=yesterday" {
+	if strings.Join(order, " ") != "new=2026-12-08 09:05 EET mid=2026-03-01 23:59 +0330 same=2026-03-01 23:59 +0330 old=2025-01-02 10:00 EET none= odd=yesterday" {
 		t.Fatalf("order %q", order)
 	}
 	if _, stderr, rv := slx(t, &fake{}, "-r", r, "li", "--date", "--size"); rv != exitUsage || !strings.Contains(stderr, "only one of --size and --date") {

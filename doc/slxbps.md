@@ -72,7 +72,7 @@ $ slxbps --json status | jq .upgrades
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
 | `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
-| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property, `--name` not in the descriptions (eopkg: `--name`) |
+| `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property, `--name` a piece of text in the name or version only (eopkg: `--name`) |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories |
 | `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only |
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`) |
@@ -187,7 +187,7 @@ removed once released; new ones may be added.
 | `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed` or `repository`, and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
 | `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, key_accepted, remote, packages}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes, undo: {to, versions, missing}}, settings: {repack, history_keep, error}, to_merge, keys: {accepted, faulty}}`; `to_merge` counts the configuration files with a `.new-<version>` beside them; `history_keep` is 0 when every operation is kept; `settings.error` is there when `etc/slxbps.conf` cannot be understood; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null; `undo` is null when there is nothing to undo, else the operation `history --undo` goes back to, how many versions that installs and how many of them are nowhere to be had |
 | `depends PACKAGE` (with `-a`, `--full` too), `rdepends PACKAGE` | list of strings, the lines of the command: patterns (`foo>=1.0`) for `depends`, packages with their version for `depends --full` and `rdepends` |
-| `files PACKAGE` | list of `{path, target}`, `target` being there for a link |
+| `files PACKAGE` | list of `{path, target}`, `target` being there for a link. These are the lines of `xbps-query -f`, which writes a link as `path -> target`: a file whose own name has ` -> ` in it reads as a link |
 | `config` | `{rootdir, confdir, sysconfdir, cachedir, metadir, architecture, native_architecture, syslog, bestmatching, keepconf, repositories, ignorepkg, noextract, preserve}`, the last four lists of strings |
 | `list-newest` | list of `{name, version, pkgver, was, repository, noticed}`: `was` is the version before, empty for a package that was not there; `noticed` the time in UTC as RFC 3339 |
 | `list-keys` | list of `{fingerprint, sha256, bits, signed_by, state, repositories}`; `state` is `ok`, `mismatch` or `unreadable` |
@@ -300,7 +300,8 @@ holds another one `mismatch`, and ends with status 1.
 among the accepted ones, and when a key file is not what it should be.
 
 `slxbps remove-key FINGERPRINT` ends the trust in a key. Packages
-of a repository signed with it are refused from then on, those in the
+of a remote repository signed with it are refused from then on (of a
+local one XBPS asks no signature), those in the
 cache too (going back in the history with them needs `--unverified`),
 until the key is accepted again at a fetch of that repository's index.
 

@@ -6,7 +6,6 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,20 +46,14 @@ var fingerprintRE = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){15}$`)
 // readKey reads the key file of a fingerprint.
 func readKey(dir, fp string) jsonKey {
 	k := jsonKey{Fingerprint: fp, State: "unreadable", Repositories: []string{}}
+	// Read as the tools read it, a link followed and a compressed
+	// file taken: a key they would use is not to be called unreadable
+	// here.
 	path := filepath.Join(dir, fp+".plist")
-	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() || fi.Size() > maxKeyFile {
 		return k
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return k
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxKeyFile+1))
-	if err != nil || len(data) > maxKeyFile {
-		return k
-	}
-	d, err := plist.InternalizeDict(data)
+	d, err := plist.DictFromFile(path)
 	if err != nil {
 		return k
 	}
@@ -200,7 +193,7 @@ func init() {
 		name: "remove-key", alias: "rk", group: "Repositories", operand: "FINGERPRINT",
 		summary: "Stop trusting a repository key",
 		long: "Removes an accepted key, named by its fingerprint as \"list-keys\" shows\n" +
-			"it. Packages of a repository signed with it are then refused, cached\n" +
+			"it. Packages of a remote repository signed with it are then refused, cached\n" +
 			"ones too, until the key is accepted again: XBPS asks when the index of\n" +
 			"such a repository is next fetched.",
 		min: 1, max: 1,
@@ -233,8 +226,16 @@ func init() {
 				e.errorf("remove-key: no accepted key %s", fp)
 				return int(syscall.ENOENT)
 			}
+			// Of a local repository XBPS asks no signature.
 			for _, u := range key.Repositories {
-				e.printf("%s is signed with it: its packages will be refused until the key is accepted again.\n", u)
+				if xbps.IsRemote(u) {
+					e.printf("%s is signed with it: its packages will be refused until the key is accepted again.\n", u)
+				}
+			}
+			file := filepath.Join(h.Metadir, "keys", fp+".plist")
+			if fi, err := os.Lstat(file); err == nil && fi.IsDir() {
+				e.errorf("remove-key: %s is a directory, not a key", file)
+				return exitFailure
 			}
 			if e.opts.has("dry-run") {
 				e.printf("The key %s would be removed.\n", fp)
@@ -244,7 +245,7 @@ func init() {
 				e.printf("Nothing was changed.\n")
 				return exitOK
 			}
-			if err := os.Remove(filepath.Join(h.Metadir, "keys", fp+".plist")); err != nil {
+			if err := os.Remove(file); err != nil {
 				e.errorf("remove-key: %v", err)
 				return exitFailure
 			}

@@ -77,8 +77,9 @@ func init() {
 			"installed packages are searched. The pattern is a piece of text, a shell\n" +
 			"pattern, or with --regex an extended regular expression. --property\n" +
 			"searches one property of the packages in place of name and description,\n" +
-			"and prints its value: \"search -p maintainer @example.org\". --name leaves\n" +
-			"out the packages that have the text in their description only.",
+			"and prints its value: \"search -p maintainer @example.org\". --name takes a\n" +
+			"piece of text and lists the packages that have it in their name or\n" +
+			"version, not those found by their description or by what they provide.",
 		runs: "xbps-query -Rs PATTERN [--regex] [-p PROPERTY]",
 		flags: []flag{
 			{"installed", 'i', "", "Search the installed packages, not the repositories"},
@@ -89,8 +90,11 @@ func init() {
 		json: true,
 		min:  1, max: 1,
 		run: func(e *env, a []string) int {
-			if e.opts.has("name") && (e.opts.has("regex") || e.opts.has("property")) {
-				e.errorf("search: --name takes a piece of text: not with --regex or --property")
+			// The tool also finds a package by a pattern its name and
+			// version match ("foo>=1.0", "fo*"): the text is not in the
+			// name then, and --name would leave out what was found.
+			if e.opts.has("name") && (e.opts.has("regex") || e.opts.has("property") || strings.ContainsAny(a[0], "*?[]<>")) {
+				e.errorf("search: --name takes a piece of text: not with --regex or --property, nor a pattern")
 				return exitUsage
 			}
 			if e.opts.has("json") && e.opts.has("property") {
@@ -657,7 +661,8 @@ type jsonDated struct {
 
 // installDateLayout is how the tools write a package's install-date,
 // in the time of the system that installed it.
-const installDateLayout = "2006-01-02 15:04 MST"
+// ("2006-01-02 15:04 MST"); installDateStamp is its date and hour.
+const installDateStamp = "2006-01-02 15:04"
 
 // installedByDate lists the packages, or a subset of them, with the
 // time the package database has for each: when that version was
@@ -681,11 +686,13 @@ func installedByDate(e *env, mode string) int {
 			date, _ = d.GetString("install-date")
 		}
 		// A time that cannot be read is shown and sorts as none. The
-		// zone is a name only ("EET") and is not known here: times
-		// are compared as written, which is their order on a system
-		// that kept its zone.
-		if t, err := time.Parse(installDateLayout, date); err == nil {
-			when[p.Name] = t
+		// zone is a name ("EET") or an offset ("+0330") and tells
+		// little here: times are compared as written, date and hour,
+		// which is their order on a system that kept its zone.
+		if len(date) >= len(installDateStamp) {
+			if t, err := time.Parse(installDateStamp, date[:len(installDateStamp)]); err == nil {
+				when[p.Name] = t
+			}
 		}
 		list = append(list, jsonDated{p, date})
 	}
