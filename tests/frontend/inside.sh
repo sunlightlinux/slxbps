@@ -1191,6 +1191,39 @@ has "already installed"
 has "A-1.0_1.noarch.xbps"
 hasnot "C-1.0_1.noarch.xbps"
 hasnot ".new-"
+# A package file is asked about as a package is: what it says of
+# itself, its files, a file of it. Where it comes from is the file.
+mkdir asked askedpkg askedpkg/etc && echo hello > askedpkg/etc/greeting && ln -s greeting askedpkg/etc/alias
+(cd asked && /ref/xbps-create -q -A noarch -n Q-3.0_1 -s "asked about" -D "A>=1.0" ../askedpkg)
+t 0 "$S info asked/Q-3.0_1.noarch.xbps | grep -e ^pkgver -e ^short_desc -e ^repository -e ^run_depends -A1 | grep -v -e ^filename -e ^installed_size -e ^--"
+is <<'X'
+pkgver: Q-3.0_1
+repository: DIR/asked/Q-3.0_1.noarch.xbps
+run_depends:
+	A>=1.0
+short_desc: asked about
+X
+t 0 $S files asked/Q-3.0_1.noarch.xbps
+is <<'X'
+/etc/greeting
+/etc/alias -> /etc/greeting
+X
+t 0 $S depends asked/Q-3.0_1.noarch.xbps
+is <<'X'
+A>=1.0
+X
+t 0 $S show-file asked/Q-3.0_1.noarch.xbps /etc/greeting
+is <<'X'
+hello
+X
+t 0 "$S --json info -p pkgver,repository asked/Q-3.0_1.noarch.xbps | tr -d ' \n'; echo; ls -d /tmp/slxbps-repo-* 2>/dev/null | wc -l"
+is <<'X'
+[{"pkgver":"Q-3.0_1","source":"file","properties":{"pkgver":"Q-3.0_1","repository":"DIR/asked/Q-3.0_1.noarch.xbps"}}]
+0
+X
+t 1 $S info asked/none-1_1.noarch.xbps
+t 1 "echo junk > junk.xbps; $S info junk.xbps"
+has "junk.xbps is not a package of XBPS"
 # A pattern that begins like an option is a pattern.
 t 0 $S search -i -- -Rx
 is <<'X'

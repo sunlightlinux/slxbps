@@ -154,6 +154,12 @@ run of `xbps-install` and removed after it. Files and names can be
 mixed, and what a file depends on comes from the repositories or from
 another file on the same command line.
 
+A package file can be asked about before it is installed, the same
+way: `slxbps info ./foo-1.0_1.x86_64.xbps` shows what the package says
+of itself, `files` lists what it would put on the system, `depends`
+what it needs, `show-file` prints a file of it. Where such a package
+"comes from" is shown as the file.
+
 - What the file is, its package and version and architecture, is read
   from the properties inside it; the name of the file is not asked. A
   file for another architecture, a file that is not a package, one
@@ -216,7 +222,7 @@ removed once released; new ones may be added.
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
 | `list-installed --date` | the list of `list-installed`, each with `install_date` as the package database has it (`2026-12-08 13:40 EET`, or empty), the latest first |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` of `{name, old, new}` |
-| `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed` or `repository`, and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
+| `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed`, `repository`, or `file` for a package file given (its `repository` property is then the file), and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
 | `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, key_accepted, remote, packages}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes, undo: {to, versions, missing}}, settings: {repack, history_keep, error}, to_merge, keys: {accepted, faulty}}`; `to_merge` counts the configuration files with a `.new-<version>` beside them; `history_keep` is 0 when every operation is kept; `settings.error` is there when `etc/slxbps.conf` cannot be understood; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null; `undo` is null when there is nothing to undo, else the operation `history --undo` goes back to, how many versions that installs and how many of them are nowhere to be had |
 | `depends PACKAGE` (with `-a`, `--full` too), `rdepends PACKAGE` | list of strings, the lines of the command: patterns (`foo>=1.0`) for `depends`, packages with their version for `depends --full` and `rdepends` |
 | `files PACKAGE` | list of `{path, target}`, `target` being there for a link. These are the lines of `xbps-query -f`, which writes a link as `path -> target`: a file whose own name has ` -> ` in it reads as a link |

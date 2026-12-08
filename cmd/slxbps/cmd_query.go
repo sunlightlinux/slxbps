@@ -155,7 +155,11 @@ func init() {
 		summary: "Show what is known about packages",
 		long: "Shows the properties of each package: of the installed one, or of the one\n" +
 			"in the repositories when it is not installed or --available is given.\n" +
-			"With --property only the properties named, one value a line.",
+			"With --property only the properties named, one value a line.\n" +
+			"\n" +
+			"A package file (./foo-1.0_1.x86_64.xbps) can be given in place of a name,\n" +
+			"here and to \"files\", \"depends\" and \"show-file\": what is shown is the\n" +
+			"package in the file.",
 		runs: "xbps-query [-R] [-f|-x|-X|-p PROPERTIES] PACKAGE",
 		flags: []flag{
 			{"available", 'a', "", "Show the package of the repositories, installed or not"},
@@ -167,6 +171,11 @@ func init() {
 		min: 1, max: -1,
 		json: true,
 		run: func(e *env, pkgs []string) int {
+			pkgs, done, rv := e.queryFiles(pkgs)
+			defer done()
+			if rv != exitOK {
+				return rv
+			}
 			var mode []string
 			mode = passSwitches(e, mode, "files", "-f", "deps", "-x", "revdeps", "-X")
 			if len(mode) > 1 || (len(mode) == 1 && e.opts.has("property")) {
@@ -189,10 +198,16 @@ func init() {
 					e.printf("\n")
 				}
 				rv := int(syscall.ENOENT)
-				if !e.opts.has("available") {
+				if !e.available(pkg) {
 					rv = e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
 				}
-				if rv == int(syscall.ENOENT) {
+				if file := e.fromFile[pkg]; file != "" {
+					// Where it comes from is the file, not the
+					// repository made of it for this run.
+					var out string
+					out, rv = e.capture("xbps-query", e.toolArgs("xbps-query", append(append([]string{"-R"}, mode...), "--", pkg)...))
+					e.printf("%s", strings.ReplaceAll(out, e.fileRepo, file))
+				} else if rv == int(syscall.ENOENT) {
 					args := append([]string{"-R"}, mode...)
 					rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
 				}

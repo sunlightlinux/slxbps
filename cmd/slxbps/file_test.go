@@ -430,3 +430,65 @@ func TestKeptName(t *testing.T) {
 		}
 	}
 }
+
+// A package file is asked about through a repository made of it: of
+// the repositories, never of the system, though a package of that
+// version is installed; and the repository is gone afterwards.
+func TestQueryFile(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t, "old-1.0_1")
+	d := t.TempDir()
+	file := binpkg(t, filepath.Join(d, "whatever.xbps"), "old-1.0_1", "noarch")
+	for _, c := range []struct {
+		args []string
+		tail string
+	}{
+		{[]string{"info", file}, " -R -- old-1.0_1"},
+		{[]string{"info", "-f", file}, " -R -f -- old-1.0_1"},
+		{[]string{"files", file}, " -R -f -- old-1.0_1"},
+		{[]string{"depends", file}, " -R -x -- old-1.0_1"},
+		{[]string{"show-file", file, "/etc/x"}, " -R --cat=/etc/x -- old-1.0_1"},
+	} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/conf"}, c.args...)...); rv != 0 || len(f.calls) != 2 {
+			t.Fatalf("%q: status %d, ran %q, %q", c.args, rv, f.calls, stderr)
+		}
+		repo, ok := strings.CutPrefix(f.calls[0], "xbps-rindex -a -- ")
+		repo, ok2 := strings.CutSuffix(repo, "/old-1.0_1.noarch.xbps")
+		if !ok || !ok2 || f.calls[1] != "xbps-query -r "+r+" --repository="+repo+" --repository=/conf"+c.tail {
+			t.Errorf("%q ran %q", c.args, f.calls)
+		}
+		if _, err := os.Stat(repo); err == nil {
+			t.Errorf("%q: %s is left", c.args, repo)
+		}
+	}
+	// What the tool says of the repository is said of the file.
+	f := &fake{}
+	run := func(tool string, args []string, out io.Writer) int {
+		if tool == "xbps-query" && out != nil {
+			io.WriteString(out, "pkgver: old-1.0_1\n"+strings.Replace(args[2], "--repository=", "repository: ", 1)+"\n")
+		}
+		return f.run(tool, args, nil)
+	}
+	var o, eb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &o, stderr: &eb, run: run}
+	if rv := dispatch(e, []string{"-r", r, "info", file}); rv != 0 || o.String() != "pkgver: old-1.0_1\nrepository: "+file+"\n" {
+		t.Errorf("info: status %d, %q %q (ran %q)", rv, o.String(), eb.String(), f.calls)
+	}
+	// A name beside a file is asked as names are; a file that is no
+	// package, or of another architecture, is refused before anything
+	// is run.
+	f = &fake{}
+	slx(t, f, "-r", r, "info", "old", file)
+	if len(f.calls) != 3 || !strings.HasSuffix(f.calls[1], " -- old") || strings.Contains(f.calls[1], " -R ") {
+		t.Errorf("a name and a file ran %q", f.calls)
+	}
+	os.WriteFile(filepath.Join(d, "junk.xbps"), []byte("junk"), 0o644)
+	arm := binpkg(t, filepath.Join(d, "arm.xbps"), "b-1_1", "aarch64")
+	for _, bad := range []string{filepath.Join(d, "junk.xbps"), arm, filepath.Join(d, "none.xbps")} {
+		f = &fake{}
+		if _, _, rv := slx(t, f, "-r", r, "info", bad); rv != exitFailure || len(f.calls) != 0 {
+			t.Errorf("%s: status %d, ran %q", bad, rv, f.calls)
+		}
+	}
+}

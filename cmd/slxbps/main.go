@@ -59,6 +59,11 @@ type env struct {
 	// tempRepos are the repositories made for this run out of package
 	// files: directories that are gone when it ends.
 	tempRepos []string
+	// fromFile are the packages, pkgver to path, that were given as
+	// package files to a command that asks about packages; fileRepo
+	// is the repository made of them for the run.
+	fromFile map[string]string
+	fileRepo string
 	// run runs one of the xbps-* tools and returns its exit status.
 	// A nil out means the tool writes to standard output itself.
 	run func(tool string, args []string, out io.Writer) int

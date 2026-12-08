@@ -19,7 +19,13 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 		out = &buf
 	}
 	rv := int(syscall.ENOENT)
-	if !e.opts.has("available") {
+	pkgs, done, frv := e.queryFiles([]string{pkg})
+	defer done()
+	if frv != exitOK {
+		return frv
+	}
+	pkg = pkgs[0]
+	if !e.available(pkg) {
 		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), out)
 	}
 	if rv == int(syscall.ENOENT) {

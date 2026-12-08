@@ -217,7 +217,7 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 	for _, pkg := range pkgs {
 		var d *plist.Dict
 		source := "installed"
-		if !e.opts.has("available") {
+		if !e.available(pkg) {
 			if d = h.PkgdbGetPkg(pkg); d == nil {
 				d = h.PkgdbGetVirtualpkg(pkg)
 			}
@@ -234,6 +234,12 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 			continue
 		}
 		props := jsonValue(d).(map[string]any)
+		// Where it comes from is the file, not the repository made
+		// of it for this run.
+		if file := e.fromFile[pkg]; file != "" {
+			source = "file"
+			props["repository"] = file
+		}
 		if want := e.opts.last("property", ""); e.opts.has("property") {
 			// Those named, where the package has them.
 			only := map[string]any{}

@@ -242,34 +242,11 @@ func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, 
 			pkgs = append(pkgs, o)
 			continue
 		}
-		path, err := filepath.Abs(o)
-		if err != nil {
-			e.errorf("%v", err)
-			return nil, nil, exitFailure
+		pkgver, arch, path, rv := packageFile(e, h, o)
+		if rv != exitOK {
+			return nil, nil, rv
 		}
-		if fi, err := os.Stat(path); err != nil {
-			e.errorf("%v", err)
-			return nil, nil, exitFailure
-		} else if !fi.Mode().IsRegular() {
-			e.errorf("%s is not a file", o)
-			return nil, nil, exitFailure
-		}
-		props, err := xbps.ArchiveFetchPlist(path, "/props.plist")
-		if err != nil {
-			e.errorf("%s is not a package of XBPS", o)
-			return nil, nil, exitFailure
-		}
-		pkgver, arch := props.Str("pkgver"), props.Str("architecture")
-		name, ok := xbps.PkgName(pkgver)
-		// Both become part of a file name, and are printed.
-		if !ok || !plainName(pkgver) || !plainName(arch) {
-			e.errorf("%s: its properties do not name a package", o)
-			return nil, nil, exitFailure
-		}
-		if arch != h.Arch() && arch != "noarch" {
-			e.errorf("%s is a package for %s; this system is %s", o, arch, h.Arch())
-			return nil, nil, exitFailure
-		}
+		name, _ := xbps.PkgName(pkgver)
 		if other, dup := seen[name]; dup {
 			e.errorf("%s and %s are both the package %s", other, o, name)
 			return nil, nil, exitFailure
@@ -285,6 +262,95 @@ func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, 
 	}
 	return pkgs, files, exitOK
 }
+
+// packageFile reads what a package file given on the command line
+// is: the pkgver and the architecture its properties say, and its
+// path. What a file is comes from its properties, not from its name.
+func packageFile(e *env, h *xbps.Handle, o string) (pkgver, arch, path string, rv int) {
+	path, err := filepath.Abs(o)
+	if err != nil {
+		e.errorf("%v", err)
+		return "", "", "", exitFailure
+	}
+	if fi, err := os.Stat(path); err != nil {
+		e.errorf("%v", err)
+		return "", "", "", exitFailure
+	} else if !fi.Mode().IsRegular() {
+		e.errorf("%s is not a file", o)
+		return "", "", "", exitFailure
+	}
+	props, err := xbps.ArchiveFetchPlist(path, "/props.plist")
+	if err != nil {
+		e.errorf("%s is not a package of XBPS", o)
+		return "", "", "", exitFailure
+	}
+	pkgver, arch = props.Str("pkgver"), props.Str("architecture")
+	_, ok := xbps.PkgName(pkgver)
+	// Both become part of a file name, and are printed.
+	if !ok || !plainName(pkgver) || !plainName(arch) {
+		e.errorf("%s: its properties do not name a package", o)
+		return "", "", "", exitFailure
+	}
+	if arch != h.Arch() && arch != "noarch" {
+		e.errorf("%s is a package for %s; this system is %s", o, arch, h.Arch())
+		return "", "", "", exitFailure
+	}
+	return pkgver, arch, path, exitOK
+}
+
+// queryFiles lets a command that asks about packages be asked about
+// package files: each operand that is one is replaced by the pkgver
+// the file has, and a repository of links to the files, made as for
+// "install", is put before the others for this run. The packages of
+// files are then asked of the repositories and not of the system
+// (fromFile). done removes the repository.
+func (e *env) queryFiles(operands []string) (pkgs []string, done func(), rv int) {
+	done = func() {}
+	any := false
+	for _, o := range operands {
+		any = any || strings.HasSuffix(o, ".xbps")
+	}
+	if !any {
+		return operands, done, exitOK
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, done, exitFailure
+	}
+	var files [][2]string
+	e.fromFile = map[string]string{}
+	for _, o := range operands {
+		if !strings.HasSuffix(o, ".xbps") {
+			pkgs = append(pkgs, o)
+			continue
+		}
+		pkgver, arch, path, rv := packageFile(e, h, o)
+		if rv != exitOK {
+			return nil, done, rv
+		}
+		if e.fromFile[pkgver] == "" {
+			files = append(files, [2]string{pkgver + "." + arch + ".xbps", path})
+			e.fromFile[pkgver] = path
+		}
+		pkgs = append(pkgs, pkgver)
+	}
+	repo, err := linkRepository(e, files)
+	if repo != "" {
+		done = func() { os.RemoveAll(repo) }
+	}
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, done, exitFailure
+	}
+	e.opts["repository"] = append([]string{repo}, e.opts["repository"]...)
+	e.fileRepo = repo
+	return pkgs, done, exitOK
+}
+
+// available says whether a package is to be asked of the
+// repositories without looking at the system first.
+func (e *env) available(pkg string) bool { return e.opts.has("available") || e.fromFile[pkg] != "" }
 
 // plainName reports whether s, a pkgver or an architecture read from
 // a file somebody gave, is made of what such names are made of:
