@@ -12,7 +12,7 @@ files on disk.
 | Project | Details |
 |---|---|
 | **Latest release** | none yet |
-| **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, and `xbps-src` builds packages with them as the host's xbps; no release yet — see [doc/roadmap.md](doc/roadmap.md) |
+| **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, real packages of Void install, update and remove to the same root with both, and `xbps-src` builds the same packages with them, on the host and inside the masterdir; no release yet — see [doc/roadmap.md](doc/roadmap.md) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
 | **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
@@ -28,7 +28,8 @@ compared with the C one, on stdout, stderr and exit status.
 **Not there yet:** a release, and use on real systems. Every tool is
 ported; none has been used outside containers.
 `xbps-install` and `xbps-remove` are compared with the C ones on what
-they print and on every file they leave, but they are new: try them on
+they print and on every file they leave, with made-up packages and
+with some hundreds of real ones, but they are new: try them on
 a root directory given with `-r`, not yet on the system you depend on
 ([SECURITY.md](SECURITY.md#what-has-not-been-done)).
 

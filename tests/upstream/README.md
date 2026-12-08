@@ -16,8 +16,7 @@ VERBOSE=200 ./tests/upstream/run.sh        # show that much of the failures
 twice: with the C tools, and with the Go tools in front of the C tools
 in `PATH`. In the second run every tool that is ported is the Go one,
 `xbps-create` and `xbps-rindex` among them, which build the packages
-and repositories most tests install from; a tool that is not ported yet
-is still the C one. A test has to end the same way in both runs: one that fails with
+and repositories most tests install from. A test has to end the same way in both runs: one that fails with
 the C tools in this container is not held against the port, and one
 that passes with them has to pass.
 
