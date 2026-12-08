@@ -350,6 +350,11 @@ func init() {
 				}
 				switch f[1] {
 				case "install", "update", "downgrade", "reinstall":
+					// Fetched is what comes from a remote repository
+					// and is not in the cache already.
+					if !xbps.IsRemote(f[3]) || cachedPackage(h, f[0]) != "" {
+						dsize = 0
+					}
 					download += dsize
 					disk += isize - was
 				case "remove":

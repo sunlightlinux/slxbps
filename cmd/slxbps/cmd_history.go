@@ -136,15 +136,19 @@ func runHistory(e *env, args []string) int {
 				return exitFailure
 			}
 		}
+		// As what records an operation: not with settings that
+		// cannot be understood.
+		set, rv := e.settings()
+		if rv != exitOK {
+			return rv
+		}
 		entry := &history.Entry{Date: time.Now(), Type: "snapshot", Command: redact(e.argv), State: cur}
 		if err := st.Add(entry); err != nil {
 			e.errorf("history: %v", err)
 			return exitFailure
 		}
 		e.printf("Recorded the present state as operation %d: %d packages.\n", entry.ID, len(cur))
-		if set, rv := e.settings(); rv == exitOK {
-			pruneBySetting(e, st, set)
-		}
+		pruneBySetting(e, st, set)
 		return exitOK
 	case e.opts.has("undo"):
 		// The last change is the last operation, or what was done

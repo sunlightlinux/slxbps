@@ -234,20 +234,20 @@ func TestListUpgrades(t *testing.T) {
 	// from the machine the test runs on.
 	r := root(t, "foo-1.0_1")
 	f := &fake{answers: map[string]answer{
-		"xbps-install -r " + r + " --repository=/repo -u -n": {out: "foo-1.1_1 update noarch /repo 10 20\nnewdep-0.3_2 install x86_64 /repo 1 2\n"},
+		"xbps-install -r " + r + " --repository=/repo -u -n": {out: "foo-1.1_1 update noarch https://e.org/r 10 20\nnewdep-0.3_2 install x86_64 https://e.org/r 1 2\n"},
 	}}
 	out, _, rv := slx(t, f, "-r", r, "-R", "/repo", "list-upgrades")
 	if rv != 0 {
 		t.Fatal(rv)
 	}
 	want := "PACKAGE  INSTALLED  NEW    ACTION   REPOSITORY\n" +
-		"foo      1.0_1      1.1_1  update   /repo\n" +
-		"newdep   -          0.3_2  install  /repo\n" +
+		"foo      1.0_1      1.1_1  update   https://e.org/r\n" +
+		"newdep   -          0.3_2  install  https://e.org/r\n" +
 		"\n2 packages; 22 B to download; 11 B more on disk afterwards\n"
 	if out != want {
 		t.Fatalf("got:\n%s", out)
 	}
-	if got := compact(jsonOf(t, f, 0, "-r", r, "-R", "/repo", "list-upgrades")); !strings.Contains(got, `{"action":"update","download_size":20,"installed":"1.0_1","installed_size":10,"name":"foo","new":"1.1_1","repository":"/repo"}`) {
+	if got := compact(jsonOf(t, f, 0, "-r", r, "-R", "/repo", "list-upgrades")); !strings.Contains(got, `{"action":"update","download_size":20,"installed":"1.0_1","installed_size":10,"name":"foo","new":"1.1_1","repository":"https://e.org/r"}`) {
 		t.Fatalf("%s", got)
 	}
 	// What the versions that go took is taken off; a package in the
@@ -260,10 +260,16 @@ func TestListUpgrades(t *testing.T) {
 		t.Fatal("the database was not changed")
 	}
 	os.WriteFile(db, []byte(sized), 0o644)
+	os.MkdirAll(filepath.Join(r, "var/cache/xbps"), 0o755)
+	os.WriteFile(filepath.Join(r, "var/cache/xbps/cached-1_1.noarch.xbps"), []byte("package"), 0o644)
 	for _, c := range []struct{ lines, sum string }{
 		{"foo-1.1_1 update noarch /repo 1024 0\n", "1 package; 0 B to download; 3.0 KB less on disk afterwards"},
-		{"foo-1.1_1 update noarch /repo 4096 2048\n", "1 package; 2.0 KB to download"},
-		{"foo-1.0_1 remove noarch /repo 1 0\nnew-1_1 install noarch /repo 96 7\n", "2 packages; 7 B to download; 3.9 KB less on disk afterwards"},
+		{"foo-1.1_1 update noarch https://e.org/r 4096 2048\n", "1 package; 2.0 KB to download"},
+		{"foo-1.0_1 remove noarch /repo 1 0\nnew-1_1 install noarch https://e.org/r 96 7\n", "2 packages; 7 B to download; 3.9 KB less on disk afterwards"},
+		// From a local repository nothing is fetched, nor what the
+		// cache has already.
+		{"foo-1.1_1 update noarch /repo 4096 2048\n", "1 package; 0 B to download"},
+		{"cached-1_1 install noarch https://e.org/r 5 2048\nnew-1_1 install noarch https://e.org/r 5 7\n", "2 packages; 7 B to download; 10 B more on disk afterwards"},
 		{"foo-1.1_1 update noarch /repo\n", "1 package; 0 B to download; 4.0 KB less on disk afterwards"},
 		{"foo-1.1_1 update noarch /repo -99999 7\n", "1 package; 0 B to download; 4.0 KB less on disk afterwards"},
 		{"foo-1.0_1 hold noarch /repo 9999 9999\n", "1 package; 0 B to download"},

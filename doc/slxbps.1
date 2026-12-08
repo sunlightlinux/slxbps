@@ -724,8 +724,10 @@ takes versions, which is the repositories, a signed package of the cache or
 a file
 .Nm
 kept.
-They are checked again afterwards, and the exit status is that of the second
-check.
+The whole check is then done again, and the exit status is its own.
+The state is read and the packages installed under the lock; where the
+repositories had another build of a version than the one that was installed,
+that is said and the status is a failure.
 Changed configuration files are left as they are; a fault that is not of
 files, an unmet dependency say, is reported and not touched.
 With

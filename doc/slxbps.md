@@ -166,7 +166,7 @@ removed once released; new ones may be added.
 |---|---|
 | `list-installed` (with `-m`, `-H`, `-o`, `--repolocked` too) | list of `{name, version, pkgver, state, automatic, hold, repolock}` |
 | `list-pending` | the same, for packages not in the `installed` state |
-| `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched and what it takes installed |
+| `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched (0 from a local repository or when the cache has it) and what it takes installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
@@ -435,7 +435,7 @@ history-keep=100
 | Key | Value | Meaning |
 |---|---|---|
 | `repack` | `true`, `false` | Operations that replace or remove versions repack them first, as with `--repack` (see [Going back](#going-back)); `--no-repack` leaves it out for one run |
-| `history-keep` | 1 to 1000000 | Each time an operation is recorded, the oldest entries of the history go and the newest N stay, as `history --keep N` does by hand |
+| `history-keep` | 1 to 1000000 | Each time an operation is recorded, the oldest entries of the history go and the newest N stay, as `history --keep N` does by hand. With 1 only the present state is left and there is nothing to go back to; a change made outside slxbps takes an entry too |
 
 Every entry of the history holds the whole list of packages, so a
 record that is never cut grows by that much per operation. The states

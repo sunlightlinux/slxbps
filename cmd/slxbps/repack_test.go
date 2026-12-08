@@ -753,6 +753,7 @@ type checkTools struct {
 	inRepo    bool
 	installed bool
 	installRv int
+	alsoQ     bool // q fails the check whatever is installed
 }
 
 func (c *checkTools) run(tool string, args []string, w io.Writer) int {
@@ -768,7 +769,10 @@ func (c *checkTools) run(tool string, args []string, w io.Writer) int {
 		return c.installRv
 	case tool == "xbps-pkgdb" && !strings.Contains(strings.Join(args, " "), " -m "):
 		if !c.installed {
-			io.WriteString(w, "ERROR: p: hash mismatch for /usr/bin/p.\nERROR: p: files check FAILED.\nERROR: q: dependency not satisfied: x\n")
+			io.WriteString(w, "ERROR: p: hash mismatch for /usr/bin/p.\nERROR: p: files check FAILED.\n")
+		}
+		if !c.installed || c.alsoQ {
+			io.WriteString(w, "ERROR: q: dependency not satisfied: x\n")
 			return 1
 		}
 	}
@@ -788,17 +792,24 @@ func (c *checkTools) slx(stdin string, args ...string) (string, string, int) {
 func TestCheckReinstall(t *testing.T) {
 	r := installedPkg(t, nil) // p-1.0_1, on hold
 	R := "-r " + r
-	c := &checkTools{inRepo: true}
+	c := &checkTools{inRepo: true, alsoQ: true}
 	out, stderr, rv := c.slx("", "-r", r, "-y", "--no-history", "check", "--reinstall")
+	if c2 := (&checkTools{inRepo: true}); true {
+		if _, _, rv := c2.slx("", "-r", r, "-y", "--no-history", "check", "--reinstall"); rv != 0 {
+			t.Fatalf("all put right: status %d, ran %q", rv, c2.calls)
+		}
+	}
 	want := []string{
 		"xbps-pkgdb " + R + " -a",
 		"xbps-query " + R + " -R -p pkgver -- p-1.0_1",
 		"xbps-pkgdb " + R + " -m unhold -- p",
 		"xbps-install " + R + " -y -f -- p-1.0_1",
 		"xbps-pkgdb " + R + " -m hold -- p",
-		"xbps-pkgdb " + R + " -- p",
+		"xbps-pkgdb " + R + " -a",
 	}
-	if rv != 0 || !reflect.DeepEqual(c.calls, want) || !strings.Contains(stderr, "ERROR: p: files check FAILED.\n") ||
+	// The status is the whole check's, done again: p is put right
+	// and q still wants a dependency.
+	if rv != 1 || !reflect.DeepEqual(c.calls, want) || !strings.Contains(stderr, "ERROR: p: files check FAILED.\n") ||
 		!strings.Contains(out, "To be installed again:\n  p-1.0_1\n") {
 		t.Fatalf("status %d, ran %q\n%s\n%s", rv, c.calls, out, stderr)
 	}
@@ -842,6 +853,36 @@ func TestCheckReinstall(t *testing.T) {
 	var o, eb bytes.Buffer
 	if rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &o, stderr: &eb, run: run}, []string{"-r", r, "-y", "--no-history", "check", "--reinstall"}); rv != 1 {
 		t.Errorf("still broken: status %d", rv)
+	}
+	// What the repositories had was another build: the files are
+	// whole, they are not those that were there, and that is said.
+	c = &checkTools{inRepo: true}
+	run = func(tool string, args []string, w io.Writer) int {
+		if tool == "xbps-install" {
+			rebuildInPlace(t, r, "rebuilt\n")
+		}
+		return c.run(tool, args, w)
+	}
+	os.Remove(filepath.Join(r, "var/db/slxbps/files/p-1.0_1.noarch.xbps"))
+	eb.Reset()
+	if rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &o, stderr: &eb, run: run}, []string{"-r", r, "-y", "--no-history", "check", "--reinstall"}); rv != exitFailure ||
+		!strings.Contains(eb.String(), "the repositories had another build of these than the one that was installed:\n  p-1.0_1\n") {
+		t.Errorf("another build: status %d: %q", rv, eb.String())
+	}
+	// The state is read under the lock: what another slxbps put
+	// there meanwhile is what is installed again, not what was there
+	// when this one was started.
+	r2 := installedPkg(t, nil)
+	wait := whileLocked(t, r2, func() {
+		db := filepath.Join(r2, "var/db/xbps/pkgdb-0.38.plist")
+		data, _ := os.ReadFile(db)
+		os.WriteFile(db, []byte(strings.ReplaceAll(string(data), "p-1.0_1", "p-1.1_1")), 0o644)
+	})
+	c = &checkTools{inRepo: true}
+	c.slx("", "-r", r2, "-y", "--no-history", "check", "--reinstall")
+	wait()
+	if len(c.calls) < 4 || !strings.HasSuffix(c.calls[3], " -f -- p-1.1_1") {
+		t.Errorf("under the lock: ran %q", c.calls)
 	}
 	// Nothing that installing again puts right: the check alone.
 	f := &fake{}

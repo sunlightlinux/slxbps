@@ -40,6 +40,11 @@ func toolPath(tool string) (string, error) {
 // user.
 type both struct{ bytes.Buffer }
 
+// errOnly, as the output of a tool, takes its standard error and
+// leaves its standard output where it goes: for a run whose
+// complaints are read and then shown.
+type errOnly struct{ bytes.Buffer }
+
 // runTool runs a tool with the terminal this command has, and returns
 // its exit status: 128 plus the signal for one that a signal ended, as
 // a shell reports it.
@@ -59,6 +64,9 @@ func runTool(tool string, args []string, out io.Writer) int {
 	cmd.Stderr = os.Stderr
 	if b, ok := out.(*both); ok {
 		cmd.Stderr = b
+	}
+	if b, ok := out.(*errOnly); ok {
+		cmd.Stdout, cmd.Stderr = os.Stdout, b
 	}
 	// A signal meant for the operation is the tool's to act on: it is in
 	// the middle of a transaction and knows how to stop. This process

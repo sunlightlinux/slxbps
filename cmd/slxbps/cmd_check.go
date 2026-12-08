@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -191,12 +192,18 @@ func checkReinstall(e *env, pkgs []string) int {
 		if len(names) > 0 {
 			args = append(e.toolArgs("xbps-pkgdb", "--"), names...)
 		}
-		// What the check says is shown as it would be without
-		// --reinstall, and read.
-		var out both
+		// What the check complains of is read, and shown where it
+		// would have been written; the rest goes where it goes.
+		var out errOnly
 		rv := e.run("xbps-pkgdb", args, &out)
 		io.WriteString(e.stderr, out.String())
 		return out.String(), rv
+	}
+	// What is installed again is what the check found and the state
+	// read after it: both under the lock, so that no operation that
+	// was under way puts another version there in between.
+	if !e.opts.has("dry-run") {
+		defer e.lockForChange()()
 	}
 	out, rv := check(pkgs)
 	failed := failedCheck(out)
@@ -303,8 +310,30 @@ func checkReinstall(e *env, pkgs []string) int {
 			e.errorf("the packages are installed again; putting their marks back failed")
 			return exitFailure
 		}
-		// And whether that put them right.
-		_, rv := check(names)
+		// Whether that put them right, and what else the check had
+		// to say: the status is that of the whole check, again.
+		_, rv := check(pkgs)
+		// A version that came from the repositories is the build
+		// they have; where that is another than the one that was
+		// installed, the files are whole and are not those.
+		now, _, err := e.snapshot()
+		if err != nil {
+			e.errorf("%v", err)
+			return exitFailure
+		}
+		var other []string
+		for i, pkgver := range pkgvers {
+			if p := now[names[i]]; p.Pkgver == pkgver && !p.SameBuild(history.Pkg{Build: builds[pkgver]}) {
+				other = append(other, pkgver)
+			}
+		}
+		if len(other) > 0 {
+			e.errorf("installed again, but the repositories had another build of these than the one that was installed:\n  %s\n"+
+				"The history has the change (\"slxbps history\").", strings.Join(other, "\n  "))
+			if rv == 0 {
+				rv = exitFailure
+			}
+		}
 		return rv
 	})
 }

@@ -220,7 +220,7 @@ func TestHistoryKeepSetting(t *testing.T) {
 	// A file that is wrong: nothing that would be recorded is run,
 	// with --no-history either; what only reads goes on.
 	os.WriteFile(conf, []byte("history-keep=many\n"), 0o644)
-	for _, line := range []string{"-y install a", "-y remove a", "-y upgrade", "hold a", "mark auto a", "-y --no-history install a", "--no-history hold a", "-y configure-pending"} {
+	for _, line := range []string{"-y install a", "-y remove a", "-y upgrade", "hold a", "mark auto a", "-y --no-history install a", "--no-history hold a", "-y configure-pending", "history -s"} {
 		f := &fake{}
 		if _, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/repo"}, strings.Fields(line)...)...); rv != exitFailure || len(f.calls) != 0 ||
 			!strings.Contains(stderr, conf+": line 1: history-keep is a number from 1 to 1000000") {
