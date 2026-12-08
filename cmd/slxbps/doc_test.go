@@ -62,6 +62,16 @@ func TestManualPage(t *testing.T) {
 			}
 		}
 	}
+
+	// The examples of the help, in EXAMPLES, each with what it does.
+	for _, list := range examples {
+		for _, x := range list {
+			want := strings.ToUpper(x.does[:1]) + x.does[1:] + ":\n.Dl $ " + x.line + "\n"
+			if !strings.Contains(man, want) {
+				t.Errorf("slxbps.1: example %q is missing, or what it does is not %q", x.line, x.does)
+			}
+		}
+	}
 }
 
 func TestCompletions(t *testing.T) {

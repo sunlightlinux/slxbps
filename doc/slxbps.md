@@ -12,7 +12,8 @@ It does two kinds of things:
 - **It runs the xbps tools.** Installing, removing, searching and the
   rest are done by `xbps-install`, `xbps-remove`, `xbps-query`,
   `xbps-pkgdb` and `xbps-reconfigure`, whose output is what you see.
-  `slxbps help COMMAND` names the tool and options behind a command.
+  `slxbps help COMMAND` names the tool and options behind a command,
+  with examples (the manual page has them all, under EXAMPLES).
   The tools are looked for in `$SLXBPS_TOOLS`, then beside the `slxbps`
   binary, then in `PATH`; the C ones serve as well as the Go ones, and
   the suite runs over both.

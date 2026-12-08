@@ -160,6 +160,15 @@ func commandHelp(w io.Writer, c *command) {
 	if len(c.flags) > 0 {
 		fmt.Fprintf(w, "\nOptions:\n%s", flagHelp(c.flags))
 	}
+	if ex := examples[c.name]; len(ex) > 0 {
+		fmt.Fprint(w, "\nExamples:\n")
+		for _, x := range ex {
+			fmt.Fprintf(w, "  %s\n", x.line)
+			for _, l := range wrap(x.does, helpWidth-6) {
+				fmt.Fprintf(w, "      %s\n", l)
+			}
+		}
+	}
 	if c.runs != "" {
 		lines := wrap(c.runs, helpWidth-6)
 		fmt.Fprintf(w, "\nRuns: %s\n", lines[0])

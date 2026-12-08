@@ -1,0 +1,171 @@
+package main
+
+// example is a command line of the help and what it does.
+type example struct {
+	line, does string
+}
+
+// examples are shown by "slxbps help COMMAND" and in the manual page,
+// by command name. TestExamples parses each line with the options of
+// its command, so that none of them stops working unseen.
+var examples = map[string][]example{
+	"install": {
+		{"slxbps install -S vim", "fetch the indexes first, then install vim and what it needs"},
+		{"slxbps -n install mpv", "show what installing mpv would do, and do nothing"},
+		{"slxbps install ./foo-1.0_1.x86_64.xbps", "install a package file"},
+	},
+	"upgrade": {
+		{"slxbps upgrade", "fetch the indexes and update every package"},
+		{"slxbps upgrade -x linux --repack", "update all but the kernel, keeping a package of each version replaced"},
+		{"slxbps upgrade firefox", "update firefox alone, with what it needs"},
+	},
+	"remove": {
+		{"slxbps remove vim", "remove vim"},
+		{"slxbps remove --purge nginx", "remove nginx and the configuration files it leaves"},
+	},
+	"autoremove": {
+		{"slxbps autoremove mpv", "remove mpv and the dependencies nothing else needs"},
+	},
+	"remove-orphans": {
+		{"slxbps -n remove-orphans", "show the dependencies nothing needs any more"},
+	},
+	"fetch": {
+		{"slxbps fetch -o /tmp/pkgs vim", "download vim and what it needs into /tmp/pkgs"},
+	},
+	"hold": {
+		{"slxbps hold linux", "keep the kernel at its version; \"list-installed --hold\" lists what is held"},
+	},
+	"unhold": {
+		{"slxbps unhold linux", "let the kernel be upgraded again"},
+	},
+	"mark": {
+		{"slxbps mark auto libfoo", "say libfoo came as a dependency, so remove-orphans may take it"},
+		{"slxbps mark manual mpv", "say mpv was asked for"},
+	},
+	"repolock": {
+		{"slxbps repolock slinit", "upgrade slinit only from the repository it came from"},
+	},
+	"repounlock": {
+		{"slxbps repounlock slinit", "let slinit come from any repository again"},
+	},
+	"search": {
+		{"slxbps search editor", "the packages with \"editor\" in their name or description"},
+		{"slxbps search font mono", "the packages that both words find"},
+		{"slxbps search --name -i lib", "the installed packages with \"lib\" in their name"},
+		{"slxbps search -p maintainer @example.org", "the packages whose maintainer has that text"},
+		{"slxbps search --from sunlight slinit", "search one repository, by its name in list-repo"},
+	},
+	"search-file": {
+		{"slxbps search-file /usr/bin/vi", "the installed package that has /usr/bin/vi"},
+		{"slxbps search-file -a /usr/bin/htop", "the packages of the repositories that have it"},
+	},
+	"info": {
+		{"slxbps info vim", "what is known of vim, installed or in the repositories"},
+		{"slxbps info -s vim mpv", "one line a package: version and description"},
+		{"slxbps info -p maintainer,homepage vim", "those properties only"},
+	},
+	"files": {
+		{"slxbps files vim", "the files of the installed vim"},
+		{"slxbps files -a htop", "the files of htop in the repositories"},
+	},
+	"show-file": {
+		{"slxbps show-file sudo /etc/sudoers", "the sudoers file as the package brought it"},
+	},
+	"depends": {
+		{"slxbps depends --full mpv", "everything mpv needs, the dependencies of its dependencies too"},
+	},
+	"rdepends": {
+		{"slxbps rdepends glibc", "the installed packages that need glibc"},
+	},
+	"blame": {
+		{"slxbps blame vim", "who maintains vim, when it was built and where it comes from"},
+	},
+	"why": {
+		{"slxbps why libdrm", "what libdrm is there for: a package asked for, through which ones"},
+	},
+	"list-installed": {
+		{"slxbps list-installed -m", "the packages asked for, not the dependencies"},
+		{"slxbps list-installed -i", "with why each is there, hold and lock, date and repository"},
+		{"slxbps list-installed --size", "with the room each takes, the largest first, and the sum"},
+	},
+	"list-available": {
+		{"slxbps list-available -U", "the packages of the repositories that are not installed"},
+		{"slxbps list-available sunlight", "the packages of one repository"},
+	},
+	"list-upgrades": {
+		{"slxbps list-upgrades -S", "fetch the indexes, then list what an upgrade would change"},
+	},
+	"list-newest": {
+		{"slxbps list-newest", "what the indexes had new or at a new version, when they were last found changed"},
+	},
+	"list-pending": {
+		{"slxbps list-pending", "the packages a run left half done; \"configure-pending\" ends them"},
+	},
+	"add-repo": {
+		{"slxbps add-repo local /srv/xbps", "use the packages of a directory"},
+		{"slxbps add-repo -p 10 mirror https://example.org/current", "add a mirror, asked before the others"},
+	},
+	"remove-repo": {
+		{"slxbps remove-repo local", "stop using it and forget it"},
+	},
+	"enable-repo": {
+		{"slxbps enable-repo local", "use it again"},
+	},
+	"disable-repo": {
+		{"slxbps disable-repo local", "stop using it and keep it configured"},
+	},
+	"repo-priority": {
+		{"slxbps repo-priority local 5", "give it priority 5: a lower number is asked first"},
+	},
+	"list-repo": {
+		{"slxbps list-repo -v", "the repositories in the order they are asked, with the file of each"},
+	},
+	"update-repo": {
+		{"slxbps update-repo", "fetch the indexes of the repositories"},
+	},
+	"index": {
+		{"slxbps index /srv/xbps", "make the index of a directory of packages, for add-repo"},
+	},
+	"list-keys": {
+		{"slxbps list-keys", "the keys accepted, and the repositories that use them"},
+	},
+	"remove-key": {
+		{"slxbps remove-key 60:ae:0c:d6:f0:95:17:80:bc:93:46:7a:89:af:a3:2d", "stop trusting a key, by its fingerprint"},
+	},
+	"history": {
+		{"slxbps history", "the operations done"},
+		{"slxbps history 12", "what operation 12 changed"},
+		{"slxbps history --undo", "go back to the state before the last operation"},
+		{"slxbps -n history --takeback 12", "show how going back to after operation 12 would be done"},
+	},
+	"alternatives": {
+		{"slxbps alternatives", "the groups, with their packages and the current one"},
+		{"slxbps alternatives --set nvi", "make nvi the vi of the system"},
+		{"slxbps alternatives --package vim", "the groups of vim"},
+	},
+	"check": {
+		{"slxbps check", "verify every installed package"},
+		{"slxbps check --only deps", "only that the dependencies are installed, which is quick"},
+		{"slxbps check --conf-files", "the configuration files changed since installation"},
+		{"slxbps check --reinstall", "install again the packages whose files fail"},
+	},
+	"configure-pending": {
+		{"slxbps configure-pending", "configure what a run left unconfigured"},
+		{"slxbps configure-pending -f dbus", "run the configuration of dbus again"},
+	},
+	"delete-cache": {
+		{"slxbps delete-cache", "remove downloaded packages no repository has, but those the history needs"},
+	},
+	"repack": {
+		{"slxbps repack firefox", "keep a package file of the installed firefox, to go back to"},
+	},
+	"config": {
+		{"slxbps config", "the directories, repositories and settings XBPS works with"},
+	},
+	"status": {
+		{"slxbps status", "the packages, repositories, upgrades, cache and history, at a glance"},
+	},
+	"help": {
+		{"slxbps help install", "the options of install, and the xbps tool behind it"},
+	},
+}

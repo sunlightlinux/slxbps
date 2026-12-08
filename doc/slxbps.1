@@ -1379,6 +1379,219 @@ When a tool fails, its status is passed on unchanged, an
 .Xr errno 3
 value as XBPS returns it, for example 2 for no such package and 19 for
 unresolved dependencies.
+.Sh EXAMPLES
+Remove mpv and the dependencies nothing else needs:
+.Dl $ slxbps autoremove mpv
+.Pp
+Download vim and what it needs into /tmp/pkgs:
+.Dl $ slxbps fetch -o /tmp/pkgs vim
+.Pp
+Keep the kernel at its version; "list-installed --hold" lists what is held:
+.Dl $ slxbps hold linux
+.Pp
+Fetch the indexes first, then install vim and what it needs:
+.Dl $ slxbps install -S vim
+.Pp
+Show what installing mpv would do, and do nothing:
+.Dl $ slxbps -n install mpv
+.Pp
+Install a package file:
+.Dl $ slxbps install ./foo-1.0_1.x86_64.xbps
+.Pp
+Say libfoo came as a dependency, so remove-orphans may take it:
+.Dl $ slxbps mark auto libfoo
+.Pp
+Say mpv was asked for:
+.Dl $ slxbps mark manual mpv
+.Pp
+Remove vim:
+.Dl $ slxbps remove vim
+.Pp
+Remove nginx and the configuration files it leaves:
+.Dl $ slxbps remove --purge nginx
+.Pp
+Show the dependencies nothing needs any more:
+.Dl $ slxbps -n remove-orphans
+.Pp
+Upgrade slinit only from the repository it came from:
+.Dl $ slxbps repolock slinit
+.Pp
+Let slinit come from any repository again:
+.Dl $ slxbps repounlock slinit
+.Pp
+Let the kernel be upgraded again:
+.Dl $ slxbps unhold linux
+.Pp
+Fetch the indexes and update every package:
+.Dl $ slxbps upgrade
+.Pp
+Update all but the kernel, keeping a package of each version replaced:
+.Dl $ slxbps upgrade -x linux --repack
+.Pp
+Update firefox alone, with what it needs:
+.Dl $ slxbps upgrade firefox
+.Pp
+Who maintains vim, when it was built and where it comes from:
+.Dl $ slxbps blame vim
+.Pp
+What libdrm is there for: a package asked for, through which ones:
+.Dl $ slxbps why libdrm
+.Pp
+What is known of vim, installed or in the repositories:
+.Dl $ slxbps info vim
+.Pp
+One line a package: version and description:
+.Dl $ slxbps info -s vim mpv
+.Pp
+Those properties only:
+.Dl $ slxbps info -p maintainer,homepage vim
+.Pp
+Everything mpv needs, the dependencies of its dependencies too:
+.Dl $ slxbps depends --full mpv
+.Pp
+The installed packages that need glibc:
+.Dl $ slxbps rdepends glibc
+.Pp
+The files of the installed vim:
+.Dl $ slxbps files vim
+.Pp
+The files of htop in the repositories:
+.Dl $ slxbps files -a htop
+.Pp
+The sudoers file as the package brought it:
+.Dl $ slxbps show-file sudo /etc/sudoers
+.Pp
+The packages of the repositories that are not installed:
+.Dl $ slxbps list-available -U
+.Pp
+The packages of one repository:
+.Dl $ slxbps list-available sunlight
+.Pp
+The packages asked for, not the dependencies:
+.Dl $ slxbps list-installed -m
+.Pp
+With why each is there, hold and lock, date and repository:
+.Dl $ slxbps list-installed -i
+.Pp
+With the room each takes, the largest first, and the sum:
+.Dl $ slxbps list-installed --size
+.Pp
+What the indexes had new or at a new version, when they were last found changed:
+.Dl $ slxbps list-newest
+.Pp
+The packages a run left half done; "configure-pending" ends them:
+.Dl $ slxbps list-pending
+.Pp
+Fetch the indexes, then list what an upgrade would change:
+.Dl $ slxbps list-upgrades -S
+.Pp
+The packages with "editor" in their name or description:
+.Dl $ slxbps search editor
+.Pp
+The packages that both words find:
+.Dl $ slxbps search font mono
+.Pp
+The installed packages with "lib" in their name:
+.Dl $ slxbps search --name -i lib
+.Pp
+The packages whose maintainer has that text:
+.Dl $ slxbps search -p maintainer @example.org
+.Pp
+Search one repository, by its name in list-repo:
+.Dl $ slxbps search --from sunlight slinit
+.Pp
+The installed package that has /usr/bin/vi:
+.Dl $ slxbps search-file /usr/bin/vi
+.Pp
+The packages of the repositories that have it:
+.Dl $ slxbps search-file -a /usr/bin/htop
+.Pp
+Use the packages of a directory:
+.Dl $ slxbps add-repo local /srv/xbps
+.Pp
+Add a mirror, asked before the others:
+.Dl $ slxbps add-repo -p 10 mirror https://example.org/current
+.Pp
+Stop using it and keep it configured:
+.Dl $ slxbps disable-repo local
+.Pp
+Use it again:
+.Dl $ slxbps enable-repo local
+.Pp
+The repositories in the order they are asked, with the file of each:
+.Dl $ slxbps list-repo -v
+.Pp
+The keys accepted, and the repositories that use them:
+.Dl $ slxbps list-keys
+.Pp
+Make the index of a directory of packages, for add-repo:
+.Dl $ slxbps index /srv/xbps
+.Pp
+Stop trusting a key, by its fingerprint:
+.Dl $ slxbps remove-key 60:ae:0c:d6:f0:95:17:80:bc:93:46:7a:89:af:a3:2d
+.Pp
+Stop using it and forget it:
+.Dl $ slxbps remove-repo local
+.Pp
+Give it priority 5: a lower number is asked first:
+.Dl $ slxbps repo-priority local 5
+.Pp
+Fetch the indexes of the repositories:
+.Dl $ slxbps update-repo
+.Pp
+The operations done:
+.Dl $ slxbps history
+.Pp
+What operation 12 changed:
+.Dl $ slxbps history 12
+.Pp
+Go back to the state before the last operation:
+.Dl $ slxbps history --undo
+.Pp
+Show how going back to after operation 12 would be done:
+.Dl $ slxbps -n history --takeback 12
+.Pp
+The groups, with their packages and the current one:
+.Dl $ slxbps alternatives
+.Pp
+Make nvi the vi of the system:
+.Dl $ slxbps alternatives --set nvi
+.Pp
+The groups of vim:
+.Dl $ slxbps alternatives --package vim
+.Pp
+Verify every installed package:
+.Dl $ slxbps check
+.Pp
+Only that the dependencies are installed, which is quick:
+.Dl $ slxbps check --only deps
+.Pp
+The configuration files changed since installation:
+.Dl $ slxbps check --conf-files
+.Pp
+Install again the packages whose files fail:
+.Dl $ slxbps check --reinstall
+.Pp
+Configure what a run left unconfigured:
+.Dl $ slxbps configure-pending
+.Pp
+Run the configuration of dbus again:
+.Dl $ slxbps configure-pending -f dbus
+.Pp
+Remove downloaded packages no repository has, but those the history needs:
+.Dl $ slxbps delete-cache
+.Pp
+The directories, repositories and settings XBPS works with:
+.Dl $ slxbps config
+.Pp
+The packages, repositories, upgrades, cache and history, at a glance:
+.Dl $ slxbps status
+.Pp
+Keep a package file of the installed firefox, to go back to:
+.Dl $ slxbps repack firefox
+.Pp
+The options of install, and the xbps tool behind it:
+.Dl $ slxbps help install
 .Sh SEE ALSO
 .Xr xbps-install 1 ,
 .Xr xbps-pkgdb 1 ,
