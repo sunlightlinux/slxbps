@@ -72,6 +72,7 @@ func init() {
 			{"automatic", 'A', "", "Mark the packages as installed automatically, as dependencies are"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
 			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
+			{"repack", 0, "", "Keep a package file of each version that is replaced or removed, where there is none"},
 		},
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
@@ -115,8 +116,15 @@ func init() {
 				}
 				args = append(args, "--repository="+repo)
 			}
+			// As for an upgrade: the dry run that tells what to repack
+			// fetches no index, so they are fetched first.
+			repacking := e.opts.has("repack") && !e.opts.has("download-only") && !e.opts.has("dry-run")
+			syncFirst := repacking && e.opts.has("sync")
 			args = append(args, e.toolArgs("xbps-install")...)
-			args = passSwitches(e, args, "sync", "-S", "automatic", "-A", "download-only", "-D", "ignore-file-conflicts", "-I")
+			if !syncFirst {
+				args = passSwitches(e, args, "sync", "-S")
+			}
+			args = passSwitches(e, args, "automatic", "-A", "download-only", "-D", "ignore-file-conflicts", "-I")
 			for range e.opts["force"] {
 				args = append(args, "-f")
 			}
@@ -124,7 +132,18 @@ func init() {
 			if e.opts.has("sync") {
 				e.dryRunFetchesNothing()
 			}
-			rv = e.recorded("install", func() int { return installWithSelfUpdate(e, args, nil) })
+			rv = e.recorded("install", func() int {
+				var before func([]string)
+				if repacking {
+					before = func(args []string) { repackBefore(e, "xbps-install", args) }
+				}
+				if syncFirst {
+					if rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil); rv != 0 {
+						return rv
+					}
+				}
+				return installWithSelfUpdate(e, args, before)
+			})
 			// Also when it failed: a package whose script failed is
 			// in the database and in the record all the same.
 			settleKept(e, kept)
@@ -135,6 +154,7 @@ func init() {
 	removeFlags := []flag{
 		{"force", 'f', "", "Remove files even when they were changed since the package was installed"},
 		{"force-revdeps", 'F', "", "Remove even when installed packages depend on these"},
+		{"repack", 0, "", "Keep a package file of each version that is removed, where there is none"},
 	}
 	remove := func(kind string, more ...string) func(e *env, pkgs []string) int {
 		return func(e *env, pkgs []string) int {
@@ -143,7 +163,12 @@ func init() {
 			if len(pkgs) > 0 {
 				args = append(append(args, "--"), pkgs...)
 			}
-			return e.recorded(kind, func() int { return e.run("xbps-remove", args, nil) })
+			return e.recorded(kind, func() int {
+				if e.opts.has("repack") && !e.opts.has("dry-run") {
+					repackBefore(e, "xbps-remove", args)
+				}
+				return e.run("xbps-remove", args, nil)
+			})
 		}
 	}
 	register(&command{
@@ -173,7 +198,10 @@ func init() {
 		long: "Removes every package that was installed as a dependency and that no\n" +
 			"installed package depends on.",
 		runs: "xbps-remove -o",
-		run:  remove("remove-orphans", "-o"),
+		flags: []flag{
+			{"repack", 0, "", "Keep a package file of each version that is removed, where there is none"},
+		},
+		run: remove("remove-orphans", "-o"),
 	})
 
 	register(&command{
@@ -203,7 +231,7 @@ func init() {
 			{"exclude", 'x', "PACKAGE", "Leave this installed package at its version; may be repeated"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
 			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
-			{"repack", 0, "", "Keep a package file of each version that is replaced, where there is none"},
+			{"repack", 0, "", "Keep a package file of each version that is replaced or removed, where there is none"},
 		},
 		max: -1,
 		run: func(e *env, pkgs []string) int {
@@ -238,7 +266,7 @@ func init() {
 				}
 				var before func([]string)
 				if repacking {
-					before = func(args []string) { repackBefore(e, args) }
+					before = func(args []string) { repackBefore(e, "xbps-install", args) }
 				}
 				if syncFirst {
 					if rv = e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil); rv != 0 {

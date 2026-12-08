@@ -75,15 +75,16 @@ func runRepack(e *env, names []string) int {
 }
 
 // repackBefore makes package files of the installed versions that the
-// xbps-install run with args is about to replace or remove, where
+// run of tool, xbps-install or xbps-remove, with args is about to
+// replace or remove, where
 // there is nothing to go back to them with. It is told by the dry run
 // of that command, whose status it returns. A package that cannot be
 // repacked is said and the others go on: the upgrade is what was asked
 // for. The caller holds the lock.
-func repackBefore(e *env, args []string) int {
+func repackBefore(e *env, tool string, args []string) int {
 	// What the dry run complains of, the run itself will say.
 	var both both
-	if rv := e.run("xbps-install", append([]string{"-n"}, args...), &both); rv != 0 {
+	if rv := e.run(tool, append([]string{"-n"}, args...), &both); rv != 0 {
 		return rv
 	}
 	out := both.String()

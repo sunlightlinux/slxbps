@@ -118,6 +118,11 @@ as a dependency and that nothing else needs once they are gone.
 Remove files even when they were changed since the package was installed.
 .It Fl F , Fl -force-revdeps
 Remove even when installed packages depend on these.
+.It Fl -repack
+Before removing, make a package file of each version that is removed, where
+there is none to go back with, as
+.Cm repack
+does.
 .El
 .Pp
 Runs
@@ -183,6 +188,11 @@ Mark the packages as installed automatically, as dependencies are.
 Download the packages to the cache and install nothing.
 .It Fl -ignore-file-conflicts
 Go on when two packages bring the same file.
+.It Fl -repack
+Before installing, make a package file of each installed version that is
+replaced or removed, where there is none to go back with, as
+.Cm repack
+does.
 .El
 .Pp
 Runs
@@ -218,6 +228,11 @@ cleans up later.
 Remove files even when they were changed since the package was installed.
 .It Fl F , Fl -force-revdeps
 Remove even when installed packages depend on these.
+.It Fl -repack
+Before removing, make a package file of each version that is removed, where
+there is none to go back with, as
+.Cm repack
+does.
 .El
 .Pp
 Runs
@@ -225,6 +240,13 @@ Runs
 .It Cm remove-orphans , Cm rmo
 Remove every package that was installed as a dependency and that no
 installed package depends on.
+.Bl -tag -width Ds
+.It Fl -repack
+Before removing, make a package file of each version that is removed, where
+there is none to go back with, as
+.Cm repack
+does.
+.El
 .Pp
 Runs
 .Ql xbps-remove -o .

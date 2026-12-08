@@ -213,3 +213,47 @@ func TestUpgradeRepack(t *testing.T) {
 		t.Fatalf("dry run: ran %q", f.calls)
 	}
 }
+
+// --repack of a removal and of an installation: what the dry run of
+// the same command says is removed or replaced is repacked first.
+func TestRemoveAndInstallRepack(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	kept := "var/db/slxbps/files/p-1.0_1.noarch.xbps"
+	for _, c := range []struct {
+		line, tool, args, dry string
+	}{
+		{"remove --repack p", "xbps-remove", "-- p", "p-1.0_1 remove noarch /repo 10 0\n"},
+		{"autoremove --repack p", "xbps-remove", "-R -- p", "p-1.0_1 remove noarch /repo 10 0\n"},
+		{"remove-orphans --repack", "xbps-remove", "-o", "p-1.0_1 remove noarch /repo 10 0\n"},
+		{"install --repack q", "xbps-install", "-- q", "q-1_1 install noarch /repo 1 1\np-1.1_1 update noarch /repo 10 10\n"},
+	} {
+		r := installedPkg(t, nil)
+		base := c.tool + " -r " + r + " -y "
+		f := &fake{answers: map[string]answer{c.tool + " -n -r " + r + " -y " + c.args: {out: c.dry}}}
+		out, _, rv := slx(t, f, append([]string{"-r", r, "-y"}, strings.Fields(c.line)...)...)
+		want := []string{c.tool + " -n -r " + r + " -y " + c.args, base + c.args}
+		if rv != 0 || !reflect.DeepEqual(f.calls, want) || !strings.Contains(out, "Kept p-1.0_1.noarch.xbps") || !exists(filepath.Join(r, kept)) {
+			t.Errorf("%s: status %d, ran %q: %q", c.line, rv, f.calls, out)
+		}
+		// Without the option, and in a dry run, nothing is made.
+		for _, line := range []string{strings.Replace(c.line, " --repack", "", 1), "-n " + c.line} {
+			r := installedPkg(t, nil)
+			f := &fake{answers: map[string]answer{c.tool + " -n -r " + r + " -y " + c.args: {out: c.dry}}}
+			slx(t, f, append([]string{"-r", r, "-y"}, strings.Fields(line)...)...)
+			if exists(filepath.Join(r, "var/db/slxbps/files")) || len(f.calls) != 1 {
+				t.Errorf("%s: ran %q", line, f.calls)
+			}
+		}
+	}
+	// install --sync --repack: the indexes first, by themselves.
+	r := installedPkg(t, nil)
+	f := &fake{}
+	slx(t, f, "-r", r, "-y", "install", "--sync", "--repack", "q")
+	b := "xbps-install -r " + r + " -y"
+	if want := []string{b + " -S", "xbps-install -n -r " + r + " -y -- q", b + " -- q"}; !reflect.DeepEqual(f.calls, want) {
+		t.Errorf("ran %q\nwant %q", f.calls, want)
+	}
+}

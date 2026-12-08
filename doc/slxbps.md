@@ -321,10 +321,11 @@ of a package, and after an upgrade the old one is in the cache only if
 it was downloaded on this system: not on one installed from an image,
 and not once the cache was emptied. `slxbps repack PACKAGE...` makes
 the package file of an installed version again, out of the files on
-the system, and keeps it with the package files above; `slxbps upgrade
---repack` does that for every version the upgrade is about to replace
-or remove and that has no kept file and no signed package in the
-cache. Going back then works whatever the repositories have.
+the system, and keeps it with the package files above; `--repack`
+given to `upgrade`, `install`, `remove`, `autoremove` or
+`remove-orphans` does that for every version the operation is about to
+replace or remove and that has no kept file and no signed package in
+the cache. Going back then works whatever the repositories have.
 
 A package is repacked only when it is provably the one installed:
 the list of its files must have the hash the package database

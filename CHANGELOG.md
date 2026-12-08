@@ -84,8 +84,9 @@ All notable changes to slxbps are documented here. Format follows
   hold, while it has an update is explained instead of tried twice.
 - `slxbps repack PACKAGE...` makes the package file of an installed
   version again, out of its files, and keeps it for `history
-  --takeback` and `--undo`; `slxbps upgrade --repack` does it for
-  every version an upgrade replaces. Going back no longer depends on
+  --takeback` and `--undo`; `--repack` given to `upgrade`, `install`,
+  `remove`, `autoremove` or `remove-orphans` does it for every
+  version the operation replaces or removes. Going back no longer depends on
   the old version being in the cache. A package is repacked only
   when its files are the ones installed, by the hashes of the
   package database; one with changed files is refused.

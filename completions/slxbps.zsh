@@ -123,7 +123,11 @@ _slxbps() {
 			_arguments $global \
 				'(-f --force)'{-f,--force}'[remove files even when they were changed]' \
 				'(-F --force-revdeps)'{-F,--force-revdeps}'[remove even when installed packages depend on these]' \
+				'--repack[keep a package file of each version that is removed]' \
 				'*:package:_slxbps_installed' ;;
+		remove-orphans|rmo)
+			_arguments $global \
+				'--repack[keep a package file of each version that is removed]' ;;
 		fetch|fc)
 			_arguments $global \
 				'(-o --output)'{-o,--output}'[directory for the packages]:directory:_files -/' \
@@ -137,6 +141,7 @@ _slxbps() {
 				'(-A --automatic)'{-A,--automatic}'[mark the packages as installed automatically]' \
 				'--download-only[download the packages to the cache and install nothing]' \
 				'--ignore-file-conflicts[go on when two packages bring the same file]' \
+				'--repack[keep a package file of each version that is replaced]' \
 				'*:package or package file:_files -g "*.xbps"' ;;
 		upgrade|up)
 			_arguments $global \

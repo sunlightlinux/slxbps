@@ -1155,6 +1155,17 @@ a=1
 600 1
 644 2
 X
+# A removal that keeps what it removes, undone with no repository.
+rm $K
+t 0 $S remove-repo two
+t 0 $S -y remove --repack P
+has "Kept P-1.0_1.noarch.xbps"
+has "Removed \`P-1.0_1' successfully."
+t 0 $S -y history --undo
+t 0 "$S list-installed && $S check P"
+is <<'X'
+ii P-1.0_1 to repack
+X
 
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
