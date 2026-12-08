@@ -170,7 +170,7 @@ func wrap(text string, width int) []string {
 }
 
 // nearestLong is the long option of flags nearest to name, a word
-// mistyped: within two edits, and less than half the word away, so
+// mistyped: within two edits, and no more than half the word away, so
 // that a short one is not "corrected" into anything. "" when none is.
 func nearestLong(flags []flag, name string) string {
 	best, bestDist := "", 3
@@ -178,7 +178,7 @@ func nearestLong(flags []flag, name string) string {
 		if f.long == "" {
 			continue
 		}
-		if d := distance(name, f.long); d < bestDist && 2*d < len(name) {
+		if d := distance(name, f.long); d < bestDist && 2*d <= len(name) {
 			best, bestDist = f.long, d
 		}
 	}
