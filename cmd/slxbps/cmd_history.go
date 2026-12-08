@@ -503,13 +503,22 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		// says which can be done.
 		steps := []string{"xbps-install", "xbps-remove"}
 		if len(plan.Install) > 0 && len(plan.Remove) > 0 {
-			probe := func(tool string, args []string) (string, bool) {
+			probe := func(tool string, args []string) (string, int) {
 				var out both
 				rv := e.run(tool, append([]string{"-n"}, args...), &out)
-				return out.String(), rv == 0
+				return out.String(), rv
 			}
-			if msg, ok := probe("xbps-install", install); !ok {
-				if _, ok := probe("xbps-remove", remove); !ok {
+			msg, irv := probe("xbps-install", install)
+			// While the xbps package has an update, XBPS installs
+			// nothing else: removing first would leave the way back
+			// half gone.
+			if irv == int(syscall.EBUSY) {
+				e.errorf("the xbps package has an update, which XBPS installs before anything else, and the old versions cannot be installed until it is:\n" +
+					"\"slxbps upgrade xbps\", then go back again. Nothing was changed.")
+				return irv
+			}
+			if irv != 0 {
+				if _, rrv := probe("xbps-remove", remove); rrv != 0 {
 					e.errorf("the old versions cannot be installed while the packages to remove are there,\n"+
 						"and those cannot be removed while the present versions are:\n%s\nNothing was changed.",
 						strings.TrimSpace(msg))

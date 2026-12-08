@@ -1969,6 +1969,20 @@ new-1.0_1
 xbps-1.1_1
 X
 
+# Going back while xbps has an update: XBPS installs no old version
+# then, and removing first would leave the way back half gone. Nothing
+# is changed, and what to do is said.
+(cd sr && /ref/xbps-create -q -A noarch -n xbps-1.2_1 -s xbps-1.2_1 ../sp) && /ref/xbps-rindex -a "$d"/sr/xbps-1.2_1.noarch.xbps >/dev/null 2>&1
+mkdir old && cp sr/xbps-1.0_1.noarch.xbps sr/app-1.0_1.noarch.xbps old/ && /ref/xbps-rindex -a "$d"/old/*.xbps >/dev/null 2>&1
+t 16 "$S2 -R $d/old -y history -t 1 >tb.out 2>&1; rv=\$?; grep -c 'slxbps upgrade xbps' tb.out; $S2 li | awk '{print \$2}'; (exit \$rv)"
+is <<'X'
+1
+app-1.1_1
+base-system-1_1
+new-1.0_1
+xbps-1.1_1
+X
+
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link
 # that another user made, or one in a directory another user may

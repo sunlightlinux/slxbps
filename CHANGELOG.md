@@ -128,6 +128,12 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `history --takeback`/`--undo` while the xbps package had an update
+  removed what it had to remove and then stopped, XBPS installing no
+  old version before that update: the way back was left half gone. It
+  stops before changing anything now, and says to `slxbps upgrade
+  xbps` first.
+
 - The Go fetch asked a server with `If-Modified-Since: Thu, 01 Jan 1970`
   of a copy of the epoch, and took a file of the epoch for unchanged,
   where libfetch asks nothing (`last_modified > 0`, http.c and
