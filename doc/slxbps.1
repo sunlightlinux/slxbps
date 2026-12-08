@@ -718,8 +718,10 @@ Show the state of the system's packages in a few lines: how many are
 installed and how many of them on request, on hold, not fully installed or
 orphans; the repositories in use, and of each whether its index was fetched
 and is signed; how many packages an upgrade would change, by the indexes as
-they were last fetched; what the cache holds; and the last operation of the
-history.
+they were last fetched; what the cache holds; the last operation of the
+history; and whether the last change can be undone, that is whether the
+versions before it are still in a repository, in the cache with a signature
+that counts, or among the kept package files.
 It changes nothing and fetches nothing.
 .Pp
 Runs

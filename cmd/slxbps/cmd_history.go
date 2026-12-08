@@ -137,25 +137,16 @@ func runHistory(e *env, args []string) int {
 	case e.opts.has("undo"):
 		// The last change is the last operation, or what was done
 		// since without a record.
-		ids, err := st.IDs()
+		en, err := undoTarget(st, cur)
 		if err != nil {
 			e.errorf("history: %v", err)
 			return exitFailure
 		}
-		for i := len(ids) - 1; i >= 0; i-- {
-			en, err := st.Load(ids[i])
-			if err != nil {
-				continue
-			}
-			// One that differs only in what going back does not
-			// touch, a package unpacked then and configured now,
-			// is not a state to go back to.
-			if !history.MakePlan(cur, en.State).Empty() {
-				return takeback(e, st, cur, en.ID)
-			}
+		if en == nil {
+			e.errorf("history: nothing to undo: the record has no state other than the present one")
+			return exitFailure
 		}
-		e.errorf("history: nothing to undo: the record has no state other than the present one")
-		return exitFailure
+		return takeback(e, st, cur, en.ID)
 	case e.opts.has("keep"):
 		keep, err := strconv.Atoi(e.opts.last("keep", ""))
 		if err != nil || keep < 1 {
@@ -198,6 +189,27 @@ func runHistory(e *env, args []string) int {
 		return showOperation(e, st, id)
 	}
 	return listHistory(e, st, cur)
+}
+
+// undoTarget is the entry "history --undo" goes back to: the newest
+// whose state is not the present one, or nil. One that differs only
+// in what going back does not touch, a package unpacked then and
+// configured now, is not a state to go back to.
+func undoTarget(st *history.Store, cur history.State) (*history.Entry, error) {
+	ids, err := st.IDs()
+	if err != nil {
+		return nil, err
+	}
+	for i := len(ids) - 1; i >= 0; i-- {
+		en, err := st.Load(ids[i])
+		if err != nil {
+			continue
+		}
+		if !history.MakePlan(cur, en.State).Empty() {
+			return en, nil
+		}
+	}
+	return nil, nil
 }
 
 // previousState is the state before the entry en, at index i of ids:

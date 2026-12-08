@@ -869,6 +869,7 @@ Repositories:  1 in use
 Upgrades:  2 packages would change ("slxbps list-upgrades")
 Cache:  6 packages, SIZE
 History:  9 operations; the last is 9, configure-pending; the packages have changed since, outside slxbps
+Undo:  back to operation 9; every version it needs is at hand
 X
 t 0 "$S --json status | $J '(d[\"packages\"], d[\"repositories\"], d[\"upgrades\"], d[\"history\"][\"unrecorded_changes\"])'"
 is <<'X'
@@ -1039,6 +1040,7 @@ Repositories:  1 in use
 Upgrades:  none, by the indexes as they were last fetched
 Cache:  1 package, SIZE; 3 package files kept for going back, SIZE
 History:  7 operations; the last is 7, takeback
+Undo:  back to operation 6; every version it needs is at hand
 X
 # With the record shortened, the files only older states had go.
 t 0 $S history --keep 1

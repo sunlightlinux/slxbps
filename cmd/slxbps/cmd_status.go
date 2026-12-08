@@ -19,8 +19,9 @@ func init() {
 			"not fully installed or orphans; the repositories in use, and of each\n" +
 			"whether its index was fetched and is signed; how many packages an upgrade\n" +
 			"would change, by the indexes as they were last fetched; what the cache\n" +
-			"holds; and the last operation of the history. It changes nothing and\n" +
-			"fetches nothing.",
+			"holds; the last operation of the history; and whether the last change\n" +
+			"can be undone, that is whether the versions before it are still to be\n" +
+			"had. It changes nothing and fetches nothing.",
 		runs: "xbps-install -un, for the upgrades",
 		json: true,
 		run:  runStatus,
@@ -65,6 +66,19 @@ type jsonStatusLog struct {
 	// Unrecorded says the packages are not as the last operation
 	// left them: something changed them without slxbps.
 	Unrecorded bool `json:"unrecorded_changes"`
+	// Undo is what "history --undo" would do, null when there is
+	// nothing to undo.
+	Undo *jsonUndo `json:"undo"`
+}
+
+// jsonUndo says where an undo would go and whether it can: Versions
+// is the number of packages it would install, Missing those of them
+// that are neither in a repository, nor in the cache with a signature
+// that counts, nor among the kept files.
+type jsonUndo struct {
+	To       int `json:"to"`
+	Versions int `json:"versions"`
+	Missing  int `json:"missing"`
 }
 
 // countPackages counts the binary packages of a directory.
@@ -154,6 +168,19 @@ func runStatus(e *env, _ []string) int {
 		s.History.Unrecorded = !en.State.Equal(cur)
 		break
 	}
+	if en, err := undoTarget(st, cur); err == nil && en != nil {
+		u := jsonUndo{To: en.ID}
+		for _, pkgver := range history.MakePlan(cur, en.State).Install {
+			u.Versions++
+			d, _ := h.RpoolGetPkg(pkgver)
+			file := cachedPackage(h, pkgver)
+			if (d == nil || d.Str("pkgver") != pkgver) && keptPackage(h, pkgver) == "" &&
+				(file == "" || !signedByTrustedKey(h, file)) {
+				u.Missing++
+			}
+		}
+		s.History.Undo = &u
+	}
 	if e.opts.has("json") {
 		return e.jsonOut(s)
 	}
@@ -222,6 +249,14 @@ func runStatus(e *env, _ []string) int {
 			e.printf("; the packages have changed since, outside slxbps")
 		}
 		e.printf("\n")
+	}
+	switch u := s.History.Undo; {
+	case u == nil:
+	case u.Missing == 0:
+		e.printf("Undo:          back to operation %d; every version it needs is at hand\n", u.To)
+	default:
+		e.printf("Undo:          not as things are: %d of the %s operation %d had %s nowhere (\"slxbps -n history --undo\")\n",
+			u.Missing, plural(u.Versions, "version"), u.To, map[bool]string{true: "is", false: "are"}[u.Missing == 1])
 	}
 	return exitOK
 }

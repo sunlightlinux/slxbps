@@ -86,3 +86,45 @@ History:       nothing recorded yet
 		}
 	}
 }
+
+// Whether the last change can be undone: where the record has
+// another state, and whether the versions of it are to be had.
+func TestStatusUndo(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	out, _, _ := slx(t, &fake{}, "-r", r, "status")
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); strings.Contains(out, "Undo:") || !strings.Contains(got, `"undo":null`) {
+		t.Fatalf("nothing to undo:\n%s\n%s", out, got)
+	}
+	setPkgdb(t, r, "a-1.1_1")
+	kept := filepath.Join(r, "var/db/slxbps/files")
+	os.MkdirAll(kept, 0o755)
+	for _, c := range []struct {
+		keep, line, json string
+	}{
+		{"", `Undo:          not as things are: 2 of the 2 versions operation 1 had are nowhere ("slxbps -n history --undo")` + "\n",
+			`"undo":{"missing":2,"to":1,"versions":2}`},
+		{"a-1.0_1.noarch.xbps", "Undo:          not as things are: 1 of the 2 versions operation 1 had is nowhere",
+			`"undo":{"missing":1,"to":1,"versions":2}`},
+		{"b-1.0_1.noarch.xbps", "Undo:          back to operation 1; every version it needs is at hand\n",
+			`"undo":{"missing":0,"to":1,"versions":2}`},
+	} {
+		if c.keep != "" {
+			os.WriteFile(filepath.Join(kept, c.keep), []byte("package"), 0o600)
+		}
+		out, _, rv := slx(t, &fake{}, "-r", r, "status")
+		got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status"))
+		if rv != 0 || !strings.Contains(out, c.line) || !strings.Contains(got, c.json) {
+			t.Errorf("with %q:\n%s\n%s", c.keep, out, got)
+		}
+	}
+	// A cached package that nothing vouches for is not a way back.
+	os.Remove(filepath.Join(kept, "b-1.0_1.noarch.xbps"))
+	cache := filepath.Join(r, "var/cache/xbps")
+	os.MkdirAll(cache, 0o755)
+	os.WriteFile(filepath.Join(cache, "b-1.0_1.noarch.xbps"), []byte("package"), 0o644)
+	os.WriteFile(filepath.Join(cache, "b-1.0_1.noarch.xbps.sig2"), []byte("signature"), 0o644)
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"undo":{"missing":1,"to":1,"versions":2}`) {
+		t.Errorf("unsigned cache: %s", got)
+	}
+}

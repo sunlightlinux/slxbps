@@ -82,6 +82,9 @@ All notable changes to slxbps are documented here. Format follows
   the others on hold, and what cannot be released stays noted and is
   said each time. `upgrade --exclude xbps`, or the xbps package on
   hold, while it has an update is explained instead of tried twice.
+- `slxbps status` says whether the last change can be undone: where
+  `history --undo` would go and how many of the versions it needs are
+  nowhere to be had (`history.undo` in the JSON).
 - `slxbps repack PACKAGE...` makes the package file of an installed
   version again, out of its files, and keeps it for `history
   --takeback` and `--undo`; `--repack` given to `upgrade`, `install`,
