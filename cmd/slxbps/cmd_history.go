@@ -422,7 +422,7 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		}
 	}
 	if len(missing) > 0 {
-		e.errorf("these versions are neither in the repositories nor in the cache (%s):\n  %s\nNothing was changed.",
+		e.errorf("these versions are neither in the repositories nor in the cache (%s):\n  %s\nNothing was changed. (An operation given --repack keeps the versions it replaces.)",
 			h.Cachedir, strings.Join(missing, "\n  "))
 		return exitFailure
 	}

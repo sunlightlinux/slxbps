@@ -59,7 +59,7 @@ History:       nothing recorded yet
 	for _, line := range []string{
 		"Repositories:  1 in use\n  https://***@example.org/current: its index was never fetched (\"slxbps update-repo\")\n",
 		"Upgrades:      1 package would change (\"slxbps list-upgrades\")\n",
-		"Cache:         1 package, 2.0 KB; 1 package file kept from installations, 100 B\n",
+		"Cache:         1 package, 2.0 KB; 1 package file kept for going back, 100 B\n",
 		"History:       1 operation; the last is 1, snapshot\n",
 	} {
 		if !strings.Contains(out, line) {

@@ -173,7 +173,7 @@ func runDeleteCache(e *env, _ []string) int {
 	return status
 }
 
-// cleanKept removes the package files slxbps kept from installations
+// cleanKept removes the package files slxbps kept for going back
 // (see keptPath) whose version is not among those recorded: all of
 // them when there is no such list.
 func cleanKept(e *env, h *xbps.Handle, recorded map[string]bool) int {
@@ -215,7 +215,7 @@ func cleanKept(e *env, h *xbps.Handle, recorded map[string]bool) int {
 		if e.opts.has("dry-run") {
 			verb = "Would remove"
 		}
-		e.printf("%s %d package files kept from installations (%s).\n", verb, removed, size(freed))
+		e.printf("%s %d package files kept for going back (%s).\n", verb, removed, size(freed))
 	}
 	return status
 }

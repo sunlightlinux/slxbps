@@ -205,7 +205,7 @@ func runStatus(e *env, _ []string) int {
 	}
 	e.printf("Cache:         %s, %s", plural(s.Cache.Packages, "package"), size(s.Cache.Bytes))
 	if s.KeptFiles.Packages > 0 {
-		e.printf("; %s kept from installations, %s", plural(s.KeptFiles.Packages, "package file"), size(s.KeptFiles.Bytes))
+		e.printf("; %s kept for going back, %s", plural(s.KeptFiles.Packages, "package file"), size(s.KeptFiles.Bytes))
 	}
 	e.printf("\n")
 	switch l := s.History.Last; {

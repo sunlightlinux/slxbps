@@ -1037,7 +1037,7 @@ Packages:  2 installed, 1 of them on request
 Repositories:  1 in use
   DIR/repo: 20 packages, local and unsigned
 Upgrades:  none, by the indexes as they were last fetched
-Cache:  1 package, SIZE; 3 package files kept from installations, SIZE
+Cache:  1 package, SIZE; 3 package files kept for going back, SIZE
 History:  7 operations; the last is 7, takeback
 X
 # With the record shortened, the files only older states had go.
@@ -1045,7 +1045,7 @@ t 0 $S history --keep 1
 t 0 "$S delete-cache | sed 's/([0-9.]* KB)/(SIZE)/' && ls root/var/db/slxbps/files"
 is <<'X'
 Removed 0 packages from the cache (0 B).
-Removed 2 package files kept from installations (SIZE).
+Removed 2 package files kept for going back (SIZE).
 A-1.0_1.noarch.xbps
 X
 # One at a time: while something holds the lock, an operation waits,

@@ -181,14 +181,14 @@ func TestInstalledFileIsKept(t *testing.T) {
 		t.Fatalf("takeback: status %d, ran %q", rv, f.calls)
 	}
 	// Cleaning keeps it while a state has its version.
-	if out, _, _ := slx(t, &fake{}, "-r", r, "delete-cache"); list() == "" || strings.Contains(out, "kept from installations") {
+	if out, _, _ := slx(t, &fake{}, "-r", r, "delete-cache"); list() == "" || strings.Contains(out, "kept for going back") {
 		t.Fatalf("delete-cache: %q\n%s", list(), out)
 	}
 	slx(t, &fake{}, "-r", r, "history", "--keep", "1")
-	if out, _, _ := slx(t, &fake{}, "-r", r, "-n", "delete-cache"); list() == "" || !strings.Contains(out, "Would remove 1 package files kept from installations") {
+	if out, _, _ := slx(t, &fake{}, "-r", r, "-n", "delete-cache"); list() == "" || !strings.Contains(out, "Would remove 1 package files kept for going back") {
 		t.Fatalf("dry run: %q\n%s", list(), out)
 	}
-	if out, _, _ := slx(t, &fake{}, "-r", r, "delete-cache"); list() != "" || !strings.Contains(out, "Removed 1 package files kept from installations") {
+	if out, _, _ := slx(t, &fake{}, "-r", r, "delete-cache"); list() != "" || !strings.Contains(out, "Removed 1 package files kept for going back") {
 		t.Fatalf("after --keep 1: %q\n%s", list(), out)
 	}
 	// --all takes them whatever the record says.
