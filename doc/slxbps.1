@@ -39,6 +39,18 @@ repositories by name.
 Options may stand before or after the command.
 A mistyped command is answered with the nearest one, and a prefix with the
 commands it begins.
+A command of eopkg that
+.Nm
+has not
+.Po
+.Cm clean ,
+.Cm rebuild-db ,
+.Cm list-components ,
+.Cm delta ,
+.Cm build ,
+.Cm emerge
+.Pc
+is answered with why, and with what comes nearest.
 .Pp
 .Nm
 is not part of XBPS.

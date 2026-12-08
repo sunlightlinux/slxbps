@@ -18,6 +18,10 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps help COMMAND` shows examples, a few command lines with what
   each does; slxbps.1 has them all under EXAMPLES. A test runs every
   example, so that none is refused.
+- A command of eopkg that slxbps has not (`clean`, `rebuild-db`,
+  `list-components`, `delta`, `build`, `emerge`, or a short name of
+  one) is answered with why and what comes nearest, not with "unknown
+  command".
 - `slxbps remove`, `autoremove`, `remove-orphans` and `history
   --takeback`/`--undo` refuse to remove what the system needs to work,
   as eopkg refuses what is in `system.base`: the base meta packages

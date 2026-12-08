@@ -139,7 +139,9 @@ under it: components (`list-components`, `-c`), delta packages
 `check` reports what is wrong with it).
 
 A mistyped command is answered with the nearest one, a prefix with the
-commands it begins.
+commands it begins. A command of eopkg that slxbps has not (`clean`,
+`rebuild-db`, `list-components`, `delta`, `build`, `emerge`, and their
+short names) is answered with why, and with what comes nearest.
 
 ## A repository of one's own
 

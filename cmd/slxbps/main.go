@@ -206,6 +206,11 @@ func dispatch(e *env, args []string) int {
 		return exitUsage
 	}
 	c := lookup(rest[0])
+	if why, ok := eopkgOnly[rest[0]]; c == nil && ok {
+		e.errorf("%s is a command of eopkg that slxbps has not: %s", rest[0], why)
+		fmt.Fprint(e.stderr, "Try \"slxbps help\".\n")
+		return exitUsage
+	}
 	if c == nil {
 		e.errorf("unknown command %q", rest[0])
 		switch s := suggest(rest[0]); len(s) {
@@ -283,6 +288,26 @@ func dispatch(e *env, args []string) int {
 
 // suggest returns the commands s may have been meant for: those whose
 // name s begins, or else the one a letter or two away.
+// eopkgOnly are the commands of eopkg, and their short names, that
+// slxbps has not, with why and what comes nearest: one who knows
+// eopkg types them.
+var eopkgOnly = map[string]string{}
+
+func init() {
+	for names, why := range map[string]string{
+		"build bi":           "packages are built with xbps-src, from a void-packages tree",
+		"emerge em":          "packages are built with xbps-src, from a void-packages tree",
+		"delta dt":           "XBPS has no delta packages: an upgrade fetches the whole package",
+		"list-components lc": "XBPS has no components; the meta packages (base-system, ...) group packages, and \"slxbps depends\" lists what one brings",
+		"rebuild-db rdb":     "the package database of XBPS is one file, which \"slxbps check --only pkgdb\" checks",
+		"clean":              "eopkg clean removes stale locks, and slxbps leaves none: its lock goes when the operation ends, killed or not; \"slxbps delete-cache\" removes downloaded packages",
+	} {
+		for _, n := range strings.Fields(names) {
+			eopkgOnly[n] = why
+		}
+	}
+}
+
 func suggest(s string) []string {
 	var begun []string
 	best, bestDist := "", 3

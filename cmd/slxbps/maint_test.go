@@ -85,3 +85,32 @@ func TestAlternativesPackage(t *testing.T) {
 		}
 	}
 }
+
+// A command of eopkg that slxbps has not is answered with why.
+func TestEopkgOnly(t *testing.T) {
+	for line, says := range map[string]string{
+		"clean":        "slxbps: clean is a command of eopkg that slxbps has not: eopkg clean removes stale locks",
+		"rdb":          "rdb is a command of eopkg that slxbps has not: the package database of XBPS is one file",
+		"lc":           "XBPS has no components",
+		"emerge foo":   "xbps-src",
+		"delta a b":    "no delta packages",
+		"list-pending": "",
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", t.TempDir()}, strings.Fields(line)...)...)
+		if says == "" {
+			if rv == exitUsage {
+				t.Errorf("%s: %q", line, stderr)
+			}
+			continue
+		}
+		if rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, says) || strings.Contains(stderr, "unknown command") {
+			t.Errorf("%s: status %d, %q", line, rv, stderr)
+		}
+	}
+	for name := range eopkgOnly {
+		if lookup(name) != nil {
+			t.Errorf("%s is a command of slxbps", name)
+		}
+	}
+}
