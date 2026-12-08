@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -523,7 +524,7 @@ func TestRebuiltVersion(t *testing.T) {
 	// The stand-in installs nothing: that the build is not back
 	// afterwards is seen and said, not passed for success.
 	if _, stderr, rv := slx2(t, tl, "-r", r, "-y", "--no-history", "history", "--undo"); rv != exitFailure || len(tl.calls) != 3 ||
-		!strings.HasPrefix(tl.calls[0], "xbps-rindex -a -- "+r+"/var/db/slxbps/tmp-repo-") || !strings.HasSuffix(tl.calls[0], "/p-1.0_1.noarch.xbps") ||
+		!strings.HasPrefix(tl.calls[0], "xbps-rindex -a -- "+r+"/var/db/slxbps/tmp-repo-"+strconv.Itoa(os.Getpid())+"-") || !strings.HasSuffix(tl.calls[0], "/p-1.0_1.noarch.xbps") ||
 		!strings.Contains(stderr, "is another build than the one\noperation 1 had:\n  p-1.0_1\n") {
 		t.Fatalf("status %d, ran %q: %q", rv, tl.calls, stderr)
 	}

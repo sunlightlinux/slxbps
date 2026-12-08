@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -205,5 +207,34 @@ func TestToolsForRoot(t *testing.T) {
 	t.Cleanup(func() { inUserNamespace = oldNS })
 	if p, err := toolPath("xbps-query"); err != nil || p != filepath.Join(mine, "xbps-query") {
 		t.Errorf("in a user namespace: %q, %v", p, err)
+	}
+}
+
+// What a killed takeback left under var/db/slxbps is removed by the
+// next operation that takes the lock; what a running one has is not.
+func TestLeftReposRemoved(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	state := filepath.Join(r, "var/db/slxbps")
+	// A pid of a process that has ended: a child waited for.
+	cmd := exec.Command("true")
+	if err := cmd.Run(); err != nil {
+		t.Skip(err)
+	}
+	dead := filepath.Join(state, fmt.Sprintf("tmp-repo-%d-1", cmd.Process.Pid))
+	alive := filepath.Join(state, "tmp-repo-1-2") // init's
+	mine := filepath.Join(state, fmt.Sprintf("tmp-repo-%d-3", os.Getpid()))
+	other := filepath.Join(state, "repo-index")
+	for _, d := range []string{dead, alive, mine} {
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "p-1.0_1.noarch.xbps"), []byte("copy"), 0o644)
+	}
+	os.WriteFile(other, []byte("x"), 0o644)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "hold", "foo"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	for d, want := range map[string]bool{dead: false, alive: true, mine: true, other: true} {
+		if _, err := os.Lstat(d); (err == nil) != want {
+			t.Errorf("%s: there %v, want %v", filepath.Base(d), err == nil, want)
+		}
 	}
 }

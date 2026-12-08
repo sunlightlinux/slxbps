@@ -36,6 +36,9 @@ All notable changes to slxbps are documented here. Format follows
   away, between the check and the installation is not what gets
   installed. A cache that root alone may change is linked to, as
   before.
+  The repository of copies a killed takeback left under
+  `var/db/slxbps` is removed by the next operation that takes the
+  lock.
 
 ### Added
 

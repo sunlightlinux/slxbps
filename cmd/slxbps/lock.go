@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -143,6 +145,26 @@ func (e *env) lockForChange() func() {
 	unlock := e.lock(h.Rootdir)
 	if !had {
 		e.releaseLeftHeld(h.Rootdir)
+		removeLeftRepos(h.Rootdir)
 	}
 	return unlock
+}
+
+// removeLeftRepos removes the repositories of cached files that a
+// takeback made under var/db/slxbps and, killed, never removed: those
+// of a process that is no longer there. A copy of a package can be
+// large.
+func removeLeftRepos(rootdir string) {
+	dirs, _ := filepath.Glob(filepath.Join(rootdir, "var/db/slxbps/tmp-repo-*-*"))
+	for _, d := range dirs {
+		pid, err := strconv.Atoi(strings.SplitN(strings.TrimPrefix(filepath.Base(d), "tmp-repo-"), "-", 2)[0])
+		if err != nil || pid <= 0 {
+			continue
+		}
+		// Signal 0 asks whether the process is there; EPERM says it
+		// is, of another user.
+		if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
+			os.RemoveAll(d)
+		}
+	}
 }
