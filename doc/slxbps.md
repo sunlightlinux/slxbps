@@ -331,6 +331,16 @@ given to `upgrade`, `install`, `remove`, `autoremove` or
 replace or remove and that has no kept file and no signed package in
 the cache. Going back then works whatever the repositories have.
 
+To have that without asking each time, write `repack=true` into
+`<rootdir>/etc/slxbps.conf`: every operation that has `--repack` then
+works as if it were given, and `--no-repack` leaves it out for one
+run. The file is slxbps' own (the keys of `xbps.d` are XBPS' to give a
+meaning to, and one that is not known is passed over there without a
+word): lines `key=value`, comments from a `#` at the start of a
+line. A line that cannot be understood, or a key that is not known,
+stops the operation before it starts: a setting that is not applied
+is to be found out then, not on the day the way back is needed.
+
 `slxbps check --conf-files` lists the configuration files that differ
 from their packages, which is to say the packages that cannot be
 repacked. Where a later version of a package brought another default

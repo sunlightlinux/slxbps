@@ -580,3 +580,118 @@ func slx2(t *testing.T, f *tools, args ...string) (stdout, stderr string, rv int
 	rv = dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f.run}, args)
 	return out.String(), errb.String(), rv
 }
+
+// The settings file: what it can say, and that nothing else passes.
+func TestParseSettings(t *testing.T) {
+	for _, c := range []struct {
+		text   string
+		repack bool
+		err    string
+	}{
+		{"", false, ""},
+		{"# repack=true\n\n", false, ""},
+		{"repack=true\n", true, ""},
+		{"  repack = true  \r\n", true, ""},
+		{"repack=true\nrepack=false\n", false, ""},
+		{"repack=yes\n", false, `line 1: repack is true or false, not "yes"`},
+		{"\nrepak=true\n", false, `line 2: unknown setting "repak"`},
+		{"repack\n", false, `line 1: not "key=value"`},
+		{"repack=true # always\n", false, `line 1: repack is true or false, not "true # always"`},
+	} {
+		s, err := parseSettings(c.text)
+		msg := ""
+		if err != nil {
+			msg = err.Error()
+		}
+		if msg != c.err || (err == nil && s.Repack != c.repack) {
+			t.Errorf("%q: %+v, %q", c.text, s, msg)
+		}
+	}
+}
+
+// repack=true in the settings is --repack on every operation that
+// has it; --no-repack leaves it out; a file that cannot be understood
+// stops the operation before anything is run.
+func TestRepackBySetting(t *testing.T) {
+	kept := "var/db/slxbps/files/p-1.0_1.noarch.xbps"
+	for _, c := range []struct {
+		line string
+		want bool
+	}{
+		{"-y remove p", true},
+		{"-y remove --no-repack p", false},
+		{"-y autoremove p", true},
+		{"-y remove-orphans", false}, // p is no orphan: the dry run names nothing
+		{"-y upgrade", true},
+		{"-y upgrade --no-repack", false},
+		{"-y upgrade --download-only", false},
+		{"-n upgrade", false},
+		{"-y install p", true},
+		{"-y install --no-repack p", false},
+	} {
+		r := installedPkg(t, nil)
+		os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte("# keep the way back\nrepack=true\n"), 0o644)
+		if rv, stderr := dryRunTools(r, !strings.Contains(c.line, "remove-orphans"), strings.Fields(c.line)...); rv != 0 {
+			t.Errorf("%s: status %d: %q", c.line, rv, stderr)
+		}
+		if got := exists(filepath.Join(r, kept)); got != c.want {
+			t.Errorf("%s: kept %v", c.line, got)
+		}
+	}
+	// Without the file, nothing is repacked unasked.
+	r := installedPkg(t, nil)
+	if dryRunTools(r, true, "-y", "remove", "p"); exists(filepath.Join(r, kept)) {
+		t.Error("repacked without being asked")
+	}
+	if dryRunTools(r, true, "-y", "remove", "--repack", "p"); !exists(filepath.Join(r, kept)) {
+		t.Error("the stand-in does not lead to a repack at all")
+	}
+	os.Remove(filepath.Join(r, kept))
+	for _, c := range []struct{ conf, line, msg string }{
+		{"repak=true\n", "-y remove p", `etc/slxbps.conf: line 1: unknown setting "repak"`},
+		{"repack=1\n", "-y upgrade", "repack is true or false"},
+		// Also when an option decides: the file is still wrong.
+		{"x\n", "-y install --repack p", `line 1: not "key=value"`},
+		{"x\n", "-y remove-orphans --no-repack", `line 1: not "key=value"`},
+	} {
+		os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte(c.conf), 0o644)
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...); rv != exitFailure || !strings.Contains(stderr, c.msg) || len(f.calls) != 0 {
+			t.Errorf("%s with %q: status %d, ran %q: %q", c.line, c.conf, rv, f.calls, stderr)
+		}
+	}
+	// A directory in its place, and both options at once.
+	os.Remove(filepath.Join(r, "etc/slxbps.conf"))
+	os.Mkdir(filepath.Join(r, "etc/slxbps.conf"), 0o755)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "upgrade"); rv != exitFailure || !strings.Contains(stderr, "not a regular file") {
+		t.Errorf("a directory: status %d: %q", rv, stderr)
+	}
+	os.Remove(filepath.Join(r, "etc/slxbps.conf"))
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "upgrade", "--repack", "--no-repack"); rv != exitUsage || !strings.Contains(stderr, "only one of --repack and --no-repack") {
+		t.Errorf("both: status %d: %q", rv, stderr)
+	}
+	// What reads only is not stopped by the file.
+	os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte("x\n"), 0o644)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "list-installed"); rv != 0 {
+		t.Errorf("list-installed: status %d: %q", rv, stderr)
+	}
+}
+
+// dryRunTools runs slxbps over tools whose dry run says, when names
+// is set, that p-1.0_1 is removed (xbps-remove) or updated
+// (xbps-install), and which change nothing.
+func dryRunTools(r string, names bool, line ...string) (int, string) {
+	run := func(tool string, args []string, w io.Writer) int {
+		if w != nil && names && len(args) > 0 && args[0] == "-n" {
+			if tool == "xbps-remove" {
+				io.WriteString(w, "p-1.0_1 remove noarch /repo 1 1\n")
+			} else if tool == "xbps-install" {
+				io.WriteString(w, "p-1.1_1 update noarch /repo 1 1\n")
+			}
+		}
+		return 0
+	}
+	var out, errb bytes.Buffer
+	rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}, append([]string{"-r", r, "-R", "/repo"}, line...))
+	return rv, errb.String()
+}

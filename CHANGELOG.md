@@ -95,6 +95,10 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `<rootdir>/etc/slxbps.conf` holds settings of the `slxbps` command.
+  `repack=true` makes every operation that has `--repack` work as if
+  it were given; `--no-repack` leaves it out for one run. A file that
+  cannot be understood stops the operation before it starts.
 - `slxbps check --conf-files` also lists the `<file>.new-<version>`
   files that XBPS left beside changed configuration files (column
   TO MERGE, `new` in the JSON), so that what an upgrade asked to be

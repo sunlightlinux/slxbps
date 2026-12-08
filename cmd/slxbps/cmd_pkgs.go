@@ -73,6 +73,7 @@ func init() {
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
 			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
 			{"repack", 0, "", "Keep a package file of each version that is replaced or removed, where there is none"},
+			{"no-repack", 0, "", "Do not, though the settings say to repack"},
 		},
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
@@ -118,7 +119,11 @@ func init() {
 			}
 			// As for an upgrade: the dry run that tells what to repack
 			// fetches no index, so they are fetched first.
-			repacking := e.opts.has("repack") && !e.opts.has("download-only") && !e.opts.has("dry-run")
+			repacking, rv := e.wantRepack()
+			if rv != exitOK {
+				return rv
+			}
+			repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
 			syncFirst := repacking && e.opts.has("sync")
 			args = append(args, e.toolArgs("xbps-install")...)
 			if !syncFirst {
@@ -155,16 +160,21 @@ func init() {
 		{"force", 'f', "", "Remove files even when they were changed since the package was installed"},
 		{"force-revdeps", 'F', "", "Remove even when installed packages depend on these"},
 		{"repack", 0, "", "Keep a package file of each version that is removed, where there is none"},
+		{"no-repack", 0, "", "Do not, though the settings say to repack"},
 	}
 	remove := func(kind string, more ...string) func(e *env, pkgs []string) int {
 		return func(e *env, pkgs []string) int {
+			repacking, rv := e.wantRepack()
+			if rv != exitOK {
+				return rv
+			}
 			args := e.toolArgs("xbps-remove", more...)
 			args = passSwitches(e, args, "force", "-f", "force-revdeps", "-F")
 			if len(pkgs) > 0 {
 				args = append(append(args, "--"), pkgs...)
 			}
 			return e.recorded(kind, func() int {
-				if e.opts.has("repack") && !e.opts.has("dry-run") {
+				if repacking && !e.opts.has("dry-run") {
 					repackBefore(e, "xbps-remove", args)
 				}
 				return e.run("xbps-remove", args, nil)
@@ -200,6 +210,7 @@ func init() {
 		runs: "xbps-remove -o",
 		flags: []flag{
 			{"repack", 0, "", "Keep a package file of each version that is removed, where there is none"},
+			{"no-repack", 0, "", "Do not, though the settings say to repack"},
 		},
 		run: remove("remove-orphans", "-o"),
 	})
@@ -231,13 +242,18 @@ func init() {
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
 			{"ignore-file-conflicts", 0, "", "Go on when two packages bring the same file"},
 			{"repack", 0, "", "Keep a package file of each version that is replaced or removed, where there is none"},
+			{"no-repack", 0, "", "Do not, though the settings say to repack"},
 		},
 		max: -1,
 		run: func(e *env, pkgs []string) int {
 			// What is to be repacked is told by a dry run, and a dry
 			// run fetches no index: with --repack they are fetched by
 			// a run of their own, first.
-			repacking := e.opts.has("repack") && !e.opts.has("download-only") && !e.opts.has("dry-run")
+			repacking, rv := e.wantRepack()
+			if rv != exitOK {
+				return rv
+			}
+			repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
 			syncFirst := repacking && !e.opts.has("no-sync")
 			args := e.toolArgs("xbps-install", "-u")
 			if !e.opts.has("no-sync") && !syncFirst {

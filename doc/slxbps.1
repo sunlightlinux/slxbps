@@ -123,6 +123,10 @@ Before removing, make a package file of each version that is removed, where
 there is none to go back with, as
 .Cm repack
 does.
+.It Fl -no-repack
+Do not repack, though
+.Pa /etc/slxbps.conf
+says to.
 .El
 .Pp
 Runs
@@ -193,6 +197,10 @@ Before installing, make a package file of each installed version that is
 replaced or removed, where there is none to go back with, as
 .Cm repack
 does.
+.It Fl -no-repack
+Do not repack, though
+.Pa /etc/slxbps.conf
+says to.
 .El
 .Pp
 Runs
@@ -233,6 +241,10 @@ Before removing, make a package file of each version that is removed, where
 there is none to go back with, as
 .Cm repack
 does.
+.It Fl -no-repack
+Do not repack, though
+.Pa /etc/slxbps.conf
+says to.
 .El
 .Pp
 Runs
@@ -246,6 +258,10 @@ Before removing, make a package file of each version that is removed, where
 there is none to go back with, as
 .Cm repack
 does.
+.It Fl -no-repack
+Do not repack, though
+.Pa /etc/slxbps.conf
+says to.
 .El
 .Pp
 Runs
@@ -309,6 +325,10 @@ does.
 The indexes are then fetched by a run of their own, first.
 A package whose files were changed cannot be repacked; that is said, and
 the upgrade goes on.
+.It Fl -no-repack
+Do not repack, though
+.Pa /etc/slxbps.conf
+says to.
 .El
 .Pp
 Runs
@@ -818,6 +838,21 @@ Configuration directory, where repositories are written; see
 .It Pa /usr/share/xbps.d
 Configuration files of packages.
 They are never written to.
+.It Pa /etc/slxbps.conf
+Settings of
+.Nm
+itself, under the root directory: lines
+.Ql key=value ,
+and comments from a
+.Ql #
+at the start of a line.
+The one setting is
+.Ql repack=true :
+every operation that has
+.Fl -repack
+then works as if it were given.
+A line that cannot be understood is an error, and the operation is not
+started.
 .It Pa /var/db/slxbps/history
 The record of operations, under the root directory.
 .It Pa /var/db/slxbps/lock

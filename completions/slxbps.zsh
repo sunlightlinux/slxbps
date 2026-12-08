@@ -124,10 +124,12 @@ _slxbps() {
 				'(-f --force)'{-f,--force}'[remove files even when they were changed]' \
 				'(-F --force-revdeps)'{-F,--force-revdeps}'[remove even when installed packages depend on these]' \
 				'--repack[keep a package file of each version that is removed]' \
+				'--no-repack[do not repack, though the settings say to]' \
 				'*:package:_slxbps_installed' ;;
 		remove-orphans|rmo)
 			_arguments $global \
-				'--repack[keep a package file of each version that is removed]' ;;
+				'--repack[keep a package file of each version that is removed]' \
+				'--no-repack[do not repack, though the settings say to]' ;;
 		fetch|fc)
 			_arguments $global \
 				'(-o --output)'{-o,--output}'[directory for the packages]:directory:_files -/' \
@@ -146,6 +148,7 @@ _slxbps() {
 				'--download-only[download the packages to the cache and install nothing]' \
 				'--ignore-file-conflicts[go on when two packages bring the same file]' \
 				'--repack[keep a package file of each version that is replaced]' \
+				'--no-repack[do not repack, though the settings say to]' \
 				'*:package or package file:_files -g "*.xbps"' ;;
 		upgrade|up)
 			_arguments $global \
@@ -154,6 +157,7 @@ _slxbps() {
 				'--download-only[download the packages to the cache and install nothing]' \
 				'--ignore-file-conflicts[go on when two packages bring the same file]' \
 				'--repack[keep a package file of each version that is replaced]' \
+				'--no-repack[do not repack, though the settings say to]' \
 				'*:package:' ;;
 		repack)
 			_arguments $global '*:package:_slxbps_installed' ;;

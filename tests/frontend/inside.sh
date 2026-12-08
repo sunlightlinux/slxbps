@@ -1267,6 +1267,27 @@ t 0 "mv root/etc/q.conf.new-1.1_1 root/etc/q.conf && $S check --conf-files Q"
 is <<'X'
 Every configuration file is as its package has it.
 X
+# The setting that repacks without being asked each time, the option
+# that leaves it out, and a file that says something else.
+echo "repak=true" >root/etc/slxbps.conf
+t 1 $S -y remove Q
+is <<'X'
+slxbps: DIR/root/etc/slxbps.conf: line 1: unknown setting "repak"
+X
+printf '# keep the way back\nrepack=true\n' >root/etc/slxbps.conf
+# (The files Q was installed from were kept; without them, what is
+# there afterwards is what the removal repacked.)
+rm root/var/db/slxbps/files/Q-*
+t 0 "$S -y remove Q >/dev/null && ls root/var/db/slxbps/files | grep '^Q-'"
+is <<'X'
+Q-1.1_1.noarch.xbps
+X
+t 0 "$S -y history --undo >/dev/null && rm root/var/db/slxbps/files/Q-* && $S -y remove --no-repack Q >/dev/null && $S list-installed | grep -c '^ii Q-'; ls root/var/db/slxbps/files | grep -c '^Q-' || true"
+is <<'X'
+0
+0
+X
+rm root/etc/slxbps.conf
 
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
