@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/internal/reponews"
 	"github.com/sunlightlinux/slxbps/internal/settings"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -61,6 +62,10 @@ type jsonStatus struct {
 		// not: key_accepted of the repositories then says nothing.
 		Error string `json:"error,omitempty"`
 	} `json:"keys"`
+	// NewsError is why the list of what came new to the repositories
+	// cannot be read, when it cannot: nothing more is written to it
+	// until it is put right, and only list-newest would say so.
+	NewsError string `json:"news_error,omitempty"`
 }
 
 // jsonSettings is what etc/slxbps.conf says. Error is why it could
@@ -165,6 +170,9 @@ func runStatus(e *env, _ []string) int {
 	h.RpoolForeach(func(*xbps.Repo, *bool) int { return 0 })
 	s.Repositories = []jsonStatusRepo{}
 	good := map[string]bool{}
+	if _, err := reponews.News(h.Rootdir); err != nil {
+		s.NewsError = err.Error()
+	}
 	keys, err := acceptedKeys(h)
 	if err != nil {
 		s.Keys.Error = err.Error()
@@ -301,6 +309,9 @@ func runStatus(e *env, _ []string) int {
 	}
 	if s.Keys.Error != "" {
 		e.printf("Keys:          cannot be listed: %s\n", s.Keys.Error)
+	}
+	if s.NewsError != "" {
+		e.printf("News:          what came new to the repositories is no longer written down: %s (removing the file starts the list anew)\n", s.NewsError)
 	}
 	if s.Keys.Faulty > 0 {
 		e.printf("Keys:          %d of the %s accepted %s not the key its file is named for, or cannot be read (\"slxbps list-keys\")\n",

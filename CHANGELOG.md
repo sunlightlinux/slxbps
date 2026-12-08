@@ -95,6 +95,9 @@ All notable changes to slxbps are documented here. Format follows
   written before this tell no builds apart. A going back that could
   only install another build says so and fails; `delete-cache` keeps
   cached packages of a recorded build.
+- `slxbps status` says when the list of `list-newest` cannot be read:
+  nothing more is written to it until it is put right, and the fetches
+  that would add to it say nothing.
 - `slxbps info`, `files`, `depends` and `show-file` take a package
   file (`slxbps info ./foo-1.0_1.x86_64.xbps`), as eopkg's `info`
   does: asked through a repository made of the file for that run, as

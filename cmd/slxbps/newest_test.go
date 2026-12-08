@@ -198,7 +198,21 @@ func TestListNewest(t *testing.T) {
 	if _, stderr, rv := run("list-newest"); rv != exitFailure || !strings.Contains(stderr, "line 1") || !strings.Contains(stderr, "repo-news starts the list anew.") {
 		t.Errorf("damaged: status %d, %q", rv, stderr)
 	}
+	// status says it too, the fetches that would write to it saying
+	// nothing.
+	if out, _, _ := run("status"); !strings.Contains(out, "News:          what came new to the repositories is no longer written down: var/db/slxbps/repo-news: line 1") {
+		t.Errorf("status:\n%s", out)
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "-R", repo, "status")); !strings.Contains(got, `"news_error":"var/db/slxbps/repo-news: line 1:`) {
+		t.Errorf("status --json: %s", got)
+	}
 	os.WriteFile(filepath.Join(r, reponews.NewsPath), saved, 0o644)
+	if out, _, _ := run("status"); strings.Contains(out, "News:") {
+		t.Errorf("status, news readable:\n%s", out)
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "-R", repo, "status")); strings.Contains(got, "news_error") {
+		t.Errorf("status --json, news readable: %s", got)
+	}
 	for _, bad := range []string{"0", "x", "-1"} {
 		if _, stderr, rv := run("list-newest", "--last="+bad); rv != exitUsage || !strings.Contains(stderr, "not a number of times") {
 			t.Errorf("--last %s: status %d, %q", bad, rv, stderr)
