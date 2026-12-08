@@ -43,6 +43,15 @@ type jsonStatus struct {
 	Cache     jsonFiles     `json:"cache"`
 	KeptFiles jsonFiles     `json:"kept_files"`
 	History   jsonStatusLog `json:"history"`
+	Settings  jsonSettings  `json:"settings"`
+}
+
+// jsonSettings is what etc/slxbps.conf says. Error is why it could
+// not be read, when it could not: the operations that change
+// packages refuse to start until that is put right.
+type jsonSettings struct {
+	Repack bool   `json:"repack"`
+	Error  string `json:"error,omitempty"`
 }
 
 type jsonStatusRepo struct {
@@ -191,6 +200,11 @@ func runStatus(e *env, _ []string) int {
 		}
 		s.History.Undo = &u
 	}
+	if set, err := readSettings(h.Rootdir); err != nil {
+		s.Settings.Error = err.Error()
+	} else {
+		s.Settings.Repack = set.Repack
+	}
 	if e.opts.has("json") {
 		return e.jsonOut(s)
 	}
@@ -245,6 +259,12 @@ func runStatus(e *env, _ []string) int {
 		e.printf("; %s kept for going back, %s", plural(s.KeptFiles.Packages, "package file"), size(s.KeptFiles.Bytes))
 	}
 	e.printf("\n")
+	switch {
+	case s.Settings.Error != "":
+		e.printf("Settings:      %s\n               (install, upgrade and remove do not start until that is put right)\n", s.Settings.Error)
+	case s.Settings.Repack:
+		e.printf("Settings:      versions about to be replaced or removed are repacked first (repack=true)\n")
+	}
 	switch l := s.History.Last; {
 	case s.History.Operations == 0:
 		e.printf("History:       nothing recorded yet\n")

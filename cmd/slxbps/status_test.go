@@ -128,3 +128,28 @@ func TestStatusUndo(t *testing.T) {
 		t.Errorf("unsigned cache: %s", got)
 	}
 }
+
+// The settings file in the status: nothing when there is none, the
+// setting, or what is wrong with the file, which fails nothing here.
+func TestStatusSettings(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
+	conf := filepath.Join(r, "etc/slxbps.conf")
+	for _, c := range []struct{ conf, line, json string }{
+		{"", "", `"settings":{"repack":false}`},
+		{"repack=false\n", "", `"settings":{"repack":false}`},
+		{"repack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n", `"settings":{"repack":true}`},
+		{"repack=maybe\n", "Settings:      " + conf + `: line 1: repack is true or false, not "maybe"` + "\n               (install, upgrade and remove do not start until that is put right)\n",
+			`"settings":{"error":"` + conf + `: line 1: repack is true or false, not \"maybe\"","repack":false}`},
+	} {
+		os.Remove(conf)
+		if c.conf != "" {
+			os.WriteFile(conf, []byte(c.conf), 0o644)
+		}
+		out, _, rv := slx(t, &fake{}, "-r", r, "status")
+		got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status"))
+		if rv != 0 || !strings.Contains(got, c.json) || strings.Contains(out, "Settings:") != (c.line != "") || !strings.Contains(out, c.line) {
+			t.Errorf("with %q:\n%s\n%s", c.conf, out, got)
+		}
+	}
+}
