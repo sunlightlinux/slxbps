@@ -31,6 +31,11 @@ All notable changes to slxbps are documented here. Format follows
   `add-repo` accepts the URL of a disabled repository.
 - `tests/real/frontend.sh`: the `slxbps` command on an old Void Linux
   image, upgraded and then changed and gone back with real packages.
+- `slxbps install FILE.xbps` installs package files, as `eopkg
+  install` does: through a temporary repository of links to them,
+  before the others. The package, version and architecture are read
+  from the file's properties; no signature is asked, as for a local
+  repository; a file older than the installed package needs `--force`.
 - `slxbps add-repo`, `remove-repo`, `enable-repo`, `disable-repo`,
   `repo-priority`, `list-repo`: repositories by name, kept as files of
   `xbps.d` that XBPS reads as before; files a package owns are

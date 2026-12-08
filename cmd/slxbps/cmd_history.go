@@ -499,14 +499,26 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 // directory of links to them, indexed by xbps-rindex. The caller
 // removes it.
 func cacheRepository(e *env, files []string) (string, error) {
-	dir, err := os.MkdirTemp("", "slxbps-takeback-")
+	var links [][2]string
+	for _, f := range files {
+		links = append(links, [2]string{filepath.Base(f), f})
+	}
+	return linkRepository(e, links)
+}
+
+// linkRepository makes a repository in a new directory: links, each a
+// name and the package file it points to, indexed by xbps-rindex. The
+// directory is returned with an error too, where there is one to
+// remove.
+func linkRepository(e *env, named [][2]string) (string, error) {
+	dir, err := os.MkdirTemp("", "slxbps-repo-")
 	if err != nil {
 		return "", err
 	}
 	var links []string
-	for _, f := range files {
-		l := filepath.Join(dir, filepath.Base(f))
-		if err := os.Symlink(f, l); err != nil {
+	for _, n := range named {
+		l := filepath.Join(dir, n[0])
+		if err := os.Symlink(n[1], l); err != nil {
 			return dir, err
 		}
 		links = append(links, l)

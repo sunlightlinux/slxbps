@@ -828,6 +828,69 @@ X
 t 64 $S --json search A
 has "search has no --json output"
 
+# ---------------------------------------------------------------- package files
+# A file is installed through a repository made for it and removed
+# after. The repository configured has the first versions only.
+d=$(sh /ct/fixtures/txn-repo.sh); cd "$d"
+[ -n "$d" ] || { echo "FAIL [$tools] no fixture"; exit 1; }
+S="slxbps -r $d/root"
+t 0 $S add-repo main $d/repo
+t 0 $S -y install B
+mkdir files && cp repo2/A-1.1_1.noarch.xbps files/renamed.xbps
+# What the file is comes from inside it.
+t 0 "(cd files && $S -y install renamed.xbps)"
+has "A-1.1_1: updated successfully."
+t 0 $S list-installed
+is <<'X'
+ii A-1.1_1 test package
+ii B-1.0_1 test package
+X
+# An older one is not taken for an update; XBPS would say "already
+# installed" and succeed.
+t 1 $S -y install $d/repo/A-1.0_1.noarch.xbps
+is <<'X'
+slxbps: A-1.1_1 is installed, which is newer than DIR/repo/A-1.0_1.noarch.xbps (A-1.0_1); --force installs the older one
+X
+t 0 $S -n install -f $d/repo/A-1.0_1.noarch.xbps
+has "A-1.0_1 "
+hasnot "A-1.1_1"
+t 0 $S -y install -f $d/repo/A-1.0_1.noarch.xbps
+t 0 $S list-installed
+is <<'X'
+ii A-1.0_1 test package
+ii B-1.0_1 test package
+X
+# What a file depends on comes from the repositories, or from another
+# file given with it.
+t 19 $S -y install $d/repo2/B-1.1_1.noarch.xbps
+t 0 $S -y install $d/repo2/B-1.1_1.noarch.xbps files/renamed.xbps C
+t 0 $S list-installed
+is <<'X'
+ii A-1.1_1 test package
+ii B-1.1_1 test package
+ii C-1.0_1 test package
+X
+t 1 $S -y install files/renamed.xbps /etc/passwd.xbps
+has "no such file"
+t 1 "cp /etc/passwd files/junk.xbps; $S -y install files/junk.xbps"
+has "files/junk.xbps is not a package of XBPS"
+# The record has it as any installation. The way back to versions the
+# repository has is open; the one to a version that came from a file
+# is not, the file being nowhere slxbps looks.
+t 0 $S -y history --undo
+t 0 $S list-installed
+is <<'X'
+ii A-1.0_1 test package
+ii B-1.0_1 test package
+X
+t 1 $S -y history --takeback 2
+has "these versions are neither in the repositories nor in the cache"
+t 0 /ref/xbps-pkgdb -r $d/root -a
+t 0 "ls -d /tmp/slxbps-repo-* 2>/dev/null | wc -l"
+is <<'X'
+0
+X
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

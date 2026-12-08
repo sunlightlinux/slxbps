@@ -1,8 +1,12 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
+
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // passSwitches appends the tool's option for each switch of this
@@ -40,8 +44,14 @@ func init() {
 		long: "Installs the packages named and their dependencies. A package may be a\n" +
 			"name, a name with a version (foo-1.0_1) or a pattern (\"foo>=1.0\").\n" +
 			"The repository indexes are used as they were last fetched; --sync fetches\n" +
-			"them first.",
-		runs: "xbps-install PACKAGE...",
+			"them first.\n" +
+			"\n" +
+			"A name that ends in .xbps is a package file. It is installed as the\n" +
+			"packages of a local repository are: no signature is asked of it, so it\n" +
+			"is as trustworthy as where it came from. What it depends on comes from\n" +
+			"the repositories. An installed package that is newer than the file is\n" +
+			"left alone unless --force is given.",
+		runs: "xbps-install PACKAGE...; for files, xbps-rindex -a on links to them, then xbps-install --repository=THAT PKGVER...",
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
 			{"force", 'f', "", "Install again what is installed; twice, also unpack its configuration files again"},
@@ -50,7 +60,25 @@ func init() {
 		},
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
-			args := e.toolArgs("xbps-install")
+			pkgs, files, rv := packageFiles(e, pkgs)
+			if rv != exitOK {
+				return rv
+			}
+			var args []string
+			if len(files) > 0 {
+				// Before every other repository: it is these files
+				// that were asked for.
+				repo, err := linkRepository(e, files)
+				if repo != "" {
+					defer os.RemoveAll(repo)
+				}
+				if err != nil {
+					e.errorf("%v", err)
+					return exitFailure
+				}
+				args = append(args, "--repository="+repo)
+			}
+			args = append(args, e.toolArgs("xbps-install")...)
 			args = passSwitches(e, args, "sync", "-S", "automatic", "-A", "download-only", "-D")
 			for range e.opts["force"] {
 				args = append(args, "-f")
@@ -181,4 +209,73 @@ func init() {
 			return e.run("xbps-install", args, nil)
 		},
 	})
+}
+
+// packageFiles takes the package files out of the operands of
+// "install": it returns the operands with each file replaced by the
+// pkgver the file says it has, and for each file the name it gets in
+// a repository and its path. What a file is comes from its
+// properties, not from its name. Nothing is changed when one of them
+// cannot be installed.
+func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, rv int) {
+	any := false
+	for _, o := range operands {
+		any = any || strings.HasSuffix(o, ".xbps")
+	}
+	if !any {
+		return operands, nil, exitOK
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, nil, exitFailure
+	}
+	seen := map[string]string{}
+	for _, o := range operands {
+		if !strings.HasSuffix(o, ".xbps") {
+			pkgs = append(pkgs, o)
+			continue
+		}
+		path, err := filepath.Abs(o)
+		if err != nil {
+			e.errorf("%v", err)
+			return nil, nil, exitFailure
+		}
+		if fi, err := os.Stat(path); err != nil {
+			e.errorf("%v", err)
+			return nil, nil, exitFailure
+		} else if !fi.Mode().IsRegular() {
+			e.errorf("%s is not a file", o)
+			return nil, nil, exitFailure
+		}
+		props, err := xbps.ArchiveFetchPlist(path, "/props.plist")
+		if err != nil {
+			e.errorf("%s is not a package of XBPS", o)
+			return nil, nil, exitFailure
+		}
+		pkgver, arch := props.Str("pkgver"), props.Str("architecture")
+		name, ok := xbps.PkgName(pkgver)
+		// Both become part of a file name.
+		if !ok || arch == "" || strings.ContainsAny(pkgver+arch, "/\x00") {
+			e.errorf("%s: its properties do not name a package", o)
+			return nil, nil, exitFailure
+		}
+		if arch != h.Arch() && arch != "noarch" {
+			e.errorf("%s is a package for %s; this system is %s", o, arch, h.Arch())
+			return nil, nil, exitFailure
+		}
+		if other, dup := seen[name]; dup {
+			e.errorf("%s and %s are both the package %s", other, o, name)
+			return nil, nil, exitFailure
+		}
+		seen[name] = o
+		if d := h.PkgdbGetPkg(name); d != nil && !e.opts.has("force") && xbps.Cmpver(d.Str("pkgver"), pkgver) == 1 {
+			e.errorf("%s is installed, which is newer than %s (%s); --force installs the older one",
+				d.Str("pkgver"), o, pkgver)
+			return nil, nil, exitFailure
+		}
+		pkgs = append(pkgs, pkgver)
+		files = append(files, [2]string{pkgver + "." + arch + ".xbps", path})
+	}
+	return pkgs, files, exitOK
 }

@@ -144,12 +144,26 @@ or a pattern
 The repository indexes are used as they were last fetched;
 .Fl -sync
 fetches them first.
+.Pp
+A name that ends in
+.Pa .xbps
+is a package file.
+It is installed as the packages of a local repository are: no signature is
+asked of it, so it is as trustworthy as where it came from.
+What the file is comes from the properties inside it, not from its name; a
+file for another architecture is refused.
+What it depends on comes from the repositories, or from another file given
+with it.
+An installed package that is newer than the file is left alone unless
+.Fl -force
+is given.
 .Bl -tag -width Ds
 .It Fl S , Fl -sync
 Fetch the repository indexes first.
 .It Fl f , Fl -force
 Install again what is installed; twice, also unpack its configuration files
 again.
+With a package file, also install it over a newer version.
 .It Fl A , Fl -automatic
 Mark the packages as installed automatically, as dependencies are.
 .It Fl -download-only
@@ -158,6 +172,11 @@ Download the packages to the cache and install nothing.
 .Pp
 Runs
 .Ql xbps-install PACKAGE... .
+For package files it first runs
+.Ql xbps-rindex -a
+on links to them in a temporary directory, which
+.Ql xbps-install
+is given as the first repository.
 .It Cm mark Ar auto|manual Ar PACKAGE...
 Mark the installed packages named as installed automatically
 .Pq Ql auto ,

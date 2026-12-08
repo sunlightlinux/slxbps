@@ -36,7 +36,7 @@ verbose and debug.
 
 | slxbps | eopkg | What runs |
 |---|---|---|
-| `install` (`it`) | `install` (`it`) | `xbps-install`; `-S` syncs first, `-f` reinstalls, `-A` marks as dependency |
+| `install` (`it`) | `install` (`it`) | `xbps-install`; `-S` syncs first, `-f` reinstalls, `-A` marks as dependency; a name ending in `.xbps` is a [package file](#package-files) |
 | `remove` (`rm`) | `remove` (`rm`) | `xbps-remove` |
 | `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R` |
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o` |
@@ -80,6 +80,34 @@ index of XBPS does not say when a package was built).
 
 A mistyped command is answered with the nearest one, a prefix with the
 commands it begins.
+
+## Package files
+
+`eopkg install ./foo.eopkg` installs a file. XBPS installs from
+repositories only, so `slxbps install ./foo-1.0_1.x86_64.xbps` makes
+one: a temporary directory with a link to each file given, indexed
+with `xbps-rindex -a`, put before every other repository for that one
+run of `xbps-install` and removed after it. Files and names can be
+mixed, and what a file depends on comes from the repositories or from
+another file on the same command line.
+
+- What the file is, its package and version and architecture, is read
+  from the properties inside it; the name of the file is not asked. A
+  file for another architecture, a file that is not a package, and two
+  files of one package are refused before anything runs.
+- **No signature is asked of a file**, as XBPS asks none of the
+  packages of a local repository. A file is as trustworthy as where
+  you got it from; packages of the remote repositories keep being
+  verified.
+- When the installed package is newer than the file, slxbps refuses
+  and says so (`xbps-install` would report "already installed" and
+  succeed); `--force` installs the older one.
+- The package database records the temporary directory as the
+  repository the package came from. `repolock` on such a package
+  would tie it to a directory that is gone.
+- slxbps does not keep the file. Going back, later, to a version that
+  came from a file works only while a repository or the cache has
+  that version.
 
 ## Exit status
 
