@@ -163,6 +163,7 @@ _slxbps() {
 				'--reinstall[install again the packages whose files fail the check]' \
 				'--unverified[with --reinstall, accept cached packages that have no valid signature]' \
 				'--cache[check the downloaded packages against their signatures and the indexes]' \
+				'--only[run only these checks]:checks:_sequence compadd - files dependencies alternatives pkgdb' \
 				'*:package:_slxbps_installed' ;;
 		hold|unhold|repolock|repounlock)
 			_arguments $global '*:package:_slxbps_installed' ;;
@@ -281,7 +282,10 @@ _slxbps() {
 				'1:operation:' ;;
 		configure-pending|cp)
 			_arguments $global \
-				'(-f --force)'{-f,--force}'[configure every package again]' ;;
+				'(-f --force)'{-f,--force}'[configure every package again]' \
+				'(-x --deps)'{-x,--deps}'[with packages named, their dependencies too]' \
+				'*'{-i,--ignore}'[with none named, leave this package out]:package:_slxbps_installed' \
+				'*:package:_slxbps_installed' ;;
 		delete-cache|dc)
 			_arguments $global \
 				'(-a --all)'{-a,--all}'[also remove the packages the history could go back with]' ;;
@@ -305,6 +309,7 @@ _slxbps() {
 			_arguments $global \
 				'(-s --set)'{-s,--set}'[make this package the current alternative]:package:_slxbps_installed' \
 				'(-g --group)'{-g,--group}'[with --set: only in this group]:group:' \
+				'--package[list the alternatives of this installed package]:package:_slxbps_installed' \
 				'1:group:' ;;
 		help|\?)
 			_describe -t commands 'slxbps command' commands ;;

@@ -179,13 +179,15 @@ func init() {
 		long: "Packages that bring the same thing under different names, an editor as\n" +
 			"\"vi\" for one, register it as an alternative of a group; a symbolic link\n" +
 			"leads to the one that is current. Without an option, lists the groups, or\n" +
-			"the one named, with the installed packages of each and the current one.\n" +
+			"the one named, with the installed packages of each and the current one;\n" +
+			"with --package, the groups of one package and what it brings to each.\n" +
 			"With --set, makes the package the current one of every group it is in,\n" +
 			"or of the one given with --group.",
-		runs: "xbps-alternatives -l [-g GROUP] | xbps-alternatives -s PACKAGE [-g GROUP]",
+		runs: "xbps-alternatives -l [-g GROUP | PACKAGE] | xbps-alternatives -s PACKAGE [-g GROUP]",
 		flags: []flag{
 			{"set", 's', "PACKAGE", "Make this package the current alternative"},
 			{"group", 'g', "GROUP", "With --set: only in this group"},
+			{"package", 0, "PACKAGE", "List the alternatives this installed package has"},
 		},
 		max: 1,
 		run: func(e *env, a []string) int {
@@ -195,13 +197,26 @@ func init() {
 					return exitUsage
 				}
 				args := []string{"-l"}
-				if len(a) > 0 {
+				switch {
+				case e.opts.has("package") && len(a) > 0:
+					e.errorf("alternatives: a group or --package, not both")
+					return exitUsage
+				case e.opts.has("package"):
+					// The tool says nothing of a package that is not
+					// installed.
+					pkg := e.opts.last("package", "")
+					if !e.installed(pkg) {
+						e.errorf("%s is not installed", pkg)
+						return int(syscall.ENOENT)
+					}
+					args = append(args, "--", pkg)
+				case len(a) > 0:
 					args = append(args, "-g", a[0])
 				}
 				return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), nil)
 			}
-			if len(a) > 0 {
-				e.errorf("alternatives: with --set the group is given with --group")
+			if len(a) > 0 || e.opts.has("package") {
+				e.errorf("alternatives: with --set the group is given with --group, and not --package")
 				return exitUsage
 			}
 			if noDryRun(e, "alternatives") {
@@ -214,4 +229,11 @@ func init() {
 			return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), nil)
 		},
 	})
+}
+
+// installed says whether the package database has pkg, by name or
+// pkgver; one that cannot be read has nothing.
+func (e *env) installed(pkg string) bool {
+	h, err := e.handle()
+	return err == nil && h.PkgdbGetPkg(pkg) != nil
 }

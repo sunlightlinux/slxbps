@@ -8,6 +8,13 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- `slxbps check --only CHECKS`: some of the checks of xbps-pkgdb,
+  `files`, `dependencies` (`deps`), `alternatives`, `pkgdb`;
+  `--only deps` is quick.
+- `slxbps configure-pending --deps` (`-x`) configures the dependencies
+  of the packages named too; `--ignore PACKAGE` (`-i`) leaves one out
+  when all are configured.
+- `slxbps alternatives --package PACKAGE`: the groups of one package.
 - `slxbps remove`, `autoremove`, `remove-orphans` and `history
   --takeback`/`--undo` refuse to remove what the system needs to work,
   as eopkg refuses what is in `system.base`: the base meta packages

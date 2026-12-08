@@ -1021,6 +1021,9 @@ Make this package the current alternative.
 With
 .Fl -set :
 only in this group.
+.It Fl -package Ar PACKAGE
+List the groups of this installed package, with what it brings to each.
+Not with a group.
 .El
 .Pp
 Runs
@@ -1088,6 +1091,21 @@ repository no longer in use, and XBPS would not install from it.
 Those unknown, failed and unreadable are listed, with
 .Fl v
 all, and a failed or unreadable one ends the command with status 1.
+.It Fl -only Ar CHECKS
+Run only these checks of the packages, by a comma:
+.Ql files ,
+.Ql dependencies
+.Pq or Ql deps ,
+.Ql alternatives ,
+.Ql pkgdb ;
+.Ql xbps-pkgdb --checks .
+.Ql check --only deps
+is quick, where the files of every package take a while.
+Not with
+.Fl -cache ,
+.Fl -conf-files
+or
+.Fl -reinstall .
 Takes no package and none of the other options.
 .El
 .Pp
@@ -1110,6 +1128,10 @@ runs the configuration of one package again.
 .Bl -tag -width Ds
 .It Fl f , Fl -force
 Configure again what is configured already.
+.It Fl x , Fl -deps
+With packages named: configure what they depend on too, first.
+.It Fl i , Fl -ignore Ar PACKAGE
+With no package named: leave this one out; may be repeated.
 .El
 .Pp
 Runs

@@ -526,7 +526,8 @@ func init() {
 		long: "Checks the packages named, or all of them: that their files are there\n" +
 			"with the contents the package had, that their dependencies are installed,\n" +
 			"that their alternatives point where they should. Says nothing when all\n" +
-			"is well.\n" +
+			"is well. --only runs some of these checks: \"--only dependencies\" is\n" +
+			"quick, where the files of every package take a while.\n" +
 			"\n" +
 			"With --conf-files it lists instead the configuration files that are not\n" +
 			"as their package brought them: changed, or missing. That is no fault:\n" +
@@ -545,16 +546,21 @@ func init() {
 			"else against the SHA-256 an index has for that version. Those that\n" +
 			"nothing vouches for are listed, with --verbose all; a file whose\n" +
 			"signature does not stand fails the check, as XBPS would refuse it.",
-		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE...; with --reinstall, then xbps-install -f PKGVER... and the check again",
+		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE... [--checks CHECKS]; with --reinstall, then xbps-install -f PKGVER... and the check again",
 		flags: []flag{
 			{"conf-files", 0, "", "List the configuration files changed since they were installed"},
 			{"reinstall", 0, "", "Install again the packages whose files fail the check"},
 			{"unverified", 0, "", "With --reinstall: accept cached packages that have no valid signature"},
 			{"cache", 0, "", "Check the downloaded packages against their signatures and the indexes"},
+			{"only", 0, "CHECKS", "Run only these checks, by a comma: files, dependencies, alternatives, pkgdb"},
 		},
 		json: true,
 		max:  -1,
 		run: func(e *env, pkgs []string) int {
+			if e.opts.has("only") && (e.opts.has("cache") || e.opts.has("conf-files") || e.opts.has("reinstall")) {
+				e.errorf("check: --only chooses among the checks of the packages; not with --cache, --conf-files or --reinstall")
+				return exitUsage
+			}
 			if e.opts.has("cache") {
 				if len(pkgs) > 0 || e.opts.has("conf-files") || e.opts.has("reinstall") || e.opts.has("unverified") || e.opts.has("dry-run") {
 					e.errorf("check: --cache checks the whole cache: it takes no package and none of the other options of check")
@@ -576,10 +582,18 @@ func init() {
 				e.errorf("check: --dry-run and --unverified are for --reinstall")
 				return exitUsage
 			}
-			if len(pkgs) == 0 {
-				return e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", "-a"), nil)
+			var only []string
+			if e.opts.has("only") {
+				checks, ok := parseChecks(e, e.opts["only"])
+				if !ok {
+					return exitUsage
+				}
+				only = []string{"--checks", checks}
 			}
-			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "--"), pkgs...), nil)
+			if len(pkgs) == 0 {
+				return e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", append(only, "-a")...), nil)
+			}
+			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", append(only, "--")...), pkgs...), nil)
 		},
 	}, &command{
 		name: "configure-pending", alias: "cp", group: "Maintenance",
@@ -587,19 +601,34 @@ func init() {
 		long: "Runs the configuration step of every package that still needs it; with\n" +
 			"--force, of every installed package. With packages named, of those only:\n" +
 			"\"configure-pending --force PACKAGE\" runs the configuration of one\n" +
-			"package again, which is how the effect of its INSTALL script is redone.",
-		runs:    "xbps-reconfigure -a, or xbps-reconfigure PACKAGE...",
+			"package again, which is how the effect of its INSTALL script is redone.\n" +
+			"--deps configures what the packages named depend on too, first; --ignore\n" +
+			"leaves a package out when all are configured.",
+		runs:    "xbps-reconfigure -a [-i PACKAGE...], or xbps-reconfigure [-x] PACKAGE...",
 		operand: "[PACKAGE...]",
 		flags: []flag{
 			{"force", 'f', "", "Configure again what is configured already"},
+			{"deps", 'x', "", "With packages named: their dependencies too"},
+			{"ignore", 'i', "PACKAGE", "Without packages named: leave this one out; may be repeated"},
 		},
 		max: -1,
 		run: func(e *env, pkgs []string) int {
 			var args []string
 			if len(pkgs) == 0 {
+				if e.opts.has("deps") {
+					e.errorf("configure-pending: --deps is for the packages named")
+					return exitUsage
+				}
 				args = passSwitches(e, e.toolArgs("xbps-reconfigure", "-a"), "force", "-f")
+				for _, p := range e.opts["ignore"] {
+					args = append(args, "-i", p)
+				}
 			} else {
-				args = passSwitches(e, e.toolArgs("xbps-reconfigure"), "force", "-f")
+				if e.opts.has("ignore") {
+					e.errorf("configure-pending: --ignore is for all the packages, with none named")
+					return exitUsage
+				}
+				args = passSwitches(e, e.toolArgs("xbps-reconfigure"), "force", "-f", "deps", "-x")
 				args = append(append(args, "--"), pkgs...)
 			}
 			return e.recorded("configure-pending", func() int { return e.run("xbps-reconfigure", args, nil) })
@@ -1024,4 +1053,40 @@ func searchEach(e *env, mode, patterns []string) int {
 		e.printf("%s\n", e.foundLine(fmt.Sprintf("[%s] %-*s %s", mark, align, f.Pkgver, desc[f.Pkgver]), re))
 	}
 	return exitOK
+}
+
+// checkNames are the checks of xbps-pkgdb --checks.
+var checkNames = []string{"files", "dependencies", "alternatives", "pkgdb"}
+
+// parseChecks makes of the values of --only the argument of
+// xbps-pkgdb --checks, each name once; "deps" is "dependencies".
+func parseChecks(e *env, values []string) (string, bool) {
+	seen := map[string]bool{}
+	var list []string
+	for _, v := range values {
+		for _, c := range strings.Split(v, ",") {
+			c = strings.TrimSpace(c)
+			if c == "deps" {
+				c = "dependencies"
+			}
+			if c == "" || seen[c] {
+				continue
+			}
+			known := false
+			for _, n := range checkNames {
+				known = known || n == c
+			}
+			if !known {
+				e.errorf("check: no check %q: there are %s", c, strings.Join(checkNames, ", "))
+				return "", false
+			}
+			seen[c] = true
+			list = append(list, c)
+		}
+	}
+	if len(list) == 0 {
+		e.errorf("check: --only names no check: there are %s", strings.Join(checkNames, ", "))
+		return "", false
+	}
+	return strings.Join(list, ","), true
 }

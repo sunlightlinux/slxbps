@@ -65,6 +65,17 @@ _slxbps() {
 	--from)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur"))
 		return ;;
+	--only)
+		[[ $cmd == check ]] && COMPREPLY=($(compgen -W 'files dependencies alternatives pkgdb' -- "${cur##*,}"))
+		return ;;
+	--package|--ignore)
+		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
+		return ;;
+	-i)
+		if [[ $cmd == configure-pending || $cmd == cp ]]; then
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
+			return
+		fi ;;
 	-s|--set)
 		if [[ $cmd == alternatives || $cmd == alt ]]; then
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
@@ -99,12 +110,12 @@ _slxbps() {
 		search-file|sf) opts='-a --available -e --regex' ;;
 		add-repo|ar) opts='-p --priority' ;;
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack --ignore-safety' ;;
-		configure-pending|cp) opts='-f --force' ;;
+		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;
 		delete-cache|dc) opts='-a --all' ;;
-		check) opts='--conf-files --reinstall --unverified --cache' ;;
+		check) opts='--conf-files --reinstall --unverified --cache --only' ;;
 		depends|deps) opts='-a --available --full' ;;
 		rdepends|rdeps|files|fl|show-file|cat) opts='-a --available' ;;
-		alternatives|alt) opts='-s --set -g --group' ;;
+		alternatives|alt) opts='-s --set -g --group --package' ;;
 		esac
 		COMPREPLY=($(compgen -W "$opts $global_opts" -- "$cur"))
 		return

@@ -798,6 +798,23 @@ t 64 $S -n alt -s ALT2
 has "alternatives: --dry-run is not supported here"
 t 64 $S alt -g alt
 has "--group goes with --set"
+t 0 $S alt --package ALT2
+is <<'X'
+alt
+  - /usr/bin/alt:/usr/bin/alt2
+X
+t 2 $S alt --package NOTHERE
+is <<'X'
+slxbps: NOTHERE is not installed
+X
+t 0 $S check --only deps,alternatives
+is <<'X'
+X
+t 0 "$S --no-history configure-pending -f -x ALT2 | sort"
+is <<'X'
+ALT2: configured successfully.
+ALT2: configuring ...
+X
 t 0 readlink root/usr/bin/alt
 is <<'X'
 alt1
@@ -820,7 +837,7 @@ X
 t 0 $S history 4
 has "  marked     A-1.0_1"
 t 0 $S help alternatives
-has "Runs: xbps-alternatives -l [-g GROUP] | xbps-alternatives -s PACKAGE [-g GROUP]"
+has "Runs: xbps-alternatives -l [-g GROUP | PACKAGE] | xbps-alternatives -s PACKAGE"
 d=$d_keep S=$S_keep; cd "$d"
 
 # ---------------------------------------------------------------- the rest

@@ -99,11 +99,11 @@ $ slxbps --json status | jq .upgrades
 | `list-upgrades` (`lu`) | `list-upgrades` (`lu`) | `xbps-install -un`, as a table, with what there is to download and what the disk has more or less afterwards; `--sync` runs `xbps-install -S` first, which a dry run does not do |
 | `list-newest` (`ln`) | `list-newest` (`ln`) | what the repositories did not have, or had at another version, before their indexes were last fetched; `-l N` the last N times, `--new` without the new versions. slxbps [remembers](#what-is-new) what they had |
 | `list-pending` (`lp`) | `list-pending` (`lp`) | packages unpacked and not configured, or half removed |
-| `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again) |
-| `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`); `--cache` holds the downloaded packages against their signatures and the indexes |
+| `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again, `-x` their dependencies too); `-i PACKAGE` leaves one out of all |
+| `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--only files,dependencies,alternatives,pkgdb` some of the checks (`--checks`); `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`); `--cache` holds the downloaded packages against their signatures and the indexes |
 | — | `repack` | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
-| `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--set PACKAGE` runs `-s` |
+| `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--package PACKAGE` the groups of one package (`-l PACKAGE`); `--set PACKAGE` runs `-s` |
 | `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S` |
 | `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
 | `add-repo` (`ar`) | `add-repo` (`ar`) | writes `xbps.d` |
