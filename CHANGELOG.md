@@ -72,7 +72,8 @@ All notable changes to slxbps are documented here. Format follows
   space they take; the bash completion of `install` completes
   package files.
 - Options of eopkg that had no counterpart: `slxbps upgrade
-  --exclude PACKAGE` (on hold for the run, released after it),
+  --exclude PACKAGE` (on hold for the run, released after it, or by
+  the next operation when the run was killed),
   `upgrade --download-only`, `--ignore-file-conflicts` for `install`
   and `upgrade`, `list-installed --automatic`, `list-available
   --uninstalled`.

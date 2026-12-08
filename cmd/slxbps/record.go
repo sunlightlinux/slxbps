@@ -62,6 +62,7 @@ func (e *env) recorded(kind string, op func() int) int {
 	}
 	if h, err := e.handle(); err == nil {
 		defer e.lock(h.Rootdir)()
+		e.releaseLeftHeld(h.Rootdir)
 	}
 	if e.opts.has("no-history") {
 		return op()

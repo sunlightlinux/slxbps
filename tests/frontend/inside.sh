@@ -911,6 +911,12 @@ is <<'X'
 [*] Updating repository `URL/repo/x86_64-repodata' ...
 4
 X
+# A run that was killed while it held A: the next operation frees it.
+t 0 "$S hold A && echo A > $d/root/var/db/slxbps/held-for-upgrade && $S unhold E 2>&1 && $S list-installed --hold && ls $d/root/var/db/slxbps | grep -c held || true"
+is <<'X'
+slxbps: releasing the packages an interrupted "upgrade --exclude" left on hold: A
+0
+X
 t 2 $S -y upgrade -x nothere
 has "--exclude nothere: no such installed package"
 t 64 $S -n upgrade -x A

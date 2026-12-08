@@ -248,11 +248,36 @@ func TestUpgradeExclude(t *testing.T) {
 			t.Errorf("%s: status %d, stderr %q\n ran %q\nwant %q", c.name, rv, stderr, f.calls, c.want)
 		}
 	}
-	// Only packages on hold already: no tool for the marks.
+	// The release that failed left its note: the next operation
+	// releases those packages before it does anything, says so, and
+	// the note is gone. Only "held" is excluded here, on hold
+	// already: no tool for the marks of this run.
+	note := filepath.Join(r, "var/db/slxbps/held-for-upgrade")
+	if data, _ := os.ReadFile(note); string(data) != "a\nb\n" {
+		t.Fatalf("note: %q", data)
+	}
 	f := &fake{}
+	_, stderr, _ := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "-x", "held")
+	if !reflect.DeepEqual(f.calls, []string{p + " -m unhold -- a b", up}) || !strings.Contains(stderr, "interrupted \"upgrade --exclude\" left on hold: a b") || exists(note) {
+		t.Errorf("left held: ran %q, stderr %q, note %v", f.calls, stderr, exists(note))
+	}
+	f = &fake{}
 	if slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "-x", "held"); !reflect.DeepEqual(f.calls, []string{up}) {
 		t.Errorf("held already: ran %q", f.calls)
 	}
+	// What is not a package name in the note goes to no tool.
+	os.WriteFile(note, []byte("a\n--rootdir=/\n../x\n"), 0o644)
+	f = &fake{}
+	if slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade"); !reflect.DeepEqual(f.calls, []string{p + " -m unhold -- a", up}) {
+		t.Errorf("odd note: ran %q", f.calls)
+	}
+	// A dry run changes nothing, the note included.
+	os.WriteFile(note, []byte("a\n"), 0o644)
+	f = &fake{}
+	if slx(t, f, "-r", r, "-R", "/repo", "-n", "upgrade"); !exists(note) || strings.Contains(strings.Join(f.calls, "|"), "unhold") {
+		t.Errorf("dry run: ran %q, note %v", f.calls, exists(note))
+	}
+	os.Remove(note)
 	// A name that is no installed package, and a dry run: refused
 	// before anything.
 	for _, c := range []struct {

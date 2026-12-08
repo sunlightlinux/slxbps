@@ -295,16 +295,63 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 	if len(held) == 0 {
 		return release, exitOK
 	}
+	// Written down first: a run that is killed before it releases
+	// them leaves the note, and the next operation releases them.
+	note := ""
+	if h, err := e.handle(); err == nil {
+		note = filepath.Join(h.Rootdir, heldNotePath)
+		if err := os.WriteFile(note, []byte(strings.Join(held, "\n")+"\n"), 0o644); err != nil {
+			e.errorf("upgrade: --exclude: %v; nothing was changed", err)
+			return release, exitFailure
+		}
+	}
+	unhold := func() int {
+		rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), held...), nil)
+		if rv == 0 && note != "" {
+			os.Remove(note)
+		}
+		return rv
+	}
 	if rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "hold", "--"), held...), nil); rv != 0 {
 		// Some may be on hold now.
-		e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), held...), nil)
+		unhold()
 		return release, rv
 	}
 	return func() int {
-		rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), held...), nil)
+		rv := unhold()
 		if rv != 0 {
 			e.errorf("these packages are still on hold, from --exclude: %s\n\"slxbps unhold\" releases them.", strings.Join(held, " "))
 		}
 		return rv
 	}, exitOK
+}
+
+// heldNotePath is, under the root directory, the list of the packages
+// an "upgrade --exclude" has put on hold and not yet released.
+const heldNotePath = "var/db/slxbps/held-for-upgrade"
+
+// releaseLeftHeld releases the packages that an upgrade --exclude put
+// on hold and, having been killed, never released. The caller holds
+// the lock, so no such upgrade is running.
+func (e *env) releaseLeftHeld(rootdir string) {
+	note := filepath.Join(rootdir, heldNotePath)
+	data, err := os.ReadFile(note)
+	if err != nil {
+		return
+	}
+	var names []string
+	for _, n := range strings.Fields(string(data)) {
+		// The file is slxbps's own; all the same, what goes to a
+		// tool is a name.
+		if plainName(n) {
+			names = append(names, n)
+		}
+	}
+	if len(names) > 0 {
+		e.errorf("releasing the packages an interrupted \"upgrade --exclude\" left on hold: %s", strings.Join(names, " "))
+		if rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), names...), nil); rv != 0 {
+			return
+		}
+	}
+	os.Remove(note)
 }

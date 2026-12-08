@@ -269,6 +269,10 @@ The package is put on hold for the run and released after it, however it
 ends.
 A package that needs a newer version of an excluded one stops the upgrade,
 as a package on hold does.
+The packages held are noted in
+.Pa /var/db/slxbps/held-for-upgrade
+for the run: when it is killed before it releases them, the next operation
+that changes packages releases them and says so.
 Not with
 .Fl -dry-run .
 .It Fl -download-only
