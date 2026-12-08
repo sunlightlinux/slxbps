@@ -151,7 +151,8 @@ XBPS asks), packages are installed and removed, the last change is
 undone and an earlier state gone back to, with the packages'
 signatures verified. `inside-frontend.sh` says what each step must
 print; the packaged `xbps-pkgdb -a` judges the system after the
-upgrade and at the end. Before the end a program of one package is
+upgrade and at the end. The keys the image came with must be sound for `list-keys`, and one
+of them the key that signs the mirror. Before the end a program of one package is
 removed and one of another overwritten, and `check --reinstall` must
 put both right from the signed packages in the cache. The upgrade
 runs with `repack=true` in the settings: the versions

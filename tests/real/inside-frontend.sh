@@ -69,6 +69,23 @@ upgraded=$(slxbps --json history 2 | grep -c '"old":')
 # the system.
 t 0 /usr/bin/xbps-pkgdb -a
 
+# The keys the image came with, sound, one of them the mirror's. What XBPS works with, as slxbps reads it. And the list of
+# what is new, which starts where the mirror was first seen.
+t 0 slxbps list-keys
+has " ok "
+has " signs $MIRROR"
+[ "$(grep -c ' ok ' $O)" -ge 1 ] && ! grep -q -e mismatch -e unreadable $O || fail "a key that is not sound"
+t 0 slxbps status
+has "$MIRROR: "
+has ", signed"
+t 0 slxbps config
+has "repository:        $MIRROR"
+t 0 slxbps list-newest
+has "Nothing new was noticed in the repositories yet"
+t 0 "ls /var/db/slxbps/repo-index && slxbps --json search --name xbps | grep -c '\"name\": \"xbps\"'"
+t 0 "slxbps list-installed --date | sed -n 2p"
+has " 20"
+
 # The versions the image had are in no repository and were never
 # downloaded here; the way back to them is what was repacked. The
 # image changed configuration files of a few packages, which are
