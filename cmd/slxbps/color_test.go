@@ -282,3 +282,49 @@ func TestRecordedSaysSo(t *testing.T) {
 		t.Errorf("no change: %q", out)
 	}
 }
+
+// On a terminal, info of an installed package ends with what the
+// repositories have of it; in a pipe, with --short or -p, nothing.
+func TestInfoRepositoryNote(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	q := "xbps-query -r " + r + " "
+	type answer = struct {
+		out string
+		rv  int
+	}
+	props := "pkgver: foo-1.0_1\nshort_desc: foo\n"
+	for there, want := range map[string]string{
+		"foo-1.1_1": "In the repositories: foo-1.1_1, an update (\"slxbps upgrade foo\").",
+		"foo-1.0_1": "In the repositories: the same version.",
+		"foo-0.9_1": "In the repositories: foo-0.9_1, older than this one.",
+		"":          "In the repositories: not there.",
+	} {
+		a := map[string]answer{
+			q + "-- foo":              {out: props},
+			q + "-p pkgver -- foo":    {out: "foo-1.0_1\n"},
+			q + "-R -p pkgver -- foo": {out: there + "\n"},
+		}
+		if there == "" {
+			a[q+"-R -p pkgver -- foo"] = answer{rv: 2}
+		}
+		// The fake writes nothing of the tool's own: what is seen
+		// is what slxbps adds.
+		if out, _, _ := slx(t, &fake{answers: a}, "-r", r, "info", "foo"); out != "" {
+			t.Errorf("in a pipe: %q", out)
+		}
+		t.Run(there, func(t *testing.T) {
+			onTerminal(t, 0)
+			out, stderr, rv := slx(t, &fake{answers: a}, "-r", r, "info", "foo")
+			if rv != 0 || out != sgrFaint+want+sgrReset+"\n" {
+				t.Errorf("status %d, %q, %q", rv, out, stderr)
+			}
+			for _, args := range [][]string{{"info", "-s", "foo"}, {"info", "-p", "pkgver", "foo"}} {
+				f := &fake{answers: a}
+				slx(t, f, append([]string{"-r", r}, args...)...)
+				if len(f.calls) != 1 {
+					t.Errorf("%q: ran %q", args, f.calls)
+				}
+			}
+		})
+	}
+}

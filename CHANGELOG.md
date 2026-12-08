@@ -60,6 +60,10 @@ All notable changes to slxbps are documented here. Format follows
   changed, by the time its server gave it ("index of 2026-12-05
   10:00"; `dated` in `--json`): a mirror no longer kept up shows as
   an old date however often `update-repo` fetches it.
+- On a terminal, `slxbps info` of an installed package ends with what
+  the repositories have of it, as eopkg shows both: "In the
+  repositories: nano-9.3_1, an update", "the same version", an older
+  one, or not there. In a pipe the output is the tool's alone.
 - A long option mistyped is answered with the nearest one, as a
   command is: `unknown option --dyr-run`, `Did you mean "--dry-run"?`.
 - On a terminal, an operation that slxbps records ends with a line

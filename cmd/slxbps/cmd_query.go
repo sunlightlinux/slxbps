@@ -187,7 +187,9 @@ func init() {
 		summary: "Show what is known about packages",
 		long: "Shows the properties of each package: of the installed one, or of the one\n" +
 			"in the repositories when it is not installed or --available is given.\n" +
-			"With --property only the properties named, one value a line.\n" +
+			"With --property only the properties named, one value a line. On a\n" +
+			"terminal, an installed package ends with what the repositories have of\n" +
+			"it: an update, the same version, an older one, or nothing.\n" +
 			"\n" +
 			"A package file (./foo-1.0_1.x86_64.xbps) can be given in place of a name,\n" +
 			"here and to \"files\", \"depends\" and \"show-file\": what is shown is the\n" +
@@ -261,6 +263,9 @@ func init() {
 				rv := int(syscall.ENOENT)
 				if !e.available(pkg) {
 					rv = run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
+					if rv == 0 && len(mode) == 0 && !e.opts.has("short") && e.fromFile[pkg] == "" {
+						e.repositoryNote(pkg)
+					}
 				}
 				if file := e.fromFile[pkg]; file != "" {
 					// Where it comes from is the file, not the
@@ -1156,4 +1161,34 @@ func setIndexesAside(e *env, h *xbps.Handle) func() {
 			}
 		}
 	}
+}
+
+// repositoryNote says, on a terminal, under what info shows of an
+// installed package, what the repositories have of it: as eopkg shows
+// the installed package and the one of the repositories. In a pipe
+// the output is the tool's alone.
+func (e *env) repositoryNote(pkg string) {
+	if !isTerminal(e.stdout) {
+		return
+	}
+	installed, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-p", "pkgver", "--", pkg))
+	installed = strings.TrimSpace(installed)
+	if rv != 0 || installed == "" {
+		return
+	}
+	name, _ := xbps.PkgName(installed)
+	there, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", name))
+	there = strings.TrimSpace(there)
+	var what string
+	switch {
+	case rv != 0 || there == "":
+		what = "In the repositories: not there."
+	case xbps.Cmpver(there, installed) > 0:
+		what = fmt.Sprintf("In the repositories: %s, an update (\"slxbps upgrade %s\").", there, name)
+	case xbps.Cmpver(there, installed) < 0:
+		what = fmt.Sprintf("In the repositories: %s, older than this one.", there)
+	default:
+		what = "In the repositories: the same version."
+	}
+	e.printf("%s\n", e.paint(e.stdout, sgrFaint, what))
 }
