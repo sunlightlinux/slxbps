@@ -93,3 +93,9 @@ The two installs are some seconds apart, and packages' scripts write
 what depends on when they ran. `/etc/shadow` holds the day a password
 was last changed: a run that crosses midnight UTC reports it, and only
 it. Run again.
+
+A package whose build is not reproducible differs under `src.sh`
+whatever packs it: `pkgconf-devel` has a static library of LTO objects
+that two builds with the C tools alone do not make the same, and its
+hash in `files.plist` follows. Before taking a difference in a file's
+contents for the tools', build the package twice with one set of them.
