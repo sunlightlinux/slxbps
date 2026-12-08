@@ -1,0 +1,101 @@
+# bash completion for slxbps(1).
+
+_slxbps_installed() {
+	xbps-query -l 2>/dev/null | sed 's/^.. \([^ ]*\)-.* .*/\1/'
+}
+
+# Repository names from "slxbps list-repo": the second column; the
+# third is the state, enabled or disabled.
+_slxbps_repos() {
+	slxbps list-repo 2>/dev/null | awk -v want="$1" \
+		'NR > 1 && $2 != "" && (want == "" || $3 == want) { print $2 }'
+}
+
+_slxbps() {
+	local cur prev cmd i w
+	cur=${COMP_WORDS[COMP_CWORD]}
+	prev=${COMP_WORDS[COMP_CWORD-1]}
+	COMPREPLY=()
+
+	local global_opts='-r --rootdir -C --config -c --cachedir -R --repository
+		-y --yes -n --dry-run --no-history -v --verbose -d --debug
+		-h --help -V --version'
+	local commands='autoremove rmf fetch fc hold install it remove rm
+		remove-orphans rmo unhold upgrade up blame bl info why
+		list-available la list-installed li list-pending lp
+		list-upgrades lu search sr search-file sf add-repo ar
+		disable-repo dr enable-repo er list-repo lr remove-repo rr
+		repo-priority rp update-repo ur history hs check
+		configure-pending cp delete-cache dc help ?'
+
+	# The command is the first word that is not an option or the
+	# argument of one.
+	for ((i = 1; i < COMP_CWORD; i++)); do
+		w=${COMP_WORDS[i]}
+		case $w in
+		-r|--rootdir|-C|--config|-c|--cachedir|-R|--repository) ((i++)) ;;
+		-*) ;;
+		*) cmd=$w; break ;;
+		esac
+	done
+
+	# Options that take a directory.
+	case $prev in
+	-r|--rootdir|-C|--config|-c|--cachedir)
+		COMPREPLY=($(compgen -d -- "$cur"))
+		return ;;
+	-o|--output)
+		if [[ $cmd == fetch || $cmd == fc ]]; then
+			COMPREPLY=($(compgen -d -- "$cur"))
+			return
+		fi ;;
+	-R|--repository|-p|--priority|-l|--last|-t|--takeback)
+		return ;;
+	esac
+
+	if [[ -z $cmd ]]; then
+		if [[ $cur == -* ]]; then
+			COMPREPLY=($(compgen -W "$global_opts" -- "$cur"))
+		else
+			COMPREPLY=($(compgen -W "$commands" -- "$cur"))
+		fi
+		return
+	fi
+
+	if [[ $cur == -* ]]; then
+		local opts=
+		case $cmd in
+		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps' ;;
+		fetch|fc) opts='-o --output' ;;
+		install|it) opts='-S --sync -f --force -A --automatic --download-only' ;;
+		upgrade|up) opts='--no-sync' ;;
+		blame|bl) opts='-a --available' ;;
+		info) opts='-a --available -f --files -x --deps -X --revdeps' ;;
+		list-installed|li) opts='-m --manual -H --hold -o --orphans --repolocked' ;;
+		list-upgrades|lu) opts='-S --sync' ;;
+		search|sr) opts='-i --installed' ;;
+		search-file|sf) opts='-a --available' ;;
+		add-repo|ar) opts='-p --priority' ;;
+		history|hs) opts='-l --last -s --snapshot -t --takeback --unverified' ;;
+		configure-pending|cp) opts='-f --force' ;;
+		delete-cache|dc) opts='-a --all' ;;
+		esac
+		COMPREPLY=($(compgen -W "$opts $global_opts" -- "$cur"))
+		return
+	fi
+
+	case $cmd in
+	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why)
+		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
+	remove-repo|rr|repo-priority|rp)
+		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
+	enable-repo|er)
+		COMPREPLY=($(compgen -W '$(_slxbps_repos disabled)' -- "$cur")) ;;
+	disable-repo|dr)
+		COMPREPLY=($(compgen -W '$(_slxbps_repos enabled)' -- "$cur")) ;;
+	help|\?)
+		COMPREPLY=($(compgen -W "$commands" -- "$cur")) ;;
+	esac
+}
+
+complete -F _slxbps slxbps

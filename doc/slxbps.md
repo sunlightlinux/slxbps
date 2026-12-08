@@ -174,9 +174,12 @@ changed configuration file across versions, and nothing here saves
 their contents. Takeback is about which packages are installed, at
 which version.
 
-`--no-history` (or `-n`) keeps an operation out of the record; so does
+`--no-history` keeps an operation out of the record; so does
 running the xbps tools directly, until the next recorded operation
 notes the result as `external`.
+
+The manual page is [slxbps.1](slxbps.1); bash and zsh completions are
+in [completions/](../completions).
 
 ## Testing
 

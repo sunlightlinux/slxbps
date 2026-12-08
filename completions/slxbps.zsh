@@ -1,0 +1,191 @@
+#compdef slxbps
+# zsh completion for slxbps(1).
+
+_slxbps_installed() {
+	local -a pkgs
+	pkgs=(${(f)"$(xbps-query -l 2>/dev/null | sed 's/^.. \([^ ]*\)-.* .*/\1/')"})
+	_wanted packages expl 'installed package' compadd -a pkgs
+}
+
+# Repository names from "slxbps list-repo": the second column; the
+# third is the state, enabled or disabled. $1 picks one state.
+_slxbps_repos() {
+	local -a names
+	names=(${(f)"$(slxbps list-repo 2>/dev/null | awk -v want="$1" \
+		'NR > 1 && $2 != "" && (want == "" || $3 == want) { print $2 }')"})
+	_wanted repositories expl 'repository' compadd -a names
+}
+_slxbps_repos_enabled() { _slxbps_repos enabled }
+_slxbps_repos_disabled() { _slxbps_repos disabled }
+
+_slxbps() {
+	local context state state_descr line
+	typeset -A opt_args
+
+	local -a global commands
+	global=(
+		'(-r --rootdir)'{-r,--rootdir}'[work on the system under DIR]:directory:_files -/'
+		'(-C --config)'{-C,--config}'[configuration directory instead of <rootdir>/etc/xbps.d]:directory:_files -/'
+		'(-c --cachedir)'{-c,--cachedir}'[package cache instead of <rootdir>/var/cache/xbps]:directory:_files -/'
+		'*'{-R,--repository}'[use this repository before the configured ones]:repository URL:'
+		'(-y --yes)'{-y,--yes}'[assume yes for every question]'
+		'(-n --dry-run)'{-n,--dry-run}'[show what would be done and do nothing]'
+		'--no-history[do not record this operation in the history]'
+		'(-v --verbose)'{-v,--verbose}'[verbose messages]'
+		'(-d --debug)'{-d,--debug}'[debug messages on standard error]'
+		'(- *)'{-h,--help}'[show help]'
+		'(- *)'{-V,--version}'[show the version]'
+	)
+
+	commands=(
+		'autoremove:remove packages and the dependencies only they needed'
+		'rmf:remove packages and the dependencies only they needed'
+		'fetch:download packages without installing them'
+		'fc:download packages without installing them'
+		'hold:keep packages at their version when upgrading'
+		'install:install packages, with what they depend on'
+		'it:install packages, with what they depend on'
+		'remove:remove packages'
+		'rm:remove packages'
+		'remove-orphans:remove dependencies that nothing needs any more'
+		'rmo:remove dependencies that nothing needs any more'
+		'unhold:let packages on hold be upgraded again'
+		'upgrade:update every package, or the ones named'
+		'up:update every package, or the ones named'
+		'blame:show who maintains a package and where it comes from'
+		'bl:show who maintains a package and where it comes from'
+		'info:show what is known about packages'
+		'why:show what an installed package is there for'
+		'list-available:list the packages of the repositories'
+		'la:list the packages of the repositories'
+		'list-installed:list the installed packages'
+		'li:list the installed packages'
+		'list-pending:list packages whose installation or removal did not finish'
+		'lp:list packages whose installation or removal did not finish'
+		'list-upgrades:list the packages an upgrade would change'
+		'lu:list the packages an upgrade would change'
+		'search:search packages by name and description'
+		'sr:search packages by name and description'
+		'search-file:find the package a file belongs to'
+		'sf:find the package a file belongs to'
+		'add-repo:add a repository'
+		'ar:add a repository'
+		'disable-repo:stop using a repository, and keep it configured'
+		'dr:stop using a repository, and keep it configured'
+		'enable-repo:use a disabled repository again'
+		'er:use a disabled repository again'
+		'list-repo:list the repositories, in the order they are used'
+		'lr:list the repositories, in the order they are used'
+		'remove-repo:remove a repository'
+		'rr:remove a repository'
+		'repo-priority:change the place of a repository in the order'
+		'rp:change the place of a repository in the order'
+		'update-repo:fetch the indexes of the repositories'
+		'ur:fetch the indexes of the repositories'
+		'history:show the operations done, or go back to the state after one'
+		'hs:show the operations done, or go back to the state after one'
+		'check:verify the files of installed packages'
+		'configure-pending:configure packages that were unpacked and not configured'
+		'cp:configure packages that were unpacked and not configured'
+		'delete-cache:remove downloaded packages that are no longer of use'
+		'dc:remove downloaded packages that are no longer of use'
+		'help:describe the commands, or one of them'
+		'?:describe the commands, or one of them'
+	)
+
+	_arguments -C $global \
+		'1: :->command' \
+		'*:: :->args' && return
+
+	case $state in
+	command)
+		_describe -t commands 'slxbps command' commands ;;
+	args)
+		case $words[1] in
+		autoremove|rmf|remove|rm)
+			_arguments $global \
+				'(-f --force)'{-f,--force}'[remove files even when they were changed]' \
+				'(-F --force-revdeps)'{-F,--force-revdeps}'[remove even when installed packages depend on these]' \
+				'*:package:_slxbps_installed' ;;
+		fetch|fc)
+			_arguments $global \
+				'(-o --output)'{-o,--output}'[directory for the packages]:directory:_files -/' \
+				'*:package:' ;;
+		hold|unhold|check)
+			_arguments $global '*:package:_slxbps_installed' ;;
+		install|it)
+			_arguments $global \
+				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' \
+				'(-f --force)'{-f,--force}'[install again what is installed]' \
+				'(-A --automatic)'{-A,--automatic}'[mark the packages as installed automatically]' \
+				'--download-only[download the packages to the cache and install nothing]' \
+				'*:package:' ;;
+		upgrade|up)
+			_arguments $global \
+				'--no-sync[use the repository indexes as they were last fetched]' \
+				'*:package:' ;;
+		blame|bl)
+			_arguments $global \
+				'(-a --available)'{-a,--available}'[show the package of the repositories]' \
+				'*:package:_slxbps_installed' ;;
+		why)
+			_arguments $global \
+				'*:package:_slxbps_installed' ;;
+		info)
+			_arguments $global \
+				'(-a --available)'{-a,--available}'[show the package of the repositories]' \
+				'(-f --files)'{-f,--files}'[list its files instead]' \
+				'(-x --deps)'{-x,--deps}'[list what it depends on instead]' \
+				'(-X --revdeps)'{-X,--revdeps}'[list what depends on it instead]' \
+				'*:package:_slxbps_installed' ;;
+		list-installed|li)
+			_arguments $global \
+				'(-m --manual)'{-m,--manual}'[packages installed on request]' \
+				'(-H --hold)'{-H,--hold}'[packages on hold]' \
+				'(-o --orphans)'{-o,--orphans}'[dependencies that nothing needs any more]' \
+				'--repolocked[packages locked to the repository they came from]' ;;
+		list-upgrades|lu)
+			_arguments $global \
+				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' ;;
+		search|sr)
+			_arguments $global \
+				'(-i --installed)'{-i,--installed}'[search the installed packages]' \
+				'1:pattern:' ;;
+		search-file|sf)
+			_arguments $global \
+				'(-a --available)'{-a,--available}'[search the packages of the repositories]' \
+				'1:path or pattern:_files' ;;
+		add-repo|ar)
+			_arguments $global \
+				'(-p --priority)'{-p,--priority}'[priority, 0 to 99, lower comes first]:priority:' \
+				'1:name:' '2:URL or directory:_files -/' ;;
+		disable-repo|dr)
+			_arguments $global '1:repository:_slxbps_repos_enabled' ;;
+		enable-repo|er)
+			_arguments $global '1:repository:_slxbps_repos_disabled' ;;
+		remove-repo|rr)
+			_arguments $global '1:repository:_slxbps_repos' ;;
+		repo-priority|rp)
+			_arguments $global '1:repository:_slxbps_repos' '2:priority:' ;;
+		history|hs)
+			_arguments $global \
+				'(-l --last)'{-l,--last}'[list only the last N operations]:count:' \
+				'(-s --snapshot)'{-s,--snapshot}'[record the present state as an operation]' \
+				'(-t --takeback)'{-t,--takeback}'[go back to the state after an operation]:operation:' \
+				'--unverified[with --takeback, accept cached packages that have no valid signature]' \
+				'1:operation:' ;;
+		configure-pending|cp)
+			_arguments $global \
+				'(-f --force)'{-f,--force}'[configure every package again]' ;;
+		delete-cache|dc)
+			_arguments $global \
+				'(-a --all)'{-a,--all}'[also remove packages that are not installed]' ;;
+		help|\?)
+			_describe -t commands 'slxbps command' commands ;;
+		*)
+			_arguments $global ;;
+		esac ;;
+	esac
+}
+
+_slxbps "$@"

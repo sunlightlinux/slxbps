@@ -1,0 +1,562 @@
+.Dd December 8, 2026
+.Dt SLXBPS 1
+.Os
+.Sh NAME
+.Nm slxbps
+.Nd one command in front of the XBPS tools, with a history of operations
+.Sh SYNOPSIS
+.Nm
+.Op Ar OPTIONS
+.Ar COMMAND
+.Op Ar ARGUMENTS
+.Nm
+.Cm help
+.Op Ar COMMAND
+.Sh DESCRIPTION
+The
+.Nm
+utility is one command in front of the
+.Xr xbps-install 1 ,
+.Xr xbps-remove 1 ,
+.Xr xbps-query 1 ,
+.Xr xbps-pkgdb 1
+and
+.Xr xbps-reconfigure 1
+tools.
+Its commands and their short names are those of eopkg:
+.Nm Cm install ,
+.Nm Cm upgrade ,
+.Nm Cm history .
+.Pp
+It does two kinds of things.
+Most commands run an xbps tool, whose output is what you see;
+.Nm Cm help Ar COMMAND
+names the tool and the options behind a command.
+The others do what XBPS has no tool for: they keep a record of the
+operations, with a way back to an earlier state, and manage
+repositories by name.
+.Pp
+Options may stand before or after the command.
+A mistyped command is answered with the nearest one, and a prefix with the
+commands it begins.
+.Pp
+.Nm
+is not part of XBPS.
+It was written for slxbps, the Go port of XBPS, and the XBPS project does
+not provide or support it.
+.Sh OPTIONS
+These options are accepted with every command.
+.Bl -tag -width Ds
+.It Fl r , Fl -rootdir Ar DIR
+Work on the system under
+.Ar DIR .
+.It Fl C , Fl -config Ar DIR
+Configuration directory instead of
+.Pa <rootdir>/etc/xbps.d .
+.It Fl c , Fl -cachedir Ar DIR
+Package cache instead of
+.Pa <rootdir>/var/cache/xbps .
+.It Fl R , Fl -repository Ar URL
+Use this repository before the configured ones.
+It may be repeated.
+.It Fl y , Fl -yes
+Assume yes for every question.
+.It Fl n , Fl -dry-run
+Show what would be done and do nothing.
+.It Fl -no-history
+Do not record this operation in the history.
+.It Fl v , Fl -verbose
+Verbose messages.
+.It Fl d , Fl -debug
+Debug messages on standard error.
+.It Fl h , Fl -help
+Show help, for a command when one is named.
+.It Fl V , Fl -version
+Show the version.
+.El
+.Sh COMMANDS
+Each command is shown with its short name after it.
+Options named under a command belong to it.
+The line that begins with
+.Dq Runs
+gives the tool and options behind the command, as
+.Nm Cm help
+prints them.
+.Ss Packages
+.Bl -tag -width Ds
+.It Cm autoremove , Cm rmf Ar PACKAGE...
+Remove the packages named and, with them, every package that was installed
+as a dependency and that nothing else needs once they are gone.
+.Bl -tag -width Ds
+.It Fl f , Fl -force
+Remove files even when they were changed since the package was installed.
+.It Fl F , Fl -force-revdeps
+Remove even when installed packages depend on these.
+.El
+.Pp
+Runs
+.Ql xbps-remove -R PACKAGE... .
+.It Cm fetch , Cm fc Ar PACKAGE...
+Download the packages named, and what they depend on that is not
+installed, into a directory: the current one, or the one given.
+Their signatures are verified as for an installation.
+.Bl -tag -width Ds
+.It Fl o , Fl -output Ar DIR
+Directory for the packages (default: the current one).
+.El
+.Pp
+Runs
+.Ql xbps-install -D -y -c DIR PACKAGE... .
+.It Cm hold Ar PACKAGE...
+Put the packages on hold:
+.Cm upgrade
+leaves them at the version they have until
+.Cm unhold .
+.Pp
+Runs
+.Ql xbps-pkgdb -m hold PACKAGE... .
+.It Cm install , Cm it Ar PACKAGE...
+Install the packages named and their dependencies.
+A package may be a name, a name with a version
+.Pq Ql foo-1.0_1
+or a pattern
+.Pq Ql foo>=1.0 .
+The repository indexes are used as they were last fetched;
+.Fl -sync
+fetches them first.
+.Bl -tag -width Ds
+.It Fl S , Fl -sync
+Fetch the repository indexes first.
+.It Fl f , Fl -force
+Install again what is installed; twice, also unpack its configuration files
+again.
+.It Fl A , Fl -automatic
+Mark the packages as installed automatically, as dependencies are.
+.It Fl -download-only
+Download the packages to the cache and install nothing.
+.El
+.Pp
+Runs
+.Ql xbps-install PACKAGE... .
+.It Cm remove , Cm rm Ar PACKAGE...
+Remove the packages named.
+Their dependencies stay;
+.Cm autoremove
+takes those that nothing else needs along, and
+.Cm remove-orphans
+cleans up later.
+.Bl -tag -width Ds
+.It Fl f , Fl -force
+Remove files even when they were changed since the package was installed.
+.It Fl F , Fl -force-revdeps
+Remove even when installed packages depend on these.
+.El
+.Pp
+Runs
+.Ql xbps-remove PACKAGE... .
+.It Cm remove-orphans , Cm rmo
+Remove every package that was installed as a dependency and that no
+installed package depends on.
+.Pp
+Runs
+.Ql xbps-remove -o .
+.It Cm unhold Ar PACKAGE...
+Take the packages off hold.
+.Pp
+Runs
+.Ql xbps-pkgdb -m unhold PACKAGE... .
+.It Cm upgrade , Cm up Op Ar PACKAGE...
+Fetch the repository indexes and update every installed package that has a
+newer version, or only the packages named.
+Packages on hold stay.
+When the xbps package itself has an update, XBPS wants it installed alone
+and first; that is done, and the upgrade goes on.
+.Bl -tag -width Ds
+.It Fl -no-sync
+Use the repository indexes as they were last fetched.
+.El
+.Pp
+Runs
+.Ql xbps-install -Su Op PACKAGE... .
+.El
+.Ss Queries
+.Bl -tag -width Ds
+.It Cm blame , Cm bl Ar PACKAGE...
+Show, for each package, its maintainer, the revision of the sources it was
+built from, the repository it came from, when it was installed, its home
+page and where its changes are listed.
+.Bl -tag -width Ds
+.It Fl a , Fl -available
+Show the package of the repositories, installed or not.
+.El
+.Pp
+Runs
+.Ql xbps-query [-R] -p maintainer,... PACKAGE .
+.It Cm why Ar PACKAGE...
+Say whether a package was installed on request or as a dependency, and for
+a dependency show the packages installed on request that need it, each with
+the chain of dependencies that leads to it.
+A dependency that nothing needs is an orphan, which
+.Cm remove-orphans
+removes.
+Reads the package database; runs no tool.
+.It Cm info Ar PACKAGE...
+Show the properties of each package: of the installed one, or of the one in
+the repositories when it is not installed or
+.Fl -available
+is given.
+.Bl -tag -width Ds
+.It Fl a , Fl -available
+Show the package of the repositories, installed or not.
+.It Fl f , Fl -files
+List its files instead.
+.It Fl x , Fl -deps
+List what it depends on instead.
+.It Fl X , Fl -revdeps
+List what depends on it instead.
+.El
+.Pp
+Runs
+.Ql xbps-query [-R] [-f|-x|-X] PACKAGE .
+.It Cm list-available , Cm la
+List every package of the repositories;
+.Ql [*]
+marks the installed ones.
+.Pp
+Runs
+.Ql xbps-query -Rs \(dq\(dq .
+.It Cm list-installed , Cm li
+List the installed packages with their state
+.Po Ql ii
+is installed
+.Pc
+and description, or one of the subsets below, by name and
+version.
+.Bl -tag -width Ds
+.It Fl m , Fl -manual
+Packages installed on request, not as dependencies.
+.It Fl H , Fl -hold
+Packages on hold.
+.It Fl o , Fl -orphans
+Dependencies that nothing needs any more.
+.It Fl -repolocked
+Packages locked to the repository they came from.
+.El
+.Pp
+Runs
+.Ql xbps-query -l .
+.It Cm list-pending , Cm lp
+List the packages that are not in the installed state: unpacked and not
+configured, or half removed.
+.Cm configure-pending
+configures the first.
+.It Cm list-upgrades , Cm lu
+List what
+.Cm upgrade
+would do, and change nothing: each package with the version installed and
+the new one.
+The repository indexes are used as they were last fetched;
+.Fl -sync
+fetches them first.
+.Bl -tag -width Ds
+.It Fl S , Fl -sync
+Fetch the repository indexes first.
+.El
+.Pp
+Runs
+.Ql xbps-install -un .
+.It Cm search , Cm sr Ar PATTERN
+List the packages of the repositories whose name or description has the
+pattern;
+.Ql [*]
+marks the installed ones.
+With
+.Fl -installed
+only the installed packages are searched.
+.Bl -tag -width Ds
+.It Fl i , Fl -installed
+Search the installed packages, not the repositories.
+.El
+.Pp
+Runs
+.Ql xbps-query -Rs PATTERN .
+.It Cm search-file , Cm sf Ar PATH|PATTERN
+List the installed packages that have the file: a full path, or a shell
+pattern
+.Pq Ql */bin/tar .
+With
+.Fl -available
+the packages of the repositories are searched, which reads the file list of
+every one and takes long with a remote repository.
+.Bl -tag -width Ds
+.It Fl a , Fl -available
+Search the packages of the repositories.
+.El
+.Pp
+Runs
+.Ql xbps-query -o PATH .
+.El
+.Ss Repositories
+See
+.Sx REPOSITORIES .
+.Bl -tag -width Ds
+.It Cm add-repo , Cm ar Ar NAME URL
+Add a repository under a name of your choice: a URL
+.Pq Ql https://...
+or an absolute directory.
+It is written to
+.Pa NN-repository-NAME.conf
+in the configuration directory,
+.Ar NN
+being the priority.
+.Cm update-repo
+then fetches its index and asks about its key.
+.Bl -tag -width Ds
+.It Fl p , Fl -priority Ar NN
+Priority, 0 to 99, lower comes first (default: 50).
+.El
+.It Cm disable-repo , Cm dr Ar NAME|URL
+Disable a repository: its line stays in its file as a comment, and
+.Cm enable-repo
+brings it back.
+For a repository of a system file, a copy of the file in the configuration
+directory carries the change.
+.It Cm enable-repo , Cm er Ar NAME|URL
+Enable a repository that
+.Cm disable-repo
+disabled.
+.It Cm list-repo , Cm lr
+List the repositories of the configuration: first the enabled ones in the
+order XBPS asks them for a package, then the disabled ones.
+With
+.Fl -verbose
+the file that holds each is shown.
+.It Cm remove-repo , Cm rr Ar NAME|URL
+Remove a repository from the configuration.
+One that a package's file in the system directory declares cannot be
+removed, only disabled.
+.It Cm repo-priority , Cm rp Ar NAME|URL NN
+Give a repository the priority
+.Ar NN ,
+0 to 99, lower first: its line moves to a file of the configuration
+directory named with that number.
+Files there are read before the system ones, so a repository moved out of a
+system file comes before all that stay in them.
+.It Cm update-repo , Cm ur
+Fetch the index of every repository that changed.
+A repository whose key is not known yet shows its fingerprint and asks
+whether to trust it.
+.Pp
+Runs
+.Ql xbps-install -S .
+.El
+.Ss History
+See
+.Sx HISTORY .
+.Bl -tag -width Ds
+.It Cm history , Cm hs Op Ar OPERATION
+Without arguments, list the operations recorded for this system, the newest
+last: its number, when, what, and how many packages it installed
+.Pq Ql + ,
+changed the version of
+.Pq Ql ~ ,
+removed
+.Pq Ql -
+and changed the marks of
+.Pq Ql * .
+With the number of an operation, list the packages it changed.
+.Bl -tag -width Ds
+.It Fl l , Fl -last Ar N
+List only the last
+.Ar N
+operations.
+.It Fl s , Fl -snapshot
+Record the present state as an operation of its own.
+.It Fl t , Fl -takeback Ar N
+Go back to the state after operation
+.Ar N .
+.It Fl -unverified
+With
+.Fl -takeback :
+accept cached packages that have no valid signature.
+.El
+.El
+.Ss Maintenance
+.Bl -tag -width Ds
+.It Cm check Op Ar PACKAGE...
+Check the packages named, or all of them: that their files are there with
+the contents the package had, that their dependencies are installed, that
+their alternatives point where they should.
+Say nothing when all is well.
+.Pp
+Runs
+.Ql xbps-pkgdb -a
+or
+.Ql xbps-pkgdb PACKAGE... .
+.It Cm configure-pending , Cm cp
+Run the configuration step of every package that still needs it; with
+.Fl -force ,
+of every installed package.
+.Bl -tag -width Ds
+.It Fl f , Fl -force
+Configure every package again.
+.El
+.Pp
+Runs
+.Ql xbps-reconfigure -a .
+.It Cm delete-cache , Cm dc
+Remove from the cache the packages that no repository has any more.
+With
+.Fl -all ,
+also those that are not installed.
+Packages of versions that were installed are what
+.Ql history --takeback
+goes back with: a cache emptied of them leaves only the versions the
+repositories still have.
+.Bl -tag -width Ds
+.It Fl a , Fl -all
+Also remove packages that are not installed.
+.El
+.Pp
+Runs
+.Ql xbps-remove -O .
+.It Cm help , Cm \&? Op Ar COMMAND
+Without an argument, list the commands.
+With one, describe that command, its options and the xbps tool it runs.
+.El
+.Sh REPOSITORIES
+XBPS has no names for repositories: a repository is a
+.Ql repository=URL
+line in a file of
+.Pa /etc/xbps.d
+or
+.Pa /usr/share/xbps.d ,
+and the order they are used in is the order the files and lines are read in.
+The first repository that has a package gives it.
+.Pp
+The repository commands give them names.
+.Cm add-repo
+writes
+.Pa NN-repository-NAME.conf
+in the configuration directory.
+The name of a repository is taken from the name of its file.
+Every repository command takes the URL in place of the name.
+.Pp
+.Cm disable-repo
+turns the line into a comment that XBPS skips and
+.Cm enable-repo
+turns it back.
+A file under
+.Pa /usr/share/xbps.d
+belongs to a package and is never written to.
+A repository declared there is changed by a file of the same name in the
+configuration directory, which XBPS then reads in its place.
+.Nm
+makes that copy.
+Such a repository can be disabled and moved, not removed.
+.Sh ENVIRONMENT
+.Bl -tag -width Ds
+.It Ev SLXBPS_TOOLS
+Directory to look for the xbps tools in first.
+Without it they are looked for beside the
+.Nm
+binary, then in
+.Ev PATH .
+.El
+.Sh FILES
+.Bl -tag -width Ds
+.It Pa /etc/xbps.d
+Configuration directory, where repositories are written; see
+.Xr xbps.d 5 .
+.It Pa /usr/share/xbps.d
+Configuration files of packages.
+They are never written to.
+.It Pa /var/db/slxbps/history
+The record of operations, under the root directory.
+.It Pa /var/cache/xbps
+Package cache, from where
+.Cm history Fl -takeback
+takes old versions.
+.El
+.Sh EXIT STATUS
+.Bl -tag -width Ds
+.It 0
+Success.
+.It 1
+.Nm
+itself failed.
+.It 64
+The command line is wrong: an unknown command or option, or a missing
+argument.
+.El
+.Pp
+When a tool fails, its status is passed on unchanged, an
+.Xr errno 3
+value as XBPS returns it, for example 2 for no such package and 19 for
+unresolved dependencies.
+.Sh SEE ALSO
+.Xr xbps-install 1 ,
+.Xr xbps-pkgdb 1 ,
+.Xr xbps-query 1 ,
+.Xr xbps-reconfigure 1 ,
+.Xr xbps-remove 1 ,
+.Xr xbps.d 5 ,
+.Xr xbps 7
+.Sh HISTORY
+Each operation done through
+.Nm
+that changes the packages is recorded under
+.Pa <rootdir>/var/db/slxbps/history ,
+one file per operation: its number, date, the command line, the status it
+ended with, and the packages afterwards with their version, state and marks.
+.Fl -no-history
+keeps an operation out of the record.
+.Pp
+A change made otherwise, with
+.Xr xbps-install 1
+say, is noticed at the next operation and recorded as
+.Ql external .
+.Pp
+.Nm Cm history Fl -takeback Ar N
+brings the packages to what they were after operation
+.Ar N :
+packages installed since are removed, packages removed since are installed,
+and the others return to the version they had, with their marks.
+It is a new operation in the record.
+.Pp
+XBPS repositories keep one version of a package.
+The old versions are taken from:
+.Bl -enum
+.It
+a configured repository, when it still has exactly that version;
+.It
+the package cache, where downloaded packages stay until
+.Cm delete-cache
+removes them.
+.El
+.Pp
+A cached package is used only when the signature beside it verifies with the
+key of a configured repository that you have accepted: the check an
+installation makes, made again on the file.
+.Fl -unverified
+accepts cached packages without a valid signature, for packages that came
+from a local repository, which have none.
+.Pp
+If one version cannot be had,
+.Nm
+says which and changes nothing.
+With
+.Fl -dry-run
+it shows the plan and where each version would come from.
+All the versions go into one
+.Xr xbps-install 1
+transaction.
+.Pp
+What is not taken back: configuration files and data.
+Only which packages are installed, at which version, and their marks, are.
+.Sh NOTES
+.Nm
+is not part of XBPS.
+It belongs to slxbps and has an interface of its own; the
+.Pa xbps-*
+tools take no additions.

@@ -58,7 +58,7 @@ install: all
 	install -d $(DESTDIR)$(BINDIR)
 	for t in $(TOOLS) slxbps; do install -m 755 $(BUILD)/$$t $(DESTDIR)$(BINDIR)/ || exit 1; done
 	install -d $(DESTDIR)$(MANDIR)/man1 $(DESTDIR)$(MANDIR)/man5 $(DESTDIR)$(MANDIR)/man7
-	install -m 644 doc/man/*.1 $(DESTDIR)$(MANDIR)/man1
+	install -m 644 doc/man/*.1 doc/slxbps.1 $(DESTDIR)$(MANDIR)/man1
 	install -m 644 doc/man/xbps.d.5 $(DESTDIR)$(MANDIR)/man5
 	install -m 644 doc/man/xbps.7 $(DESTDIR)$(MANDIR)/man7
 	install -d $(DESTDIR)$(DBDIR)/keys
@@ -70,6 +70,8 @@ install: all
 	install -m 644 completions/xbps.zsh $(DESTDIR)$(SHAREDIR)/zsh/site-functions/_xbps
 	install -d $(DESTDIR)$(SHAREDIR)/bash-completion/completions
 	install -m 644 completions/xbps.bash $(DESTDIR)$(SHAREDIR)/bash-completion/completions/xbps
+	install -m 644 completions/slxbps.zsh $(DESTDIR)$(SHAREDIR)/zsh/site-functions/_slxbps
+	install -m 644 completions/slxbps.bash $(DESTDIR)$(SHAREDIR)/bash-completion/completions/slxbps
 	for f in $(BASH_NAMES); do ln -sf xbps $(DESTDIR)$(SHAREDIR)/bash-completion/completions/$$f || exit 1; done
 
 .PHONY: clean

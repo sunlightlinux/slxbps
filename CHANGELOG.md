@@ -24,6 +24,9 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps why PACKAGE`: whether a package was installed on request or
   as a dependency, and the requested packages that need it, each with
   the chain of dependencies.
+- `slxbps(1)`, and completions of the command for bash and zsh,
+  installed by `make install`. A test fails when a command or option
+  of the code is missing from them.
 - `tests/frontend`: the command tried in the Void container over both
   sets of tools.
 

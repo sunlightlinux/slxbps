@@ -209,6 +209,7 @@ tools/stats/      the counts quoted in the documentation
 | Document | Contents |
 |---|---|
 | [doc/roadmap.md](doc/roadmap.md) | The seven phases and where the port is |
+| [doc/slxbps.1](doc/slxbps.1) | slxbps(1), the manual page of the command |
 | [doc/slxbps.md](doc/slxbps.md) | The `slxbps` command: its commands beside eopkg's and the xbps tools, repositories, the history and going back |
 | [doc/divergences.md](doc/divergences.md) | Every place slxbps knowingly differs from the C xbps, and why |
 | [doc/man/](doc/man) | 18 man pages — the tools, xbps.d(5) and xbps(7) |
