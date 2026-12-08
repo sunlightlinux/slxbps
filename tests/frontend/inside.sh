@@ -1858,6 +1858,26 @@ base-minimal-1.0_1
 P-1.0_1
 X
 
+# A new package that replaces one the system needs: XBPS would remove
+# it, and install refuses as remove does.
+mkdir -p ev
+(cd ev && /ref/xbps-create -q -A noarch -n EVIL-1.0_1 -s "evil" --replaces "PG>=0" ../meta-empty)
+/ref/xbps-rindex -a "$d"/ev/EVIL-1.0_1.noarch.xbps >/dev/null 2>&1
+$S -y -R $d/pg install base-minimal >/dev/null 2>&1
+t 1 "$S -y -R $d/pg -R $d/ev install EVIL"
+is <<'X'
+slxbps: these packages are needed for the system to work, and are not removed:
+  PG-1.1_1 (needed by base-minimal)
+Nothing was changed. --ignore-safety removes them all the same.
+X
+t 0 "$S -y -R $d/pg -R $d/ev install --ignore-safety EVIL >/dev/null; $S list-installed | awk '{print \$2}'"
+is <<'X'
+EVIL-1.0_1
+P-1.0_1
+base-minimal-1.0_1
+X
+$S -y autoremove --ignore-safety base-minimal EVIL >/dev/null 2>&1
+
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

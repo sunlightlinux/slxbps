@@ -121,12 +121,15 @@ $ slxbps --json status | jq .upgrades
 As eopkg will not remove what is in `system.base` without
 `--ignore-safety`, `remove`, `autoremove`, `remove-orphans` and
 `history --takeback`/`--undo` refuse to remove what the system needs
-to work, and say which packages and why: the base meta packages
+to work, and say which packages and why, and so do `install` and
+`upgrade` for the packages a new one replaces: the base meta packages
 installed (`base-system`, `base-minimal`, `base-container`,
 `base-chroot`, `base-voidstrap`, `sunlight-base`) with everything they
 depend on, `xbps`, `slinit`, and on the running system the package of
-the kernel that runs. `--ignore-safety` removes them all the same.
-What would go is what a dry run of `xbps-remove` says; a root without
+the kernel that runs. A package needed only as a provider of a virtual
+package (`awk`, by `gawk` or `mawk`) may go while another provides it.
+`--ignore-safety` removes them all the same. What would go is what a
+dry run of `xbps-remove` or `xbps-install` says; a root without
 any of these packages is not asked.
 
 What eopkg has and this command does not, because XBPS has nothing

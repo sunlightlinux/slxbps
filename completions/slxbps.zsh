@@ -168,6 +168,7 @@ _slxbps() {
 			_arguments $global '*:package:_slxbps_installed' ;;
 		install|it)
 			_arguments $global \
+				'--ignore-safety[go on even when a new package replaces one the system needs]' \
 				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' \
 				'(-f --force)'{-f,--force}'[install again what is installed]' \
 				'(-A --automatic)'{-A,--automatic}'[mark the packages as installed automatically]' \
@@ -181,6 +182,7 @@ _slxbps() {
 				'*:package or package file:_files -g "*.xbps"' ;;
 		upgrade|up)
 			_arguments $global \
+				'--ignore-safety[go on even when a new package replaces one the system needs]' \
 				'--no-sync[use the repository indexes as they were last fetched]' \
 				'*'{-x,--exclude}'[leave this installed package at its version]:package:_slxbps_installed' \
 				'*--exclude-from[leave the installed packages that match a line of this file at their version]:file:_files' \

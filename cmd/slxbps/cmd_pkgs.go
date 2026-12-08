@@ -35,6 +35,9 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	if before == nil {
 		before = func([]string) {}
 	}
+	if rv := safeToInstall(e, args); rv != exitOK {
+		return rv
+	}
 	before(args)
 	rv := runChange(e, "xbps-install", args)
 	if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
@@ -75,6 +78,9 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	self := append(selfUpdateArgs(e, args), "xbps")
 	before(self)
 	if rv := e.run("xbps-install", self, nil); rv != 0 {
+		return rv
+	}
+	if rv := safeToInstall(e, args); rv != exitOK {
 		return rv
 	}
 	before(args)
@@ -271,6 +277,7 @@ func init() {
 			{"reproducible", 0, "", "Leave out of the package database what differs from run to run: dates, repositories"},
 			{"repack", 0, "", "Keep a package file of each version that is replaced or removed, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
+			ignoreSafetyInstallFlag,
 		},
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
@@ -392,12 +399,17 @@ func init() {
 				// needs to work, and with --purge what else goes.
 				// A root without any such package (a new one, a
 				// container's) is not asked.
-				var why map[string]string
-				if h, err := e.handle(); err == nil && !e.opts.has("ignore-safety") {
-					why = protected(h)
+				var p protection
+				if !e.opts.has("ignore-safety") {
+					h, err := e.handle()
+					if err != nil {
+						e.errorf("%v", err)
+						return exitFailure
+					}
+					p = protected(e, h)
 				}
 				var gone []string
-				if purge || len(why) > 0 {
+				if purge || len(p.why) > 0 {
 					dry := append([]string{}, more...)
 					if !e.opts.has("dry-run") {
 						dry = append(dry, "-n")
@@ -412,7 +424,7 @@ func init() {
 						return rv
 					}
 				}
-				if rv := refuseProtected(e, why, gone); rv != exitOK {
+				if rv := refuseProtected(e, p, gone); rv != exitOK {
 					return rv
 				}
 				if purge {
@@ -511,6 +523,7 @@ func init() {
 			{"reproducible", 0, "", "Leave out of the package database what differs from run to run: dates, repositories"},
 			{"repack", 0, "", "Keep a package file of each version that is replaced or removed, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
+			ignoreSafetyInstallFlag,
 		},
 		max: -1,
 		run: func(e *env, pkgs []string) int {

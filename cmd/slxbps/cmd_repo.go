@@ -47,6 +47,9 @@ func (e *env) onlyRepository(nameOrURL string) int {
 		switch {
 		case err == nil:
 			url = r.URL
+			if r.Disabled {
+				e.errorf("%s is disabled: its packages are as its index was when last fetched", nameOrURL)
+			}
 		case !errors.Is(err, repoconf.ErrNotFound):
 			e.errorf("%v", err)
 			return exitUsage
@@ -64,6 +67,19 @@ func (e *env) onlyRepository(nameOrURL string) int {
 	if url == "" {
 		e.errorf("no repository %s: \"slxbps list-repo\" lists them", nameOrURL)
 		return int(syscall.ENOENT)
+	}
+	// One named among those given with --repository is the choice of
+	// one of them; another leaves those out, which is said.
+	var left []string
+	named := false
+	for _, u := range e.opts["repository"] {
+		if u != url {
+			left = append(left, u)
+		}
+		named = named || u == url
+	}
+	if len(left) > 0 && !named {
+		e.errorf("only %s is asked; not %s", url, strings.Join(left, ", "))
 	}
 	e.opts["repository"] = []string{url}
 	e.opts["ignore-conf-repos"] = []string{""}

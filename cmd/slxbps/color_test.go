@@ -104,6 +104,20 @@ func TestSearchCutToWidth(t *testing.T) {
 	if n := len("[-] a-1_1 012345..."); n != 19 {
 		t.Errorf("width %d", n)
 	}
+	// Narrower than "..." needs, cut all the same, as snprintf() cuts.
+	onTerminal(t, 4)
+	if out, _, _ = slx(t, f, "search", "zz"); out != "[-]\n[-]\n" {
+		t.Errorf("4 columns: %q", out)
+	}
+	// A pattern that matches the empty text marks only what it finds.
+	onTerminal(t, 0)
+	f = &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{"xbps-query -Rs --regex -- a|": {out: "[-] ba-1_1 x\n"}}}
+	if out, _, _ = slx(t, f, "search", "-e", "a|"); out != "[-] b\033[1;31ma\033[0m-1_1 x\n" {
+		t.Errorf("empty matches: %q, ran %q", out, f.calls)
+	}
 }
 
 // Tables keep their columns: widths counted on the text, the colours
@@ -179,6 +193,11 @@ func TestInfoShort(t *testing.T) {
 	if rv != 2 || out != want || !strings.Contains(stderr, "no package gone, installed or in the repositories") {
 		t.Errorf("status %d, %q\n%q", rv, stderr, out)
 	}
+	// What a tool that fails says is not lost.
+	f = &fake{answers: answers{"xbps-query -p pkgver,short_desc -- broken": {out: "half of it\n", rv: 5}}}
+	if out, _, rv := slx(t, f, "info", "-s", "broken"); rv != 5 || out != "half of it\n" {
+		t.Errorf("failing: status %d, %q", rv, out)
+	}
 	for _, with := range []string{"-f", "-x", "-X", "--json", "-p=pkgver"} {
 		if _, stderr, rv := slx(t, &fake{}, "info", "--short", with, "foo"); rv != exitUsage || !strings.Contains(stderr, "--short is one line a package") {
 			t.Errorf("%s: status %d, %q", with, rv, stderr)
@@ -198,19 +217,21 @@ func TestOnlyRepository(t *testing.T) {
 	for _, c := range []struct {
 		line string
 		want string
+		says string // on stderr, "" for nothing
 	}{
-		{"la one", "xbps-query -r " + r + " --repository=https://example.org/one -i -Rs "},
-		{"la /srv/two", "xbps-query -r " + r + " --repository=/srv/two -i -Rs "},
+		{"la one", "xbps-query -r " + r + " --repository=https://example.org/one -i -Rs ", ""},
+		{"la /srv/two", "xbps-query -r " + r + " --repository=/srv/two -i -Rs ", ""},
 		// A disabled one is asked when it is named.
-		{"la off", "xbps-query -r " + r + " --repository=/srv/off -i -Rs "},
-		{"search --from two foo", "xbps-query -r " + r + " --repository=/srv/two -i -Rs -- foo"},
+		{"la off", "xbps-query -r " + r + " --repository=/srv/off -i -Rs ", "off is disabled: its packages are as its index was when last fetched"},
+		{"search --from two foo", "xbps-query -r " + r + " --repository=/srv/two -i -Rs -- foo", ""},
 		// A --repository given beside is not asked: the one named is.
-		{"-R /srv/x la two", "xbps-query -r " + r + " --repository=/srv/two -i -Rs "},
-		{"-R /srv/x la /srv/x", "xbps-query -r " + r + " --repository=/srv/x -i -Rs "},
+		{"-R /srv/x la two", "xbps-query -r " + r + " --repository=/srv/two -i -Rs ", "only /srv/two is asked; not /srv/x"},
+		{"-R /srv/x la /srv/x", "xbps-query -r " + r + " --repository=/srv/x -i -Rs ", ""},
+		{"-R /srv/x -R /srv/y la /srv/x", "xbps-query -r " + r + " --repository=/srv/x -i -Rs ", ""},
 	} {
 		f := &fake{}
 		_, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...)
-		if rv != 0 || len(f.calls) != 1 || f.calls[0] != c.want {
+		if rv != 0 || len(f.calls) != 1 || f.calls[0] != c.want || (c.says == "") != (stderr == "") || !strings.Contains(stderr, c.says) {
 			t.Errorf("%s: status %d, ran %q, %q\nwant %q", c.line, rv, f.calls, stderr, c.want)
 		}
 	}

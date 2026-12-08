@@ -374,14 +374,15 @@ func TestSelfUpdateOnHold(t *testing.T) {
 	var out, errb bytes.Buffer
 	rv := dispatch(&env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: e},
 		[]string{"-r", r, "-R", "/repo", "-y", "upgrade", "-x", "xbps"})
-	want := []string{p + " -m hold -- xbps", up, p + " -m unhold -- xbps"}
+	// xbps is installed, so what the run removes is asked first.
+	want := []string{p + " -m hold -- xbps", "xbps-install -n" + strings.TrimPrefix(up, "xbps-install"), up, p + " -m unhold -- xbps"}
 	if rv != 16 || !reflect.DeepEqual(f.calls, want) || !strings.Contains(errb.String(), "it is on hold or excluded: nothing was upgraded") {
 		t.Fatalf("status %d, stderr %q\n ran %q\nwant %q", rv, errb.String(), f.calls, want)
 	}
 	// Not on hold, it is updated first and the rest follows.
 	f = &fake{answers: map[string]answer{up: {rv: 16}, strings.TrimSuffix(up, " -S") + " -n xbps": {out: "xbps-0.60_1 update x86_64 /repo 1 2\n"}}}
 	slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade")
-	if len(f.calls) != 4 || !strings.HasSuffix(f.calls[2], " -u xbps") {
+	if len(f.calls) != 6 || !strings.HasSuffix(f.calls[3], " -u xbps") || !strings.HasPrefix(f.calls[4], "xbps-install -n ") {
 		t.Fatalf("ran %q", f.calls)
 	}
 }

@@ -239,7 +239,9 @@ func init() {
 			if e.opts.has("short") {
 				run = func(tool string, args []string, out io.Writer) int {
 					got, rv := e.capture(tool, args)
-					if rv == 0 {
+					if rv != 0 {
+						io.WriteString(e.stdout, got)
+					} else {
 						line, desc, _ := strings.Cut(strings.TrimSuffix(got, "\n"), "\n")
 						if desc != "" {
 							line += " - " + desc

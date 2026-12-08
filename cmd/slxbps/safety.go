@@ -30,41 +30,116 @@ var keptAlone = map[string]string{
 
 var ignoreSafetyFlag = flag{"ignore-safety", 0, "", "Remove even the packages the system needs to work (the base meta packages and what they depend on, xbps, slinit, the running kernel)"}
 
+// ignoreSafetyInstallFlag is ignoreSafetyFlag for install and
+// upgrade, which remove the packages a new one replaces.
+var ignoreSafetyInstallFlag = flag{"ignore-safety", 0, "", "Go on even when a new package replaces one the system needs to work, which is then removed"}
+
+// protection is what the system needs to work, by package name: why
+// each is needed, and, for one needed only as a provider of a virtual
+// package (awk, by gawk or mawk), the other installed packages that
+// provide it, any of which lets it go.
+type protection struct {
+	why    map[string]string
+	others map[string][]string
+}
+
 // protected says, of the installed packages, which ones the system
 // needs to work, each with why: the base meta packages installed
 // (baseMetas) and everything they depend on, the packages of
 // keptAlone, and, when the root directory is the running system, the
-// package of the kernel that runs. Keys are package names.
-func protected(h *xbps.Handle) map[string]string {
-	why := map[string]string{}
+// package of the kernel that runs.
+func protected(e *env, h *xbps.Handle) protection {
+	p := protection{why: map[string]string{}, others: map[string][]string{}}
+	var deps []string // run_depends of the metas and their trees
+	tree := map[string]bool{}
+	depsOf := func(name string) {
+		if d := h.PkgdbGetPkg(name); d != nil {
+			deps = append(deps, d.GetArray("run_depends").Strings()...)
+		}
+	}
 	for _, meta := range baseMetas {
-		d := h.PkgdbGetPkg(meta)
-		if d == nil {
+		if h.PkgdbGetPkg(meta) == nil {
 			continue
 		}
-		if _, ok := why[meta]; !ok {
-			why[meta] = "a base meta package"
+		if _, ok := p.why[meta]; !ok {
+			p.why[meta] = "a base meta package"
 		}
-		deps, _ := h.GetPkgFulldeptree(meta, false)
-		for _, pv := range deps.Strings() {
+		depsOf(meta)
+		full, err := h.GetPkgFulldeptree(meta, false)
+		if err != 0 {
+			e.errorf("the dependencies of %s cannot be followed (%v): only it is kept from removal", meta, err)
+		}
+		for _, pv := range full.Strings() {
 			name, ok := xbps.PkgName(pv)
 			if !ok {
 				continue
 			}
-			if _, ok := why[name]; !ok {
-				why[name] = "needed by " + meta
+			if _, ok := p.why[name]; !ok {
+				p.why[name] = "needed by " + meta
+				tree[name] = true
+				depsOf(name)
 			}
+		}
+	}
+	// A package of the tree that no dependency names, there because it
+	// provides one, may go while another package provides that too.
+	byName := map[string]bool{}
+	for _, dep := range deps {
+		if n, ok := xbps.AnyName(dep); ok {
+			byName[n] = true
+		} else {
+			byName[dep] = true
+		}
+	}
+	for name := range tree {
+		d := h.PkgdbGetPkg(name)
+		if byName[name] || d == nil {
+			continue
+		}
+		var others []string
+		for _, dep := range deps {
+			if !xbps.MatchVirtualPkgInDict(d, dep) {
+				continue
+			}
+			alt := providers(h, dep, name)
+			if len(alt) == 0 {
+				others = nil
+				break
+			}
+			others = append(others, alt...)
+		}
+		if len(others) > 0 {
+			p.others[name] = others
 		}
 	}
 	for name, what := range keptAlone {
 		if h.PkgdbGetPkg(name) != nil {
-			why[name] = what
+			p.why[name] = what
+			delete(p.others, name)
 		}
 	}
 	if name := runningKernel(h); name != "" {
-		why[name] = "the kernel that runs"
+		p.why[name] = "the kernel that runs"
+		delete(p.others, name)
 	}
-	return why
+	return p
+}
+
+// providers are the installed packages but "but" that satisfy dep, by
+// their name and version or by what they provide.
+func providers(h *xbps.Handle, dep, but string) []string {
+	var found []string
+	h.PkgdbForeach(func(d *plist.Dict, name string, _ *bool) int {
+		if name == but {
+			return 0
+		}
+		if n, ok := xbps.AnyName(dep); ok && n == name && xbps.PkgPatternMatch(d.Str("pkgver"), dep) == 1 ||
+			xbps.MatchVirtualPkgInDict(d, dep) {
+			found = append(found, name)
+		}
+		return 0
+	})
+	return found
 }
 
 // runningKernel names the installed package that has the modules of
@@ -90,7 +165,8 @@ func kernelPackage(h *xbps.Handle, release string) string {
 	dir := "/usr/lib/modules/" + release + "/"
 	var found string
 	h.PkgdbForeach(func(_ *plist.Dict, name string, done *bool) int {
-		if !strings.HasPrefix(name, "linux") {
+		// The firmware has no modules, and many files to read.
+		if !strings.HasPrefix(name, "linux") || strings.HasPrefix(name, "linux-firmware") {
 			return 0
 		}
 		filesd := h.PkgdbGetPkgFiles(name)
@@ -122,21 +198,66 @@ func safeToRemove(e *env, h *xbps.Handle, gone []string) int {
 	if e.opts.has("ignore-safety") || len(gone) == 0 {
 		return exitOK
 	}
-	return refuseProtected(e, protected(h), gone)
+	return refuseProtected(e, protected(e, h), gone)
 }
 
-// refuseProtected is safeToRemove with what is protected known: why
-// has, by package name, why the system needs it.
-func refuseProtected(e *env, why map[string]string, gone []string) int {
+// safeToInstall is safeToRemove for a run of xbps-install with args:
+// what a dry run of it says it removes, the packages a new one
+// replaces. It is not asked when nothing is protected, nor for a dry
+// run, which removes nothing.
+func safeToInstall(e *env, args []string) int {
+	if e.opts.has("ignore-safety") || e.opts.has("dry-run") {
+		return exitOK
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	p := protected(e, h)
+	if len(p.why) == 0 {
+		return exitOK
+	}
+	out, _ := e.capture("xbps-install", append([]string{"-n"}, args...))
+	lines, _ := planLines(out)
+	var gone []string
+	for _, f := range lines {
+		if f[1] == "remove" {
+			gone = append(gone, f[0])
+		}
+	}
+	return refuseProtected(e, p, gone)
+}
+
+// refuseProtected is safeToRemove with what is protected known.
+func refuseProtected(e *env, p protection, gone []string) int {
+	going := map[string]bool{}
+	for _, g := range gone {
+		if name, ok := xbps.PkgName(g); ok {
+			going[name] = true
+		}
+		going[g] = true
+	}
 	var refused []string
 	for _, g := range gone {
 		name, ok := xbps.PkgName(g)
 		if !ok {
 			name = g
 		}
-		if reason, ok := why[name]; ok {
-			refused = append(refused, fmt.Sprintf("%s (%s)", g, reason))
+		reason, ok := p.why[name]
+		if !ok {
+			continue
 		}
+		if others := p.others[name]; len(others) > 0 {
+			stays := false
+			for _, o := range others {
+				stays = stays || !going[o]
+			}
+			if stays {
+				continue
+			}
+		}
+		refused = append(refused, fmt.Sprintf("%s (%s)", g, reason))
 	}
 	if len(refused) == 0 {
 		return exitOK

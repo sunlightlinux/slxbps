@@ -483,6 +483,12 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		}
 		install = append(append(install, "--"), plan.Install...)
 		remove := append(e.toolArgs("xbps-remove", "--"), plan.Remove...)
+		// An old version may replace a package, which XBPS then removes.
+		if len(plan.Install) > 0 {
+			if rv := safeToInstall(e, install); rv != exitOK {
+				return rv
+			}
+		}
 
 		// Which goes first depends on the packages. Installing first
 		// is refused when a package to be removed needs one of the

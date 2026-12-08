@@ -145,8 +145,14 @@ func matcher(patterns []string, regex bool) *regexp.Regexp {
 // coloured, the installed mark green and what the patterns found
 // marked.
 func (e *env) foundLine(l string, re *regexp.Regexp) string {
-	if cols := terminalCols(); cols > 4 && len(l) >= cols {
-		l = l[:cols-4] + "..."
+	// snprintf() into a buffer of cols bytes, then "..." over the end
+	// when there is room for it.
+	if cols := terminalCols(); cols > 0 && len(l) >= cols {
+		if cols > 4 {
+			l = l[:cols-4] + "..."
+		} else {
+			l = l[:cols-1]
+		}
 	}
 	if !e.colored(e.stdout) {
 		return l
@@ -159,7 +165,13 @@ func (e *env) foundLine(l string, re *regexp.Regexp) string {
 		}
 	}
 	if re != nil {
-		rest = re.ReplaceAllStringFunc(rest, func(m string) string { return sgrMatch + m + sgrReset })
+		// A pattern that matches nothing ("x*") marks nothing.
+		rest = re.ReplaceAllStringFunc(rest, func(m string) string {
+			if m == "" {
+				return m
+			}
+			return sgrMatch + m + sgrReset
+		})
 	}
 	return mark + rest
 }

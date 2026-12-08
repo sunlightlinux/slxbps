@@ -13,7 +13,10 @@ All notable changes to slxbps are documented here. Format follows
   as eopkg refuses what is in `system.base`: the base meta packages
   (`base-system`, `sunlight-base`, ...) with all they depend on,
   `xbps`, `slinit`, and the package of the kernel that runs. They say
-  which and why; `--ignore-safety` removes them all the same.
+  which and why; `--ignore-safety` removes them all the same. `install`
+  and `upgrade` refuse the same way a new package that replaces one of
+  them. A package needed only as one provider of a virtual package
+  (`awk`) may go while another provides it.
 - Colours on the terminal, as eopkg has them: table headers, the
   actions of a plan, the states of `check`, `list-keys` and
   `list-pending`, the installed mark and the matches of `search`, the

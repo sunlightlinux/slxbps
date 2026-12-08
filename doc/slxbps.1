@@ -288,6 +288,10 @@ does.
 Do not repack, though
 .Pa /etc/slxbps.conf
 says to.
+.It Fl -ignore-safety
+Go on even when a new package replaces one the system needs to work, which
+XBPS then removes; see
+.Sx SAFETY .
 .El
 .Pp
 Runs
@@ -480,6 +484,10 @@ the upgrade goes on.
 Do not repack, though
 .Pa /etc/slxbps.conf
 says to.
+.It Fl -ignore-safety
+Go on even when a new package replaces one the system needs to work, which
+XBPS then removes; see
+.Sx SAFETY .
 .El
 .Pp
 Runs
@@ -1202,7 +1210,12 @@ component,
 and
 .Cm history Fl -takeback Ns / Ns Fl -undo
 refuse to remove what the system needs to work, and say which packages
-and why:
+and why; so do
+.Cm install
+and
+.Cm upgrade ,
+for the packages a new one replaces, which XBPS removes.
+What is needed:
 the base meta packages installed
 .Po
 .Ql base-system ,
@@ -1217,11 +1230,16 @@ and every package they depend on,
 .Ql slinit ,
 and, when the root directory is the running system, the package that has
 the modules of the kernel that runs.
+A package needed only because it provides a virtual package
+.Pq Ql awk , No by Ql gawk No or Ql mawk
+may go while another installed package provides it.
 Nothing is changed then;
 .Fl -ignore-safety
 removes them all the same.
 What would be removed is what a dry run of
 .Ql xbps-remove
+or
+.Ql xbps-install
 says, asked first; a root directory without any of these packages is not
 asked.
 .Sh REPOSITORIES

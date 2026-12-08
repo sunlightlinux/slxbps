@@ -146,3 +146,112 @@ func TestKernelPackage(t *testing.T) {
 		t.Errorf("runningKernel of %s: %q", r, got)
 	}
 }
+
+// A package that a new one replaces is removed by xbps-install: an
+// install or an upgrade that would remove what the system needs is
+// refused as a removal is.
+func TestSafetyOfInstall(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	r := root(t, "base-system-0.114_1 core", "core-1.0_1 +auto", "xbps-0.60.7_1")
+	plan := "xbps-0.60.7_1 remove x86_64 /r 1 0\ncore-1.0_1 remove x86_64 /r 1 0\nevil-1.0_1 install x86_64 /r 1 2\n"
+	dry := "xbps-install -n -r " + r + " -y -- evil"
+	f := &fake{answers: map[string]answer{dry: {out: plan}}}
+	_, stderr, rv := slx(t, f, "-r", r, "-y", "install", "evil")
+	if rv != exitFailure || !reflect.DeepEqual(f.calls, []string{dry}) ||
+		!strings.Contains(stderr, "not removed:\n  core-1.0_1 (needed by base-system)\n  xbps-0.60.7_1 (the package manager)\n") {
+		t.Errorf("install: status %d, ran %q\n%s", rv, f.calls, stderr)
+	}
+	// What removes nothing protected goes on; --ignore-safety asks
+	// nothing; a dry run is a dry run alone.
+	f = &fake{answers: map[string]answer{dry: {out: "evil-1.0_1 install x86_64 /r 1 2\n"}}}
+	if _, _, rv := slx(t, f, "-r", r, "-y", "install", "evil"); rv != 0 || len(f.calls) != 2 || f.calls[1] != "xbps-install -r "+r+" -y -- evil" {
+		t.Errorf("harmless: status %d, ran %q", rv, f.calls)
+	}
+	f = &fake{answers: map[string]answer{dry: {out: plan}}}
+	if _, _, rv := slx(t, f, "-r", r, "-y", "install", "--ignore-safety", "evil"); rv != 0 || len(f.calls) != 1 {
+		t.Errorf("--ignore-safety: status %d, ran %q", rv, f.calls)
+	}
+	f = &fake{answers: map[string]answer{dry: {out: plan}}}
+	if _, _, rv := slx(t, f, "-r", r, "-y", "-n", "install", "evil"); rv != 0 || len(f.calls) != 1 {
+		t.Errorf("-n: status %d, ran %q", rv, f.calls)
+	}
+	up := "xbps-install -n -r " + r + " --repository=/r -y -u"
+	f = &fake{answers: map[string]answer{up: {out: plan}}}
+	if _, stderr, rv := slx(t, f, "-r", r, "-R", "/r", "-y", "--no-history", "upgrade", "--no-sync"); rv != exitFailure || len(f.calls) != 1 || !strings.Contains(stderr, "not removed") {
+		t.Errorf("upgrade: status %d, ran %q\n%s", rv, f.calls, stderr)
+	}
+}
+
+// A package needed only as one provider of a virtual package goes
+// while another provider stays, and not when all of them go.
+func TestSafetyOfProviders(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	r := root(t, "base-system-0.114_1 awk bash", "bash-5.3_1 +auto", "gawk-5.3_1 +auto", "mawk-1.3_1 +auto", "other-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	b, _ := os.ReadFile(db)
+	s := string(b)
+	for _, p := range []string{"gawk-5.3_1", "mawk-1.3_1"} {
+		s = strings.Replace(s, "<key>pkgver</key><string>"+p, "<key>provides</key><array><string>awk-0_1</string></array><key>pkgver</key><string>"+p, 1)
+	}
+	if err := os.WriteFile(db, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		names, refused string
+	}{
+		{"gawk", ""},
+		{"mawk", ""},
+		// The one the tree has is refused: the other is not needed.
+		{"gawk mawk", "awk-"},
+		{"bash", "bash-5.3_1 (needed by base-system)"},
+	} {
+		dry := "xbps-remove -r " + r + " -y -n -- " + c.names
+		var plan string
+		for _, n := range strings.Fields(c.names) {
+			plan += map[string]string{"gawk": "gawk-5.3_1", "mawk": "mawk-1.3_1", "bash": "bash-5.3_1"}[n] + " remove x86_64 /r 1 0\n"
+		}
+		f := &fake{answers: map[string]answer{dry: {out: plan}}}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-y", "remove"}, strings.Fields(c.names)...)...)
+		switch {
+		case c.refused == "" && (rv != 0 || len(f.calls) != 2):
+			t.Errorf("%s: status %d, ran %q\n%s", c.names, rv, f.calls, stderr)
+		case c.refused != "" && (rv != exitFailure || !strings.Contains(stderr, "not removed:\n  ") || !strings.Contains(stderr, c.refused)):
+			t.Errorf("%s: status %d\n%s", c.names, rv, stderr)
+		}
+	}
+
+	// A provider of two virtual packages, of which it alone provides
+	// one, stays.
+	r = root(t, "base-system-0.114_1 vi", "mawk-1.3_1 +auto", "gawk-5.3_1 +auto")
+	db = filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	b, _ = os.ReadFile(db)
+	s = strings.Replace(string(b), "<key>run_depends</key><array><string>vi&gt;=0</string>", "<key>run_depends</key><array><string>vi&gt;=0</string><string>awk&gt;=0</string>", 1)
+	s = strings.Replace(s, "<key>pkgver</key><string>mawk-", "<key>provides</key><array><string>awk-0_1</string><string>vi-0_1</string></array><key>pkgver</key><string>mawk-", 1)
+	s = strings.Replace(s, "<key>pkgver</key><string>gawk-", "<key>provides</key><array><string>awk-0_1</string></array><key>pkgver</key><string>gawk-", 1)
+	os.WriteFile(db, []byte(s), 0o644)
+	f := &fake{answers: map[string]answer{"xbps-remove -r " + r + " -y -n -- mawk": {out: "mawk-1.3_1 remove x86_64 /r 1 0\n"}}}
+	if _, stderr, rv := slx(t, f, "-r", r, "-y", "remove", "mawk"); rv != exitFailure || !strings.Contains(stderr, "mawk-1.3_1 (needed by base-system)") {
+		t.Errorf("sole provider of vi: status %d\n%s", rv, stderr)
+	}
+
+	// A package that a dependency names stays, though it provides
+	// what another package provides too.
+	r = root(t, "base-system-0.114_1 bash sh", "bash-5.3_1 +auto", "dash-0.5_1 +auto")
+	db = filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	b, _ = os.ReadFile(db)
+	s = string(b)
+	for _, p := range []string{"bash-5.3_1", "dash-0.5_1"} {
+		s = strings.Replace(s, "<key>pkgver</key><string>"+p, "<key>provides</key><array><string>sh-0_1</string></array><key>pkgver</key><string>"+p, 1)
+	}
+	os.WriteFile(db, []byte(s), 0o644)
+	f = &fake{answers: map[string]answer{"xbps-remove -r " + r + " -y -n -- bash": {out: "bash-5.3_1 remove x86_64 /r 1 0\n"}}}
+	if _, stderr, rv := slx(t, f, "-r", r, "-y", "remove", "bash"); rv != exitFailure || !strings.Contains(stderr, "bash-5.3_1 (needed by base-system)") {
+		t.Errorf("named and a provider: status %d\n%s", rv, stderr)
+	}
+}
