@@ -26,6 +26,9 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 		e.errorf("%v", err)
 		return exitFailure
 	}
+	if rv := e.writable(c.Confdir); rv != exitOK {
+		return rv
+	}
 	r, err := change(c)
 	if err != nil {
 		e.errorf("%v", err)

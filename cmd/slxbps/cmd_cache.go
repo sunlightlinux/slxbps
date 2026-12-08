@@ -55,6 +55,9 @@ func runDeleteCache(e *env, _ []string) int {
 		return exitFailure
 	}
 	if !e.opts.has("dry-run") {
+		if rv := e.writable(h.Cachedir); rv != exitOK {
+			return rv
+		}
 		// Before the record is read: an installation waited for
 		// here has by then recorded what it kept.
 		defer e.lock(h.Rootdir)()

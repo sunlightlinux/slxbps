@@ -461,6 +461,9 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		e.printf("Nothing was changed.\n")
 		return exitOK
 	}
+	if rv := e.writable(h.Rootdir); rv != exitOK {
+		return rv
+	}
 	if !confirm(e, "Do you want to go back?") {
 		e.printf("Nothing was changed.\n")
 		return exitOK

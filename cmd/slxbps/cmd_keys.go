@@ -203,13 +203,16 @@ func init() {
 				e.errorf("remove-key: %s is not a fingerprint: 16 pairs of hexadecimal digits with colons between, as \"slxbps list-keys\" shows", a[0])
 				return exitUsage
 			}
-			if !e.opts.has("dry-run") {
-				defer e.lockForChange()()
-			}
 			h, err := e.handle()
 			if err != nil {
 				e.errorf("%v", err)
 				return exitFailure
+			}
+			if !e.opts.has("dry-run") {
+				if rv := e.writable(h.Metadir); rv != exitOK {
+					return rv
+				}
+				defer e.lockForChange()()
 			}
 			keys, err := acceptedKeys(h)
 			if err != nil {

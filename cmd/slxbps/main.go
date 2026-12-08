@@ -57,6 +57,8 @@ type env struct {
 	stderr io.Writer
 	// locked says this command holds the lock of the root directory.
 	locked bool
+	// name is the command that runs, for what it says.
+	name string
 	// tempRepos are the repositories made for this run out of package
 	// files: directories that are gone when it ends.
 	tempRepos []string
@@ -250,6 +252,7 @@ func dispatch(e *env, args []string) int {
 		fmt.Fprintf(e.stderr, "Try \"slxbps help %s\".\n", c.name)
 		return exitUsage
 	}
+	e.name = c.name
 	if e.opts.has("dry-run") && !c.dry && !c.reads && c.group != "Queries" {
 		e.errorf("%s: --dry-run is not supported here; nothing was changed", c.name)
 		return exitUsage

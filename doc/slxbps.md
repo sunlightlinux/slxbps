@@ -141,7 +141,9 @@ under it: components (`list-components`, `-c`), delta packages
 A mistyped command is answered with the nearest one, a prefix with the
 commands it begins. A command of eopkg that slxbps has not (`clean`,
 `rebuild-db`, `list-components`, `delta`, `build`, `emerge`, and their
-short names) is answered with why, and with what comes nearest.
+short names) is answered with why, and with what comes nearest. A
+command that changes the system, run by a user who may not write where
+it changes, says so before it asks or does anything.
 
 ## A repository of one's own
 

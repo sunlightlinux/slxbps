@@ -61,6 +61,11 @@ func (e *env) recorded(kind string, op func() int) int {
 	if e.opts.has("dry-run") {
 		return op()
 	}
+	if h, err := e.handle(); err == nil {
+		if rv := e.writable(h.Rootdir); rv != exitOK {
+			return rv
+		}
+	}
 	defer e.lockForChange()()
 	// The settings say how the operation is recorded. A file that
 	// cannot be understood stops it here, before anything changes.

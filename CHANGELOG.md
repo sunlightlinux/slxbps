@@ -22,6 +22,12 @@ All notable changes to slxbps are documented here. Format follows
   `list-components`, `delta`, `build`, `emerge`, or a short name of
   one) is answered with why and what comes nearest, not with "unknown
   command".
+- A command that changes the system, run by a user who may not write
+  where it changes (the root directory, `/etc/xbps.d`, the cache, the
+  keys), says so before it asks or runs anything, and that it is for
+  root: "install changes /, which this user cannot write: run it as
+  root". The tools said "failed to check whether the root directory is
+  writable", and `history --undo` asked its question first.
 - `slxbps remove`, `autoremove`, `remove-orphans` and `history
   --takeback`/`--undo` refuse to remove what the system needs to work,
   as eopkg refuses what is in `system.base`: the base meta packages

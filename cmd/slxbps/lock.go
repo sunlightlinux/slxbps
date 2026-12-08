@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // lockPath is, under the root directory, the file one slxbps holds a
@@ -46,6 +48,37 @@ func (e *env) lock(rootdir string) func() {
 	// would where the file system has no locks.
 	e.locked = true
 	return func() { e.locked = false; f.Close() }
+}
+
+// mayWrite is access(2) for writing. The tests of commands that run
+// on "/" over tools that do nothing, as a user, replace it.
+var mayWrite = func(dir string) error { return unix.Access(dir, unix.W_OK) }
+
+// writable says, before a change to dir, whether this user may make
+// it; when not, it says so and why, and returns the status to end
+// with. The tools would say it too, with "Permission denied" and the
+// path, and slxbps only after its question or halfway through an
+// operation of several runs. A directory that does not exist yet is
+// asked of the nearest one above it that does.
+func (e *env) writable(dir string) int {
+	for {
+		if _, err := os.Lstat(dir); err == nil || dir == "/" || dir == "." {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	switch err := mayWrite(dir); err {
+	case nil:
+		return exitOK
+	case unix.EROFS:
+		e.errorf("%s cannot change %s: it is on a read-only file system", e.name, dir)
+	case unix.EACCES, unix.EPERM:
+		e.errorf("%s changes %s, which this user cannot write: run it as root (\"sudo slxbps ...\")", e.name, dir)
+	default:
+		// Anything else is for the tools to meet and say.
+		return exitOK
+	}
+	return exitFailure
 }
 
 // lockForChange takes the lock of the root directory this command
