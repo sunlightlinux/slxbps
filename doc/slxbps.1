@@ -756,9 +756,13 @@ that is needed.
 With
 .Fl n
 what would be added and dropped is shown, and nothing done.
-The status is 1 when something in the directory is still not as it should
-be: a file that is no package or is not named as the package it holds, or,
-in a signed repository, a package without a signature.
+A file rebuilt under the same version is dropped by its SHA-256 and added
+again.
+The status is 1, with
+.Fl n
+too, when something in the directory is still not as it should be: a file
+that is no package or is not named as the package it holds, or, in a
+signed repository, a package without a signature that stands with its key.
 .Bl -tag -width Ds
 .It Fl -remove-obsolete
 Remove the files of the architecture that the index, as it has become,

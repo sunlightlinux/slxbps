@@ -137,10 +137,17 @@ What it does is what `xbps-rindex` would, by that tool's rules: a
 package is what its properties say, a file is added when it is newer
 than what the index or the stage has (a version that reverts a later
 one counts as the newer), and what the index names without a file is
-dropped first. `--remove-obsolete` then looks at the index as it has
+dropped first, looked up as `xbps-rindex -c` looks it up: in the index
+merged with the stage. A file rebuilt under the same version, whose
+SHA-256 is not the one indexed, is dropped (`-c -C`) and added again.
+When files of one package follow each other (a newer one, then one
+that reverts it), all are given to `xbps-rindex -a` in that order, and
+the one it ends with is shown; a chain that ends at the version
+already indexed is not run. `--remove-obsolete` then looks at the index as it has
 become, names every file of the architecture that it does not name,
 which are the files `xbps-rindex -r` removes (a file that is no
-package among them), and removes them after a question.
+package among them, and an empty directory named as one), and removes
+them after a question.
 
 With `--sign-key` the key is read before anything is changed, the
 repository is signed, and so is every package the index names that
@@ -159,8 +166,9 @@ changes a shared library, until what needs the old one is rebuilt
 there) are said. The status is 1 when something is not as it should
 be: a file that is no package, a file not named as the package it
 holds (`xbps-rindex` would drop it from the index at the next
-cleaning), or a package without a signature in a signed repository,
-which a system fetching from it would refuse.
+cleaning), or, in a signed repository, a package without a signature
+that stands with the repository's key, which a system fetching from
+it would refuse. `-n` ends with that status too.
 
 ## Package files
 

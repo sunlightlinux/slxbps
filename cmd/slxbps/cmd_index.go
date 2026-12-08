@@ -3,7 +3,9 @@ package main
 import (
 	"crypto"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"io"
 	"os"
@@ -32,12 +34,16 @@ import (
 type repoDir struct {
 	index, stage map[string]string // name to pkgver
 	pubkey       []byte            // the key the repository declares, when it is signed
-	add          []string          // files xbps-rindex -a would take, by path
+	add          []string          // files that end up in the index or the stage, by path
+	take         []string          // what is given to -a for that: every file taken on the way, in order
 	gone         []string          // pkgvers named whose file is not there: -c drops them
+	changed      []string          // pkgvers named whose file is not the one indexed: -c -C drops them
 	obsolete     []string          // names of the files -r would remove, were -a and -c run
 	misnamed     []string          // "FILE holds PKGVER": never found again under that name
 	broken       []string          // names of files that are no packages
 	named        []string          // paths of the files the index or the stage names
+	unsigned     []string          // of those, in a signed repository: without a signature
+	stale        []string          // and with one that does not stand with the repository's key
 }
 
 // has says whether the index or the stage names that pkgver.
@@ -70,43 +76,85 @@ func lookAtDir(h *xbps.Handle, dir string) (*repoDir, error) {
 		if key, ok := r.Idxmeta.Get("public-key").(plist.Data); ok {
 			d.pubkey = key
 		}
+		// xbps-rindex -c looks each name up in the index merged with
+		// the stage, the stage winning: when that package's file is
+		// not there, or (-C) is not the file indexed, the name goes
+		// from both.
+		dropped := map[string]bool{}
+		xbps.DictForeach(r.Idx, func(p *plist.Dict, name string, _ *bool) int {
+			file := filepath.Join(dir, p.Str("pkgver")+"."+p.Str("architecture")+".xbps")
+			digest, err := fileDigest(file)
+			switch {
+			case err != nil:
+				dropped[name] = true
+				for _, part := range []*plist.Dict{r.Index, r.Stage} {
+					if q := part.GetDict(name); q != nil {
+						d.gone = append(d.gone, q.Str("pkgver"))
+					}
+				}
+			case !strings.EqualFold(p.Str("filename-sha256"), hex.EncodeToString(digest[:])):
+				dropped[name] = true
+				for _, part := range []*plist.Dict{r.Index, r.Stage} {
+					if q := part.GetDict(name); q != nil {
+						d.changed = append(d.changed, q.Str("pkgver"))
+					}
+				}
+			}
+			return 0
+		})
 		for _, part := range []struct {
 			dict *plist.Dict
 			to   map[string]string
 		}{{r.Index, d.index}, {r.Stage, d.stage}} {
 			xbps.DictForeach(part.dict, func(p *plist.Dict, name string, _ *bool) int {
+				if dropped[name] {
+					return 0
+				}
 				pkgver := p.Str("pkgver")
 				file := filepath.Join(dir, pkgver+"."+p.Str("architecture")+".xbps")
-				if f, err := os.Open(file); err != nil {
-					d.gone = append(d.gone, pkgver)
-					return 0
-				} else {
-					f.Close()
-				}
 				part.to[name] = pkgver
-				d.named = append(d.named, file)
+				if digest, err := fileDigest(file); err == nil {
+					d.named = append(d.named, file)
+					if len(d.pubkey) > 0 {
+						if _, err := os.Stat(file + ".sig2"); err != nil {
+							d.unsigned = append(d.unsigned, file)
+						} else if !signatureStands(file, d.pubkey, digest) {
+							d.stale = append(d.stale, file)
+						}
+					}
+				}
 				known[name] = p
 				return 0
 			})
 		}
 	}
 	sort.Strings(d.gone)
+	sort.Strings(d.changed)
 	sort.Strings(d.named)
+	sort.Strings(d.unsigned)
+	sort.Strings(d.stale)
 
 	// The files, in the order of their names: each is taken when it
 	// is newer than what is known by then, as xbps-rindex -a takes
 	// them one after another.
 	type taken struct{ pkgver, path string }
 	will := map[string]taken{}
+	chain := map[string][]string{}
 	var candidates []string
 	for _, en := range entries {
 		name := en.Name()
-		if strings.HasPrefix(name, ".") || en.IsDir() ||
+		if strings.HasPrefix(name, ".") ||
 			(!strings.HasSuffix(name, "."+h.Arch()+".xbps") && !strings.HasSuffix(name, ".noarch.xbps")) {
 			continue
 		}
+		// A directory of such a name is no package, and -r removes it
+		// as it removes a file, when it is empty.
 		candidates = append(candidates, name)
 		path := filepath.Join(dir, name)
+		if en.IsDir() {
+			d.broken = append(d.broken, name)
+			continue
+		}
 		props, err := xbps.ArchiveFetchPlist(path, "/props.plist")
 		if err != nil {
 			d.broken = append(d.broken, name)
@@ -134,13 +182,25 @@ func lookAtDir(h *xbps.Handle, dir string) (*repoDir, error) {
 				continue
 			}
 		}
+		// Each file taken is given to -a, in this order: the one taken
+		// last for a package is what it ends with, and the others are
+		// what it compares that one with, as here.
 		known[pkgname] = props
 		will[pkgname] = taken{pkgver, path}
+		chain[pkgname] = append(chain[pkgname], path)
 	}
-	for _, t := range will {
+	// A chain that ends where it started (a newer file, then one that
+	// reverts it to what is indexed) changes nothing: it is not run.
+	for name, t := range will {
+		if d.has(name, t.pkgver) {
+			delete(will, name)
+			continue
+		}
 		d.add = append(d.add, t.path)
+		d.take = append(d.take, chain[name]...)
 	}
 	sort.Strings(d.add)
+	sort.Strings(d.take)
 	// What -r would remove after that: by the name of the file, what
 	// neither the index nor the stage would then name.
 	for _, name := range candidates {
@@ -189,7 +249,7 @@ func signKeyProblem(file string) string {
 
 // signatureStands says whether file has beside it a signature of it
 // made with the key given, a repository's own.
-func signatureStands(file string, pubkey []byte) bool {
+func signatureStands(file string, pubkey []byte, digest [sha256.Size]byte) bool {
 	sig, err := os.ReadFile(file + ".sig2")
 	if err != nil {
 		return false
@@ -204,10 +264,6 @@ func signatureStands(file string, pubkey []byte) bool {
 	}
 	key, ok := pub.(*rsa.PublicKey)
 	if !ok {
-		return false
-	}
-	digest, err := fileDigest(file)
-	if err != nil {
 		return false
 	}
 	return rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], sig) == nil
@@ -281,25 +337,34 @@ func init() {
 			for _, p := range before.gone {
 				e.printf("gone:      %s\n", p)
 			}
+			for _, p := range before.changed {
+				e.printf("changed:   %s\n", p)
+			}
 			if e.opts.has("dry-run") {
 				if e.opts.has("remove-obsolete") {
 					for _, f := range before.obsolete {
 						e.printf("obsolete:  %s\n", f)
 					}
 				}
-				indexFaults(e, before, key != "")
+				rv := indexFaults(e, before, key != "")
 				e.printf("Nothing was changed: this was a dry run.\n")
-				return exitOK
+				return rv
 			}
 			// The order is xbps-rindex's own need: what is gone leaves
 			// the index before a file of the same package is added.
-			if len(before.gone) > 0 {
-				if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", "-c", dir), nil); rv != 0 {
+			// A file replaced under the same version is dropped as one
+			// that is gone, by its hash (-C), and added again.
+			if len(before.gone) > 0 || len(before.changed) > 0 {
+				clean := []string{"-c", dir}
+				if len(before.changed) > 0 {
+					clean = []string{"-C", "-c", dir}
+				}
+				if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", clean...), nil); rv != 0 {
 					return rv
 				}
 			}
 			if len(before.add) > 0 {
-				if rv := e.run("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), before.add...), nil); rv != 0 {
+				if rv := e.run("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), before.take...), nil); rv != 0 {
 					return rv
 				}
 			}
@@ -315,7 +380,7 @@ func init() {
 				for _, f := range now.obsolete {
 					e.printf("obsolete:  %s\n", f)
 				}
-				if len(now.add) > 0 || len(now.gone) > 0 {
+				if len(now.add) > 0 || len(now.gone) > 0 || len(now.changed) > 0 {
 					e.errorf("index: the index is not as it was to be after that; nothing is removed")
 				} else if len(now.obsolete) > 0 && confirm(e, "Remove "+plural(len(now.obsolete), "package file")+" the index does not name?") {
 					if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", "-r", dir), nil); rv != 0 {
@@ -342,14 +407,7 @@ func init() {
 				// was replaced since, is made again: xbps-rindex leaves
 				// alone a file that has one, unless forced, and forced
 				// makes none where there is none.
-				var missing, stale []string
-				for _, f := range now.named {
-					if _, err := os.Stat(f + ".sig2"); err != nil {
-						missing = append(missing, f)
-					} else if !signatureStands(f, now.pubkey) {
-						stale = append(stale, f)
-					}
-				}
+				missing, stale := now.unsigned, now.stale
 				for _, part := range []struct {
 					files []string
 					mode  []string
@@ -379,10 +437,10 @@ func init() {
 				}
 			}
 			still := map[string]bool{}
-			for _, p := range after.gone {
+			for _, p := range append(after.changed, after.gone...) {
 				still[p] = true
 			}
-			for _, p := range before.gone {
+			for _, p := range append(before.gone, before.changed...) {
 				if !still[p] {
 					dropped++
 				}
@@ -427,31 +485,23 @@ func indexFaults(e *env, d *repoDir, signing bool) int {
 	if e.opts.has("dry-run") {
 		return rv
 	}
-	if len(d.add) > 0 || len(d.gone) > 0 {
-		e.errorf("index: xbps-rindex left %s to add and %s to drop", plural(len(d.add), "file"), plural(len(d.gone), "package"))
+	if len(d.add) > 0 || len(d.gone) > 0 || len(d.changed) > 0 {
+		e.errorf("index: xbps-rindex left %s to add and %s to drop", plural(len(d.add), "file"), plural(len(d.gone)+len(d.changed), "package"))
 		rv = exitFailure
 	}
-	// Of a signed repository a package without a signature is refused
-	// by whoever fetches it.
-	if len(d.pubkey) > 0 {
-		unsigned := 0
-		for _, f := range d.named {
-			if _, err := os.Stat(f + ".sig2"); err != nil {
-				unsigned++
-			}
+	// Of a signed repository a package without a signature that
+	// stands is refused by whoever fetches it.
+	if n := len(d.unsigned) + len(d.stale); n > 0 {
+		hint := "--sign-key and --signed-by sign them"
+		if signing {
+			hint = "xbps-rindex did not sign them"
 		}
-		if unsigned > 0 {
-			hint := "--sign-key and --signed-by sign them"
-			if signing {
-				hint = "xbps-rindex did not sign them"
-			}
-			have := plural(unsigned, "package") + " have"
-			if unsigned == 1 {
-				have = "1 package has"
-			}
-			e.errorf("index: the repository is signed and %s no signature, and would be refused by a system that fetches from it: %s", have, hint)
-			rv = exitFailure
+		have := plural(n, "package") + " have"
+		if n == 1 {
+			have = "1 package has"
 		}
+		e.errorf("index: the repository is signed and %s no signature that stands with its key, and would be refused by a system that fetches from it: %s", have, hint)
+		rv = exitFailure
 	}
 	return rv
 }

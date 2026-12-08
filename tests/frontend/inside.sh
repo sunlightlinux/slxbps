@@ -1695,7 +1695,7 @@ t 1 "$(ixq ix)"
 is <<'X'
 to add:  L-1_1.noarch.xbps
 DIR/ix: 3 packages in the index of ARCH; 1 package added
-! slxbps: index: the repository is signed and 1 package has no signature, and would be refused by a system that fetches from it: --sign-key and --signed-by sign them
+! slxbps: index: the repository is signed and 1 package has no signature that stands with its key, and would be refused by a system that fetches from it: --sign-key and --signed-by sign them
 X
 t 0 "$(ixq --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix)"
 is <<'X'
@@ -1704,6 +1704,39 @@ X
 t 0 "$(ixq --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix)"
 is <<'X'
 DIR/ix: 3 packages in the index of ARCH; signed by Other <o@example.org>
+X
+# A package rebuilt under the same version is dropped by its hash and
+# added again, then signed again; the index has the new file's hash.
+rm -f ixp/new; echo rebuilt > ixp/new
+(cd ix && rm L-1_1.noarch.xbps* && /ref/xbps-create -q -A noarch -n L-1_1 -s "indexed" ../ixp)
+t 0 "$(ixq --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix); slxbps -r $d/root --ignore-conf-repos -R $d/ix info -p filename-sha256 L | grep -c \$(sha256sum ix/L-1_1.noarch.xbps | cut -c1-64)"
+is <<'X'
+to add:  L-1_1.noarch.xbps
+changed:  L-1_1
+DIR/ix: 3 packages in the index of ARCH; 1 package added; 1 package dropped; signed by Other <o@example.org>, 1 package signature made
+1
+X
+# A directory named as a package file is no package; -r removes it
+# when it is empty, so it is named among the obsolete ones.
+mkdir ix/M-1_1.noarch.xbps
+t 1 "$(ixq -y --remove-obsolete --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix); ls ix | grep -c -x M-1_1.noarch.xbps"
+is <<'X'
+obsolete:  M-1_1.noarch.xbps
+DIR/ix: 3 packages in the index of ARCH; 1 file removed; signed by Other <o@example.org>
+0
+X
+# One run takes a chain as -a does: a newer file, then one that
+# reverts it.
+mk N-1.10_1; t 0 "$(ixq --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix)"
+mk N-1.20_1; mk N-1.9_1 "-r 1.20_1"
+t 0 "$(ixq -y --remove-obsolete --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix); ls ix | grep '^N-'"
+is <<'X'
+to add:  N-1.9_1.noarch.xbps
+obsolete:  N-1.10_1.noarch.xbps
+obsolete:  N-1.20_1.noarch.xbps
+DIR/ix: 4 packages in the index of ARCH; 1 package added; 2 files removed; signed by Other <o@example.org>, 1 package signature made
+N-1.9_1.noarch.xbps
+N-1.9_1.noarch.xbps.sig2
 X
 
 if [ $fails = 0 ]; then

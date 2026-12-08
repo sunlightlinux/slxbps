@@ -3,6 +3,7 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -27,6 +28,23 @@ import (
 func writeRepo(t *testing.T, dir string, pkgvers ...string) {
 	t.Helper()
 	writeRepoMeta(t, dir, []byte("DEADBEEF"), pkgvers...)
+}
+
+// indexDir is writeRepo of these packages with the SHA-256 of their
+// files in dir, as xbps-rindex records it; a package with no file has
+// a sum that is no file's.
+func indexDir(t *testing.T, dir string, pkgvers ...string) {
+	t.Helper()
+	sums := map[string]string{}
+	for _, p := range pkgvers {
+		sums[p] = strings.Repeat("0", 64)
+		if digest, err := fileDigest(filepath.Join(dir, p+".noarch.xbps")); err == nil {
+			sums[p] = hex.EncodeToString(digest[:])
+		}
+	}
+	fixtureSums = sums
+	defer func() { fixtureSums = nil }()
+	writeRepo(t, dir, pkgvers...)
 }
 
 // fixtureStage are the packages writeRepo puts in the stage.
@@ -57,7 +75,14 @@ func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
 		t.Fatal(rv)
 	}
 	index := plist.NewDict()
+	staged := map[string]bool{}
+	for _, p := range fixtureStage {
+		staged[p] = true
+	}
 	for _, p := range pkgvers {
+		if staged[p] {
+			continue
+		}
 		d := plist.NewDict()
 		d.SetString("pkgver", p)
 		d.SetString("architecture", "noarch")
@@ -72,6 +97,9 @@ func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
 		d := plist.NewDict()
 		d.SetString("pkgver", p)
 		d.SetString("architecture", "noarch")
+		if sum := fixtureSums[p]; sum != "" {
+			d.SetString("filename-sha256", sum)
+		}
 		stage.Set(p[:strings.LastIndexByte(p, '-')], d)
 	}
 	var b bytes.Buffer
@@ -304,8 +332,8 @@ func TestIndex(t *testing.T) {
 	t.Setenv("XBPS_ARCH", "x86_64")
 	r := root(t, "a-1.0_1")
 	dir := filepath.Join(t.TempDir(), "repo")
-	writeRepo(t, dir, "a-1.0_1", "gone-1_1", "kept-2_1")
 	pkg := func(d string, pkgvers ...string) {
+		os.MkdirAll(d, 0o755)
 		for _, p := range pkgvers {
 			binpkg(t, filepath.Join(d, p+".noarch.xbps"), p, "noarch")
 		}
@@ -315,6 +343,7 @@ func TestIndex(t *testing.T) {
 	// are files that are no packages, or not of this architecture, or
 	// not named as what they hold.
 	pkg(dir, "a-0.9_1", "a-1.0_1", "a-1.2_1", "a-1.10_1", "kept-2_1", "new-1_1")
+	indexDir(t, dir, "a-1.0_1", "gone-1_1", "kept-2_1")
 	os.WriteFile(filepath.Join(dir, "kept-2_1.noarch.xbps.sig2"), nil, 0o644)
 	os.WriteFile(filepath.Join(dir, "junk-1_1.noarch.xbps"), []byte("junk"), 0o644)
 	os.WriteFile(filepath.Join(dir, "README"), nil, 0o644)
@@ -333,7 +362,7 @@ func TestIndex(t *testing.T) {
 
 	f := &fake{}
 	out, stderr, rv := slx(t, f, "-r", r, "-n", "index", "--remove-obsolete", dir)
-	if rv != 0 || len(f.calls) != 0 || out != want+obsolete+"Nothing was changed: this was a dry run.\n" {
+	if rv != exitFailure || len(f.calls) != 0 || out != want+obsolete+"Nothing was changed: this was a dry run.\n" {
 		t.Fatalf("dry: status %d, ran %q\n%s", rv, f.calls, out)
 	}
 	for _, fault := range faults {
@@ -357,12 +386,53 @@ func TestIndex(t *testing.T) {
 	os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)}), 0o600)
 	f = &fake{}
 	_, stderr, _ = slx(t, f, "-r", r, "-y", "index", "--remove-obsolete", "--sign-key", key, "--signed-by", "Me <m@e>", dir)
-	// (kept has a signature that is none of this key: made again.)
-	if len(f.calls) != 5 || f.calls[2] != "xbps-rindex --privkey "+key+" --signedby Me <m@e> -s "+dir ||
-		f.calls[3] != "xbps-rindex --privkey "+key+" --signedby Me <m@e> -S -- "+dir+"/a-1.0_1.noarch.xbps" ||
-		f.calls[4] != "xbps-rindex --privkey "+key+" --signedby Me <m@e> -f -S -- "+dir+"/kept-2_1.noarch.xbps" ||
+	if len(f.calls) != 3 || f.calls[2] != "xbps-rindex --privkey "+key+" --signedby Me <m@e> -s "+dir ||
 		!strings.Contains(stderr, "nothing is removed") {
 		t.Fatalf("not as it was to be: ran %q, %q", f.calls, stderr)
+	}
+	// Signed with that key: a package without a signature is signed,
+	// one whose signature does not stand with the repository's key
+	// signed again, one whose signature stands left as it is. Without
+	// the key they are said, with status 1.
+	signed := filepath.Join(t.TempDir(), "signed")
+	pkg(signed, "none-1_1", "bad-1_1", "good-1_1")
+	sign := func(name string) []byte {
+		digest, _ := fileDigest(filepath.Join(signed, name+".noarch.xbps"))
+		sig, _ := rsa.SignPKCS1v15(rand.Reader, rsaKey, crypto.SHA256, digest[:])
+		return sig
+	}
+	os.WriteFile(filepath.Join(signed, "good-1_1.noarch.xbps.sig2"), sign("good-1_1"), 0o644)
+	os.WriteFile(filepath.Join(signed, "bad-1_1.noarch.xbps.sig2"), sign("none-1_1"), 0o644)
+	pub, _ := x509.MarshalPKIXPublicKey(&rsaKey.PublicKey)
+	meta := plist.NewDict()
+	meta.Set("public-key", plist.Data(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})))
+	sums := map[string]string{}
+	for _, p := range []string{"none-1_1", "bad-1_1", "good-1_1"} {
+		digest, _ := fileDigest(filepath.Join(signed, p+".noarch.xbps"))
+		sums[p] = hex.EncodeToString(digest[:])
+	}
+	fixtureSums = sums
+	writeRepoMeta(t, signed, plist.Externalize(meta), "none-1_1", "bad-1_1", "good-1_1")
+	fixtureSums = nil
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "index", signed); rv != exitFailure || len(f.calls) != 0 ||
+		!strings.Contains(stderr, "the repository is signed and 2 packages have no signature that stands with its key") {
+		t.Fatalf("signed, no key: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+	f = &fake{}
+	slx(t, f, "-r", r, "index", "--sign-key", key, "--signed-by", "Me <m@e>", signed)
+	if len(f.calls) != 3 || f.calls[1] != "xbps-rindex --privkey "+key+" --signedby Me <m@e> -S -- "+signed+"/none-1_1.noarch.xbps" ||
+		f.calls[2] != "xbps-rindex --privkey "+key+" --signedby Me <m@e> -f -S -- "+signed+"/bad-1_1.noarch.xbps" {
+		t.Fatalf("signed: ran %q", f.calls)
+	}
+	// A file replaced under the same version is dropped by its hash
+	// and added again.
+	binpkgWith(t, filepath.Join(signed, "good-1_1.noarch.xbps"), "good-1_1", "noarch", "<key>short_desc</key><string>rebuilt</string>")
+	f = &fake{}
+	out, _, _ = slx(t, f, "-r", r, "index", signed)
+	if len(f.calls) != 2 || f.calls[0] != "xbps-rindex -C -c "+signed || f.calls[1] != "xbps-rindex -a -- "+signed+"/good-1_1.noarch.xbps" ||
+		!strings.Contains(out, "to add:    good-1_1.noarch.xbps\nchanged:   good-1_1\n") {
+		t.Fatalf("rebuilt: ran %q\n%s", f.calls, out)
 	}
 	// A failing step ends it with its status.
 	f = &fake{answers: map[string]struct {
@@ -375,8 +445,8 @@ func TestIndex(t *testing.T) {
 
 	// Up to date: nothing is run. Obsolete files go after a yes only.
 	up := filepath.Join(t.TempDir(), "up")
-	writeRepo(t, up, "a-1.0_1")
 	pkg(up, "a-1.0_1", "a-0.5_1")
+	indexDir(t, up, "a-1.0_1")
 	f = &fake{}
 	if out, _, rv := slx(t, f, "-r", r, "index", up); rv != 0 || len(f.calls) != 0 || out != up+": 1 package in the index of x86_64\n" {
 		t.Fatalf("up to date: status %d, ran %q\n%s", rv, f.calls, out)
@@ -395,23 +465,46 @@ func TestIndex(t *testing.T) {
 	// one to name, an older one too; and a version that reverts a
 	// later one is the newer of the two, in the index or in a file.
 	odd := filepath.Join(t.TempDir(), "odd")
-	writeRepo(t, odd, "v-1.9_1", "back-2_1", "rev-2.0_1", "fixed-1.0_2")
 	pkg(odd, "v-1.9_1", "v-1.10_1", "back-1_1", "back-0.5_1", "rev-2.0_1", "fixed-1.0_2", "fixed-2.0_1")
 	binpkgWith(t, filepath.Join(odd, "rev-1.0_2.noarch.xbps"), "rev-1.0_2", "noarch", "<key>reverts</key><array><string>2.0_1</string></array>")
+	pkg(odd, "chain-1.10_1", "chain-1.20_1")
+	binpkgWith(t, filepath.Join(odd, "chain-1.9_1.noarch.xbps"), "chain-1.9_1", "noarch", "<key>reverts</key><array><string>1.20_1</string></array>")
+	indexDir(t, odd, "v-1.9_1", "back-2_1", "rev-2.0_1", "fixed-1.0_2", "chain-1.10_1")
 	out, _, rv = slx(t, &fake{}, "-r", r, "-n", "index", "--remove-obsolete", odd)
-	if rv != 0 || out != "to add:    back-1_1.noarch.xbps\nto add:    fixed-2.0_1.noarch.xbps\nto add:    rev-1.0_2.noarch.xbps\nto add:    v-1.10_1.noarch.xbps\ngone:      back-2_1\n"+
-		"obsolete:  back-0.5_1.noarch.xbps\nobsolete:  fixed-1.0_2.noarch.xbps\nobsolete:  rev-2.0_1.noarch.xbps\nobsolete:  v-1.9_1.noarch.xbps\nNothing was changed: this was a dry run.\n" {
+	// What is shown is where each package ends: 1.20 after 1.10, then
+	// 1.9, which reverts 1.20. Every file taken on the way is given to
+	// -a, which compares each with the one before as it goes.
+	if rv != 0 || out != "to add:    back-1_1.noarch.xbps\nto add:    chain-1.9_1.noarch.xbps\n"+
+		"to add:    fixed-2.0_1.noarch.xbps\nto add:    rev-1.0_2.noarch.xbps\nto add:    v-1.10_1.noarch.xbps\ngone:      back-2_1\n"+
+		"obsolete:  back-0.5_1.noarch.xbps\nobsolete:  chain-1.10_1.noarch.xbps\nobsolete:  chain-1.20_1.noarch.xbps\nobsolete:  fixed-1.0_2.noarch.xbps\n"+
+		"obsolete:  rev-2.0_1.noarch.xbps\nobsolete:  v-1.9_1.noarch.xbps\nNothing was changed: this was a dry run.\n" {
 		t.Errorf("versions: status %d\n%s", rv, out)
+	}
+
+	f = &fake{}
+	slx(t, f, "-r", r, "index", odd)
+	if len(f.calls) != 2 || f.calls[1] != "xbps-rindex -a -- "+odd+"/back-0.5_1.noarch.xbps "+odd+"/back-1_1.noarch.xbps "+
+		odd+"/chain-1.20_1.noarch.xbps "+odd+"/chain-1.9_1.noarch.xbps "+odd+"/fixed-2.0_1.noarch.xbps "+odd+"/rev-1.0_2.noarch.xbps "+odd+"/v-1.10_1.noarch.xbps" {
+		t.Errorf("the chains: ran %q", f.calls)
+	}
+	// A chain that ends where it began is not run.
+	loop := filepath.Join(t.TempDir(), "loop")
+	pkg(loop, "n-1.10_1")
+	binpkgWith(t, filepath.Join(loop, "n-1.9_1.noarch.xbps"), "n-1.9_1", "noarch", "<key>reverts</key><array><string>1.10_1</string></array>")
+	indexDir(t, loop, "n-1.9_1")
+	f = &fake{}
+	if out, _, rv := slx(t, f, "-r", r, "index", loop); rv != 0 || len(f.calls) != 0 || strings.Contains(out, "to add") {
+		t.Errorf("a loop: status %d, ran %q\n%s", rv, f.calls, out)
 	}
 
 	// A package in the stage is known as one in the index is: its
 	// file is not to add, the older one the index names is not
 	// obsolete, and it is said to wait there.
 	staged := filepath.Join(t.TempDir(), "staged")
-	fixtureStage = []string{"lib-2.0_1"}
-	writeRepo(t, staged, "lib-1.0_1")
-	fixtureStage = nil
 	pkg(staged, "lib-1.0_1", "lib-2.0_1", "lib-0.5_1")
+	fixtureStage = []string{"lib-2.0_1"}
+	indexDir(t, staged, "lib-1.0_1", "lib-2.0_1")
+	fixtureStage = nil
 	f = &fake{}
 	out, stderr, rv = slx(t, f, "-r", r, "-n", "index", "--remove-obsolete", staged)
 	if rv != 0 || out != "obsolete:  lib-0.5_1.noarch.xbps\nNothing was changed: this was a dry run.\n" {
@@ -420,6 +513,19 @@ func TestIndex(t *testing.T) {
 	if out, _, rv := slx(t, f, "-r", r, "index", staged); rv != 0 || len(f.calls) != 0 ||
 		!strings.HasPrefix(out, staged+": 1 package in the index of x86_64\n1 package in the stage, not in the index yet: ") {
 		t.Errorf("staged: status %d, ran %q\n%s", rv, f.calls, out)
+	}
+
+	// -c looks a name up in the index merged with the stage: when the
+	// staged file is gone, the name goes from both, the file the
+	// index names though it is there, and it is added again.
+	// A directory named as a package file is said, and is obsolete:
+	// -r removes it when it is empty.
+	os.Remove(filepath.Join(staged, "lib-2.0_1.noarch.xbps"))
+	os.Mkdir(filepath.Join(staged, "x-1_1.noarch.xbps"), 0o755)
+	if out, stderr, rv := slx(t, &fake{}, "-r", r, "-n", "index", "--remove-obsolete", staged); rv != exitFailure ||
+		out != "to add:    lib-1.0_1.noarch.xbps\ngone:      lib-1.0_1\ngone:      lib-2.0_1\nobsolete:  lib-0.5_1.noarch.xbps\nobsolete:  x-1_1.noarch.xbps\nNothing was changed: this was a dry run.\n" ||
+		!strings.Contains(stderr, "x-1_1.noarch.xbps is not a package") {
+		t.Errorf("staged file gone: status %d\n%s%s", rv, out, stderr)
 	}
 
 	// Usage, and what is not there; a key that is none is said before
