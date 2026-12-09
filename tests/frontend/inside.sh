@@ -1589,6 +1589,11 @@ Q  2.0_1  -  WHEN  DIR/n3
 2 packages: 1 new, 1 with a new version
 1
 X
+t 0 "$N list-newest --since \"$(date +%Y-%m-%d)\" | tail -1; $N list-newest --since 2099-01-01 | cut -c1-40"
+is <<'X'
+2 packages: 1 new, 1 with a new version
+Nothing new was noticed since 2099-01-01
+X
 # config: what the tools work with, as this command reads it.
 mkdir -p $d/croot/etc/xbps.d && printf 'repository=%s\nignorepkg=nothere\nkeepconf=true\n' "$d/r3" >$d/croot/etc/xbps.d/a.conf
 t 0 "slxbps -r $d/croot config | grep -v '^Architecture'"

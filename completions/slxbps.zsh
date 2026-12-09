@@ -240,7 +240,8 @@ _slxbps() {
 				'(-i --install-info)'{-i,--install-info}'[version, why installed, hold and lock, date, repository]' ;;
 		list-newest|ln)
 			_arguments $global \
-				'(-l --last)'{-l,--last}'[what was noticed the last N times]:count:' \
+				'(-l --last --since)'{-l,--last}'[what was noticed the last N times]:count:' \
+				'(-l --last)--since[what was noticed from this day on]:date (YYYY-MM-DD):' \
 				'--new[only the packages that were not there]' ;;
 		list-upgrades|lu)
 			_arguments $global \

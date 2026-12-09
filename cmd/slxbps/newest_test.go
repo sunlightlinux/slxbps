@@ -213,6 +213,28 @@ func TestListNewest(t *testing.T) {
 	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "-R", repo, "status")); strings.Contains(got, "news_error") {
 		t.Errorf("status --json, news readable: %s", got)
 	}
+	// --since: every time from then on, or none.
+	hourAgo := time.Now().Add(-90 * time.Minute).Format("2006-01-02 15:04")
+	if out, _, _ := run("list-newest", "--since", hourAgo); !strings.Contains(out, "3 packages: 1 new, 2 with a new version") {
+		t.Errorf("--since an hour and a half ago:\n%s", out)
+	}
+	if out, _, _ := run("list-newest", "--since", time.Now().Add(-30*time.Minute).Format("2006-01-02 15:04")); !strings.Contains(out, "1 package: 0 new, 1 with a new version") {
+		t.Errorf("--since half an hour ago:\n%s", out)
+	}
+	if out, _, _ := run("list-newest", "--since", time.Now().AddDate(0, 0, 1).Format("2006-01-02")); !strings.HasPrefix(out, "Nothing new was noticed since ") || !strings.Contains(out, "; the last time was 20") {
+		t.Errorf("--since tomorrow: %q", out)
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "-R", repo, "list-newest", "--since", time.Now().AddDate(0, 0, 1).Format("2006-01-02"))); got != "[]" {
+		t.Errorf("--since tomorrow, json: %s", got)
+	}
+	for _, bad := range [][]string{{"--since", "yesterday"}, {"--since", "2026-13-01"}} {
+		if _, stderr, rv := run(append([]string{"list-newest"}, bad...)...); rv != exitUsage || !strings.Contains(stderr, "not a day") {
+			t.Errorf("%q: status %d, %q", bad, rv, stderr)
+		}
+	}
+	if _, stderr, rv := run("list-newest", "-l", "2", "--since", "2026-01-01"); rv != exitUsage || !strings.Contains(stderr, "--last or --since") {
+		t.Errorf("both: status %d, %q", rv, stderr)
+	}
 	for _, bad := range []string{"0", "x", "-1"} {
 		if _, stderr, rv := run("list-newest", "--last="+bad); rv != exitUsage || !strings.Contains(stderr, "not a number of times") {
 			t.Errorf("--last %s: status %d, %q", bad, rv, stderr)

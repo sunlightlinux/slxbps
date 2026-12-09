@@ -17,6 +17,9 @@ All notable changes to slxbps are documented here. Format follows
   and `[*]` marks the installed ones; `--installed` asks the package
   database, `--json` gives `{name, kind, pkgver, installed,
   repository}`. A name nothing provides is said, with status 2.
+- `list-newest --since DATE`, as eopkg's: what was noticed from that
+  day on (`2026-12-01`, or `2026-12-01 18:00`, local time), in place of
+  the last N times of `--last`.
 
 ## [1.51.2] - 2026-12-09
 

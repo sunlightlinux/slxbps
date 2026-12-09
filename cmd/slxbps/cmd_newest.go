@@ -108,10 +108,13 @@ func init() {
 			"that was noticed.\n" +
 			"\n" +
 			"Without options, what was noticed the last time there was something;\n" +
-			"--last N goes back N such times. A repository seen for the first time\n" +
-			"has nothing new: what it has is where the list starts.",
+			"--last N goes back N such times, and --since DATE to every time from\n" +
+			"that day on (\"2026-12-01\", or \"2026-12-01 18:00\", local time). A\n" +
+			"repository seen for the first time has nothing new: what it has is\n" +
+			"where the list starts.",
 		flags: []flag{
 			{"last", 'l', "N", "What was noticed the last N times, not the last one only"},
+			{"since", 0, "DATE", "What was noticed from this day (YYYY-MM-DD [HH:MM], local time) on"},
 			{"new", 0, "", "Only the packages that were not there, not the new versions"},
 		},
 		json: true, reads: true,
@@ -131,6 +134,19 @@ func init() {
 					return exitUsage
 				}
 				last = n
+			}
+			var since time.Time
+			if e.opts.has("since") {
+				if e.opts.has("last") {
+					e.errorf("list-newest: --last or --since, not both")
+					return exitUsage
+				}
+				t, err := parseDay(e.opts.last("since", ""))
+				if err != nil {
+					e.errorf("list-newest: --since %s: not a day, as 2026-12-01 or 2026-12-01 18:00", e.opts.last("since", ""))
+					return exitUsage
+				}
+				since = t
 			}
 			h, err := e.handle()
 			if err != nil {
@@ -157,7 +173,10 @@ func init() {
 			var times []time.Time
 			for i := len(news) - 1; i >= 0; i-- {
 				if len(times) == 0 || !times[len(times)-1].Equal(news[i].Time) {
-					if len(times) == last {
+					if !since.IsZero() && news[i].Time.Before(since) {
+						break
+					}
+					if since.IsZero() && len(times) == last {
 						break
 					}
 					times = append(times, news[i].Time)
@@ -187,6 +206,10 @@ func init() {
 				e.printf("Nothing new was noticed in the repositories yet: what they have is compared each time their indexes are fetched (\"slxbps update-repo\").\n")
 				return exitOK
 			}
+			if len(times) == 0 {
+				e.printf("Nothing new was noticed since %s; the last time was %s.\n", since.Format("2006-01-02 15:04"), news[len(news)-1].Time.Local().Format("2006-01-02 15:04"))
+				return exitOK
+			}
 			if len(list) == 0 {
 				e.printf("No new package among what was noticed; without --new, the new versions.\n")
 				return exitOK
@@ -205,4 +228,14 @@ func init() {
 			return exitOK
 		},
 	})
+}
+
+// parseDay reads a day as the user writes it, in local time:
+// "2026-12-01", or with the time of day "2026-12-01 18:00".
+func parseDay(s string) (time.Time, error) {
+	t, err := time.ParseInLocation("2006-01-02", s, time.Local)
+	if err != nil {
+		t, err = time.ParseInLocation("2006-01-02 15:04", s, time.Local)
+	}
+	return t, err
 }
