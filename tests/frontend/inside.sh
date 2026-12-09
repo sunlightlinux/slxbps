@@ -2138,6 +2138,18 @@ cf.conf.new-2_1
 
 Nothing was changed: "slxbps merge-conf --keep" or "--use-new", with the files named or not, does it; on a terminal each is asked.
 X
+# The bash completion offers the files waiting, from --json.
+cat >"$d/comp.sh" <<'COMP'
+. /completions/slxbps.bash
+slxbps() { command slxbps -r "$ROOT" --ignore-conf-repos "$@"; }
+COMP_WORDS=(slxbps merge-conf ""); COMP_CWORD=2
+_slxbps
+printf '%s\n' "${COMPREPLY[@]}"
+COMP
+t 0 "ROOT=$d/root bash $d/comp.sh"
+is <<'X'
+/etc/cf.conf
+X
 t 0 "$M merge-conf --use-new; cat $d/root/etc/cf.conf $d/root/etc/cf.conf.old; ls $d/root/etc"
 is <<'X'
 /etc/cf.conf: the new version is in place; yours is /etc/cf.conf.old.

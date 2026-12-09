@@ -75,6 +75,8 @@ All notable changes to slxbps are documented here. Format follows
   both; `--keep` / `--use-new` for all without asking, `-n` to see
   what they would do; with several new versions the newest is merged.
   As pacdiff or etc-update. `status` points to it for "To merge".
+  The bash and zsh completions offer the files that have a new
+  version waiting.
   Only `.new-VERSION_REVISION` is taken, not a copy such as
   `.new-1.0_1.bak`; a file named twice is merged once; yours is kept
   as `FILE.old`, or `FILE.old.1` and on when that is taken, never

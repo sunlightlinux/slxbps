@@ -19,6 +19,12 @@ _slxbps_repos() {
 		'NR > 1 && $2 != "" && (want == "" || $3 == want) { print $2 }'
 }
 
+# The configuration files with a new version waiting, from
+# "slxbps --json merge-conf": its "file" lines.
+_slxbps_pending_conf() {
+	slxbps --json merge-conf 2>/dev/null | sed -n 's/^    "file": "\(.*\)",$/\1/p'
+}
+
 # Fingerprints of the accepted keys, from "slxbps list-keys".
 _slxbps_keys() {
 	slxbps list-keys 2>/dev/null | awk 'NR > 1 && $1 ~ /^[0-9a-f][0-9a-f]:/ && NF >= 5 { print $1 }'
@@ -167,6 +173,8 @@ _slxbps() {
 		else
 			_filedir -d
 		fi ;;
+	merge-conf|mc)
+		COMPREPLY=($(compgen -W '$(_slxbps_pending_conf)' -- "$cur")) ;;
 	remove-key|rk)
 		COMPREPLY=($(compgen -W '$(_slxbps_keys)' -- "$cur")) ;;
 	remove-repo|rr|repo-priority|rp)

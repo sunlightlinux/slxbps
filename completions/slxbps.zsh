@@ -16,6 +16,14 @@ _slxbps_available() {
 	_wanted packages expl 'package' compadd -a pkgs
 }
 
+# The configuration files with a new version waiting, from
+# "slxbps --json merge-conf": its "file" lines.
+_slxbps_pending_conf() {
+	local -a files
+	files=(${(f)"$(slxbps --json merge-conf 2>/dev/null | sed -n 's/^    "file": "\(.*\)",$/\1/p')"})
+	_wanted files expl 'configuration file with a new version' compadd -a files
+}
+
 # Repository names from "slxbps list-repo": the second column; the
 # third is the state, enabled or disabled. $1 picks one state.
 _slxbps_repos() {
@@ -309,7 +317,7 @@ _slxbps() {
 			_arguments $global \
 				'(-k --keep -u --use-new)'{-k,--keep}'[keep your files, remove their new versions]' \
 				'(-k --keep -u --use-new)'{-u,--use-new}'[use the new versions, keeping yours as .old]' \
-				'*:configuration file:_files' ;;
+				'*:configuration file:_slxbps_pending_conf' ;;
 		configure-pending|cp)
 			_arguments $global \
 				'(-f --force)'{-f,--force}'[configure every package again]' \
