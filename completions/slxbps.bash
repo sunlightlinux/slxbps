@@ -4,6 +4,11 @@ _slxbps_installed() {
 	xbps-query -l 2>/dev/null | sed 's/^.. \([^ ]*\)-.* .*/\1/'
 }
 
+# The numbers of the operations "slxbps history" lists.
+_slxbps_operations() {
+	slxbps history 2>/dev/null | awk 'NR > 1 && $1 ~ /^[0-9]+$/ { print $1 }'
+}
+
 # Names of the packages of the repositories that begin with $1, as
 # upstream's completion has them; asked only once something is typed,
 # the repositories having thousands.
@@ -79,7 +84,13 @@ _slxbps() {
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
 		fi
 		return ;;
-	-R|--repository|--priority|--property|-l|--last|-t|--takeback|-k|--keep|--since|-g|--group)
+	-t|--takeback|--since)
+		# -t is --tree of depends and rdepends, which takes nothing.
+		if [[ $cmd == history || $cmd == hs ]]; then
+			COMPREPLY=($(compgen -W '$(_slxbps_operations)' -- "$cur"))
+			return
+		fi ;;
+	-R|--repository|--priority|--property|-l|--last|-k|--keep|-g|--group)
 		return ;;
 	--from)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur"))
@@ -146,6 +157,13 @@ _slxbps() {
 		return
 	fi
 
+	# The operands before the word completed. The commands that count
+	# them take no option with a value of its own.
+	local nargs=0 a
+	for a in "${COMP_WORDS[@]:i+1:COMP_CWORD-i-1}"; do
+		[[ $a == -* ]] || ((nargs++))
+	done
+
 	case $cmd in
 	install|it)
 		# A package file, when what is typed looks like a path.
@@ -156,8 +174,10 @@ _slxbps() {
 		fi ;;
 	fetch|fc)
 		COMPREPLY=($(compgen -W '$(_slxbps_available "$cur")' -- "$cur")) ;;
+	history|hs)
+		COMPREPLY=($(compgen -W '$(_slxbps_operations)' -- "$cur")) ;;
 	versions|vs)
-		[[ $COMP_CWORD -le $((i + 1)) ]] &&
+		(( nargs == 0 )) &&
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	downgrade)
 		# The package, then one of its versions.
@@ -173,13 +193,13 @@ _slxbps() {
 	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why|repack)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	depends|deps|rdepends|rdeps|files|fl|repolock|repounlock)
-		[[ $COMP_CWORD -le $((i + 1)) ]] &&
+		(( nargs == 0 )) &&
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	show-file|cat)
-		[[ $COMP_CWORD -le $((i + 1)) ]] &&
+		(( nargs == 0 )) &&
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	mark)
-		if [[ $COMP_CWORD -le $((i + 1)) ]]; then
+		if (( nargs == 0 )); then
 			COMPREPLY=($(compgen -W 'auto manual' -- "$cur"))
 		else
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
@@ -203,7 +223,7 @@ _slxbps() {
 	remove-repo|rr|repo-priority|rp)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
 	list-available|la)
-		[[ $COMP_CWORD -le $((i + 1)) ]] &&
+		(( nargs == 0 )) &&
 			COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
 	enable-repo|er)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos disabled)' -- "$cur")) ;;

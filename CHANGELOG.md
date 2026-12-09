@@ -45,6 +45,9 @@ All notable changes to slxbps are documented here. Format follows
 - `search-file --quiet` (`-q`): the names of the packages only, once
   each, as eopkg's; `search-file --json`: `{pattern, package, pkgver,
   path, type, target}` a line of `xbps-query -o`.
+- Completions of `history -t`, `--since` and `history N` offer the
+  numbers of the operations recorded; zsh with the kind and the date of
+  each.
 
 ### Changed
 
@@ -53,6 +56,14 @@ All notable changes to slxbps are documented here. Format follows
 - `search-file`: a path that no package has is said ("no installed
   package has /x", as eopkg does), and the status is then 2 (ENOENT)
   where it was 0. The other paths are looked for all the same.
+
+### Fixed
+
+- bash completion: `depends -t`, `rdepends -t` (`--tree`, which takes
+  nothing) completed no package after them, as if `-t` took a value as
+  history's does; and the commands with one operand counted options as
+  operands (`depends --full <TAB>` offered nothing). They count the
+  operands now.
 
 ## [1.52.0] - 2026-12-09
 

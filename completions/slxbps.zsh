@@ -7,6 +7,13 @@ _slxbps_installed() {
 	_wanted packages expl 'installed package' compadd -a pkgs
 }
 
+# The operations "slxbps history" lists, each with its kind and date.
+_slxbps_operations() {
+	local -a ops
+	ops=(${(f)"$(slxbps history 2>/dev/null | awk 'NR > 1 && $1 ~ /^[0-9]+$/ { print $1 ":" $4 ", " $2 " " $3 }')"})
+	_describe -V operation ops
+}
+
 # The versions "slxbps versions" lists of the package on the line.
 _slxbps_versions() {
 	local -a vs
@@ -332,15 +339,15 @@ _slxbps() {
 				'(-l --last)'{-l,--last}'[list only the last N operations, or changes with --package]:count:' \
 				'*'{-p,--package}'[list the operations that changed this package]:package:_slxbps_installed' \
 				'(-s --snapshot)'{-s,--snapshot}'[record the present state as an operation]' \
-				'(-t --takeback)'{-t,--takeback}'[go back to the state after an operation]:operation:' \
+				'(-t --takeback)'{-t,--takeback}'[go back to the state after an operation]:operation:_slxbps_operations' \
 				'(-u --undo)'{-u,--undo}'[go back to the state before the last change]' \
 				'(-k --keep)'{-k,--keep}'[remove all but the newest operations from the record]:number:' \
-				'--since[show what changed between the state after an operation and now]:operation:' \
+				'--since[show what changed between the state after an operation and now]:operation:_slxbps_operations' \
 				'--unverified[with --takeback or --undo, accept cached packages that have no valid signature]' \
 				'--repack[with --takeback or --undo, keep a package file of each version that goes]' \
 				'--no-repack[do not repack, though the settings say to]' \
 				'--ignore-safety[with --takeback or --undo, remove even what the system needs to work]' \
-				'1:operation:' ;;
+				'1:operation:_slxbps_operations' ;;
 		update-repo|ur)
 			_arguments $global \
 				'(-f --force)'{-f,--force}'[fetch every index again, changed or not]' ;;
