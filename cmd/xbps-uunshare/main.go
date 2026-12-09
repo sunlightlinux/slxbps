@@ -268,7 +268,7 @@ func parent(uid, gid int) {
 	signal.Notify(fwd, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGUSR1,
 		syscall.SIGUSR2, syscall.SIGALRM)
 
-	pid, err := syscall.ForkExec("/proc/self/exe", os.Args, &syscall.ProcAttr{
+	attr := &syscall.ProcAttr{
 		Env:   cproc.MarkEnv(childEnv, fmt.Sprintf("%d:%d", uid, gid)),
 		Files: []uintptr{0, 1, 2},
 		Sys: &syscall.SysProcAttr{
@@ -276,7 +276,20 @@ func parent(uid, gid int) {
 				syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS,
 			AmbientCaps: caps,
 		},
-	})
+	}
+	pid, err := syscall.ForkExec("/proc/self/exe", os.Args, attr)
+	// A security module may let the user namespace be made and give
+	// nothing in it a capability (Ubuntu's AppArmor, with
+	// kernel.apparmor_restrict_unprivileged_userns=1): keeping them
+	// across the re-exec is then refused, where upstream's unshare()
+	// succeeds and its first write, of the uid_map, fails. Without
+	// them the child gets as far as that write, and fails as upstream
+	// does. A namespace that cannot be made at all is refused again,
+	// with the same errno.
+	if errno := cproc.Errno(err); len(caps) > 0 && (errno == syscall.EPERM || errno == syscall.EACCES) {
+		attr.Sys.AmbientCaps = nil
+		pid, err = syscall.ForkExec("/proc/self/exe", os.Args, attr)
+	}
 	if err != nil {
 		errval = 99
 		die(cproc.Errno(err), "failed to unshare from the current namespace")
