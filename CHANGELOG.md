@@ -6,6 +6,10 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.51.2] - 2026-12-09
+
+slxbps, where it replaces xbps, is kept from removal as xbps is.
+
 ### Fixed
 
 - `slxbps` itself was not kept from removal where it replaces xbps: the
