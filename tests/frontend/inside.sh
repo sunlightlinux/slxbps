@@ -2021,10 +2021,11 @@ d=$(mktemp -d); cd "$d"; mkdir -p p1 p2 empty
 /ref/xbps-rindex -a "$d"/p1/*.xbps >/dev/null 2>&1; /ref/xbps-rindex -a "$d"/p2/*.xbps >/dev/null 2>&1
 P="slxbps -r $d/root --ignore-conf-repos -R $d/p1 -R $d/p2"
 $P -y install myawk >/dev/null 2>&1
-t 2 "$P provides /usr/bin/tool libfoo.so.1 awk tool-x ool >pv.out 2>&1; rv=\$?; sed 's,$d,DIR,' pv.out; (exit \$rv)"
+t 2 "$P provides /usr/bin/tool libfoo.so.1 awk tool-x ool TOOL >pv.out 2>&1; rv=\$?; sed 's,$d,DIR,' pv.out; (exit \$rv)"
 is <<'X'
 slxbps: nothing in the repositories provides tool-x; "slxbps search-file -a" looks for a file of any name
 slxbps: nothing in the repositories provides ool; "slxbps search-file -a" looks for a file of any name
+slxbps: nothing in the repositories provides TOOL; "slxbps search-file -a" looks for a file of any name
 PACKAGE           PROVIDES             REPOSITORY
 [-] tool-1.0_1    command tool         DIR/p1
 [-] libfoo-1.0_1  library libfoo.so.1  DIR/p1
@@ -2047,8 +2048,9 @@ t 127 "bash -c '. ./hook.sh; tool'"
 is <<'X'
 tool: command not found; "slxbps install tool" installs it
 X
-t 127 "bash -c '. ./hook.sh; nosuchcmd'"
+t 127 "bash -c '. ./hook.sh; TOOL; nosuchcmd'"
 is <<'X'
+TOOL: command not found
 nosuchcmd: command not found
 X
 t 127 "bash -c '. ./hook.sh; ./tool'"

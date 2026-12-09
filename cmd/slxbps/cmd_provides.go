@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -16,12 +17,13 @@ func init() {
 		summary: "Find the packages that have a command, a library or a virtual package",
 		long: "Lists the packages that provide each name: a command (\"htop\", or its\n" +
 			"path, \"/usr/bin/htop\"), a shared library (\"libssl.so.3\") or a virtual\n" +
-			"package (\"awk\"). \"[*]\" marks the installed ones. The answer comes from\n" +
+			"package (\"awk\"). \"[*]\" marks the version installed. The answer comes from\n" +
 			"the repository indexes, which list the commands of every package: no\n" +
 			"file list is fetched, as \"search-file --available\" does. With\n" +
 			"--installed, only the installed packages are asked.\n" +
 			"\n" +
-			"The name is matched whole: \"vi\" is not \"vim\". A name nothing provides\n" +
+			"The name is matched whole, and as it is written: \"vi\" is not \"vim\", nor\n" +
+			"\"VI\". A name nothing provides\n" +
 			"is said, and the status is then 2. A package that several repositories\n" +
 			"have is listed from the first, which XBPS installs it from.\n" +
 			"\n" +
@@ -57,6 +59,23 @@ type provider struct {
 	Pkgver     string `json:"pkgver"`
 	Installed  bool   `json:"installed"`
 	Repository string `json:"repository,omitempty"`
+	// value is what the package provides, as the index has it.
+	value string
+}
+
+// providesExactly says whether a value of provides or shlib-provides
+// is the name, letters as written: xbps-query searches with
+// REG_ICASE, and "LS" is no command of coreutils.
+func providesExactly(value, name string) bool {
+	if value == name {
+		return true
+	}
+	for _, prefix := range []string{"cmd:" + name + "-", name + "-"} {
+		if v, ok := strings.CutPrefix(value, prefix); ok && v != "" && !strings.Contains(v, "-") {
+			return true
+		}
+	}
+	return false
 }
 
 func runProvides(e *env, names []string) int {
@@ -90,7 +109,10 @@ func runProvides(e *env, names []string) int {
 	ask := func(property, re string) ([]provider, int) {
 		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", mode, "--regex", "--property="+property, "--", re))
 		if rv != 0 {
-			e.errorf("%s", strings.TrimSpace(out))
+			// The tool said why, on its standard error.
+			if msg := strings.TrimSpace(out); msg != "" {
+				e.errorf("%s", msg)
+			}
 			return nil, rv
 		}
 		return parseProviders(out), 0
@@ -110,6 +132,7 @@ func runProvides(e *env, names []string) int {
 			}
 			got = append(got, libs...)
 		}
+		got = slices.DeleteFunc(got, func(p provider) bool { return !providesExactly(p.value, n) })
 		if len(got) == 0 {
 			where := "in the repositories"
 			if e.opts.has("installed") {
@@ -182,6 +205,7 @@ func parseProviders(out string) []provider {
 		if v, repo, ok := strings.Cut(value, " ("); ok && strings.HasSuffix(repo, ")") {
 			value, p.Repository = v, strings.TrimSuffix(repo, ")")
 		}
+		p.value = value
 		switch {
 		case strings.HasPrefix(value, "cmd:"):
 			p.Kind = "command"
@@ -191,6 +215,12 @@ func parseProviders(out string) []provider {
 		list = append(list, p)
 	}
 	return list
+}
+
+// isCommand says whether a value of provides is the command name:
+// "cmd:NAME-VERSION".
+func isCommand(value, name string) bool {
+	return strings.HasPrefix(value, "cmd:") && providesExactly(value, name)
 }
 
 // hintMost is how many packages a hint names; more are counted.
@@ -213,21 +243,30 @@ func commandHint(e *env, name string) int {
 	if rv != 0 {
 		return rv
 	}
-	var pkgs []string
+	var pkgs, update []string
 	seen := map[string]bool{}
 	for _, p := range parseProviders(out) {
 		n, ok := xbps.PkgName(p.Pkgver)
-		if !ok || seen[n] {
+		if !ok || seen[n] || !isCommand(p.value, name) {
 			continue
 		}
 		seen[n] = true
-		// Installed, it has the command and the shell did not find
-		// it: that is what to say, and not to install it.
-		if h.PkgdbGetPkg(n) != nil {
+		d := h.PkgdbGetPkg(n)
+		if d == nil {
+			pkgs = append(pkgs, n)
+			continue
+		}
+		// Installed: the version installed has the command, and the
+		// shell did not find it, or a version to come brings it.
+		if slices.ContainsFunc(d.GetArray("provides").Strings(), func(v string) bool { return isCommand(v, name) }) {
 			e.printf("%s: command not found; the installed package %s has it: its directory may not be in PATH, or \"slxbps alternatives\" chose another\n", name, n)
 			return exitOK
 		}
-		pkgs = append(pkgs, n)
+		update = append(update, n)
+	}
+	if len(update) > 0 {
+		e.printf("%s: command not found; the version of %s in the repositories has it: \"slxbps upgrade %s\" brings it\n", name, update[0], update[0])
+		return exitOK
 	}
 	switch {
 	case len(pkgs) == 0:

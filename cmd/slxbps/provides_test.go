@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -65,7 +67,14 @@ func TestProvides(t *testing.T) {
 // provides --hint: the line a shell prints for a command it did not
 // find, or nothing.
 func TestProvidesHint(t *testing.T) {
-	r := root(t, "nvi-1.81_1")
+	// nvi has vi as it is installed; foo has not bar yet.
+	r := root(t)
+	os.WriteFile(filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>foo</key><dict><key>pkgver</key><string>foo-1_1</string><key>state</key><string>installed</string></dict>
+<key>nvi</key><dict><key>pkgver</key><string>nvi-1.81_1</string><key>provides</key><array><string>cmd:vi-1.81_1</string></array><key>state</key><string>installed</string></dict>
+</dict></plist>
+`), 0o644)
 	q := func(re string) string {
 		return "xbps-query -r " + r + " -Rs --regex --property=provides -- " + re
 	}
@@ -83,6 +92,11 @@ func TestProvidesHint(t *testing.T) {
 		// Installed, of another version: not to be installed again.
 		{"vi", "busybox-1_1: cmd:vi-0_1 (r)\nnvi-1.82_1: cmd:vi-1.82_1 (r)\n", 0,
 			"vi: command not found; the installed package nvi has it: its directory may not be in PATH, or \"slxbps alternatives\" chose another\n"},
+		{"bar", "foo-2_1: cmd:bar-2_1 (r)\n", 0,
+			"bar: command not found; the version of foo in the repositories has it: \"slxbps upgrade foo\" brings it\n"},
+		// The tool searches with REG_ICASE: LS is not ls.
+		{"LS", "coreutils-9_1: cmd:ls-9_1 (r)\n", 2, ""},
+		{"HTOP", "htop-3_1: cmd:htop-3_1 (r)\n", 2, ""},
 		{"nothing", "", 2, ""},
 	}
 	for _, c := range cases {
@@ -108,6 +122,27 @@ func TestProvidesHint(t *testing.T) {
 		}
 		if _, _, rv := slx(t, &fake{}, args...); rv != exitUsage {
 			t.Errorf("%q: status %d", bad, rv)
+		}
+	}
+}
+
+// xbps-query searches with REG_ICASE: what it finds of another case
+// is not what was asked.
+func TestProvidesCase(t *testing.T) {
+	r := root(t)
+	q := "xbps-query -r " + r + " -Rs --regex --property=provides -- ^(cmd:)?LS-[^-]+$"
+	f := &fake{answers: answers{q: {out: "coreutils-9_1: cmd:ls-9_1 (r)\n"}}}
+	out, stderr, rv := slx(t, f, "-r", r, "provides", "LS")
+	if rv != 2 || out != "" || !strings.Contains(stderr, "nothing in the repositories provides LS") {
+		t.Errorf("status %d, %q, %q", rv, out, stderr)
+	}
+	for _, c := range []struct {
+		value, name string
+		want        bool
+	}{{"cmd:ls-9_1", "ls", true}, {"cmd:ls-9_1", "LS", false}, {"awk-0_1", "awk", true}, {"libGL.so.1", "libgl.so.1", false},
+		{"libGL.so.1", "libGL.so.1", true}, {"cmd:g++-14_1", "g++", true}, {"cmd:ls-x-9_1", "ls", false}, {"cmd:ls-", "ls", false}} {
+		if got := providesExactly(c.value, c.name); got != c.want {
+			t.Errorf("providesExactly(%q, %q) = %v", c.value, c.name, got)
 		}
 	}
 }
