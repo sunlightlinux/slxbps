@@ -225,6 +225,7 @@ func TestOnlyRepository(t *testing.T) {
 		// A disabled one is asked when it is named.
 		{"la off", "xbps-query -r " + r + " --repository=/srv/off -i -Rs ", "off is disabled: its packages are as its index was when last fetched"},
 		{"search --from two foo", "xbps-query -r " + r + " --repository=/srv/two -i -Rs -- foo", ""},
+		{"fetch -o /dl --from one foo", "xbps-install -r " + r + " -c /dl --repository=https://example.org/one -i -y -D -- foo", ""},
 		// A --repository given beside is not asked: the one named is.
 		{"-R /srv/x la two", "xbps-query -r " + r + " --repository=/srv/two -i -Rs ", "only /srv/two is asked; not /srv/x"},
 		{"-R /srv/x la /srv/x", "xbps-query -r " + r + " --repository=/srv/x -i -Rs ", ""},

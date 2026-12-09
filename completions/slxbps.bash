@@ -127,7 +127,7 @@ _slxbps() {
 		case $cmd in
 		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps --purge --ignore-safety --repack --no-repack' ;;
 		remove-orphans|rmo) opts='--purge --ignore-safety --repack --no-repack' ;;
-		fetch|fc) opts='-o --output' ;;
+		fetch|fc) opts='-o --output --from' ;;
 		import) opts='-S --sync' ;;
 		downgrade) opts='--hold --unverified --repack --no-repack --ignore-safety' ;;
 		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack --ignore-safety' ;;

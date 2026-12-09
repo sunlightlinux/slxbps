@@ -87,7 +87,7 @@ $ slxbps --json status | jq .upgrades
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o`; `--purge` as for `remove` |
 | `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run, and `--exclude-from FILE` those whose name matches a pattern of a file |
 | `downgrade PACKAGE [VERSION]` | — | `xbps-install -f` of an older version, the one given or the newest one there is, from the repositories, the cache (signed) or the files slxbps kept, as `history --takeback` goes back: marks kept, `--hold` to stay there; one operation of the history (`dnf downgrade`, Arch's `downgrade`) |
-| `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory |
+| `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory; `--from REPO` from that repository alone (eopkg: `--repo`) |
 | `export` | — | the packages asked for, their marks, the dependencies on hold or locked, the repositories (a password as `***`), the alternatives chosen, as a file for `import` (`dnf repoquery --userinstalled`, `apt-mark showmanual`) |
 | `import FILE` | — | `xbps-install` of those missing, in one transaction, then `xbps-pkgdb -m manual/auto/hold/repolock`, `xbps-alternatives -s`; removes nothing, adds no repository (it says which are missing); one operation of the history; `-n` the plan |
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |

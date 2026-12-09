@@ -265,10 +265,20 @@ Their signatures are verified as for an installation.
 .Bl -tag -width Ds
 .It Fl o , Fl -output Ar DIR
 Directory for the packages (default: the current one).
+.It Fl -from Ar REPOSITORY
+From this repository alone, by its name in
+.Cm list-repo
+or its URL, as eopkg's
+.Ql fetch --repo :
+what it does not have is not found.
 .El
 .Pp
 Runs
-.Ql xbps-install -D -y -c DIR PACKAGE... .
+.Ql xbps-install -D -y -c DIR PACKAGE... ,
+with
+.Ql -i --repository=URL
+for
+.Fl -from .
 .It Cm export
 Write to the standard output what
 .Cm import

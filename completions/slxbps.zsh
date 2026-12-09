@@ -198,6 +198,7 @@ _slxbps() {
 		fetch|fc)
 			_arguments $global \
 				'(-o --output)'{-o,--output}'[directory for the packages]:directory:_files -/' \
+				'--from[download from this repository only]:repository:_slxbps_repos' \
 				'*:package:_slxbps_available' ;;
 		export)
 			_arguments $global ;;

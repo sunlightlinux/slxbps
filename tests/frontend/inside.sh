@@ -975,6 +975,11 @@ t 0 $S list-pending
 has "No package is pending."
 t 0 "mkdir dl && $S fetch -o dl E && ls dl"
 has "E-1.0_1.noarch.xbps"
+# One repository alone, by its name; one not configured is said.
+t 0 "mkdir dl2 && $S fetch -o dl2 --from remote E && ls dl2"
+has "E-1.0_1.noarch.xbps"
+t 2 $S fetch -o dl2 --from $d/repo2 E
+has "no repository DIR/repo2"
 t 0 $S list-installed
 hasnot "E-1.0_1"
 t 0 $S delete-cache

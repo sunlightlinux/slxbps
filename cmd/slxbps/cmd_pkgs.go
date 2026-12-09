@@ -686,13 +686,21 @@ func init() {
 		summary: "Download packages without installing them",
 		long: "Downloads the packages named, and what they depend on that is not\n" +
 			"installed, into a directory: the current one, or the one given. Their\n" +
-			"signatures are verified as for an installation.",
-		runs: "xbps-install -D -y -c DIR PACKAGE...",
+			"signatures are verified as for an installation. With --from, from that\n" +
+			"repository alone, as eopkg's \"fetch --repo\": what it does not have is\n" +
+			"not found.",
+		runs: "xbps-install -D -y -c DIR [-i --repository=URL] PACKAGE...",
 		flags: []flag{
 			{"output", 'o', "DIR", "Directory for the packages (default: the current one)"},
+			{"from", 0, "REPOSITORY", "Download from this repository only, by its name in list-repo or its URL"},
 		},
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
+			if e.opts.has("from") {
+				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+					return rv
+				}
+			}
 			// The directory takes the cache's place for this run.
 			dir, err := filepath.Abs(e.opts.last("output", "."))
 			if err != nil {
@@ -714,11 +722,10 @@ const maxExcludes = 1 << 20
 
 // readExcludes reads the patterns of a file for --exclude-from.
 func readExcludes(file string) ([]string, error) {
-	// Asked before it is opened: opening a FIFO waits for a writer.
-	if fi, err := os.Stat(file); err == nil && !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s: not a regular file", file)
-	}
-	f, err := os.Open(file)
+	// Opened without waiting, as a FIFO would have it wait for a
+	// writer, and then asked what it is: what is read is what was
+	// asked about.
+	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
