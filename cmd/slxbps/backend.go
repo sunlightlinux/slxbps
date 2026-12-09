@@ -168,6 +168,12 @@ type both struct{ bytes.Buffer }
 // complaints are read and then shown.
 type errOnly struct{ bytes.Buffer }
 
+// teeErr, as the output of a tool, passes its standard error on as it
+// comes and keeps a copy, and leaves its standard output where it
+// goes: for a run whose complaints the user sees, and slxbps reads
+// after to say more of them.
+type teeErr struct{ bytes.Buffer }
+
 // runTool runs a tool with the terminal this command has, and returns
 // its exit status: 128 plus the signal for one that a signal ended, as
 // a shell reports it.
@@ -190,6 +196,9 @@ func runTool(tool string, args []string, out io.Writer) int {
 	}
 	if b, ok := out.(*errOnly); ok {
 		cmd.Stdout, cmd.Stderr = os.Stdout, b
+	}
+	if b, ok := out.(*teeErr); ok {
+		cmd.Stdout, cmd.Stderr = os.Stdout, io.MultiWriter(os.Stderr, b)
 	}
 	// A signal meant for the operation is the tool's to act on: it is in
 	// the middle of a transaction and knows how to stop. This process

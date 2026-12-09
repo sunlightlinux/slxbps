@@ -94,14 +94,14 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 		return rv
 	}
 	before(self)
-	if rv := e.run("xbps-install", self, nil); rv != 0 {
+	if rv := runTransaction(e, "xbps-install", self); rv != 0 {
 		return rv
 	}
 	if args, rv = safeToInstall(e, args); rv != exitOK && rv != int(syscall.EBUSY) {
 		return rv
 	}
 	before(args)
-	return e.run("xbps-install", args, nil)
+	return runTransaction(e, "xbps-install", args)
 }
 
 // purgeFlag is the option of the commands that remove packages to
@@ -231,7 +231,7 @@ func downloadOnly(args []string) bool {
 // more are lines said of the plan after its sum.
 func runChange(e *env, tool string, args []string, more ...string) int {
 	if !e.opts.has("dry-run") {
-		return e.run(tool, args, nil)
+		return runTransaction(e, tool, args)
 	}
 	out, rv := e.capture(tool, args)
 	lines, rest := planLines(out)
@@ -251,6 +251,37 @@ func runChange(e *env, tool string, args []string, more ...string) int {
 		e.printf("%s\n", l)
 	}
 	e.printf("Nothing was changed: this was a dry run.\n")
+	return rv
+}
+
+// runTransaction runs a tool that installs or removes packages, as
+// e.run does, and then says more of what XBPS said too briefly.
+//
+// "the RSA signature is not valid!" of a package that was in the cache
+// is most often not an attack: a copy of the same version from another
+// repository (Void's, from before the repository in use had a build of
+// its own) is checked against the key of the one in use. XBPS removed
+// that file; the others like it wait in the cache.
+func runTransaction(e *env, tool string, args []string) int {
+	var w teeErr
+	rv := e.run(tool, args, &w)
+	if rv == 0 {
+		return rv
+	}
+	var bad []string
+	for _, l := range strings.Split(w.String(), "\n") {
+		l = strings.TrimPrefix(l, "ERROR: ")
+		if pkgver, ok := strings.CutSuffix(l, ": the RSA signature is not valid!"); ok {
+			bad = append(bad, pkgver)
+		}
+	}
+	if len(bad) > 0 {
+		e.errorf("the signature of %s did not verify with the key of its repository, and XBPS removed the file.\n"+
+			"Most often the cache had a copy of the same version from another repository (Void's, from before\n"+
+			"the repository in use had a build of its own): \"slxbps delete-cache\" removes such copies. Run this\n"+
+			"again, and it is downloaded anew; if a new download fails the same way, the repository's package\n"+
+			"or its signature is wrong: do not install it.", strings.Join(bad, ", "))
+	}
 	return rv
 }
 

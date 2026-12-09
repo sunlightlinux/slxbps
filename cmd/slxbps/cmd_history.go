@@ -576,7 +576,7 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 			if n == 0 {
 				continue
 			}
-			if rv := e.run(tool, args, nil); rv != 0 {
+			if rv := runTransaction(e, tool, args); rv != 0 {
 				setMode("hold", held)
 				setMode("repolock", locked)
 				if i > 0 {

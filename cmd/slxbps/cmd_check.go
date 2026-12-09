@@ -303,7 +303,7 @@ func checkReinstall(e *env, pkgs []string) int {
 			setMode("hold", held)
 			return rv
 		}
-		irv := e.run("xbps-install", install, nil)
+		irv := runTransaction(e, "xbps-install", install)
 		hrv, lrv := setMode("hold", held), setMode("repolock", locked)
 		switch {
 		case irv != 0:

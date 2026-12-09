@@ -2007,6 +2007,29 @@ new-1.0_1
 xbps-1.1_1
 X
 
+# ---------------------------------------------------------------- a copy of another repository in the cache
+# The same version from another repository, in the cache: XBPS checks
+# it against the key of the one in use, says the signature is not
+# valid and removes it. slxbps says what it most often is; run again,
+# it is downloaded anew.
+d=$(sh /ct/fixtures/txn-remote.sh); cd "$d"; U=$(cat url)
+S="slxbps -r $d/root"
+$S add-repo remote $U >/dev/null 2>&1; yes | $S update-repo >/dev/null 2>&1
+mkdir -p root/var/cache/xbps
+cp repo/A-1.0_1.noarch.xbps repo/A-1.0_1.noarch.xbps.sig2 root/var/cache/xbps/
+printf x >> root/var/cache/xbps/A-1.0_1.noarch.xbps
+t 1 "$S -y install A >bs.out 2>&1; rv=\$?; grep -e 'RSA signature is not valid' -e '^slxbps: the signature' -e 'delete-cache' bs.out; ls root/var/cache/xbps | grep -c '^A-'; (exit \$rv)"
+is <<'X'
+ERROR: A-1.0_1: the RSA signature is not valid!
+slxbps: the signature of A-1.0_1 did not verify with the key of its repository, and XBPS removed the file.
+the repository in use had a build of its own): "slxbps delete-cache" removes such copies. Run this
+0
+X
+t 0 "$S -y install A >/dev/null 2>&1; $S li | awk '{print \$2}'"
+is <<'X'
+A-1.0_1
+X
+
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link
 # that another user made, or one in a directory another user may

@@ -747,11 +747,13 @@ func TestDryRunPlan(t *testing.T) {
 	if _, _, rv = slx(t, f, "-r", r, "-n", "remove", "old"); rv != 5 {
 		t.Errorf("remove, failing: status %d", rv)
 	}
-	// A real run: the tool writes where it writes, nothing is read.
+	// A real run: the tool writes where it writes, nothing is read
+	// but a copy of its errors.
 	read := false
 	var o, eb strings.Builder
 	e := &env{stdin: strings.NewReader(""), stdout: &o, stderr: &eb, run: func(tool string, args []string, w io.Writer) int {
-		read = read || (w != nil && tool != "xbps-query")
+		_, tee := w.(*teeErr)
+		read = read || (w != nil && tool != "xbps-query" && !tee)
 		return 0
 	}}
 	if rv := dispatch(e, []string{"-r", r, "--no-history", "-y", "remove", "old"}); rv != 0 || read {

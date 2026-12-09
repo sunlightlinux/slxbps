@@ -340,6 +340,13 @@ repository is not enabled beside another that has its URL.
   a rewritten file keeps its mode.
 - What a repository line is, is asked of XBPS's own parser, so an
   abbreviated key (`repo=`) is seen too.
+- Two repositories may have the same version of a package in builds of
+  their own (Sunlight's mirror and Void's, say). A copy of one in the
+  cache is then checked against the key of the other, and XBPS says
+  "the RSA signature is not valid!" and removes it. slxbps says so
+  after it, and that `delete-cache` removes the other copies like it:
+  run again, the package is downloaded anew. A new download that fails
+  the same way is the repository's fault, not the cache's.
 
 The files are written whole, to a temporary name, synced and renamed.
 

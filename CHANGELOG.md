@@ -6,6 +6,16 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- When XBPS stops at "the RSA signature is not valid!", slxbps says
+  what it most often is: a copy of the same version from another
+  repository in the cache (Void's, from before the repository in use
+  had a build of its own), which XBPS removed; that `delete-cache`
+  removes the others like it; and that a new download failing the
+  same way is not to be installed. Found on a system whose cache had
+  Void's `tree-2.3.2_1` after the Sunlight mirror published its own.
+
 ## [1.51.0] - 2026-12-09
 
 The `slxbps` command made safe to run as root and checked on real

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -499,5 +500,36 @@ func TestMemorySync(t *testing.T) {
 	f = &fake{}
 	if _, stderr, rv := slx(t, f, "-R", "/r", "--ignore-conf-repos", "delete-cache"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "not with --ignore-conf-repos") {
 		t.Errorf("delete-cache: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+}
+
+// A package whose signature does not verify: what XBPS said is
+// explained, for the copy of another repository in the cache that it
+// most often is; the status is the tool's.
+func TestBadSignatureExplained(t *testing.T) {
+	r := root(t)
+	run := func(errs string, rv int) (string, int) {
+		var o, eb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: &o, stderr: &eb, run: func(tool string, args []string, w io.Writer) int {
+			if tool == "xbps-install" && !slices.Contains(args, "-n") {
+				if _, ok := w.(*teeErr); !ok {
+					t.Errorf("the run's errors are not kept: %T", w)
+				}
+				io.WriteString(w, errs)
+				return rv
+			}
+			return 0
+		}}
+		got := dispatch(e, []string{"-r", r, "--no-history", "-y", "install", "tree"})
+		return eb.String(), got
+	}
+	errs, rv := run("ERROR: tree-2.3.2_1: the RSA signature is not valid!\nERROR: tree-2.3.2_1: removed pkg archive and its signature.\nERROR: Transaction failed! see above for errors.\n", 1)
+	if rv != 1 || !strings.Contains(errs, "slxbps: the signature of tree-2.3.2_1 did not verify with the key of its repository") ||
+		!strings.Contains(errs, `"slxbps delete-cache"`) {
+		t.Errorf("status %d:\n%s", rv, errs)
+	}
+	// Another failure is left as XBPS said it.
+	if errs, rv = run("ERROR: Transaction failed! see above for errors.\n", 1); rv != 1 || strings.Contains(errs, "signature") {
+		t.Errorf("another failure: status %d:\n%s", rv, errs)
 	}
 }
