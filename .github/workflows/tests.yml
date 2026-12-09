@@ -1,0 +1,213 @@
+# Formatting, vet, the static build on every architecture, the unit
+# suite (with -race), fuzzing, a scan for known vulnerabilities, and the
+# three suites that compare slxbps with the C xbps in a Void Linux
+# container: on every push and pull request.
+#
+# Why this exists: the only CI was the Jenkinsfile, which runs vet, the
+# build and the unit tests on a Sunlight build machine. The suites that
+# make slxbps a drop-in replacement (tests/container, tests/upstream,
+# tests/frontend) ran only by hand, before a release; a contributor
+# without Docker and a Void image could not know whether a change broke
+# one of the 1560 comparisons with the C tools.
+#
+# What is deliberately NOT here: tests/real, which installs real Void
+# packages from the network with both sets of tools (its run depends on
+# what the mirror holds that day, and is run by hand before a release
+# that touches transactions or downloads), and xbps-src builds.
+name: slxbps tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        # gofmt -l prints the files it would change and still exits 0, so
+        # the output is what has to be checked.
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would change:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      # Static, as the tools are shipped: no cgo, for a system whose C
+      # library is broken to be mended with them.
+      - name: go build
+        run: CGO_ENABLED=0 go build -trimpath ./...
+
+      # 386 and arm are where a C type's width differs from x86_64.
+      - name: Build for the other architectures
+        run: |
+          for a in 386 arm arm64 riscv64 ppc64le; do
+            echo "== $a"
+            CGO_ENABLED=0 GOARCH=$a go build -trimpath -o /dev/null ./... || exit 1
+          done
+
+      # Under umask 002, as on the Jenkins agent: a test that makes a
+      # directory and takes it as kept from others passed here under 022
+      # and failed there (d9e621b). The runner's "/" has no XBPS package
+      # database; the agent's has one, so both are needed.
+      - name: Unit tests with the race detector
+        run: |
+          umask 002
+          go test -race -count=1 -timeout 10m ./...
+
+  # The fuzz targets read what comes from outside: property lists,
+  # package archives, repository indexes, command lines. `go test` above
+  # runs only their seeds; here each one also searches for 20 s. The
+  # targets are discovered, not listed: a hand-kept list goes stale with
+  # the first new one. A failure uploads the input that found it; commit
+  # it under tests/fuzz/testdata/fuzz/ so the unit job keeps it. A find
+  # is first checked against the C xbps: it may be upstream's behaviour,
+  # to pin rather than fix (CLAUDE.md).
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Fuzz every target
+        run: |
+          set -o pipefail
+          n=0
+          for pkg in $(go list ./...); do
+            for target in $(go test -list '^Fuzz' "$pkg" | grep '^Fuzz' || true); do
+              echo "::group::$pkg $target"
+              # The fuzz engine can fail a clean run with "context
+              # deadline exceeded" when -fuzztime ends while a worker is
+              # mid-call. A real find always writes its input; only a
+              # failure without one is run again, once.
+              for try in 1 2; do
+                if go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s "$pkg" 2>&1 | tee fuzz.out; then
+                  break
+                fi
+                if grep -q 'Failing input written' fuzz.out || ! grep -q 'context deadline exceeded' fuzz.out || [ "$try" = 2 ]; then
+                  exit 1
+                fi
+                echo "::warning::$pkg $target: engine deadline with no failing input, running again"
+              done
+              echo "::endgroup::"
+              n=$((n + 1))
+            done
+          done
+          echo "fuzzed $n targets"
+          [ "$n" -gt 0 ] || { echo "::error::no fuzz target found"; exit 1; }
+
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-failures
+          path: '**/testdata/fuzz/**'
+          if-no-files-found: ignore
+
+  # Known vulnerabilities reachable from the code. The tools fetch
+  # repository indexes and packages over TLS and run as root; the binary
+  # carries the standard library of the Go that built it. Scanned with
+  # the newest stable Go, which is nearest to what the package is built
+  # with (xbps-src takes the distribution's Go): go.mod names the oldest
+  # Go that builds slxbps, whose standard library would report holes no
+  # shipped binary has. Only reachable findings fail the job.
+  #
+  # This job can go red with no change to the code: the database grows.
+  # That is the point: the fix is a newer module, then a patch release.
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: govulncheck
+        # Pinned, like the actions: an unpinned scanner is a moving part
+        # that can break the job for its own reasons.
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  # Every case of tests/container/cases run once with the C tools of a
+  # stock Void Linux image and once with the Go tools: stdout, stderr
+  # and the exit status must be the same, or the difference documented
+  # in doc/divergences.md. The *.pcases need a privileged container
+  # (xbps-uchroot and xbps-uunshare make namespaces); it is a throwaway
+  # one, never the runner.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # The suite proves nothing if it cannot fail: three cases, two of
+      # which must be counted as unexpected.
+      - name: The suite can still fail
+        run: ./tests/container/selftest.sh
+
+      - name: The Go tools against the C ones
+        run: VERBOSE=20 KEEP_IMAGE=1 ./tests/container/run.sh
+
+      - name: The same, in a privileged container
+        run: PRIVILEGED=1 VERBOSE=20 KEEP_IMAGE=1 ./tests/container/run.sh tests/container/cases/*.pcases
+
+  # XBPS's own shell tests (tests/upstream/xbps, a copy of upstream's),
+  # run with the C tools and with the Go tools first in PATH, so that
+  # every package and repository of a test is made by the Go
+  # xbps-create and xbps-rindex. Each test must end the same way.
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Upstream's tests, C tools and Go tools
+        run: VERBOSE=200 ./tests/upstream/run.sh
+
+  # The slxbps command, which has no C original: inside.sh says what
+  # each step prints and leaves. It runs over the Go tools and over the
+  # C ones, since slxbps has to work over either.
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: The slxbps command, over the Go and the C tools
+        run: ./tests/frontend/run.sh

@@ -50,7 +50,7 @@ func TestGetopt(t *testing.T) {
 		{[]string{"-r", "/root"}, "r=/root", "", ""},
 		{[]string{"--rootdir=/root"}, "r=/root", "", ""},
 		{[]string{"--rootdir", "/root"}, "r=/root", "", ""},
-		{[]string{"--root=/r"}, "r=/r", "", ""},  // unambiguous abbreviation
+		{[]string{"--root=/r"}, "r=/r", "", ""}, // unambiguous abbreviation
 		{[]string{"--rege"}, "1000=", "", ""},
 		{[]string{"--", "-v"}, "", "-v", ""},
 		{[]string{"a", "--", "-v", "b"}, "", "a -v b", ""},

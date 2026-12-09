@@ -1,0 +1,55 @@
+# When one of the workflows listed below fails, ask Claude what broke and
+# put the answer in this run's summary and log.
+#
+# Why this exists: a red run means opening each failed job and scrolling
+# to the line that matters. This reads the tail of every failed job and
+# writes a short triage: which job and step, the probable cause, the log
+# lines that show it, and what to look at next.
+#
+# The work is done by slinit's reusable workflow, so there is one copy of
+# the prompt, the log collection and the API request for all the
+# sunlightlinux repositories; what is here is the trigger and a paragraph
+# telling the model what this project and its CI are. It is advice, not
+# a gate: nothing depends on it, and a missing key or a failed request
+# ends in a warning. See the comments in
+# sunlightlinux/slinit/.github/workflows/ci-triage.yml for the security
+# reasoning (no checkout, no tools, read-only token).
+#
+# Setup: repository secret ANTHROPIC_API_KEY.
+name: CI triage
+
+on:
+  workflow_run:
+    workflows:
+      - "slxbps tests"
+      - "Tarball verification"
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  triage:
+    if: github.event.workflow_run.conclusion == 'failure'
+    uses: sunlightlinux/slinit/.github/workflows/ci-triage.yml@main
+    with:
+      about: >-
+        slxbps, a Go port of XBPS (the package manager of Void Linux) meant as
+        a drop-in replacement for the 16 C xbps-* tools, plus the slxbps
+        command, an eopkg-style front end that runs those tools. "slxbps tests"
+        has these jobs: unit (gofmt, vet, static build for six architectures,
+        go test -race under umask 002); fuzz; govulncheck; container (every
+        case of tests/container/cases run with the C tools of a Void Linux
+        image and with the Go tools, whose stdout, stderr and exit status must
+        match unless doc/divergences.md documents the difference; a
+        selftest first proves the harness can fail); upstream (XBPS's own
+        kyua shell tests, with the C tools and with the Go tools first in
+        PATH, each test ending the same way); frontend (the slxbps command
+        step by step in the same image, over the Go and over the C tools).
+        The image is ghcr.io/void-linux/void-glibc-full:latest with a synced
+        index, so a failure can come from Void's repository moving rather
+        than from the change. "Tarball verification" runs on a tag push: it
+        builds the archive GitHub made of the tag, as the package template
+        does, and runs the unit tests on it.
+    secrets: inherit

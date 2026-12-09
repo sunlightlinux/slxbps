@@ -147,8 +147,8 @@ func TestIgnoreConfRepos(t *testing.T) {
 
 func TestRemoteRepoString(t *testing.T) {
 	for in, want := range map[string]string{
-		"http://nocturno.local:8080/repo/x86_64":    "http___nocturno_local_8080_repo_x86_64",
-		"https://repo-ci.voidlinux.org//current":    "https___repo-ci_voidlinux_org__current",
+		"http://nocturno.local:8080/repo/x86_64":     "http___nocturno_local_8080_repo_x86_64",
+		"https://repo-ci.voidlinux.org//current":     "https___repo-ci_voidlinux_org__current",
 		"https://repo-default.voidlinux.org/current": "https___repo-default_voidlinux_org_current",
 		"https://user:pw@host/a b":                   "https___host_a%20b",
 		"https://host":                               "https___host_",
