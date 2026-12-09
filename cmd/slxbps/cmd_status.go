@@ -67,6 +67,9 @@ type jsonStatus struct {
 	// cannot be read, when it cannot: nothing more is written to it
 	// until it is put right, and only list-newest would say so.
 	NewsError string `json:"news_error,omitempty"`
+	// Restart is what needs-restart would say, counted; left out
+	// for a root that is not this system's.
+	Restart *restartState `json:"restart,omitempty"`
 }
 
 // jsonSettings is what etc/slxbps.conf says. Error is why it could
@@ -166,6 +169,7 @@ func runStatus(e *env, _ []string) int {
 			s.Packages.Repolock++
 		}
 	}
+	s.Restart = stillRunning(h.Rootdir)
 	if rv := h.PkgdbInit(); rv == 0 {
 		s.Packages.Orphans = h.FindPkgOrphans(nil).Len()
 		s.ToMerge = filesToMerge(h, cur.Names())
@@ -321,6 +325,20 @@ func runStatus(e *env, _ []string) int {
 	}
 	if s.Keys.Error != "" {
 		e.printf("Keys:          cannot be listed: %s\n", s.Keys.Error)
+	}
+	if r := s.Restart; r != nil && (r.Processes != nil && *r.Processes > 0 || r.Reboot) {
+		var what []string
+		if r.Processes != nil && *r.Processes > 0 {
+			n := "1 process"
+			if *r.Processes > 1 {
+				n = strconv.Itoa(*r.Processes) + " processes"
+			}
+			what = append(what, n+" still running files that were replaced")
+		}
+		if r.Reboot {
+			what = append(what, "a reboot, the running kernel's modules are gone")
+		}
+		e.printf("Restart:       %s (\"slxbps needs-restart\")\n", strings.Join(what, "; "))
 	}
 	if s.NewsError != "" {
 		e.printf("News:          what came new to the repositories is no longer written down: %s (removing the file starts the list anew)\n", s.NewsError)

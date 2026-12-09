@@ -255,25 +255,41 @@ func kernelRelease() string {
 	return unix.ByteSliceToString(un.Release[:])
 }
 
-// stillRunning is what the note after an operation says: how many
-// processes run files that are gone, and whether the running kernel's
-// modules are. Of this system only, and no processes when not all of
-// them could be read: a count of some would mislead.
-var stillRunning = func(rootdir string) (int, bool) {
+// restartState is what needs-restart would say, counted: for status
+// and the note after an operation.
+type restartState struct {
+	// Processes is how many run files that are gone; nil when not
+	// all of them could be read, as a user other than root: a count
+	// of some would mislead.
+	Processes *int `json:"processes"`
+	Reboot    bool `json:"reboot"`
+}
+
+// stillRunning is the restartState of the system under rootdir, nil
+// for a root that is not this system's: its processes are not ours.
+var stillRunning = func(rootdir string) *restartState {
 	if fi, err := os.Stat(rootdir); err != nil || !sameFile(fi, "/") {
-		return 0, false
+		return nil
 	}
-	procs, partial := staleProcs(os.DirFS("/proc"))
-	if partial {
-		procs = nil
+	st := &restartState{Reboot: kernelGone(os.DirFS("/usr/lib/modules"), kernelRelease())}
+	if procs, partial := staleProcs(os.DirFS("/proc")); !partial {
+		n := len(procs)
+		st.Processes = &n
 	}
-	return len(procs), kernelGone(os.DirFS("/usr/lib/modules"), kernelRelease())
+	return st
 }
 
 // restartNote tells, after an operation that changed packages, what
 // needs-restart would list, in a line, when there is something.
 func (e *env) restartNote(rootdir string) {
-	n, reboot := stillRunning(rootdir)
+	st := stillRunning(rootdir)
+	if st == nil {
+		return
+	}
+	n, reboot := 0, st.Reboot
+	if st.Processes != nil {
+		n = *st.Processes
+	}
 	switch {
 	case n == 1:
 		e.printf("%s\n", e.paint(e.stdout, sgrFaint, "1 process still runs files that were replaced: \"slxbps needs-restart\" lists it."))

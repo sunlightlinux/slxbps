@@ -26,7 +26,8 @@ All notable changes to slxbps are documented here. Format follows
   xcheckrestart, built in. After an operation that changed the
   packages of `/`, on a terminal, a faint line says how many processes
   it would list, and that a reboot is needed, when there is something
-  to say.
+  to say; `status` has a `Restart:` line then, and `--json` a
+  `restart` object.
 - doc/slxbps.md: "Coming from apt, dnf or pacman", the usual tasks
   side by side with the slxbps command for each, and the two things
   XBPS does its own way (the xbps package first; the first repository

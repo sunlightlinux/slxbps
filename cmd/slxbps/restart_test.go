@@ -106,3 +106,31 @@ func TestKernelGone(t *testing.T) {
 		}
 	}
 }
+
+// status says what needs-restart would, when there is something, and
+// has it in --json; for another root, nothing.
+func TestStatusRestart(t *testing.T) {
+	r := root(t, "foo-1_1")
+	defer func(f func(string) *restartState) { stillRunning = f }(stillRunning)
+	n := 3
+	for _, c := range []struct {
+		st   *restartState
+		line string
+		js   string
+	}{
+		{&restartState{&n, true}, "Restart:       3 processes still running files that were replaced; a reboot, the running kernel's modules are gone (\"slxbps needs-restart\")\n", `"restart":{"processes":3,"reboot":true}`},
+		{&restartState{nil, true}, "Restart:       a reboot, the running kernel's modules are gone (\"slxbps needs-restart\")\n", `"restart":{"processes":null,"reboot":true}`},
+		{&restartState{nil, false}, "", `"restart":{"processes":null,"reboot":false}`},
+		{nil, "", ""},
+	} {
+		stillRunning = func(string) *restartState { return c.st }
+		out, _, _ := slx(t, &fake{}, "-r", r, "status")
+		if c.line != "" && !strings.Contains(out, "\n"+c.line) || c.line == "" && strings.Contains(out, "Restart:") {
+			t.Errorf("%+v:\n%s", c.st, out)
+		}
+		got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status"))
+		if c.js != "" && !strings.Contains(got, c.js) || c.js == "" && strings.Contains(got, `"restart"`) {
+			t.Errorf("%+v json: %s", c.st, got)
+		}
+	}
+}

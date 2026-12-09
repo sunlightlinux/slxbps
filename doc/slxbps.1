@@ -1315,6 +1315,10 @@ they were last fetched; what the cache holds; the last operation of the
 history; and whether the last change can be undone, that is whether the
 versions before it are still in a repository, in the cache with a signature
 that counts, or among the kept package files.
+On the system itself, it also says how many processes still run files
+that were replaced, and that a reboot is needed, when
+.Cm needs-restart
+would.
 It changes nothing and fetches nothing.
 .Pp
 Runs

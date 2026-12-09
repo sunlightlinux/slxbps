@@ -283,20 +283,21 @@ func TestRecordedSaysSo(t *testing.T) {
 	}
 	// Processes that run what was replaced, and a kernel gone: said
 	// after it, of the root the operation changed.
-	defer func(f func(string) (int, bool)) { stillRunning = f }(stillRunning)
+	defer func(f func(string) *restartState) { stillRunning = f }(stillRunning)
 	var asked string
-	stillRunning = func(rootdir string) (int, bool) { asked = rootdir; return 2, true }
+	count := func(n int) *int { return &n }
+	stillRunning = func(rootdir string) *restartState { asked = rootdir; return &restartState{count(2), true} }
 	out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1", "qux-1.0_1"), "-r", r, "-y", "install", "qux")
 	if !strings.HasSuffix(out, "takes it back.\033[0m\n"+
 		"\033[2m2 processes still run files that were replaced: \"slxbps needs-restart\" lists them.\033[0m\n"+
 		"\033[2mThe modules of the running kernel are gone: reboot to run the kernel installed.\033[0m\n") || asked != r {
 		t.Errorf("still running, asked of %q: %q", asked, out)
 	}
-	stillRunning = func(string) (int, bool) { return 1, false }
+	stillRunning = func(string) *restartState { return &restartState{count(1), false} }
 	if out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1"), "-r", r, "-y", "install", "baz"); !strings.HasSuffix(out, "\033[2m1 process still runs files that were replaced: \"slxbps needs-restart\" lists it.\033[0m\n") {
 		t.Errorf("one: %q", out)
 	}
-	stillRunning = func(string) (int, bool) { return 0, false }
+	stillRunning = func(string) *restartState { return &restartState{nil, false} }
 	if out := run(installs("foo-1.0_1", "bar-1.0_1"), "-r", r, "-y", "install", "bar"); strings.Count(out, "\n") != 1 {
 		t.Errorf("none: %q", out)
 	}
