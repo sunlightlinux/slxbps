@@ -25,7 +25,12 @@ command_not_found_handle() {
 	return 127
 }
 
-# zsh calls it by another name.
+# zsh calls it by another name, and says it its own way.
 command_not_found_handler() {
-	command_not_found_handle "$@"
+	if command -v slxbps >/dev/null 2>&1 &&
+		slxbps --no-color provides --hint -- "$1" >&2 2>/dev/null; then
+		return 127
+	fi
+	printf 'zsh: command not found: %s\n' "$1" >&2
+	return 127
 }
