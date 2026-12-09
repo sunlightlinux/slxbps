@@ -90,6 +90,9 @@ func TestVersions(t *testing.T) {
 	if _, stderr, rv := slx(t, &fake{}, "-r", r, "versions", "nothing"); rv != 2 || !strings.Contains(stderr, "no version of nothing") {
 		t.Errorf("none: status %d, %q", rv, stderr)
 	}
+	if out, stderr, rv := slx(t, &fake{}, "-r", r, "--json", "versions", "nothing"); rv != 2 || out != "[]\n" || !strings.Contains(stderr, "no version of nothing") {
+		t.Errorf("none, json: status %d, %q, %q", rv, out, stderr)
+	}
 	if _, stderr, rv := slx(t, &fake{}, "-r", r, "versions", "-a"); rv != exitUsage {
 		t.Errorf("an option as the name: status %d, %q", rv, stderr)
 	}

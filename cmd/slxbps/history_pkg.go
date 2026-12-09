@@ -92,8 +92,9 @@ func packageChange(name string, prev, next history.State) (change, old, new stri
 // packageEvents goes through the record, oldest first, and says what
 // each operation did to the packages of names. An entry that cannot
 // be read is passed over: the next one is compared with the last one
-// read, as previousState does. last is the newest state read.
-func packageEvents(st *history.Store, ids []int, names []string) (events []packageEvent, last history.State, errs []error) {
+// read, as previousState does. last is the newest state read, of the
+// entry lastID.
+func packageEvents(st *history.Store, ids []int, names []string) (events []packageEvent, last history.State, lastID int, errs []error) {
 	var prev history.State
 	known := false
 	for i, id := range ids {
@@ -124,9 +125,9 @@ func packageEvents(st *history.Store, ids []int, names []string) (events []packa
 			}
 			events = append(events, ev)
 		}
-		prev, known = en.State, true
+		prev, known, lastID = en.State, true, en.ID
 	}
-	return events, prev, errs
+	return events, prev, lastID, errs
 }
 
 // changeText is the CHANGE column of history --package.
@@ -179,6 +180,16 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 		return exitUsage
 	}
 	sort.Strings(names)
+	// A usage error before anything else is said.
+	keep := 0
+	if e.opts.has("last") {
+		n, err := strconv.Atoi(e.opts.last("last", ""))
+		if err != nil || n < 1 {
+			e.errorf("history: invalid number %q", e.opts.last("last", ""))
+			return exitUsage
+		}
+		keep = n
+	}
 	ids, err := st.IDs()
 	if err != nil {
 		e.errorf("history: %v", err)
@@ -189,7 +200,7 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 			"\"slxbps history --snapshot\" starts it now.\n")
 		return exitOK
 	}
-	events, last, errs := packageEvents(st, ids, names)
+	events, last, lastID, errs := packageEvents(st, ids, names)
 	for _, err := range errs {
 		// One entry that cannot be read does not hide the others.
 		e.errorf("history: %v", err)
@@ -211,15 +222,8 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 		}
 		rv = int(syscall.ENOENT)
 	}
-	if e.opts.has("last") {
-		n, err := strconv.Atoi(e.opts.last("last", ""))
-		if err != nil || n < 1 {
-			e.errorf("history: invalid number %q", e.opts.last("last", ""))
-			return exitUsage
-		}
-		if n < len(events) {
-			events = events[len(events)-n:]
-		}
+	if keep > 0 && keep < len(events) {
+		events = events[len(events)-keep:]
 	}
 	if e.opts.has("json") {
 		out := []jsonPackageEvent{}
@@ -271,7 +275,7 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 				if p, ok := cur[n]; ok {
 					now = p.Pkgver
 				}
-				e.printf("\n%s changed outside slxbps since operation %d: now %s; the next operation records it.\n", n, ids[len(ids)-1], now)
+				e.printf("\n%s changed outside slxbps since operation %d: now %s; the next operation records it.\n", n, lastID, now)
 			}
 		}
 	}

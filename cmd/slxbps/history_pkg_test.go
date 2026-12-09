@@ -109,3 +109,24 @@ func TestHistoryPackageFirstOperation(t *testing.T) {
 		t.Fatalf("status %d\n%s", rv, got)
 	}
 }
+
+// The change outside slxbps is counted from the newest entry that
+// could be read, and said with its number.
+func TestHistoryPackageNewestUnreadable(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	setPkgdb(t, r, "a-1.1_1")
+	slx(t, &fake{}, "-r", r, "history", "-s")
+	setPkgdb(t, r, "a-1.2_1")
+	// 1 the snapshot, 2 the change to 1.1_1, 3 unreadable; 1.2_1 is
+	// not recorded.
+	os.WriteFile(filepath.Join(r, "var/db/slxbps/history/00000003.plist"), []byte("<plist"), 0o644)
+	out, _, _ := slx(t, &fake{}, "-r", r, "history", "-p", "a")
+	if !strings.Contains(out, "a changed outside slxbps since operation 2: now a-1.2_1") {
+		t.Errorf("%s", out)
+	}
+	// A usage error is said before anything else.
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-p", "zz", "-l", "0"); rv != exitUsage || strings.Contains(stderr, "zz") {
+		t.Errorf("status %d, %q", rv, stderr)
+	}
+}

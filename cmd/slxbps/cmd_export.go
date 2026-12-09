@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -55,16 +56,26 @@ func parseSelection(r io.Reader, name string) (*selection, error) {
 	sel := &selection{}
 	byName := map[string]int{}
 	groups := map[string]bool{}
-	sc := bufio.NewScanner(io.LimitReader(r, maxSelection+1))
+	// Read whole, so that what is too large is known before a line of
+	// it is taken: a line cut at the limit would name another package.
+	data, err := io.ReadAll(io.LimitReader(r, maxSelection+1))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", name, err)
+	}
+	if len(data) > maxSelection {
+		return nil, fmt.Errorf("%s: larger than %d bytes", name, maxSelection)
+	}
+	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 4096), maxSelection+1)
-	n, size := 0, 0
+	n := 0
 	for sc.Scan() {
 		n++
-		size += len(sc.Bytes()) + 1
-		if size > maxSelection {
-			return nil, fmt.Errorf("%s: larger than %d bytes", name, maxSelection)
-		}
 		line := sc.Text()
+		// Nothing of the file is a control character: what is said of
+		// it, a repository, goes to the terminal as it is.
+		if i := strings.IndexFunc(line, func(c rune) bool { return (c < 0x20 && c != '\t') || c == 0x7f }); i >= 0 {
+			return nil, fmt.Errorf("%s:%d: a control character (%#02x)", name, n, line[i])
+		}
 		if i := strings.IndexByte(line, '#'); i >= 0 {
 			line = line[:i]
 		}
@@ -124,9 +135,6 @@ func parseSelection(r io.Reader, name string) (*selection, error) {
 		}
 	}
 	if err := sc.Err(); err != nil {
-		if err == bufio.ErrTooLong {
-			return nil, fmt.Errorf("%s: larger than %d bytes", name, maxSelection)
-		}
 		return nil, fmt.Errorf("%s: %v", name, err)
 	}
 	sort.Slice(sel.Packages, func(i, j int) bool { return sel.Packages[i].Name < sel.Packages[j].Name })
@@ -139,17 +147,29 @@ func parseSelection(r io.Reader, name string) (*selection, error) {
 // with more than one: where there is a choice.
 func currentAlternatives(db *plist.Dict) []selectedAlt {
 	var out []selectedAlt
-	alts := db.GetDict("_XBPS_ALTERNATIVES_")
-	if alts == nil {
-		return nil
-	}
-	for _, g := range alts.Keys() {
-		if a := alts.GetArray(g); a != nil && len(a.Strings()) > 1 {
-			out = append(out, selectedAlt{g, a.Strings()[0]})
+	for g, list := range alternativeGroups(db) {
+		if len(list) > 1 {
+			out = append(out, selectedAlt{g, list[0]})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Group < out[j].Group })
 	return out
+}
+
+// alternativeGroups is, by group, the packages that provide it, the
+// current one first.
+func alternativeGroups(db *plist.Dict) map[string][]string {
+	groups := map[string][]string{}
+	alts := db.GetDict("_XBPS_ALTERNATIVES_")
+	if alts == nil {
+		return groups
+	}
+	for _, g := range alts.Keys() {
+		if a := alts.GetArray(g); a != nil && len(a.Strings()) > 0 {
+			groups[g] = a.Strings()
+		}
+	}
+	return groups
 }
 
 // selectionOf is the selection of a root: the packages asked for, and
@@ -245,7 +265,9 @@ func (p *importPlan) empty() bool {
 	return len(p.Install)+len(p.Manual)+len(p.Auto)+len(p.Hold)+len(p.Repolock)+len(p.Alternatives) == 0
 }
 
-func makeImportPlan(sel *selection, cur history.State, repos []string, db *plist.Dict) *importPlan {
+// makeImportPlan works out what import does. resolve gives the package
+// installed under a virtual name of the selection ("awk"), or "".
+func makeImportPlan(sel *selection, cur history.State, repos []string, db *plist.Dict, resolve func(string) string) *importPlan {
 	p := &importPlan{}
 	have := map[string]bool{}
 	for _, r := range repos {
@@ -256,13 +278,18 @@ func makeImportPlan(sel *selection, cur history.State, repos []string, db *plist
 			p.Repositories = append(p.Repositories, r)
 		}
 	}
-	coming := map[string]bool{}
 	for _, s := range sel.Packages {
 		c, installed := cur[s.Name]
+		if !installed {
+			if real := resolve(s.Name); real != "" {
+				// Its marks go to the package that is there.
+				s.Name = real
+				c, installed = cur[real]
+			}
+		}
 		switch {
 		case !installed:
 			p.Install = append(p.Install, s.Name)
-			coming[s.Name] = true
 			if s.Automatic {
 				p.Auto = append(p.Auto, s.Name)
 			}
@@ -278,12 +305,16 @@ func makeImportPlan(sel *selection, cur history.State, repos []string, db *plist
 			p.Repolock = append(p.Repolock, s.Name)
 		}
 	}
-	now := map[string]string{}
-	for _, a := range currentAlternatives(db) {
-		now[a.Group] = a.Package
-	}
+	// A choice that is made already is not made again. One that cannot
+	// be made now may be once packages come, as a dependency too: it is
+	// asked of the package database after them.
+	groups := alternativeGroups(db)
 	for _, a := range sel.Alternatives {
-		if now[a.Group] != a.Package && (now[a.Group] != "" || coming[a.Package]) {
+		list := groups[a.Group]
+		if len(list) > 0 && list[0] == a.Package {
+			continue
+		}
+		if slices.Contains(list, a.Package) || len(p.Install) > 0 {
 			p.Alternatives = append(p.Alternatives, a)
 		}
 	}
@@ -386,19 +417,21 @@ func readSelection(e *env, file string) (*selection, error) {
 	if file == "-" {
 		return parseSelection(e.stdin, "standard input")
 	}
-	// Asked before it is opened: opening a FIFO waits for a writer.
-	fi, err := os.Stat(file)
+	// Opened without waiting, as a FIFO would have it wait for a
+	// writer, and then asked what it is: what is read is what was
+	// asked about.
+	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: not a regular file", file)
 	}
-	f, err := os.Open(file)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
 	return parseSelection(f, file)
 }
 
@@ -425,7 +458,7 @@ func runImport(e *env, args []string) int {
 			return nil, exitFailure
 		}
 		db := h.Pkgdb()
-		return makeImportPlan(sel, history.FromPkgdb(db), h.Repositories, db), exitOK
+		return makeImportPlan(sel, history.FromPkgdb(db), h.Repositories, db, virtualOf(h)), exitOK
 	}
 	say := func(p *importPlan) {
 		for _, r := range p.Repositories {
@@ -477,6 +510,14 @@ func runImport(e *env, args []string) int {
 				return rv
 			}
 		}
+		// A virtual name the install resolved is marked by the name of
+		// the package that came for it.
+		resolve := func(string) string { return "" }
+		if len(p.Install) > 0 {
+			if h, err := e.handle(); err == nil && h.PkgdbInit() == 0 {
+				resolve = virtualOf(h)
+			}
+		}
 		for _, m := range []struct {
 			mode  string
 			names []string
@@ -484,7 +525,14 @@ func runImport(e *env, args []string) int {
 			if len(m.names) == 0 {
 				continue
 			}
-			args := append(e.toolArgs("xbps-pkgdb", "-m", m.mode, "--"), m.names...)
+			names := make([]string, len(m.names))
+			for i, n := range m.names {
+				names[i] = n
+				if real := resolve(n); real != "" {
+					names[i] = real
+				}
+			}
+			args := append(e.toolArgs("xbps-pkgdb", "-m", m.mode, "--"), names...)
 			if rv := e.run("xbps-pkgdb", args, nil); rv != 0 {
 				return rv
 			}
@@ -535,9 +583,27 @@ func chooseAlternatives(e *env, alts []selectedAlt) int {
 			continue
 		}
 		args := e.toolArgs("xbps-alternatives", "-s", a.Package, "-g", a.Group)
-		if rv := e.run("xbps-alternatives", args, nil); rv != 0 {
-			return rv
+		if rv := e.run("xbps-alternatives", args, nil); rv != 0 && status == exitOK {
+			status = rv
 		}
 	}
 	return status
+}
+
+// virtualOf gives, of a name that no package installed has as its own,
+// the package installed that provides it as a virtual package; "" for
+// any other name.
+func virtualOf(h *xbps.Handle) func(string) string {
+	return func(name string) string {
+		if h.PkgdbGetPkg(name) != nil {
+			return ""
+		}
+		d := h.PkgdbGetVirtualpkg(name)
+		if d == nil {
+			return ""
+		}
+		pv, _ := d.GetString("pkgver")
+		real, _ := xbps.PkgName(pv)
+		return real
+	}
 }

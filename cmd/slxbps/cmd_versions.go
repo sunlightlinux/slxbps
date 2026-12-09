@@ -205,8 +205,11 @@ func runVersions(e *env, a []string) int {
 			}
 			out = append(out, jsonVersion{v.Pkgver, v.Installed, repos, v.Cache, v.Signed, v.Kept})
 		}
-		return e.jsonOut(out)
+		if rv := e.jsonOut(out); rv != exitOK || len(vs) > 0 {
+			return rv
+		}
 	}
+	// As the list, the status: none is ENOENT, said on standard error.
 	if len(vs) == 0 {
 		e.errorf("no version of %s is installed, in a repository, in the cache or kept", name)
 		e.didYouMean([]string{name}, false)

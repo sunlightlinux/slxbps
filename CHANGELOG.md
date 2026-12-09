@@ -25,12 +25,16 @@ All notable changes to slxbps are documented here. Format follows
   URL as `***`), and brought onto another system: what is missing in
   one transaction, then the marks and the alternatives. Nothing is
   removed and no repository is added (a missing one is said); a line
-  not understood stops it with its number before anything is done. One
-  operation of the history; `-n` shows the plan; `export --json`.
+  not understood stops it with its number before anything is done, as
+  does a control character. A virtual name gets its marks on the
+  package installed for it; an alternative is chosen after the install,
+  its package come as a dependency too. One operation of the history;
+  `-n` shows the plan; `export --json`.
 - `versions PACKAGE` (`vs`): the versions of a package that can be had,
   newest first, and where: installed, the repositories that have it,
   the cache (with a signature that stands, or not), the files slxbps
-  kept. As `dnf list --showduplicates`. `--json`.
+  kept. As `dnf list --showduplicates`. `--json`; a package with no
+  version anywhere is said, status 2, with `--json` too (`[]`).
 - `downgrade PACKAGE [VERSION]`: installs the version given, or the
   newest one older than the one installed, from where `versions` found
   it, the way `history --takeback` goes back: a cached file only with a

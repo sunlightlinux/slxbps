@@ -312,7 +312,14 @@ trusting its key, which is for
 to ask.
 .Ar FILE
 must be a regular file of at most 1 MiB; a line that is not
-understood stops the import before anything is done, with its number.
+understood, or that has a control character, stops the import before
+anything is done, with its number.
+A virtual name
+.Pq Ql package awk hold
+gets its marks on the package installed for it.
+An alternative is chosen after the packages came, dependencies
+included; one that cannot be chosen then is said, and the status is
+not 0.
 It is one operation of the history.
 .Bl -tag -width Ds
 .It Fl S , Fl -sync
