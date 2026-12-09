@@ -2058,6 +2058,31 @@ is <<'X'
 bash: line 1: ./tool: No such file or directory
 X
 
+# needs-restart: a program running whose file was taken away; none
+# after it ends. No package has it.
+t 0 "slxbps needs-restart"
+is <<'X'
+No running program uses a file that was replaced.
+X
+cp /usr/bin/sleep /usr/local/bin/slx-sleepy && /usr/local/bin/slx-sleepy 300 & sp=$!
+sleep 0.3; rm -f /usr/local/bin/slx-sleepy
+t 0 "slxbps --no-color needs-restart | tr -s ' ' | sed 's/^$sp /PID /'"
+is <<'X'
+PID COMMAND USER UPDATED FILES
+PID slx-sleepy root - slx-sleepy
+
+1 process still runs the old code: restart it, or the service it belongs to.
+X
+t 0 "slxbps --json needs-restart | grep -c '\"/usr/local/bin/slx-sleepy\"'"
+is <<'X'
+1
+X
+kill $sp; wait $sp 2>/dev/null
+t 1 "slxbps -r $d/root needs-restart"
+is <<'X'
+slxbps: needs-restart: it looks at the processes of this system, whose root is /, not DIR/root
+X
+
 # list-upgrades --long: what the index says of each version that comes.
 d=$(mktemp -d); cd "$d"; mkdir -p o n empty
 (cd o && /ref/xbps-create -q -A noarch -n lng-1.0_1 -s "long one" ../empty)

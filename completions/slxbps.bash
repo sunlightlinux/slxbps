@@ -36,7 +36,7 @@ _slxbps() {
 	local commands='autoremove rmf fetch fc hold install it remove rm
 		remove-orphans rmo unhold upgrade up blame bl info why
 		list-available la list-installed li list-pending lp
-		list-upgrades lu provides pv search sr search-file sf add-repo ar
+		list-upgrades lu needs-restart nr provides pv search sr search-file sf add-repo ar
 		disable-repo dr enable-repo er list-repo lr remove-repo rr
 		list-keys lk remove-key rk list-newest ln index ix
 		repo-priority rp update-repo ur history hs check

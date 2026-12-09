@@ -822,6 +822,29 @@ not with
 .Pp
 Runs
 .Ql xbps-query -Rs PATTERN [--regex] [-p PROPERTY] .
+.It Cm needs-restart , Cm nr
+List the processes that still have mapped a file that an update or a
+removal took away: a library, or the program itself.
+They run the old code until they are restarted; a service is restarted
+with the init system.
+Only files under
+.Pa /usr ,
+.Pa /opt
+and the
+.Pa /lib
+and
+.Pa /bin
+directories count: not the memory that
+.Ql memfd
+files hold, nor the files of users.
+The package that has the file now is named, when one has it.
+It also says when the running kernel has no modules installed any more
+while other kernels have: its package was updated or removed, and only a
+reboot brings the new one.
+As root every process is looked at, as another user only that user's.
+It looks at the system that runs it: with another root given by
+.Fl -rootdir
+it fails.
 .It Cm provides , Cm pv Ar NAME...
 List the packages that provide each name: a command
 .Po
@@ -1675,6 +1698,9 @@ The installed package that has /usr/bin/vi:
 .Pp
 The packages of the repositories that have it:
 .Dl $ slxbps search-file -a /usr/bin/htop
+.Pp
+The programs to restart after an upgrade:
+.Dl $ slxbps needs-restart
 .Pp
 The packages that have the command htop:
 .Dl $ slxbps provides htop

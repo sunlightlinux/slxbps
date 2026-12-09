@@ -87,6 +87,8 @@ _slxbps() {
 		'lu:list the packages an upgrade would change'
 		'search:search packages by name and description'
 		'sr:search packages by name and description'
+		'needs-restart:list the running programs that still use files an update replaced'
+		'nr:list the running programs that still use files an update replaced'
 		'provides:find the packages that have a command, a library or a virtual package'
 		'pv:find the packages that have a command, a library or a virtual package'
 		'search-file:find the package a file belongs to'

@@ -17,6 +17,13 @@ All notable changes to slxbps are documented here. Format follows
   and `[*]` marks the installed ones; `--installed` asks the package
   database, `--json` gives `{name, kind, pkgver, installed,
   repository}`. A name nothing provides is said, with status 2.
+- `needs-restart` (`nr`): the processes that still have mapped a file
+  an update or a removal took away (`/proc/PID/maps`, " (deleted)"),
+  under `/usr`, `/opt`, `/lib*`, `/bin` or `/sbin`, with the package
+  that has the file now; and a reboot when the running kernel's
+  modules are gone while other kernels are installed. As root all
+  processes, otherwise the user's (said); `--json`. As xtools'
+  xcheckrestart, built in.
 - A command-not-found hook for bash and zsh,
   `/usr/share/slxbps/command-not-found.sh`: sourced in `~/.bashrc` or
   `~/.zshrc`, it says which package has a command that was not found
