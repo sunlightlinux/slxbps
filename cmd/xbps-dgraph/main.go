@@ -342,6 +342,38 @@ func createDotGraph(h *xbps.Handle, plistd *plist.Dict, repomode, fulldepgraph b
 	cstdio.Printf("}\n")
 }
 
+// mmapErrno is the errno proplib's _prop_object_internalize_map_file()
+// leaves for a file that opens but that Go does not read: a directory,
+// which proplib maps as it maps a file. What mmap() says of it depends
+// on the kernel and on its security module (EACCES on one host, ENODEV
+// on another), so it is asked, with the length proplib asks for: the
+// size rounded up to pages, and a guard page more when the size is a
+// multiple of a page.
+func mmapErrno(path string) syscall.Errno {
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return xbps.Errno(err)
+	}
+	defer syscall.Close(fd)
+	var st syscall.Stat_t
+	if err := syscall.Fstat(fd, &st); err != nil {
+		return xbps.Errno(err)
+	}
+	pg := int64(os.Getpagesize())
+	size := (st.Size + pg - 1) &^ (pg - 1)
+	if st.Size%pg == 0 {
+		size += pg
+	}
+	b, err := syscall.Mmap(fd, 0, int(size), syscall.PROT_READ, syscall.MAP_SHARED)
+	if err != nil {
+		return xbps.Errno(err)
+	}
+	// No filesystem maps a directory; were one to, what proplib read
+	// there would be no dictionary.
+	syscall.Munmap(b)
+	return syscall.EINVAL
+}
+
 // confFromFile is xbps_plist_dictionary_from_file() and the errno it
 // leaves when it returns NULL: that of the system call for a file that
 // cannot be read, EINVAL for one that is neither a dictionary nor
@@ -357,7 +389,7 @@ func confFromFile(path string) (*plist.Dict, syscall.Errno) {
 		if errno := xbps.Errno(err); errno != syscall.EISDIR {
 			return nil, errno
 		}
-		return nil, syscall.EACCES // mmap() of a directory
+		return nil, mmapErrno(path)
 	}
 	if f, err := os.Open(path); err == nil {
 		defer f.Close()
