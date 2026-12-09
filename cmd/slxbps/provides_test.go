@@ -51,6 +51,15 @@ func TestProvides(t *testing.T) {
 		t.Errorf("--json: status %d, %v\n%s", rv, err, out)
 	}
 
+	// A library by its path is the library.
+	f = &fake{answers: answers{q("-Rs", "shlib-provides", "^libssl\\.so\\.3$"): {out: "libssl3-3.5.10_1: libssl.so.3 (https://r)\n"}}}
+	if out, _, rv := slx(t, f, "-r", r, "provides", "/usr/lib/libssl.so.3"); rv != 0 || !strings.Contains(out, "library libssl.so.3") {
+		t.Errorf("a library's path: status %d\n%s", rv, out)
+	}
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "provides", "/usr/lib/htop"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "neither a command") {
+		t.Errorf("not a library in lib: status %d\n%s", rv, stderr)
+	}
 	// A path out of the directories of commands is search-file's.
 	f = &fake{}
 	if _, stderr, rv := slx(t, f, "-r", r, "provides", "/etc/fstab"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "search-file -a /etc/fstab") {

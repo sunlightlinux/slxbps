@@ -9,7 +9,8 @@ All notable changes to slxbps are documented here. Format follows
 ### Added
 
 - `provides` (`pv`): the packages that have a command (`htop`, or
-  `/usr/bin/htop`), a shared library (`libssl.so.3`) or a virtual
+  `/usr/bin/htop`), a shared library (`libssl.so.3`, or
+  `/usr/lib/libssl.so.3`) or a virtual
   package (`awk`), from the repository indexes alone, which list the
   commands of every package as `cmd:NAME`: no file list is fetched, as
   `search-file --available` does. The name is matched whole and as

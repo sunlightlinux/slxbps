@@ -16,16 +16,17 @@ func init() {
 		name: "provides", alias: "pv", group: "Queries", operand: "NAME...",
 		summary: "Find the packages that have a command, a library or a virtual package",
 		long: "Lists the packages that provide each name: a command (\"htop\", or its\n" +
-			"path, \"/usr/bin/htop\"), a shared library (\"libssl.so.3\") or a virtual\n" +
-			"package (\"awk\"). \"[*]\" marks the version installed. The answer comes from\n" +
-			"the repository indexes, which list the commands of every package: no\n" +
-			"file list is fetched, as \"search-file --available\" does. With\n" +
-			"--installed, only the installed packages are asked.\n" +
+			"path, \"/usr/bin/htop\"), a shared library (\"libssl.so.3\", or its path,\n" +
+			"\"/usr/lib/libssl.so.3\") or a virtual package (\"awk\"). \"[*]\" marks the\n" +
+			"version installed. The answer comes from the repository indexes, which\n" +
+			"list the commands of every package: no file list is fetched, as\n" +
+			"\"search-file --available\" does. With --installed, only the installed\n" +
+			"packages are asked.\n" +
 			"\n" +
 			"The name is matched whole, and as it is written: \"vi\" is not \"vim\", nor\n" +
-			"\"VI\". A name nothing provides\n" +
-			"is said, and the status is then 2. A package that several repositories\n" +
-			"have is listed from the first, which XBPS installs it from.\n" +
+			"\"VI\". A name nothing provides is said, and the status is then 2. A\n" +
+			"package that several repositories have is listed from the first, which\n" +
+			"XBPS installs it from.\n" +
 			"\n" +
 			"--hint is for a shell that did not find a command. It prints one line,\n" +
 			"as: htop: command not found; \"slxbps install htop\" installs it. When no\n" +
@@ -47,6 +48,10 @@ func init() {
 // binDirs are the directories whose files XBPS lists as commands
 // (cmd:NAME): a path in one of them is the command of its name.
 var binDirs = map[string]bool{"/usr/bin": true, "/bin": true, "/usr/sbin": true, "/sbin": true}
+
+// libDirs are where the shared libraries of shlib-provides are: a
+// library's path in one of them is the library of its name.
+var libDirs = map[string]bool{"/usr/lib": true, "/usr/lib64": true, "/usr/lib32": true, "/lib": true, "/lib64": true, "/lib32": true}
 
 // isLibrary says whether a name is that of a shared library, as the
 // indexes list them in shlib-provides: "libfoo.so" or "libfoo.so.1".
@@ -91,8 +96,9 @@ func runProvides(e *env, names []string) int {
 		if !strings.Contains(n, "/") {
 			continue
 		}
-		if !binDirs[path.Dir(path.Clean(n))] {
-			e.errorf("provides: %s is not in a directory of commands (/usr/bin, /bin, /usr/sbin, /sbin); \"slxbps search-file -a %s\" finds any file", n, n)
+		dir, base := path.Dir(path.Clean(n)), path.Base(n)
+		if !binDirs[dir] && !(libDirs[dir] && isLibrary(base)) {
+			e.errorf("provides: %s is neither a command (in /usr/bin, /usr/sbin) nor a library (in /usr/lib); \"slxbps search-file -a %s\" finds any file", n, n)
 			return exitUsage
 		}
 		names[i] = path.Base(n)
