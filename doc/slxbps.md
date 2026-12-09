@@ -221,6 +221,39 @@ printed. A command that an installed package has, out of `PATH` or
 not the alternative chosen, is said to be so. Either way the status is
 127.
 
+## Upgrading a server
+
+The commands that go with an upgrade, in the order they are needed:
+
+1. `slxbps status` — what is installed, the repositories and how old
+   their indexes are, the upgrades known, the history, the programs
+   still running replaced code and the configuration files to merge.
+2. `slxbps list-upgrades -S --long` — the indexes fetched, then each
+   package that changes, with its description, home page and change
+   log, as the index has them.
+3. `slxbps upgrade --repack` — the upgrade; `--repack` first packs
+   again each installed version that no package file of the cache
+   has, so that going back never needs the network. What the system
+   needs is not removed without `--ignore-safety`. The operation is
+   recorded, and on a terminal it says afterwards which programs,
+   newly, still run what was replaced.
+4. `slxbps needs-restart` — those programs: the process, its
+   command, the files, the packages, and the slinit service it runs
+   under, with the `slinitctl restart` that restarts it; whether the
+   running kernel is gone and a reboot is needed. As root, or the
+   list is partial and says so.
+5. `slxbps merge-conf` — the configuration files that were changed
+   here and that the package changed too: XBPS kept yours and wrote
+   its new version beside it. Each is shown as `diff -u` and asked
+   about; `--use-new` or `--keep` for all.
+6. If it went wrong: `slxbps history` lists the operations, and
+   `slxbps history --undo` goes back to the state before the last
+   change; `slxbps -n history --undo` says first what it would do.
+
+Each has `--json`, for a script or a monitoring check:
+`slxbps --json needs-restart` and `slxbps --json status` give the
+same in one object.
+
 ## A repository of one's own
 
 `eopkg index` makes the index of a directory of packages. XBPS has
