@@ -6,6 +6,14 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-09
+
+The `slxbps` command made safe to run as root and checked on real
+upgrades: nothing of its own written through another user's links, no
+tool run from a directory another user may change, what the system
+needs not removed. eopkg's options are recognised, `info` and `status`
+say more, and going back stops before it is left half done.
+
 ### Security
 
 - As root, slxbps writes nothing of its own through a symbolic link
