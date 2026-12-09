@@ -29,7 +29,9 @@ What XBPS does not have is in a command of its own, **`slxbps`**: one
 front end with subcommands (`slxbps install`, `slxbps upgrade`), a
 history of operations with a way back to an earlier state,
 repositories managed by name, package files installed directly, the
-state of the system at a glance and answers as JSON. It runs the
+state of the system at a glance, which package has a command (and a
+command-not-found hook for bash and zsh), which running programs
+still use the files an upgrade replaced, and answers as JSON. It runs the
 `xbps-*` tools, the C ones as well as these —
 [doc/slxbps.md](doc/slxbps.md).
 
@@ -87,7 +89,7 @@ all three are upstream's files, unmodified.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); installed setuid root, as upstream's |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
-| `slxbps` | not part of XBPS: 46 commands in front of the tools above, the history with takeback and undo, repository management, package files, status, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
+| `slxbps` | not part of XBPS: 46 commands in front of the tools above, the history with takeback and undo, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 

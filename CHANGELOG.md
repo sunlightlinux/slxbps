@@ -12,9 +12,10 @@ All notable changes to slxbps are documented here. Format follows
   `/usr/bin/htop`), a shared library (`libssl.so.3`) or a virtual
   package (`awk`), from the repository indexes alone, which list the
   commands of every package as `cmd:NAME`: no file list is fetched, as
-  `search-file --available` does. The name is matched whole, a package
-  is listed from the first repository that has it, as XBPS installs it,
-  and `[*]` marks the installed ones; `--installed` asks the package
+  `search-file --available` does. The name is matched whole and as
+  written (the tools search without regard to case: `LS` is not `ls`),
+  a package is listed from the first repository that has it, as XBPS
+  installs it, and `[*]` marks the version installed; `--installed` asks the package
   database, `--json` gives `{name, kind, pkgver, installed,
   repository}`. A name nothing provides is said, with status 2.
 - `needs-restart` (`nr`): the processes that still have mapped a file
@@ -22,8 +23,8 @@ All notable changes to slxbps are documented here. Format follows
   under `/usr`, `/opt`, `/lib*`, `/bin` or `/sbin`, with the package
   that has the file now and, under slinit, the service each process
   belongs to (`slinitctl whoami PID`, a column only when one is named);
-  and a reboot when the running kernel's
-  modules are gone while other kernels are installed. As root all
+  and a reboot when the running kernel's modules are gone while other
+  kernels are installed. As root all
   processes, otherwise the user's (said); `--json`. As xtools'
   xcheckrestart, built in. After an operation that changed the
   packages of `/`, on a terminal, a faint line says how many processes
@@ -37,9 +38,10 @@ All notable changes to slxbps are documented here. Format follows
 - A command-not-found hook for bash and zsh,
   `/usr/share/slxbps/command-not-found.sh`: sourced in `~/.bashrc` or
   `~/.zshrc`, it says which package has a command that was not found
-  (`"slxbps install htop" installs it`), or that the installed package
-  that has it is out of `PATH`. It runs `provides --hint`, which prints
-  that one line or nothing.
+  (`"slxbps install htop" installs it`), that the installed package
+  that has it is out of `PATH`, or that an upgrade of an installed one
+  brings it. It runs `provides --hint`, which prints that one line or
+  nothing.
 - `list-newest --since DATE`, as eopkg's: what was noticed from that
   day on (`2026-12-01`, or `2026-12-01 18:00`, local time), in place of
   the last N times of `--last`.
