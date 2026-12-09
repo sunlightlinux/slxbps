@@ -6,6 +6,14 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-12-09
+
+The slxbps command finds the package of a command or a library, says
+what still runs replaced files after an upgrade, draws the trees of
+dependencies and of what depends on a package, merges the new versions
+of configuration files, and answers a mistyped package name with the
+names it is close to. The xbps-* tools are those of 1.51.2.
+
 ### Added
 
 - `provides` (`pv`): the packages that have a command (`htop`, or
