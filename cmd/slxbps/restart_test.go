@@ -134,3 +134,69 @@ func TestStatusRestart(t *testing.T) {
 		}
 	}
 }
+
+func TestShowRestart(t *testing.T) {
+	show := func(r jsonRestart) string {
+		var out strings.Builder
+		e := &env{stdout: &out, stderr: &out}
+		e.showRestart(r)
+		return out.String()
+	}
+	procs := []staleProc{
+		{PID: 7, Command: "sshd", UID: 0, Files: []string{"/usr/lib/libssl.so.3"}, Packages: []string{"libssl3"}, Service: "sshd"},
+		{PID: 9, Command: "vim", UID: 0, Files: []string{"/usr/lib/libssl.so.3"}, Packages: []string{}},
+	}
+	want := "PID  COMMAND  USER  SERVICE  UPDATED  FILES\n" +
+		"7    sshd     root  sshd     libssl3  libssl.so.3\n" +
+		"9    vim      root  -        -        libssl.so.3\n" +
+		"\n2 processes still run the old code: restart them, or the services they belong to (\"slinitctl restart SERVICE\").\n"
+	if got := show(jsonRestart{Processes: procs}); got != want {
+		t.Errorf("services:\n%s", got)
+	}
+	// No init system that names services: no column, no slinitctl.
+	procs[0].Service = ""
+	want = "PID  COMMAND  USER  UPDATED  FILES\n" +
+		"7    sshd     root  libssl3  libssl.so.3\n" +
+		"9    vim      root  -        libssl.so.3\n" +
+		"\n2 processes still run the old code: restart them, or the services they belong to.\n"
+	if got := show(jsonRestart{Processes: procs}); got != want {
+		t.Errorf("no services:\n%s", got)
+	}
+	if got := show(jsonRestart{Processes: procs[:1], Reboot: true, Kernel: "7.2", Partial: true}); !strings.HasSuffix(got, "\n1 process still runs the old code: restart it, or the service it belongs to.\n"+
+		"The running kernel, 7.2, has no modules installed any more: reboot to run the one installed.\n"+
+		"Only the processes of this user were looked at; as root, all of them are.\n") {
+		t.Errorf("one, reboot, partial:\n%s", got)
+	}
+	if got := show(jsonRestart{Processes: []staleProc{}, Reboot: true, Kernel: "7.2"}); got != "The running kernel, 7.2, has no modules installed any more: reboot to run the one installed.\n" {
+		t.Errorf("reboot alone: %q", got)
+	}
+	if got := show(jsonRestart{Processes: []staleProc{}}); got != "No running program uses a file that was replaced.\n" {
+		t.Errorf("nothing: %q", got)
+	}
+}
+
+// slinitctl whoami answers one name; anything else is no name.
+func TestServiceOf(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if got := serviceOf(1); got != "" {
+		t.Errorf("no slinitctl: %q", got)
+	}
+	write := func(script string) {
+		if err := os.WriteFile(filepath.Join(dir, "slinitctl"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`[ "$1 $2" = "whoami 42" ] && echo sshd`)
+	if got := serviceOf(42); got != "sshd" {
+		t.Errorf("sshd: %q", got)
+	}
+	write("echo 'slinitctl: Error: no process 42' >&2; exit 1")
+	if got := serviceOf(42); got != "" {
+		t.Errorf("no process: %q", got)
+	}
+	write("printf 'a\\nb\\n'")
+	if got := serviceOf(42); got != "" {
+		t.Errorf("two lines: %q", got)
+	}
+}

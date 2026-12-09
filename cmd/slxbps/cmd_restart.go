@@ -2,15 +2,18 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"os/user"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -26,7 +29,8 @@ func init() {
 			"or a removal took away: a library, or the program itself. They run the\n" +
 			"old code until they are restarted; a service is restarted with the init\n" +
 			"system (\"slinitctl restart NAME\"). The package that has the file now\n" +
-			"is named, when one has it.\n" +
+			"is named, when one has it, and under slinit the service each process\n" +
+			"belongs to (\"slinitctl whoami\").\n" +
 			"\n" +
 			"It also says when the kernel running has no modules installed any more:\n" +
 			"its package was updated or removed, and only a reboot brings the new one.\n" +
@@ -49,6 +53,32 @@ type staleProc struct {
 	// Packages that have the files now, by the same path; a file no
 	// package has is not among them.
 	Packages []string `json:"packages"`
+	// Service is the service of the init system the process belongs
+	// to, when the init system says (slinit's "slinitctl whoami").
+	Service string `json:"service,omitempty"`
+}
+
+// serviceOf names the service a process belongs to, as slinit says:
+// "slinitctl whoami PID", a name. One process at a time: for a PID of
+// no service it prints only an error, so with several the names could
+// not be told apart. "" without slinitctl, or when it does not answer
+// in time.
+var serviceOf = func(pid int) string {
+	path, err := exec.LookPath("slinitctl")
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "whoami", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return ""
+	}
+	name := strings.TrimSpace(string(out))
+	if strings.ContainsAny(name, " \n\t") {
+		return ""
+	}
+	return name
 }
 
 // jsonRestart is needs-restart --json.
@@ -206,17 +236,29 @@ func runNeedsRestart(e *env, _ []string) int {
 			sort.Strings(procs[i].Packages)
 		}
 	}
-	release := kernelRelease()
-	reboot := kernelGone(os.DirFS("/usr/lib/modules"), release)
-	if e.opts.has("json") {
-		if procs == nil {
-			procs = []staleProc{}
-		}
-		return e.jsonOut(jsonRestart{Processes: procs, Reboot: reboot, Kernel: release, Partial: partial})
+	for i := range procs {
+		procs[i].Service = serviceOf(procs[i].PID)
 	}
-	if len(procs) > 0 {
-		rows := make([][]string, 0, len(procs))
-		for _, p := range procs {
+	release := kernelRelease()
+	r := jsonRestart{Processes: procs, Reboot: kernelGone(os.DirFS("/usr/lib/modules"), release), Kernel: release, Partial: partial}
+	if r.Processes == nil {
+		r.Processes = []staleProc{}
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(r)
+	}
+	e.showRestart(r)
+	return exitOK
+}
+
+// showRestart prints what needs-restart found: a table of the
+// processes, with the column of the services when the init system
+// named any, and what to do.
+func (e *env) showRestart(r jsonRestart) {
+	services := slices.ContainsFunc(r.Processes, func(p staleProc) bool { return p.Service != "" })
+	if len(r.Processes) > 0 {
+		rows := make([][]string, 0, len(r.Processes))
+		for _, p := range r.Processes {
 			pkgs := strings.Join(p.Packages, ", ")
 			if pkgs == "" {
 				pkgs = "-"
@@ -225,25 +267,40 @@ func runNeedsRestart(e *env, _ []string) int {
 			if u, err := user.LookupId(who); err == nil {
 				who = u.Username
 			}
-			rows = append(rows, []string{strconv.Itoa(p.PID), p.Command, who, pkgs, shortFiles(p.Files)})
+			row := []string{strconv.Itoa(p.PID), p.Command, who}
+			if services {
+				svc := p.Service
+				if svc == "" {
+					svc = "-"
+				}
+				row = append(row, svc)
+			}
+			rows = append(rows, append(row, pkgs, shortFiles(p.Files)))
 		}
-		e.table([]string{"PID", "COMMAND", "USER", "UPDATED", "FILES"}, rows)
+		header := []string{"PID", "COMMAND", "USER", "UPDATED", "FILES"}
+		if services {
+			header = []string{"PID", "COMMAND", "USER", "SERVICE", "UPDATED", "FILES"}
+		}
+		e.table(header, rows)
 	}
-	switch {
-	case len(procs) == 0 && !reboot:
+	how := ""
+	if services {
+		how = " (\"slinitctl restart SERVICE\")"
+	}
+	switch n := len(r.Processes); {
+	case n == 0 && !r.Reboot:
 		e.printf("No running program uses a file that was replaced.\n")
-	case len(procs) == 1:
-		e.printf("\n1 process still runs the old code: restart it, or the service it belongs to.\n")
-	case len(procs) > 1:
-		e.printf("\n%d processes still run the old code: restart them, or the services they belong to.\n", len(procs))
+	case n == 1:
+		e.printf("\n1 process still runs the old code: restart it, or the service it belongs to%s.\n", how)
+	case n > 1:
+		e.printf("\n%d processes still run the old code: restart them, or the services they belong to%s.\n", n, how)
 	}
-	if reboot {
-		e.printf("The running kernel, %s, has no modules installed any more: reboot to run the one installed.\n", release)
+	if r.Reboot {
+		e.printf("The running kernel, %s, has no modules installed any more: reboot to run the one installed.\n", r.Kernel)
 	}
-	if partial {
+	if r.Partial {
 		e.printf("Only the processes of this user were looked at; as root, all of them are.\n")
 	}
-	return exitOK
 }
 
 // kernelRelease is the release of the running kernel, uname -r.

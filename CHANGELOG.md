@@ -20,7 +20,9 @@ All notable changes to slxbps are documented here. Format follows
 - `needs-restart` (`nr`): the processes that still have mapped a file
   an update or a removal took away (`/proc/PID/maps`, " (deleted)"),
   under `/usr`, `/opt`, `/lib*`, `/bin` or `/sbin`, with the package
-  that has the file now; and a reboot when the running kernel's
+  that has the file now and, under slinit, the service each process
+  belongs to (`slinitctl whoami PID`, a column only when one is named);
+  and a reboot when the running kernel's
   modules are gone while other kernels are installed. As root all
   processes, otherwise the user's (said); `--json`. As xtools'
   xcheckrestart, built in. After an operation that changed the

@@ -837,7 +837,10 @@ and
 directories count: not the memory that
 .Ql memfd
 files hold, nor the files of users.
-The package that has the file now is named, when one has it.
+The package that has the file now is named, when one has it, and under
+slinit the service each process belongs to, as
+.Ql slinitctl whoami PID
+says.
 It also says when the running kernel has no modules installed any more
 while other kernels have: its package was updated or removed, and only a
 reboot brings the new one.
