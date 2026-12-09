@@ -23,7 +23,9 @@ func init() {
 			"newest last: its number, when, what, and how many packages it installed\n" +
 			"(+), changed the version or the build of (~), removed (-) and changed the\n" +
 			"marks of (*). With the number of an operation, lists the packages it\n" +
-			"changed.\n" +
+			"changed. With --package NAME, lists every operation that changed that\n" +
+			"package, and how: when it came, each version it went to, a hold or a\n" +
+			"mark set, when it went.\n" +
 			"\n" +
 			"Operations done through slxbps are recorded as they happen. A change made\n" +
 			"otherwise, with xbps-install say, is noticed at the next operation and\n" +
@@ -53,6 +55,7 @@ func init() {
 			{"undo", 'u', "", "Go back to the state before the last change"},
 			{"keep", 'k', "N", "Remove all but the newest N operations from the record"},
 			{"since", 0, "N", "Show what changed between the state after operation N and now"},
+			{"package", 'p', "NAME", "List the operations that changed this package (several: -p a -p b, or a,b)"},
 			{"unverified", 0, "", "With --takeback or --undo: accept cached packages that have no valid signature"},
 			{"repack", 0, "", "With --takeback or --undo: keep a package file of each version that goes, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
@@ -66,18 +69,18 @@ func init() {
 
 func runHistory(e *env, args []string) int {
 	n := 0
-	for _, o := range []string{"snapshot", "takeback", "undo", "keep", "since"} {
+	for _, o := range []string{"snapshot", "takeback", "undo", "keep", "since", "package"} {
 		if e.opts.has(o) {
 			n++
 		}
 	}
 	if n+len(args) > 1 {
-		e.errorf("history: one of --snapshot, --takeback, --undo, --keep, --since and an operation number")
+		e.errorf("history: one of --snapshot, --takeback, --undo, --keep, --since, --package and an operation number")
 		return exitUsage
 	}
 	// An option that would be ignored is a mistake to be told of.
-	if e.opts.has("last") && n+len(args) > 0 {
-		e.errorf("history: --last is for the list of operations")
+	if e.opts.has("last") && n+len(args) > 0 && !e.opts.has("package") {
+		e.errorf("history: --last is for the list of operations and --package")
 		return exitUsage
 	}
 	for _, o := range []string{"unverified", "repack", "no-repack", "ignore-safety"} {
@@ -86,8 +89,8 @@ func runHistory(e *env, args []string) int {
 			return exitUsage
 		}
 	}
-	if e.opts.has("json") && n > 0 && !e.opts.has("since") {
-		e.errorf("history: --json is for the list and for one operation")
+	if e.opts.has("json") && n > 0 && !e.opts.has("since") && !e.opts.has("package") {
+		e.errorf("history: --json is for the list, one operation, --since and --package")
 		return exitUsage
 	}
 	// What changes the packages or the record starts from the state
@@ -105,6 +108,8 @@ func runHistory(e *env, args []string) int {
 	}
 	st := history.Open(rootdir)
 	switch {
+	case e.opts.has("package"):
+		return packageHistory(e, st, cur)
 	case e.opts.has("since"):
 		// The difference a takeback to N would undo.
 		id, err := strconv.Atoi(e.opts.last("since", ""))

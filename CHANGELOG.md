@@ -6,6 +6,19 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- `history --package NAME` (`-p`): every recorded operation that changed
+  a package, oldest first, and how: installed, upgraded or downgraded
+  from one version to another, rebuilt, marked (hold, repolock,
+  automatic or manual, its state), removed; `present` where the record
+  starts with a snapshot that had it. Several names add a column;
+  `--last N` keeps the last N changes; `--json` gives
+  `{id, date, type, status, command, name, change, old, new, marks}`.
+  A change made since the last entry, outside slxbps, is said after the
+  list; a name in no operation and not installed is said with the names
+  it is close to, status 2. As `dnf history list NAME`.
+
 ## [1.52.0] - 2026-12-09
 
 The slxbps command finds the package of a command or a library, says

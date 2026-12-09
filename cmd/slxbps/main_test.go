@@ -387,7 +387,7 @@ func TestUsageErrors(t *testing.T) {
 		{"history -l 0", ""}, // nothing recorded: no number is looked at
 		{"history x", `invalid operation number "x"`},
 		{"history -t 0", `invalid operation number "0"`},
-		{"history -s 3", "one of --snapshot, --takeback, --undo, --keep, --since and an operation number"},
+		{"history -s 3", "one of --snapshot, --takeback, --undo, --keep, --since, --package and an operation number"},
 		{"history --since 0", `invalid number "0"`},
 		{"history -u -t 1", "one of --snapshot"},
 		{"history --since 1 --last 2", "--last is for the list of operations"},

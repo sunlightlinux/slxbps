@@ -147,6 +147,7 @@ var examples = map[string][]example{
 	"history": {
 		{"slxbps history", "the operations done"},
 		{"slxbps history 12", "what operation 12 changed"},
+		{"slxbps history --package firefox", "when firefox came, each version it went to, and its marks"},
 		{"slxbps history --undo", "go back to the state before the last operation"},
 		{"slxbps -n history --takeback 12", "show how going back to after operation 12 would be done"},
 	},

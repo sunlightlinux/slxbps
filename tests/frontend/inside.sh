@@ -227,6 +227,19 @@ Packages:  2 afterwards
 X
 t 1 $S history 77
 has "no operation 77 in the history"
+# One package through the record: A came as B's dependency, was held,
+# let go, upgraded, and went with B.
+t 0 $S history --package A
+is <<'X'
+NO  DATE  OPERATION   CHANGE                   COMMAND
+1   DATE  install     installed 1.0_1          -r DIR/root -y install B
+2   DATE  hold        marked 1.0_1: hold       -r DIR/root hold A
+3   DATE  unhold      marked 1.0_1: unhold     -r DIR/root unhold A
+4   DATE  upgrade     upgraded 1.0_1 -> 1.1_1  -r DIR/root -y upgrade
+6   DATE  autoremove  removed 1.1_1            -r DIR/root -y autoremove B
+X
+t 2 $S history -p Q
+has "Q is in no recorded operation"
 t 0 $S --no-history -y install C
 t 0 $S history -l 1
 has "autoremove"

@@ -1124,6 +1124,27 @@ Go back to the state after operation
 .It Fl u , Fl -undo
 Go back to the state before the last change: to the newest recorded state
 that is not the present one.
+.It Fl p , Fl -package Ar NAME
+List every operation that changed the package
+.Ar NAME ,
+oldest first, and how: installed, upgraded or downgraded from one version to
+another, rebuilt, marked (what changed of hold, repolock, automatic and its
+state), removed.
+The oldest entry of a record that is a snapshot says only that the package
+was there.
+Several packages, as
+.Fl p Ar a Fl p Ar b
+or
+.Fl p Ar a,b ,
+add a column for which.
+With
+.Fl l Ar N ,
+only the last
+.Ar N
+changes.
+A change made since the last entry, outside slxbps, is said after the list.
+A name in no recorded operation and not installed is said, with the names
+it is close to, and the status is 2.
 .It Fl -since Ar N
 Show what changed between the state after operation
 .Ar N
@@ -1858,6 +1879,9 @@ Go back to the state before the last operation:
 .Pp
 Show how going back to after operation 12 would be done:
 .Dl $ slxbps -n history --takeback 12
+.Pp
+When firefox came, each version it went to, and its marks:
+.Dl $ slxbps history --package firefox
 .Pp
 The groups, with their packages and the current one:
 .Dl $ slxbps alternatives

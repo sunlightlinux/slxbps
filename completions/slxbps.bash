@@ -74,7 +74,12 @@ _slxbps() {
 			COMPREPLY=($(compgen -d -- "$cur"))
 			return
 		fi ;;
-	-R|--repository|-p|--priority|--property|-l|--last|-t|--takeback|-k|--keep|--since|-g|--group)
+	-p)
+		if [[ $cmd == history || $cmd == hs ]]; then
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
+		fi
+		return ;;
+	-R|--repository|--priority|--property|-l|--last|-t|--takeback|-k|--keep|--since|-g|--group)
 		return ;;
 	--from)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur"))
@@ -124,7 +129,7 @@ _slxbps() {
 		provides|pv) opts='-i --installed --hint' ;;
 		search-file|sf) opts='-a --available -e --regex' ;;
 		add-repo|ar) opts='-p --priority' ;;
-		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack --ignore-safety' ;;
+		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since -p --package --unverified --repack --no-repack --ignore-safety' ;;
 		update-repo|ur) opts='-f --force' ;;
 		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;
 		merge-conf|mc) opts='-k --keep -u --use-new' ;;

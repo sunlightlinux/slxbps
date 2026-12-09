@@ -68,6 +68,7 @@ A session, to show what there is:
 # slxbps needs-restart                # what still runs the files an upgrade replaced
 # slxbps history                      # every operation, with what it changed
 # slxbps history --since 3            # what changed since operation 3
+# slxbps history --package firefox    # every operation that changed firefox
 # slxbps history --undo               # back to before the last change
 # slxbps history --takeback 3         # or to the state after operation 3
 # slxbps list-installed --size -o     # what the orphans take
@@ -120,7 +121,7 @@ $ slxbps --json status | jq .upgrades
 | `list-keys` (`lk`) | — | reads `/var/db/xbps/keys`: the repository keys that were accepted, and which repositories each signs |
 | `remove-key` (`rk`) | — | removes a file of `/var/db/xbps/keys` |
 | `index` (`ix`) | `index` (`ix`) | `xbps-rindex -c`, `-a`, and with `--remove-obsolete` `-r`, with `--sign-key` `-s` and `-S`: one command for a directory of packages |
-| `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m` |
+| `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m`; `-p NAME` the operations that changed one package (`dnf history list NAME`) |
 | `config` (`cfg`) | — | reads `xbps.d` as XBPS does, and shows what it comes to: directories, architecture, `syslog`, `bestmatching`, `keepconf`, the repositories in order, `ignorepkg`, `noextract`, `preserve` |
 | `status` (`st`) | — | reads the package database, the indexes, the cache and the record; `xbps-install -un` for the upgrades |
 | `help` (`?`) | `help` (`?`) | |
@@ -395,6 +396,7 @@ removed once released; new ones may be added.
 | `check --cache` | list of `{file, pkgver, state, repository, size}`, `state` being `verified` (a signature made with an accepted key of a configured repository), `matches` (the SHA-256 an index has for that version), `unknown` (no signature, and no index names the version), `failed` (a signature that does not stand, whatever an index says) or `unreadable`; `repository` the one whose key or index vouched for the file |
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
 | `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
+| `history --package NAME` | list of `{id, date, type, status, command, name, change, old, new, marks}`, oldest first: `change` is `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` or `present` (the oldest entry is a snapshot: the package was there), `old` and `new` pkgvers, `marks` for `marked` (`hold`, `unhold`, `repolock`, `repounlock`, `automatic`, `manual`, a state `a -> b`) |
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
 | `list-installed --date` | the list of `list-installed`, each with `install_date` as the package database has it (`2026-12-08 13:40 EET`, or empty), the latest first |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` of `{name, old, new}` |
@@ -608,6 +610,28 @@ Packages:  2 afterwards
 
 `slxbps history --since N` shows what changed between the state after
 operation N and now, which is what a takeback to N would undo.
+
+`slxbps history --package NAME` lists, for one package, every operation
+that changed it: when it came, each version it went to, a hold or a mark
+set, when it went. It answers "since when has this version been here,
+and what brought it", before a takeback or after a regression:
+
+On a system where slxbps replaced xbps, and was updated since:
+
+```
+$ slxbps history --package slxbps,xbps
+NO  DATE              OPERATION  PACKAGE  CHANGE                                     COMMAND
+1   2026-12-08 20:45  snapshot   xbps     present 0.60.7_1 (the record starts here)  -
+5   2026-12-09 07:25  external   slxbps   installed 1.51.0_1                         -
+5   2026-12-09 07:25  external   xbps     removed 0.60.7_1                           -
+8   2026-12-09 08:00  external   slxbps   upgraded 1.51.0_1 -> 1.51.1_1              -
+9   2026-12-09 19:41  external   slxbps   upgraded 1.51.1_1 -> 1.51.2_1              -
+10  2026-12-09 19:48  install    slxbps   upgraded 1.51.2_1 -> 1.52.0_1              install xbps
+11  2026-12-09 19:59  install    slxbps   upgraded 1.52.0_1 -> 1.52.0_2              install xbps
+```
+
+A name in no recorded operation, and not installed, is said with the
+names it is close to (`firefx: did you mean firefox?`), status 2.
 
 `slxbps history --undo` goes back to the state before the last change:
 to the newest recorded state that is not the present one, which is the

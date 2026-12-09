@@ -299,7 +299,8 @@ _slxbps() {
 			_arguments $global '1:repository:_slxbps_repos' '2:priority:' ;;
 		history|hs)
 			_arguments $global \
-				'(-l --last)'{-l,--last}'[list only the last N operations]:count:' \
+				'(-l --last)'{-l,--last}'[list only the last N operations, or changes with --package]:count:' \
+				'*'{-p,--package}'[list the operations that changed this package]:package:_slxbps_installed' \
 				'(-s --snapshot)'{-s,--snapshot}'[record the present state as an operation]' \
 				'(-t --takeback)'{-t,--takeback}'[go back to the state after an operation]:operation:' \
 				'(-u --undo)'{-u,--undo}'[go back to the state before the last change]' \
