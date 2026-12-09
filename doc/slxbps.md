@@ -127,7 +127,8 @@ to work, and say which packages and why, and so do `install` and
 `upgrade` for the packages a new one replaces: the base meta packages
 installed (`base-system`, `base-minimal`, `base-container`,
 `base-chroot`, `base-voidstrap`, `sunlight-base`) with everything they
-depend on, `xbps`, `slinit`, and on the running system the package of
+depend on, `xbps` or `slxbps` (one goes where the other comes in its
+place), `slinit`, and on the running system the package of
 the kernel that runs. A package needed only as a provider of a virtual
 package (`awk`, by `gawk` or `mawk`) may go while another provides it,
 and so of each virtual package it provides. Going back, what a base

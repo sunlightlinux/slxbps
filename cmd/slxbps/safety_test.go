@@ -293,3 +293,46 @@ func TestSafetyOfProviders(t *testing.T) {
 		t.Errorf("named and a provider: status %d\n%s", rv, stderr)
 	}
 }
+
+// slxbps is the package manager as xbps is: it is not removed, nor
+// replaced by what is not a package manager; but the one goes where
+// the other comes in its place, xbps back for slxbps or slxbps for
+// xbps.
+func TestSafetyOfPackageManagers(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	r := root(t, "slxbps-1.51.1_1", "slinit-4.16.0_1")
+	rm := "xbps-remove -r " + r + " -y -n -- slxbps"
+	f := &fake{answers: map[string]answer{rm: {out: "slxbps-1.51.1_1 remove x86_64 /r 1 0\n"}}}
+	if _, stderr, rv := slx(t, f, "-r", r, "-y", "remove", "slxbps"); rv != exitFailure ||
+		!strings.Contains(stderr, "not removed:\n  slxbps-1.51.1_1 (the package manager)\n") {
+		t.Errorf("remove slxbps: status %d, ran %q\n%s", rv, f.calls, stderr)
+	}
+	for _, c := range []struct {
+		pkg, plan string
+		refused   bool
+	}{
+		// Back to the C tools.
+		{"xbps", "slxbps-1.51.1_1 remove x86_64 /r 1 0\nxbps-0.60.7_1 install x86_64 /r 1 2\n", false},
+		// Something else in its place.
+		{"evil", "slxbps-1.51.1_1 remove x86_64 /r 1 0\nevil-1.0_1 install x86_64 /r 1 2\n", true},
+		// The init system does not go for a package manager.
+		{"xbps", "slxbps-1.51.1_1 remove x86_64 /r 1 0\nslinit-4.16.0_1 remove x86_64 /r 1 0\nxbps-0.60.7_1 install x86_64 /r 1 2\n", true},
+	} {
+		dry := "xbps-install -n -r " + r + " -y -- " + c.pkg
+		f := &fake{answers: map[string]answer{dry: {out: c.plan}}}
+		_, stderr, rv := slx(t, f, "-r", r, "-y", "--no-history", "install", c.pkg)
+		if refused := strings.Contains(stderr, "not removed"); refused != c.refused || (rv != 0) != c.refused {
+			t.Errorf("install %s over %q: status %d\n%s", c.pkg, c.plan, rv, stderr)
+		}
+	}
+	// And slxbps in the place of xbps.
+	r = root(t, "xbps-0.60.7_1")
+	dry := "xbps-install -n -r " + r + " -y -- slxbps"
+	f = &fake{answers: map[string]answer{dry: {out: "xbps-0.60.7_1 remove x86_64 /r 1 0\nslxbps-1.51.1_1 install x86_64 /r 1 2\n"}}}
+	if _, stderr, rv := slx(t, f, "-r", r, "-y", "--no-history", "install", "slxbps"); rv != 0 {
+		t.Errorf("slxbps for xbps: status %d\n%s", rv, stderr)
+	}
+}

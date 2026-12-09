@@ -25,13 +25,33 @@ var baseMetas = []string{
 
 // keptAlone are packages a system needs whatever meta package it has:
 // the package manager, which nothing else can put back, and the init
-// system of Sunlight Linux.
+// system of Sunlight Linux. The package manager is xbps or slxbps,
+// which replaces it.
 var keptAlone = map[string]string{
-	"xbps":   "the package manager",
+	"xbps":   packageManager,
+	"slxbps": packageManager,
 	"slinit": "the init system",
 }
 
-var ignoreSafetyFlag = flag{"ignore-safety", 0, "", "Remove even the packages the system needs to work (the base meta packages and what they depend on, xbps, slinit, the running kernel)"}
+const packageManager = "the package manager"
+
+// letManagerGo lets the package manager go where another comes in its
+// place in the same operation: slxbps for xbps, or xbps back. Nothing
+// is then left without one.
+func (p protection) letManagerGo(coming func(name string) bool) {
+	for name, why := range keptAlone {
+		if why == packageManager && coming(name) {
+			for gone, why := range p.why {
+				if why == packageManager && gone != name {
+					delete(p.why, gone)
+				}
+			}
+			return
+		}
+	}
+}
+
+var ignoreSafetyFlag = flag{"ignore-safety", 0, "", "Remove even the packages the system needs to work (the base meta packages and what they depend on, xbps or slxbps, slinit, the running kernel)"}
 
 // ignoreSafetyInstallFlag is ignoreSafetyFlag for install and
 // upgrade, which remove the packages a new one replaces.
@@ -216,6 +236,7 @@ func safeToGoBack(e *env, h *xbps.Handle, gone []string, target history.State) i
 		return exitOK
 	}
 	p := protected(e, h)
+	p.letManagerGo(func(name string) bool { _, ok := target[name]; return ok })
 	for name, why := range p.why {
 		if meta, ok := strings.CutPrefix(why, "needed by "); ok {
 			if _, stays := target[meta]; stays {
@@ -277,11 +298,15 @@ func safeToInstall(e *env, args []string) ([]string, int) {
 	}
 	lines, _ := planLines(out)
 	var gone []string
+	coming := map[string]bool{}
 	for _, f := range lines {
 		if f[1] == "remove" {
 			gone = append(gone, f[0])
+		} else if name, ok := xbps.PkgName(f[0]); ok {
+			coming[name] = true
 		}
 	}
+	p.letManagerGo(func(name string) bool { return coming[name] })
 	return args, refuseProtected(e, p, gone)
 }
 

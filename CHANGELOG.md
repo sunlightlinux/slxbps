@@ -6,6 +6,16 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `slxbps` itself was not kept from removal where it replaces xbps: the
+  package manager was the package named xbps alone, so on a root
+  without a base meta package `slxbps remove slxbps` took the tools
+  away. slxbps is the package manager as xbps is now; the one goes
+  where the other comes in its place in the same operation (`install
+  xbps` to go back to the C tools, a takeback to a state that had it,
+  `install slxbps`), and nowhere else.
+
 ## [1.51.1] - 2026-12-09
 
 What the first system that runs slxbps in place of xbps found: a

@@ -2007,6 +2007,29 @@ new-1.0_1
 xbps-1.1_1
 X
 
+# ---------------------------------------------------------------- the two package managers
+# slxbps replaces xbps and is the package manager as xbps is: it is
+# not removed; but going back to xbps, or forward to slxbps again,
+# changes one for the other.
+d=$(mktemp -d); cd "$d"; mkdir -p gm empty
+(cd gm && /ref/xbps-create -q -A noarch -n xbps-1.0_1 -s "xbps" ../empty && /ref/xbps-create -q -A noarch -n slxbps-1.0_1 -s "slxbps" --replaces "xbps>=0" --provides "xbps-0.60.7_1" ../empty)
+/ref/xbps-rindex -a "$d"/gm/*.xbps >/dev/null 2>&1
+G="slxbps -r $d/root --ignore-conf-repos -R $d/gm"
+t 0 "$G -y install xbps >/dev/null 2>&1; $G -y install slxbps >/dev/null 2>&1; $G li | awk '{print \$2}'"
+is <<'X'
+slxbps-1.0_1
+X
+t 1 "$G -y remove slxbps >gm.out 2>&1; rv=\$?; grep -A1 'not removed' gm.out; (exit \$rv)"
+is <<'X'
+slxbps: these packages are needed for the system to work, and are not removed:
+  slxbps-1.0_1 (the package manager)
+X
+t 0 "$G -y history -t 1 >/dev/null 2>&1; $G li | awk '{print \$2}'; $G -y install slxbps >/dev/null 2>&1; $G li | awk '{print \$2}'"
+is <<'X'
+xbps-1.0_1
+slxbps-1.0_1
+X
+
 # ---------------------------------------------------------------- a copy of another repository in the cache
 # The same version from another repository, in the cache: XBPS checks
 # it against the key of the one in use, says the signature is not
