@@ -2320,6 +2320,25 @@ t 0 "$S -y install A >/dev/null 2>&1; $S li | awk '{print \$2}'"
 is <<'X'
 A-1.0_1
 X
+# A package the server has not: the download fails, and with --retry
+# the run is tried again, once here, after 2 s; it changed nothing.
+# With the file back, it goes.
+mv repo/B-1.0_1.noarch.xbps repo/B.away
+t 0 "$S --retry 1 -y install B >rt.out 2>&1; echo rv=\$?; grep -e 'failed to download' -e 'trying again' rt.out | sed '/^ERROR/s/: [^:]*\$//'; $S li | awk '{print \$2}'"
+is <<'X'
+rv=16
+ERROR: [trans] failed to download `B-1.0_1' package from `URL/repo'
+slxbps: a download failed; trying again in 2s (1 of 1)
+ERROR: [trans] failed to download `B-1.0_1' package from `URL/repo'
+A-1.0_1
+X
+mv repo/B.away repo/B-1.0_1.noarch.xbps
+t 0 "$S --retry 1 -y install B >rt.out 2>&1; grep -c 'trying again' rt.out; $S li | awk '{print \$2}'"
+is <<'X'
+0
+A-1.0_1
+B-1.0_1
+X
 
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link

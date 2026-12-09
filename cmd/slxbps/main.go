@@ -17,8 +17,10 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/sunlightlinux/slxbps/internal/settings"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -40,6 +42,7 @@ var globalFlags = []flag{
 	{"yes", 'y', "", "Assume yes for every question"},
 	{"dry-run", 'n', "", "Show what would be done and do nothing; refused where that cannot be"},
 	{"no-history", 0, "", "Do not record this operation in the history"},
+	{"retry", 0, "N", "When a download fails, try the run again up to N times (0 to 10)"},
 	{"no-color", 0, "", "No colours on the terminal (as NO_COLOR=1 does)"},
 	{"json", 0, "", "Give the result as JSON; for the lists, search, info, files, depends, status, config, history and why"},
 	{"verbose", 'v', "", "Verbose messages"},
@@ -274,6 +277,13 @@ func dispatch(e *env, args []string) int {
 		}
 		if c.name == "upgrade" {
 			e.opts["no-sync"] = []string{""}
+		}
+	}
+	if e.opts.has("retry") {
+		n, err := strconv.Atoi(e.opts.last("retry", ""))
+		if err != nil || n < 0 || n > settings.MaxDownloadRetries || strings.Trim(e.opts.last("retry", ""), "0123456789") != "" {
+			e.errorf("--retry is a number from 0 to %d, not %q", settings.MaxDownloadRetries, e.opts.last("retry", ""))
+			return exitUsage
 		}
 	}
 	// What the cache may lose is judged by the repositories of the

@@ -182,9 +182,10 @@ var eopkgOptions = map[string]string{
 	"destdir":            "rootdir",
 	"yes-all":            "yes",
 	// fetch --repo, search --repository is the global -R here.
-	"repo":       "from",
-	"output-dir": "output",
-	"explicit":   "manual",
+	"repo":           "from",
+	"output-dir":     "output",
+	"explicit":       "manual",
+	"retry-attempts": "retry",
 }
 
 // nearestLong is the long option of flags nearest to name, a word

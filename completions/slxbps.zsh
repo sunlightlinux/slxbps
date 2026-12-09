@@ -70,6 +70,7 @@ _slxbps() {
 		'(-y --yes)'{-y,--yes}'[assume yes for every question]'
 		'(-n --dry-run)'{-n,--dry-run}'[show what would be done and do nothing]'
 		'--no-history[do not record this operation in the history]'
+		'--retry[when a download fails, try the run again up to N times]:times (0 to 10):'
 		'--no-color[no colours on the terminal]'
 		'--json[give the result as JSON]'
 		'(-v --verbose)'{-v,--verbose}'[verbose messages]'

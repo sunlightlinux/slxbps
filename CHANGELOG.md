@@ -45,6 +45,14 @@ All notable changes to slxbps are documented here. Format follows
 - `search-file --quiet` (`-q`): the names of the packages only, once
   each, as eopkg's; `search-file --json`: `{pattern, package, pkgver,
   path, type, target}` a line of `xbps-query -o`.
+- `--retry N` and the setting `download-retries=N`: a run of
+  `xbps-install` that stopped because a package or its signature could
+  not be downloaded is run again, up to N times (0 to 10), after 2 s,
+  then twice as long each time, at most a minute. XBPS downloads and
+  checks every package before it unpacks one, so such a run changed
+  nothing; what came whole stays in the cache. Any other failure is
+  not tried again. eopkg's `--retry-attempts`. `status` shows the
+  setting.
 - eopkg's `--repo`, `--output-dir` and `--explicit` are answered with
   the names they have here (`--from`, `--output`, `--manual`) where the
   command has them; `search --repo` offered `--regex` before.

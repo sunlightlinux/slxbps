@@ -161,7 +161,7 @@ are options: a mistyped one with the nearest, one of eopkg's with the
 name it has here (`--reinstall` is `--force`, `--bypass-update-repo`
 `--no-sync`, `--fetch-only` `--download-only`, `--destdir` `--rootdir`,
 `--yes-all` `--yes`, `--repo` `--from`, `--output-dir` `--output`,
-`--explicit` `--manual`). A command that changes the system, run by a user who may not write where
+`--explicit` `--manual`, `--retry-attempts` `--retry`). A command that changes the system, run by a user who may not write where
 it changes, says so before it asks or does anything.
 
 ## Coming from apt, dnf or pacman
@@ -437,7 +437,7 @@ removed once released; new ones may be added.
 | `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed`, `repository`, or `file` for a package file given (its `repository` property is then the file), and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
 | `needs-restart` | `{processes: [{pid, command, uid, files, packages, service}], reboot, kernel, partial, elsewhere}`: `service` left out when the init system names none: `files` the paths gone, `packages` those that have them now, `reboot` true when the running kernel's modules are gone, `partial` true when not run as root (not every process can be read, or listed under hidepid), `elsewhere` the processes of containers or other root directories that run replaced files of their own, left out |
 | `merge-conf` | list of `{file, package, new, newest}`: the configuration files with new versions waiting, `newest` the one merging takes; with `--json` nothing is changed |
-| `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, key_accepted, remote, packages, dated}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes, undo: {to, versions, missing}}, settings: {repack, history_keep, error}, to_merge, keys: {accepted, faulty, error}, news_error, restart: {processes, reboot}}`; `restart` is what `needs-restart` would say, counted, left out for a root that is not `/`, its `processes` null when not every process could be read (not root); `keys.error` is there when the keys cannot be listed, `news_error` when the list of what came new to the repositories cannot be read (nothing more is written to it until it is put right); `dated` is when a remote repository last changed its index, as its server gave the time (RFC 3339, UTC), absent for a local one or one never fetched; `to_merge` counts the configuration files with a `.new-<version>` beside them; `history_keep` is 0 when every operation is kept; `settings.error` is there when `etc/slxbps.conf` cannot be understood; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null; `undo` is null when there is nothing to undo, else the operation `history --undo` goes back to, how many versions that installs and how many of them are nowhere to be had |
+| `status` | `{packages: {installed, requested, hold, repolock, pending, orphans}, repositories: [{url, indexed, signed, key_accepted, remote, packages, dated}], upgrades, cache: {packages, bytes}, kept_files: {packages, bytes}, history: {operations, last, unrecorded_changes, undo: {to, versions, missing}}, settings: {repack, history_keep, download_retries, error}, to_merge, keys: {accepted, faulty, error}, news_error, restart: {processes, reboot}}`; `restart` is what `needs-restart` would say, counted, left out for a root that is not `/`, its `processes` null when not every process could be read (not root); `keys.error` is there when the keys cannot be listed, `news_error` when the list of what came new to the repositories cannot be read (nothing more is written to it until it is put right); `dated` is when a remote repository last changed its index, as its server gave the time (RFC 3339, UTC), absent for a local one or one never fetched; `to_merge` counts the configuration files with a `.new-<version>` beside them; `history_keep` is 0 when every operation is kept; `settings.error` is there when `etc/slxbps.conf` cannot be understood; `upgrades` is null when it could not be worked out, `last` an operation as `history N` gives it, or null; `undo` is null when there is nothing to undo, else the operation `history --undo` goes back to, how many versions that installs and how many of them are nowhere to be had |
 | `depends PACKAGE` (with `-a`, `--full` too), `rdepends PACKAGE` | list of strings, the lines of the command: patterns (`foo>=1.0`) for `depends`, packages with their version for `depends --full` and `rdepends` |
 | `files PACKAGE` | list of `{path, target}`, `target` being there for a link. These are the lines of `xbps-query -f`, which writes a link as `path -> target`: a file whose own name has ` -> ` in it reads as a link |
 | `config` | `{rootdir, confdir, sysconfdir, cachedir, metadir, architecture, native_architecture, syslog, bestmatching, keepconf, repositories, ignorepkg, noextract, preserve}`, the last four lists of strings |
@@ -839,11 +839,13 @@ of a line. Without the file nothing is set.
 # /etc/slxbps.conf
 repack=true
 history-keep=100
+download-retries=3
 ```
 
 | Key | Value | Meaning |
 |---|---|---|
 | `repack` | `true`, `false` | Operations that replace or remove versions repack them first, as with `--repack` (see [Going back](#going-back)); `--no-repack` leaves it out for one run |
+| `download-retries` | 0 to 10 | A run of `xbps-install` that a download stopped (a package or its signature that could not be fetched) is run again, up to N times, waiting 2 s, then twice as long each time, at most a minute, as with `--retry N`; `--retry 0` leaves it out for one run. XBPS downloads and checks every package before it unpacks one, so such a run changed nothing, and what it downloaded whole stays in the cache |
 | `history-keep` | 1 to 1000000 | Each time an operation is recorded, the oldest entries of the history go and the newest N stay, as `history --keep N` does by hand. With 1 only the present state is left and there is nothing to go back to; a change made outside slxbps takes an entry too |
 
 Every entry of the history holds the whole list of packages, so a

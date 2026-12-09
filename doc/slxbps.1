@@ -123,6 +123,24 @@ A command that changes something and has no way to show it first refuses
 the option, with status 64, and changes nothing.
 .It Fl -no-history
 Do not record this operation in the history.
+.It Fl -retry Ar N
+When a run of
+.Nm xbps-install
+stops because a package or its signature could not be downloaded, run
+it again, up to
+.Ar N
+times (0 to 10), waiting 2 seconds before the first, then twice as long
+each time, at most a minute.
+XBPS downloads and checks every package of a transaction before it
+unpacks one, so a run a download stopped changed nothing; what it
+downloaded whole stays in the cache.
+Any other failure is not tried again.
+Without it, the setting
+.Ql download-retries
+decides
+.Pq see Sx FILES ;
+eopkg calls it
+.Fl -retry-attempts .
 .It Fl -no-color
 No colours on the terminal.
 On a terminal, as eopkg does,
@@ -1782,6 +1800,12 @@ the newest
 operations stay in the history each time one is recorded, as
 .Cm history Fl -keep
 does by hand.
+With
+.Ql download-retries=N
+a run a download stopped is tried again up to
+.Ar N
+times, as with
+.Fl -retry .
 A line that cannot be understood is an error, and no operation that changes
 the packages is started;
 .Cm status

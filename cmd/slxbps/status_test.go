@@ -141,14 +141,15 @@ func TestStatusSettings(t *testing.T) {
 	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
 	conf := filepath.Join(r, "etc/slxbps.conf")
 	for _, c := range []struct{ conf, line, json string }{
-		{"", "", `"settings":{"history_keep":0,"repack":false}`},
-		{"repack=false\n", "", `"settings":{"history_keep":0,"repack":false}`},
-		{"repack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n", `"settings":{"history_keep":0,"repack":true}`},
+		{"", "", `"settings":{"download_retries":0,"history_keep":0,"repack":false}`},
+		{"repack=false\n", "", `"settings":{"download_retries":0,"history_keep":0,"repack":false}`},
+		{"repack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n", `"settings":{"download_retries":0,"history_keep":0,"repack":true}`},
 		{"repack=maybe\n", "Settings:      " + conf + `: line 1: repack is true or false, not "maybe"` + "\n               (what changes the packages does not start until that is put right)\n",
-			`"settings":{"error":"` + conf + `: line 1: repack is true or false, not \"maybe\"","history_keep":0,"repack":false}`},
-		{"history-keep=1\n", "Settings:      the history keeps its newest 1 operation (history-keep=1)\n", `"settings":{"history_keep":1,"repack":false}`},
+			`"settings":{"download_retries":0,"error":"` + conf + `: line 1: repack is true or false, not \"maybe\"","history_keep":0,"repack":false}`},
+		{"history-keep=1\n", "Settings:      the history keeps its newest 1 operation (history-keep=1)\n", `"settings":{"download_retries":0,"history_keep":1,"repack":false}`},
+		{"download-retries=3\n", "Settings:      a run a download stopped is tried again 3 times (download-retries=3)\n", `"settings":{"download_retries":3,"history_keep":0,"repack":false}`},
 		{"history-keep=30\nrepack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n" +
-			"               the history keeps its newest 30 operations (history-keep=30)\n", `"settings":{"history_keep":30,"repack":true}`},
+			"               the history keeps its newest 30 operations (history-keep=30)\n", `"settings":{"download_retries":0,"history_keep":30,"repack":true}`},
 	} {
 		os.Remove(conf)
 		if c.conf != "" {

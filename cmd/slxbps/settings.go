@@ -24,6 +24,16 @@ func (e *env) settings() (settings.Settings, int) {
 	return s, exitOK
 }
 
+// settingsQuiet reads the settings as settings does, and says nothing
+// of what is wrong with them: for a caller after what said it.
+func (e *env) settingsQuiet() (settings.Settings, error) {
+	h, err := e.handle()
+	if err != nil {
+		return settings.Settings{}, err
+	}
+	return settings.Read(h.Rootdir)
+}
+
 func (e *env) wantRepack() (bool, int) {
 	if e.opts.has("repack") && e.opts.has("no-repack") {
 		e.errorf("only one of --repack and --no-repack")

@@ -23,6 +23,10 @@ const Path = "etc/slxbps.conf"
 // a number anybody means.
 const MaxHistoryKeep = 1000000
 
+// MaxDownloadRetries bounds download-retries and --retry: the waits
+// between the tries double, and ten of them are long already.
+const MaxDownloadRetries = 10
+
 // Settings is what the file can say. The zero value is what no file
 // says.
 type Settings struct {
@@ -32,6 +36,9 @@ type Settings struct {
 	// HistoryKeep is how many of the newest entries of the history
 	// stay when an operation is recorded; 0 keeps them all.
 	HistoryKeep int
+	// DownloadRetries: a run that stops because a download failed is
+	// run again, up to this many times, as with --retry.
+	DownloadRetries int
 }
 
 // Parse reads the text of a settings file: lines "key=value", empty
@@ -69,6 +76,12 @@ func Parse(text string) (Settings, error) {
 				return Settings{}, fmt.Errorf("line %d: history-keep is a number from 1 to %d, not %q", i+1, MaxHistoryKeep, value)
 			}
 			s.HistoryKeep = n
+		case "download-retries":
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 0 || n > MaxDownloadRetries || strings.Trim(value, "0123456789") != "" {
+				return Settings{}, fmt.Errorf("line %d: download-retries is a number from 0 to %d, not %q", i+1, MaxDownloadRetries, value)
+			}
+			s.DownloadRetries = n
 		default:
 			return Settings{}, fmt.Errorf("line %d: unknown setting %q", i+1, key)
 		}

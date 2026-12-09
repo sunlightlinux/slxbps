@@ -7,8 +7,10 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -263,8 +265,20 @@ func runChange(e *env, tool string, args []string, more ...string) int {
 // its own) is checked against the key of the one in use. XBPS removed
 // that file; the others like it wait in the cache.
 func runTransaction(e *env, tool string, args []string) int {
+	retries := e.downloadRetries()
 	var w teeErr
 	rv := e.run(tool, args, &w)
+	// XBPS downloads every package of a transaction, and checks it,
+	// before it unpacks one: a run that a download stopped changed
+	// nothing, and is run again. What was downloaded whole stays in
+	// the cache and is not fetched again.
+	for try := 1; rv != 0 && try <= retries && downloadFailed(w.String()); try++ {
+		wait := retryWait(try)
+		e.errorf("a download failed; trying again in %s (%d of %d)", wait, try, retries)
+		sleep(wait)
+		w = teeErr{}
+		rv = e.run(tool, args, &w)
+	}
 	if rv == 0 {
 		return rv
 	}
@@ -943,4 +957,44 @@ func inRoot(e *env, path string) bool {
 		return false
 	}
 	return root == "/" || dir == root || strings.HasPrefix(dir, root+"/")
+}
+
+// sleep waits; tests replace it.
+var sleep = time.Sleep
+
+// retryWait is how long the try-th try again waits: 2 s, doubled each
+// time, at most a minute.
+func retryWait(try int) time.Duration {
+	if try > 5 {
+		return time.Minute
+	}
+	return min(time.Minute, 2*time.Second<<(try-1))
+}
+
+// downloadFailed says whether what a tool wrote on standard error has
+// a package or its signature that could not be downloaded:
+// "[trans] failed to download `foo-1.0_1' package from `URL': ...".
+func downloadFailed(stderr string) bool {
+	for _, l := range strings.Split(stderr, "\n") {
+		if strings.Contains(l, "[trans] failed to download `") {
+			return true
+		}
+	}
+	return false
+}
+
+// downloadRetries is how many times a run a download stopped is run
+// again: --retry, else the setting download-retries. Settings that
+// cannot be read are said by what reads them first; here they are
+// none.
+func (e *env) downloadRetries() int {
+	if e.opts.has("retry") {
+		n, _ := strconv.Atoi(e.opts.last("retry", ""))
+		return n
+	}
+	s, err := e.settingsQuiet()
+	if err != nil {
+		return 0
+	}
+	return s.DownloadRetries
 }
