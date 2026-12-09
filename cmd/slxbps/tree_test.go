@@ -88,20 +88,26 @@ func TestRdependsTree(t *testing.T) {
 		"old-1_1":  {"lib<2"},
 		"web-1_1":  {"httpd>=0"},
 		"cli-1_1":  {"tool>=0"},
+		"raw-1_1":  {"plain"}, // what lib provides, not as a pkgver
 	}
-	fixtureProvides = map[string][]string{"lib-2_1": {"httpd-1_1"}}
+	fixtureProvides = map[string][]string{"lib-2_1": {"httpd-1_1", "plain"}}
 	defer func() { fixtureDepends, fixtureProvides = nil, nil }()
 	repo1, repo2 := filepath.Join(t.TempDir(), "r1"), filepath.Join(t.TempDir(), "r2")
 	writeRepo(t, repo1, "lib-2_1", "app-2_1", "tool-2_1")
-	writeRepo(t, repo2, "lib-2_1", "app-2_1", "tool-2_1", "old-1_1", "web-1_1", "cli-1_1")
+	writeRepo(t, repo2, "lib-2_1", "app-2_1", "tool-2_1", "old-1_1", "web-1_1", "cli-1_1", "raw-1_1")
 	out, _, rv = slx(t, &fake{}, "-r", r, "-R", repo1, "-R", repo2, "rdepends", "-t", "-a", "lib")
-	want := "lib-2_1\n├── app-2_1\n├── tool-2_1\n│   ├── app-2_1 (above)\n│   └── cli-1_1\n└── web-1_1\n"
+	want := "lib-2_1\n├── app-2_1\n├── raw-1_1\n├── tool-2_1\n│   ├── app-2_1 (above)\n│   └── cli-1_1\n└── web-1_1\n"
 	if rv != 0 || out != want {
 		t.Errorf("available: status %d\n%s\nwant\n%s", rv, out, want)
 	}
 	// By the virtual package: what depends on that only.
 	if out, _, _ := slx(t, &fake{}, "-r", r, "-R", repo1, "-R", repo2, "rdepends", "-t", "-a", "httpd"); out != "lib-2_1\n└── web-1_1\n" {
 		t.Errorf("virtual: %q", out)
+	}
+	// By a pattern of it: as upstream, the provider and all that
+	// depends on what it provides.
+	if out, _, _ := slx(t, &fake{}, "-r", r, "-R", repo1, "-R", repo2, "rdepends", "-t", "-a", "httpd>=0"); !strings.HasPrefix(out, "lib-2_1\n├── app-2_1\n") || !strings.Contains(out, "web-1_1") {
+		t.Errorf("virtual pattern: %q", out)
 	}
 	if _, _, rv := slx(t, &fake{}, "-r", r, "--json", "rdepends", "-t", "lib"); rv != exitUsage {
 		t.Errorf("--json: status %d", rv)

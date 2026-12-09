@@ -48,7 +48,8 @@ func TestSimilarNames(t *testing.T) {
 		{"libreofXYZ", nil},                         // three in a shorter one
 		{"vm", []string{"vi", "vim"}},
 		{"qwerty", nil},
-		{"x", nil}, // one edit from nothing: "vi" is two
+		{"x", nil},               // one edit from nothing: "vi" is two
+		{"v€m", []string{"vim"}}, // a letter of three bytes: one edit
 	} {
 		if got := similarNames(c.name, names, 3); !slices.Equal(got, c.want) {
 			t.Errorf("similarNames(%q) = %q, want %q", c.name, got, c.want)

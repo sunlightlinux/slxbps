@@ -225,8 +225,10 @@ func (ri revIndex) revdeps(h *xbps.Handle, pkg string) []string {
 		if tpkgd == nil {
 			// Looking for a virtual package goes through the whole
 			// index: only where it can be found.
+			// The root may be a pattern ("httpd>=0"): its name is
+			// the one looked for, as vpkg_user_conf() takes it.
 			name := pkg
-			if n, ok := xbps.PkgName(pkg); ok {
+			if n, ok := xbps.AnyName(pkg); ok {
 				name = n
 			}
 			if x.provided[pkg] || x.provided[name] || h.VpkgConfigured(name) {
@@ -244,9 +246,11 @@ func (ri revIndex) revdeps(h *xbps.Handle, pkg string) []string {
 			}
 		}
 		for _, t := range targets {
+			// A provides that is no pkgver ("foo"), which XBPS warns
+			// of, is matched by a dependency of the same text.
 			name, ok := xbps.PkgName(t)
 			if !ok {
-				continue
+				name = t
 			}
 			// The package itself is left out, as upstream does by
 			// comparing the dictionaries: an index has one a name.

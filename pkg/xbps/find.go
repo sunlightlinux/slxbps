@@ -130,10 +130,9 @@ func matchPkgByPattern(repod *plist.Dict, p string) (*plist.Dict, syscall.Errno)
 	return d, 0
 }
 
-// vpkgUserConf is vpkg_user_conf(): the package the virtual-package
-// map names as provider of vpkg, or "".
-// VpkgConfigured says whether the configuration names a provider of
-// the virtual package name ("virtualpkg=NAME:PKG"): what
+// VpkgConfigured says whether the virtual-package map has a provider
+// of the virtual package name: one that "virtualpkg=NAME:PKG" names,
+// or an installed package provides. It is that map that
 // FindVirtualpkgInDict looks up first, before the packages' provides.
 // Not of upstream: for a caller that skips that search when nothing
 // could be found.
@@ -141,6 +140,8 @@ func (h *Handle) VpkgConfigured(name string) bool {
 	return h.vpkgd.GetDict(name) != nil
 }
 
+// vpkgUserConf is vpkg_user_conf(): the package the virtual-package
+// map names as provider of vpkg, or "".
 func (h *Handle) vpkgUserConf(vpkg string) string {
 	const (
 		byPattern = iota

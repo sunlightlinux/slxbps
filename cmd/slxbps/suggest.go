@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -55,8 +56,9 @@ func similarNames(name string, candidates []string, most int) []string {
 	}
 	var found []near
 	for _, c := range candidates {
-		// A length that differs by more than the reach cannot be in it.
-		if c == name || abs(len(c)-len(name)) > reach {
+		// A length that differs by more than the reach cannot be in
+		// it; letters, as the distance counts them.
+		if c == name || abs(utf8.RuneCountInString(c)-utf8.RuneCountInString(name)) > reach {
 			continue
 		}
 		if d := editDistance(lower, strings.ToLower(c)); d <= reach {
