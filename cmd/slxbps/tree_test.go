@@ -33,7 +33,7 @@ func TestDepTree(t *testing.T) {
 │   ├── lib-1_1 (above)
 │   └── c-1_1
 │       └── tool-1_1 (a cycle: it needs what needs it)
-└── gone>=2 (not found)`
+└── gone>=2 (nothing satisfies it)`
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}

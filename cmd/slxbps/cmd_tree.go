@@ -77,7 +77,7 @@ func renderTree(n *depNode) []string {
 func treeMark(n *depNode) string {
 	switch {
 	case n.Missing:
-		return " (not found)"
+		return " (nothing satisfies it)"
 	case n.Cycle:
 		return " (a cycle: it needs what needs it)"
 	case n.Seen && len(n.Deps) == 0:

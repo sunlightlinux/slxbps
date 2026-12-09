@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -72,6 +73,12 @@ func pendingConf(h *xbps.Handle, names []string) []confMerge {
 				continue
 			}
 			file := fd.Str("file")
+			// A path of the package database is written as it is: one
+			// that would lead out of the root directory, or that two
+			// packages both list, is not merged twice or at all.
+			if !filepath.IsAbs(file) || filepath.Clean(file) != file || slices.ContainsFunc(list, func(c confMerge) bool { return c.File == file }) {
+				continue
+			}
 			waiting := waitingNew(filepath.Join(h.Rootdir, file), file)
 			if len(waiting) == 0 {
 				continue
@@ -93,22 +100,45 @@ func newestConf(file string, news []string) string {
 }
 
 // useNew puts the new version in place of the file at path, under
-// root: yours is linked as FILE.old first, then the new version is
-// renamed over it, so that the file is never missing, and the other
-// new versions are removed.
-func useNew(root string, c confMerge) error {
+// root, and returns where yours is kept. Yours is linked first as
+// FILE.old, or FILE.old.1, .2 and on when that is taken: nothing of the
+// admin's is removed. The new version takes the mode and the owner of
+// yours, which may keep secrets from others, and is then renamed over
+// it, so that the file is never missing; the other new versions are
+// removed.
+func useNew(root string, c confMerge) (string, error) {
 	path := filepath.Join(root, c.File)
-	old := path + ".old"
-	if err := os.Remove(old); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	newest := filepath.Join(root, c.Newest)
+	kept := ""
+	if fi, err := os.Lstat(path); err == nil {
+		for n := 0; ; n++ {
+			kept = c.File + ".old"
+			if n > 0 {
+				kept += "." + strconv.Itoa(n)
+			}
+			err := os.Link(path, filepath.Join(root, kept))
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, os.ErrExist) || n == 99 {
+				return "", err
+			}
+		}
+		if err := os.Chmod(newest, fi.Mode().Perm()); err != nil {
+			return "", err
+		}
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+			if err := os.Lchown(newest, int(st.Uid), int(st.Gid)); err != nil {
+				return "", err
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
 	}
-	if err := os.Link(path, old); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	if err := os.Rename(newest, path); err != nil {
+		return "", err
 	}
-	if err := os.Rename(filepath.Join(root, c.Newest), path); err != nil {
-		return err
-	}
-	return removeNew(root, c, c.Newest)
+	return kept, removeNew(root, c, c.Newest)
 }
 
 // removeNew removes the new versions of a file, but the one kept.
@@ -159,6 +189,10 @@ func runMergeConf(e *env, files []string) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
+	// What changes files takes the lock before it looks at them.
+	if (keep || use || stdinTerminal(e.stdin)) && !e.opts.has("dry-run") && !e.opts.has("json") {
+		defer e.lock(h.Rootdir)()
+	}
 	cur, _, err := e.snapshot()
 	if err != nil {
 		e.errorf("%v", err)
@@ -173,7 +207,9 @@ func runMergeConf(e *env, files []string) int {
 				e.errorf("merge-conf: %s has no new version waiting (\"slxbps check --conf-files\" lists the files that have)", f)
 				return int(syscall.ENOENT)
 			}
-			named = append(named, list[i])
+			if !slices.ContainsFunc(named, func(c confMerge) bool { return c.File == list[i].File }) {
+				named = append(named, list[i])
+			}
 		}
 		list = named
 	}
@@ -196,7 +232,6 @@ func runMergeConf(e *env, files []string) int {
 		if rv := e.writable(filepath.Join(h.Rootdir, filepath.Dir(list[0].File))); rv != exitOK {
 			return rv
 		}
-		defer e.lock(h.Rootdir)()
 	}
 	in := bufio.NewReader(e.stdin)
 	status := exitOK
@@ -219,9 +254,14 @@ func runMergeConf(e *env, files []string) int {
 		case use:
 			what = "u"
 		case ask:
-			e.printf("%s: keep yours (k), use the new one (u), or leave both (l)? [l] ", c.File)
-			line, _ := in.ReadString('\n')
-			what = strings.ToLower(strings.TrimSpace(line))
+			for {
+				e.printf("%s: keep yours (k), use the new one (u), or leave both (l)? [l] ", c.File)
+				line, err := in.ReadString('\n')
+				what = strings.ToLower(strings.TrimSpace(line))
+				if what == "k" || what == "u" || what == "l" || what == "" || err != nil {
+					break
+				}
+			}
 		}
 		var err error
 		switch {
@@ -234,8 +274,11 @@ func runMergeConf(e *env, files []string) int {
 				e.printf("%s: yours is kept; %s removed.\n", c.File, strings.Join(c.New, " "))
 			}
 		case what == "u":
-			if err = useNew(h.Rootdir, c); err == nil {
-				e.printf("%s: the new version is in place; yours is %s.old.\n", c.File, c.File)
+			var kept string
+			if kept, err = useNew(h.Rootdir, c); err == nil && kept != "" {
+				e.printf("%s: the new version is in place; yours is %s.\n", c.File, kept)
+			} else if err == nil {
+				e.printf("%s: the new version is in place.\n", c.File)
 			}
 		case ask:
 			e.printf("%s: both are left.\n", c.File)

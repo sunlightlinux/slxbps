@@ -54,9 +54,13 @@ All notable changes to slxbps are documented here. Format follows
   both; `--keep` / `--use-new` for all without asking, `-n` to see
   what they would do; with several new versions the newest is merged.
   As pacdiff or etc-update. `status` points to it for "To merge".
+  Only `.new-VERSION_REVISION` is taken, not a copy such as
+  `.new-1.0_1.bak`; a file named twice is merged once; yours is kept
+  as `FILE.old`, or `FILE.old.1` and on when that is taken, never
+  removed; the new version gets the mode and owner of yours.
 - `depends --tree` (`-t`): the whole tree of dependencies drawn, a
   package a line under what needs it, as pactree does; a package that
-  comes again is marked `(above)`, one nothing satisfies `(not found)`,
+  comes again is marked `(above)`, one nothing satisfies, absent or of another version, `(nothing satisfies it)`,
   a cycle so. Read from the package database or the repository indexes
   (47 ms for firefox), the same packages as `--full`.
 - `list-newest --since DATE`, as eopkg's: what was noticed from that

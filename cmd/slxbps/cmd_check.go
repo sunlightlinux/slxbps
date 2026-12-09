@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -30,6 +31,11 @@ type jsonConfFile struct {
 	New     []string `json:"new"`
 }
 
+// newVersion is what XBPS puts after ".new-": the version of the
+// package, VERSION_REVISION, which has no "-" and one "_". A copy the
+// admin made of such a file, ".new-1.0_1.bak", is not one of them.
+var newVersion = regexp.MustCompile(`^[^-_/]+_[0-9]+$`)
+
 // waitingNew lists the "<file>.new-<version>" files beside the
 // configuration file at path, as paths of the root directory.
 func waitingNew(path, file string) []string {
@@ -37,7 +43,7 @@ func waitingNew(path, file string) []string {
 	ents, _ := os.ReadDir(filepath.Dir(path))
 	prefix := filepath.Base(path) + ".new-"
 	for _, de := range ents {
-		if strings.HasPrefix(de.Name(), prefix) && de.Type().IsRegular() {
+		if strings.HasPrefix(de.Name(), prefix) && de.Type().IsRegular() && newVersion.MatchString(strings.TrimPrefix(de.Name(), prefix)) {
 			out = append(out, file+strings.TrimPrefix(de.Name(), filepath.Base(path)))
 		}
 	}

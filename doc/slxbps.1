@@ -597,7 +597,8 @@ Draw the whole tree, a package a line under what needs it, as
 does; a package that comes again is marked
 .Ql (above) ,
 where its dependencies were drawn, and a dependency that nothing satisfies
-.Ql (not found) .
+.Ql (nothing satisfies it) ,
+not installed or not of the version asked.
 Read from the package database, or the repository indexes when the package
 is not installed; the same packages as
 .Fl -full .
@@ -1288,8 +1289,16 @@ keep yours as
 or leave both.
 With several new versions the newest is the one; the older ones go with it.
 The file is replaced at once, never missing:
-.Pa FILE.old
-is made a link to yours first.
+.Pa FILE.old ,
+or
+.Pa FILE.old.1
+and on when that is taken, is made a link to yours first, and the new
+version gets the mode and the owner of yours.
+Only a
+.Pa .new-VERSION_REVISION
+is taken, as XBPS names them; a copy such as
+.Pa .new-1.0_1.bak
+is not.
 A file that is not a regular file is left as it is.
 Without a terminal to ask on, and without the options, the changes are only
 shown.

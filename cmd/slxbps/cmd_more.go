@@ -115,7 +115,8 @@ func init() {
 			"\n" +
 			"With --tree, draws that tree, a package a line under what needs it, as\n" +
 			"pactree does: a package that comes again is marked \"(above)\", where its\n" +
-			"dependencies were shown, and one that nothing satisfies \"(not found)\".\n" +
+			"dependencies were shown, and one that nothing installed or of the\n" +
+			"version asked satisfies, \"(nothing satisfies it)\".\n" +
 			"With --graph, writes it as a graph for Graphviz, which \"dot -Tsvg\"\n" +
 			"draws; the repositories are the configured ones.",
 		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE; with --graph, xbps-dgraph -c /proc/self/nonexistent [-R] -f PACKAGE; --tree reads the package database and the repository indexes",

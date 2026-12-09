@@ -141,3 +141,40 @@ func TestMergeConfLink(t *testing.T) {
 		t.Errorf("the link was touched")
 	}
 }
+
+// What the review found: nothing of the admin's may be lost.
+func TestMergeConfKeepsAdminFiles(t *testing.T) {
+	r := confRoot(t)
+	etc := filepath.Join(r, "etc/ssh")
+	// A copy the admin made of a new version is not one; an .old of
+	// theirs stays; the mode of theirs is kept.
+	os.WriteFile(filepath.Join(etc, "sshd_config.new-9.10_1.bak"), []byte("admin copy\n"), 0o644)
+	os.WriteFile(filepath.Join(etc, "sshd_config.old"), []byte("admin old\n"), 0o644)
+	os.Chmod(filepath.Join(etc, "sshd_config"), 0o600)
+	// Named twice: merged once.
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-u", "/etc/ssh/sshd_config", "/etc/ssh/sshd_config")
+	if rv != 0 || out != "/etc/ssh/sshd_config: the new version is in place; yours is /etc/ssh/sshd_config.old.1.\n" {
+		t.Fatalf("status %d, %q, %q", rv, out, stderr)
+	}
+	fi, _ := os.Stat(filepath.Join(etc, "sshd_config"))
+	if readConf(t, r, "etc/ssh/sshd_config.new-9.10_1.bak") != "admin copy\n" || readConf(t, r, "etc/ssh/sshd_config.old") != "admin old\n" ||
+		readConf(t, r, "etc/ssh/sshd_config.old.1") != "Port 22\nPermitRootLogin no\n" ||
+		readConf(t, r, "etc/ssh/sshd_config") != "Port 22\nPermitRootLogin prohibit-password\n" || fi.Mode().Perm() != 0o600 {
+		t.Errorf("after: mode %v", fi.Mode().Perm())
+	}
+	if got := newVersion.MatchString("9.10_1"); !got || newVersion.MatchString("9.10_1.bak") || newVersion.MatchString("9.10_1~") || newVersion.MatchString("x-1_1") {
+		t.Errorf("newVersion")
+	}
+}
+
+// An answer that is none of k, u, l is asked again.
+func TestMergeConfAsksAgain(t *testing.T) {
+	r := confRoot(t)
+	defer func(f func(io.Reader) bool) { stdinTerminal = f }(stdinTerminal)
+	stdinTerminal = func(io.Reader) bool { return true }
+	var out, errb strings.Builder
+	rv := dispatch(&env{stdin: strings.NewReader("yes\nk\nl\n"), stdout: &out, stderr: &errb, run: (&fake{}).run}, []string{"-r", r, "merge-conf"})
+	if rv != 0 || strings.Count(out.String(), "/etc/ssh/sshd_config: keep yours (k)") != 2 || !strings.Contains(out.String(), "/etc/ssh/sshd_config: yours is kept") {
+		t.Errorf("status %d\n%s", rv, out.String())
+	}
+}
