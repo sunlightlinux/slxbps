@@ -6,6 +6,11 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.51.1] - 2026-12-09
+
+What the first system that runs slxbps in place of xbps found: a
+signature that XBPS says is not valid is explained.
+
 ### Added
 
 - When XBPS stops at "the RSA signature is not valid!", slxbps says
