@@ -101,3 +101,15 @@ func TestRevertNeedsTheEntryBefore(t *testing.T) {
 		t.Errorf("status %d, ran %q, %q", rv, calls, stderr)
 	}
 }
+
+// What the operation installed stays when a package installed since
+// needs it.
+func TestRevertKeepsWhatIsNeeded(t *testing.T) {
+	r := revertRoot(t)
+	setPkgdb(t, r, "a-1.1_1", "b-1.0_1 a", "c-1.0_1", "d-1.0_1 c")
+	calls, out, stderr, rv := revertRun(t, r, "--revert", "2")
+	if rv != 0 || len(calls) != 0 || stderr != "slxbps: c, which operation 2 installed, is needed by d: left as it is\n" ||
+		out != "Nothing of what operation 2 did is left to take back.\n" {
+		t.Errorf("status %d, ran %q, %q, %q", rv, calls, out, stderr)
+	}
+}

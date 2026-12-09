@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -271,12 +272,17 @@ func runTransaction(e *env, tool string, args []string) int {
 	// XBPS downloads every package of a transaction, and checks it,
 	// before it unpacks one: a run that a download stopped changed
 	// nothing, and is run again. What was downloaded whole stays in
-	// the cache and is not fetched again.
+	// the cache and is not fetched again. The question was answered
+	// yes, or there would have been no download: it is not asked again,
+	// of a standard input the first run may have read to its end.
 	for try := 1; rv != 0 && try <= retries && downloadFailed(w.String()); try++ {
 		wait := retryWait(try)
 		e.errorf("a download failed; trying again in %s (%d of %d)", wait, try, retries)
 		sleep(wait)
 		w = teeErr{}
+		if try == 1 && !slices.Contains(args, "-y") {
+			args = append([]string{"-y"}, args...)
+		}
 		rv = e.run(tool, args, &w)
 	}
 	if rv == 0 {

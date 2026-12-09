@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -479,9 +480,28 @@ func revert(e *env, st *history.Store, cur history.State, id int) int {
 		e.errorf("history: operation %d starts the record: what it changed is not known", id)
 		return exitFailure
 	}
-	target, kept := history.Revert(before, en.State, cur)
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	revdeps := func(name string) []string {
+		var names []string
+		for _, pv := range h.PkgdbGetPkgRevdeps(name).Strings() {
+			if n, ok := xbps.PkgName(pv); ok {
+				names = append(names, n)
+			}
+		}
+		sort.Strings(names)
+		return names
+	}
+	target, kept := history.Revert(before, en.State, cur, revdeps)
 	for _, k := range kept {
 		switch {
+		case k.NeededBy != "":
+			e.errorf("%s, which operation %d installed, is needed by %s: left as it is", k.Name, id, k.NeededBy)
+		case k.Marked:
+			e.errorf("%s, which operation %d installed, was marked or held since: left as it is", k.Name, id)
 		case k.Now == "":
 			e.errorf("%s was removed since operation %d: left as it is", k.Name, id)
 		case k.Then == "":

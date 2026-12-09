@@ -342,7 +342,7 @@ func TestRevert(t *testing.T) {
 		"madeauto": p("madeauto-1_1", "auto"), "locked": p("locked-1_1", "lock"),
 		"later": p("later-1_1"), // installed since
 	}
-	target, kept := Revert(before, after, cur)
+	target, kept := Revert(before, after, cur, func(string) []string { return nil })
 	want := State{
 		"gone":     p("gone-1_1", "auto"),
 		"up":       p("up-1_1"),
@@ -356,6 +356,7 @@ func TestRevert(t *testing.T) {
 		"rb2":      p("rb2-2_1", "cccc"),
 		"madeauto": p("madeauto-1_1"), "locked": p("locked-1_1"),
 		"later": p("later-1_1"),
+		"new":   p("new-1_1", "hold"), // held since: kept
 	}
 	if !reflect.DeepEqual(target, want) {
 		for _, n := range append(want.Names(), target.Names()...) {
@@ -364,12 +365,33 @@ func TestRevert(t *testing.T) {
 			}
 		}
 	}
-	wantKept := []Kept{{"back", "", "back-2_1"}, {"newgone", "newgone-1_1", ""}, {"rb2", "rb2-2_1", "rb2-2_1"}, {"upagain", "upagain-2_1", "upagain-3_1"}}
+	wantKept := []Kept{{Name: "back", Then: "", Now: "back-2_1"}, {Name: "new", Then: "new-1_1", Now: "new-1_1", Marked: true}, {Name: "newgone", Then: "newgone-1_1", Now: ""}, {Name: "rb2", Then: "rb2-2_1", Now: "rb2-2_1"}, {Name: "upagain", Then: "upagain-2_1", Now: "upagain-3_1"}}
 	if !reflect.DeepEqual(kept, wantKept) {
 		t.Errorf("kept %+v", kept)
 	}
 	// Nothing changed: nothing to take back.
-	if target, kept := Revert(cur, cur, cur); !reflect.DeepEqual(target, cur) || len(kept) != 0 {
+	if target, kept := Revert(cur, cur, cur, nil); !reflect.DeepEqual(target, cur) || len(kept) != 0 {
 		t.Errorf("no change: %v %v", target, kept)
+	}
+}
+
+// What the operation installed stays where a package that stays needs
+// it, through a chain, or where its marks were changed since.
+func TestRevertKeepsWhatIsNeeded(t *testing.T) {
+	p := func(pkgver string, auto bool) Pkg { return Pkg{Pkgver: pkgver, State: "installed", Auto: auto} }
+	before := State{"a": p("a-1_1", false)}
+	after := State{"a": p("a-1_1", false), "t": p("t-1_1", false), "g": p("g-1_1", true), "e": p("e-1_1", true),
+		"x": p("x-1_1", true), "y": p("y-1_1", true)}
+	cur := State{"a": p("a-1_1", false), "t": p("t-1_1", false), "g": p("g-1_1", true), "e": p("e-1_1", true),
+		"x": p("x-1_1", false), "y": p("y-1_1", true), "j": p("j-1_1", false)}
+	revdeps := map[string][]string{"g": {"t", "j"}, "e": {"g"}, "x": {"t"}, "y": {"t"}}
+	target, kept := Revert(before, after, cur, func(n string) []string { return revdeps[n] })
+	if got := target.Names(); !reflect.DeepEqual(got, []string{"a", "e", "g", "j", "x"}) {
+		t.Errorf("target %v", got)
+	}
+	want := []Kept{{Name: "e", Then: "e-1_1", Now: "e-1_1", NeededBy: "g"}, {Name: "g", Then: "g-1_1", Now: "g-1_1", NeededBy: "j"},
+		{Name: "x", Then: "x-1_1", Now: "x-1_1", Marked: true}}
+	if !reflect.DeepEqual(kept, want) {
+		t.Errorf("kept %+v", kept)
 	}
 }

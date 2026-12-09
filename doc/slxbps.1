@@ -135,6 +135,8 @@ XBPS downloads and checks every package of a transaction before it
 unpacks one, so a run a download stopped changed nothing; what it
 downloaded whole stays in the cache.
 Any other failure is not tried again.
+The question, answered once, is not asked again: a run tried again has
+.Fl y .
 Without it, the setting
 .Ql download-retries
 decides
@@ -1299,15 +1301,17 @@ took to another version or build goes back to the one before, and a mark it
 set or took off is put back.
 What was done since stays: a package installed since is kept, and one whose
 version, build or presence is no longer what the operation left is not
-touched, and named on standard error.
+touched, and named on standard error; so is a package the operation
+installed that was marked or held since, or that a package which stays
+depends on.
 The way is that of
 .Fl -takeback ,
 with its options, and it is recorded as an operation
 .Ql revert .
 It needs the entry before
-.Ar N ;
-for the first entry of a record that is a snapshot, what it changed is not
-known.
+.Ar N :
+of the oldest entry left in the record, unless it is the first and not a
+snapshot, what it changed is not known.
 .It Fl p , Fl -package Ar NAME
 List every operation that changed the package
 .Ar NAME ,

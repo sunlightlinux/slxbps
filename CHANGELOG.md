@@ -13,7 +13,9 @@ All notable changes to slxbps are documented here. Format follows
   removed comes back, what it upgraded or rebuilt returns to the version
   and build before, a mark it changed is put back; what was done since
   stays. A package whose version, build or presence is no longer what N
-  left is not touched, and named on standard error. It goes the way of
+  left is not touched, and named on standard error; so is one N
+  installed that was marked or held since, or that a package which
+  stays depends on. It goes the way of
   `--takeback`, with its options, and is recorded as `revert`.
 - `history --package NAME` (`-p`): every recorded operation that changed
   a package, oldest first, and how: installed, upgraded or downgraded
@@ -58,7 +60,7 @@ All notable changes to slxbps are documented here. Format follows
   then twice as long each time, at most a minute. XBPS downloads and
   checks every package before it unpacks one, so such a run changed
   nothing; what came whole stays in the cache. Any other failure is
-  not tried again. eopkg's `--retry-attempts`. `status` shows the
+  not tried again, and the question, answered once, is not asked again. eopkg's `--retry-attempts`. `status` shows the
   setting.
 - eopkg's `--repo`, `--output-dir` and `--explicit` are answered with
   the names they have here (`--from`, `--output`, `--manual`) where the

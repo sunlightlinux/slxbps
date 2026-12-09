@@ -490,6 +490,12 @@ type Kept struct {
 	Name string
 	Then string // pkgver after the operation; empty when it removed it
 	Now  string // pkgver now; empty when it is not installed
+	// Marked: it was installed by the operation, is as it left it,
+	// and its marks were changed since: someone chose to keep it.
+	Marked bool
+	// NeededBy: it was installed by the operation, and this package,
+	// which stays, depends on it.
+	NeededBy string
 }
 
 // Revert is cur with what the step from before to after did taken
@@ -499,9 +505,11 @@ type Kept struct {
 // another version or build goes back to the one before, and a mark it
 // set or took off is put back. A package whose version, build or
 // presence is not what the operation left is not touched, and is in
-// kept. What the operation did not
-// change is as cur has it.
-func Revert(before, after, cur State) (target State, kept []Kept) {
+// kept; so is one it installed whose marks were changed since, and one
+// it installed that a package that stays depends on (revdeps gives the
+// names of the installed packages that depend on one). What the
+// operation did not change is as cur has it.
+func Revert(before, after, cur State, revdeps func(name string) []string) (target State, kept []Kept) {
 	target = State{}
 	for name, p := range cur {
 		target[name] = p
@@ -530,6 +538,9 @@ func Revert(before, after, cur State) (target State, kept []Kept) {
 				continue
 			}
 			switch {
+			case !hadB && (c.Auto != a.Auto || c.Hold != a.Hold || c.Repolock != a.Repolock):
+				kept = append(kept, Kept{Name: name, Then: a.Pkgver, Now: c.Pkgver, Marked: true})
+				continue
 			case !hadB:
 				delete(target, name)
 				continue
@@ -559,5 +570,26 @@ func Revert(before, after, cur State) (target State, kept []Kept) {
 		}
 		target[name] = t
 	}
+	// A package it installed stays while one that stays needs it; one
+	// kept may keep another, so until nothing more is.
+	for again := true; again; {
+		again = false
+		for _, name := range sorted {
+			_, stays := target[name]
+			_, installed := cur[name]
+			if stays || !installed {
+				continue
+			}
+			for _, r := range revdeps(name) {
+				if _, stays := target[r]; stays {
+					target[name] = cur[name]
+					kept = append(kept, Kept{Name: name, Then: after[name].Pkgver, Now: cur[name].Pkgver, NeededBy: r})
+					again = true
+					break
+				}
+			}
+		}
+	}
+	sort.SliceStable(kept, func(i, j int) bool { return kept[i].Name < kept[j].Name })
 	return target, kept
 }

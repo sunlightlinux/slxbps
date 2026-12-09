@@ -38,7 +38,7 @@ func retryRun(t *testing.T, r string, fails []struct {
 		}
 		return 0
 	}}
-	rv := dispatch(e, append([]string{"-r", r, "-y"}, args...))
+	rv := dispatch(e, append([]string{"-r", r}, args...))
 	return calls, waits, errb.String(), rv
 }
 
@@ -79,15 +79,17 @@ func TestRetryDownload(t *testing.T) {
 			os.MkdirAll(filepath.Join(r, "etc"), 0o755)
 			os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte(c.conf), 0o644)
 		}
-		calls, waits, stderr, rv := retryRun(t, r, c.fails, append([]string{"--no-history"}, c.args...)...)
+		calls, waits, stderr, rv := retryRun(t, r, c.fails, append([]string{"--no-history", "-y"}, c.args...)...)
 		if len(calls) != c.calls || !reflect.DeepEqual(waits, c.waits) || rv != c.rv || !strings.Contains(stderr, c.says) ||
 			(c.saysNot != "" && strings.Contains(stderr, c.saysNot)) {
 			t.Errorf("%s: status %d, %d runs %q, waits %v\n%s", c.name, rv, len(calls), calls, waits, stderr)
 		}
-		// Every run is the same.
+		// Every run is the same, but for -y: the question was
+		// answered, and is not asked again.
+		noY := func(s string) string { return strings.Replace(" "+s+" ", " -y ", " ", 1) }
 		for i := 1; i < len(calls); i++ {
 			call := calls[i]
-			if call != calls[0] {
+			if !strings.Contains(" "+call+" ", " -y ") || noY(call) != noY(calls[0]) {
 				t.Errorf("%s: %q after %q", c.name, call, calls[0])
 			}
 		}
@@ -108,5 +110,14 @@ func TestRetryWait(t *testing.T) {
 		time.Minute, time.Minute, time.Minute, time.Minute, time.Minute}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%v", got)
+	}
+}
+
+// Without -y the tool asks, and the first run had the answer: a run
+// tried again is not asked again, of an input read to its end.
+func TestRetryAsksOnce(t *testing.T) {
+	calls, _, _, rv := retryRun(t, root(t), []failure{{downloadError, 1}}, "--no-history", "--retry", "1", "install", "a")
+	if rv != 0 || len(calls) != 2 || strings.Contains(" "+calls[0]+" ", " -y ") || !strings.HasPrefix(calls[1], "-y ") {
+		t.Errorf("status %d, runs %q", rv, calls)
 	}
 }

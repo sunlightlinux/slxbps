@@ -687,16 +687,20 @@ now. What it installed is removed, what it removed comes back, what it
 upgraded or rebuilt goes back to the version and build before, and a
 mark it set or took off is put back; a package installed later stays.
 A package whose version, build or presence is no longer what N left is
-not touched, and said:
+not touched, and said; so is one that N installed and that was marked
+or held since, or that a package which stays depends on (a library
+that N brought and that something installed later uses):
 
 ```
 $ slxbps history --revert 4
 slxbps: a is at a-1.2_1 since operation 4 left it at a-1.1_1: left as it is
+slxbps: glibc, which operation 4 installed, is needed by jq: left as it is
 ```
 
 The versions are found as for `--takeback`, with its options, and the
-run is recorded as `revert`. Of the first entry of a record that is a
-snapshot, what changed is not known, and it cannot be reverted.
+run is recorded as `revert`. Of the oldest entry left in the record
+(after `history --keep`, or a first that is a snapshot), what changed
+is not known, and it cannot be reverted.
 
 One package alone goes back with `slxbps downgrade NAME`: to the
 newest version older than the one installed that is to be had, or to
