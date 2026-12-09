@@ -62,7 +62,9 @@ All notable changes to slxbps are documented here. Format follows
   setting.
 - eopkg's `--repo`, `--output-dir` and `--explicit` are answered with
   the names they have here (`--from`, `--output`, `--manual`) where the
-  command has them; `search --repo` offered `--regex` before.
+  command has them; `search --repo` offered `--regex` before. eopkg's
+  `search --summary` is answered with `--property short_desc`, the
+  option and the value it takes.
 - `fetch --from REPOSITORY`: from that repository alone, by its name in
   `list-repo` or its URL, as eopkg's `fetch --repo`.
 - Completions of `history -t`, `--since` and `history N` offer the

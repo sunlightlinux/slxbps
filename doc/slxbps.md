@@ -161,8 +161,9 @@ are options: a mistyped one with the nearest, one of eopkg's with the
 name it has here (`--reinstall` is `--force`, `--bypass-update-repo`
 `--no-sync`, `--fetch-only` `--download-only`, `--destdir` `--rootdir`,
 `--yes-all` `--yes`, `--repo` `--from`, `--output-dir` `--output`,
-`--explicit` `--manual`, `--retry-attempts` `--retry`). A command that changes the system, run by a user who may not write where
-it changes, says so before it asks or does anything.
+`--explicit` `--manual`, `--retry-attempts` `--retry`, `search
+--summary` `--property short_desc`). A command that changes the
+system, run by a user who may not write where it changes, says so before it asks or does anything.
 
 ## Coming from apt, dnf or pacman
 
