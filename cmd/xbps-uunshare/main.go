@@ -278,17 +278,18 @@ func parent(uid, gid int) {
 		},
 	}
 	pid, err := syscall.ForkExec("/proc/self/exe", os.Args, attr)
-	// A security module may let the user namespace be made and give
-	// nothing in it a capability (Ubuntu's AppArmor, with
-	// kernel.apparmor_restrict_unprivileged_userns=1): keeping them
-	// across the re-exec is then refused, where upstream's unshare()
-	// succeeds and its first write, of the uid_map, fails. Without
-	// them the child gets as far as that write, and fails as upstream
-	// does. A namespace that cannot be made at all is refused again,
-	// with the same errno.
-	if errno := cproc.Errno(err); len(caps) > 0 && (errno == syscall.EPERM || errno == syscall.EACCES) {
-		attr.Sys.AmbientCaps = nil
-		pid, err = syscall.ForkExec("/proc/self/exe", os.Args, attr)
+	// Ubuntu's AppArmor puts the creator of an unprivileged user
+	// namespace under its unprivileged_userns profile
+	// (kernel.apparmor_restrict_unprivileged_userns=1), which cannot
+	// name /proc/self/exe from the new mount namespace ("Failed name
+	// lookup - disconnected path") and refuses its exec with EACCES.
+	// The executable by its path it can name. (The child then has no
+	// capability, and fails where upstream's unshare() does, at the
+	// write of the uid_map.)
+	if cproc.Errno(err) == syscall.EACCES {
+		if exe, e := os.Executable(); e == nil {
+			pid, err = syscall.ForkExec(exe, os.Args, attr)
+		}
 	}
 	if err != nil {
 		errval = 99
