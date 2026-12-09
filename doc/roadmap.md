@@ -33,6 +33,10 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | examples for each command, in `help COMMAND` and the manual page | done: each one run by a test |
 | what a server needs after an upgrade: the programs still running replaced code, their slinit services, a kernel to reboot into; the new versions of configuration files merged | done: `needs-restart`, the note after an operation and in `status`; `merge-conf` |
 | which package has a command, from the indexes alone; a command-not-found hook for bash and zsh | done: `provides`, `provides --hint`, `share/slxbps/command-not-found.sh` |
+| the installed set to another machine: what was asked for, with its marks, its repositories and the alternatives chosen | done: `export`, `import FILE` (one transaction, then the marks) |
+| every version of a package that can be had, and going to an older one | done: `versions`, `downgrade PACKAGE [VERSION]`, the way of `--takeback`, recorded |
+| taking back one operation and keeping what came after it, as `dnf history undo N` | done: `history --revert N`; a package changed again since is left and named |
+| a run a download stopped, tried again, as eopkg's `--retry-attempts` | done: `--retry N`, `download-retries=N`; only a failed download, which XBPS leaves with nothing changed |
 | components and delta packages, as eopkg has | not planned: XBPS has nothing under them; their commands say so and what to use instead |
 
 ## Proposed
