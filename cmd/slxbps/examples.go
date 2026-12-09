@@ -163,6 +163,7 @@ var examples = map[string][]example{
 		{"slxbps history --package firefox", "when firefox came, each version it went to, and its marks"},
 		{"slxbps history --undo", "go back to the state before the last operation"},
 		{"slxbps -n history --takeback 12", "show how going back to after operation 12 would be done"},
+		{"slxbps history --revert 12", "take back what operation 12 did, and keep what was done since"},
 	},
 	"alternatives": {
 		{"slxbps alternatives", "the groups, with their packages and the current one"},

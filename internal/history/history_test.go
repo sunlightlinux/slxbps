@@ -284,3 +284,92 @@ func TestBuilds(t *testing.T) {
 		t.Fatalf("build %q", got)
 	}
 }
+
+func TestRevert(t *testing.T) {
+	p := func(pkgver string, marks ...string) Pkg {
+		q := Pkg{Pkgver: pkgver, State: "installed"}
+		for _, m := range marks {
+			switch m {
+			case "auto":
+				q.Auto = true
+			case "hold":
+				q.Hold = true
+			case "lock":
+				q.Repolock = true
+			default:
+				q.Build = m
+			}
+		}
+		return q
+	}
+	before := State{
+		"gone":     p("gone-1_1", "auto"),    // removed by the operation
+		"up":       p("up-1_1"),              // upgraded
+		"upagain":  p("upagain-1_1"),         // upgraded, and again since
+		"held":     p("held-1_1"),            // held by it
+		"rebuilt":  p("rebuilt-1_1", "aaaa"), // another build of the same version
+		"same":     p("same-1_1"),            // not touched
+		"marked2":  p("marked2-1_1", "auto"), // made manual by it, and auto again since
+		"back":     p("back-1_1"),            // removed by it, and installed again since
+		"upheld":   p("upheld-1_1", "auto"),  // upgraded by it, held since
+		"rb2":      p("rb2-1_1", "aaaa"),     // upgraded by it, rebuilt since
+		"madeauto": p("madeauto-1_1"), "locked": p("locked-1_1"),
+	}
+	after := State{
+		"new":      p("new-1_1"),
+		"newgone":  p("newgone-1_1"), // installed by it, removed since
+		"up":       p("up-2_1"),
+		"upagain":  p("upagain-2_1"),
+		"held":     p("held-1_1", "hold"),
+		"rebuilt":  p("rebuilt-1_1", "bbbb"),
+		"same":     p("same-1_1"),
+		"marked2":  p("marked2-1_1"),
+		"upheld":   p("upheld-2_1", "auto"),
+		"rb2":      p("rb2-2_1", "bbbb"),
+		"madeauto": p("madeauto-1_1", "auto"), "locked": p("locked-1_1", "lock"),
+	}
+	cur := State{
+		"new":      p("new-1_1", "hold"),
+		"up":       p("up-2_1"),
+		"upagain":  p("upagain-3_1"),
+		"held":     p("held-1_1", "hold"),
+		"rebuilt":  p("rebuilt-1_1", "bbbb"),
+		"same":     p("same-1_1"),
+		"marked2":  p("marked2-1_1", "auto"),
+		"back":     p("back-2_1"),
+		"upheld":   p("upheld-2_1", "auto", "hold"),
+		"rb2":      p("rb2-2_1", "cccc"),
+		"madeauto": p("madeauto-1_1", "auto"), "locked": p("locked-1_1", "lock"),
+		"later": p("later-1_1"), // installed since
+	}
+	target, kept := Revert(before, after, cur)
+	want := State{
+		"gone":     p("gone-1_1", "auto"),
+		"up":       p("up-1_1"),
+		"upagain":  p("upagain-3_1"),
+		"held":     p("held-1_1"),
+		"rebuilt":  p("rebuilt-1_1", "aaaa"),
+		"same":     p("same-1_1"),
+		"marked2":  p("marked2-1_1", "auto"),
+		"back":     p("back-2_1"),
+		"upheld":   p("upheld-1_1", "auto", "hold"),
+		"rb2":      p("rb2-2_1", "cccc"),
+		"madeauto": p("madeauto-1_1"), "locked": p("locked-1_1"),
+		"later": p("later-1_1"),
+	}
+	if !reflect.DeepEqual(target, want) {
+		for _, n := range append(want.Names(), target.Names()...) {
+			if !reflect.DeepEqual(target[n], want[n]) {
+				t.Errorf("%s: %+v, want %+v", n, target[n], want[n])
+			}
+		}
+	}
+	wantKept := []Kept{{"back", "", "back-2_1"}, {"newgone", "newgone-1_1", ""}, {"rb2", "rb2-2_1", "rb2-2_1"}, {"upagain", "upagain-2_1", "upagain-3_1"}}
+	if !reflect.DeepEqual(kept, wantKept) {
+		t.Errorf("kept %+v", kept)
+	}
+	// Nothing changed: nothing to take back.
+	if target, kept := Revert(cur, cur, cur); !reflect.DeepEqual(target, cur) || len(kept) != 0 {
+		t.Errorf("no change: %v %v", target, kept)
+	}
+}

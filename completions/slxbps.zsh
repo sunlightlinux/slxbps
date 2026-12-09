@@ -343,12 +343,13 @@ _slxbps() {
 				'(-s --snapshot)'{-s,--snapshot}'[record the present state as an operation]' \
 				'(-t --takeback)'{-t,--takeback}'[go back to the state after an operation]:operation:_slxbps_operations' \
 				'(-u --undo)'{-u,--undo}'[go back to the state before the last change]' \
+				'--revert[take back what an operation did, and keep what was done since]:operation:_slxbps_operations' \
 				'(-k --keep)'{-k,--keep}'[remove all but the newest operations from the record]:number:' \
 				'--since[show what changed between the state after an operation and now]:operation:_slxbps_operations' \
-				'--unverified[with --takeback or --undo, accept cached packages that have no valid signature]' \
-				'--repack[with --takeback or --undo, keep a package file of each version that goes]' \
+				'--unverified[with --takeback, --undo or --revert, accept cached packages that have no valid signature]' \
+				'--repack[with --takeback, --undo or --revert, keep a package file of each version that goes]' \
 				'--no-repack[do not repack, though the settings say to]' \
-				'--ignore-safety[with --takeback or --undo, remove even what the system needs to work]' \
+				'--ignore-safety[with --takeback, --undo or --revert, remove even what the system needs to work]' \
 				'1:operation:_slxbps_operations' ;;
 		update-repo|ur)
 			_arguments $global \

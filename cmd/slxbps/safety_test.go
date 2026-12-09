@@ -101,7 +101,7 @@ func TestSafety(t *testing.T) {
 		t.Errorf("undo --ignore-safety: status %d, ran %q", rv, tb.calls)
 	}
 	// Elsewhere than with --takeback or --undo it is a mistake.
-	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--ignore-safety"); rv != exitUsage || !strings.Contains(stderr, "--ignore-safety is for --takeback and --undo") {
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--ignore-safety"); rv != exitUsage || !strings.Contains(stderr, "--ignore-safety is for --takeback, --undo and --revert") {
 		t.Errorf("history --ignore-safety: status %d, %q", rv, stderr)
 	}
 }

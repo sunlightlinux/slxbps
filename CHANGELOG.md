@@ -8,6 +8,13 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- `history --revert N`: what operation N did is taken back, and nothing
+  else, as `dnf history undo N`. What it installed is removed, what it
+  removed comes back, what it upgraded or rebuilt returns to the version
+  and build before, a mark it changed is put back; what was done since
+  stays. A package whose version, build or presence is no longer what N
+  left is not touched, and named on standard error. It goes the way of
+  `--takeback`, with its options, and is recorded as `revert`.
 - `history --package NAME` (`-p`): every recorded operation that changed
   a package, oldest first, and how: installed, upgraded or downgraded
   from one version to another, rebuilt, marked (hold, repolock,

@@ -2339,6 +2339,18 @@ is <<'X'
 A-1.0_1
 B-1.0_1
 X
+# history --revert: the install of B is taken back, and A, which came
+# before it, stays; a second time B is gone, and said, and there is
+# nothing left to take back.
+t 0 "id=\$($S history | awk '\$4 == \"install\" {n = \$1} END {print n}'); $S -y history --revert \$id >rv.out 2>&1; echo rv=\$?; grep -c '^Taking back what operation' rv.out; $S li | awk '{print \$2}'; $S history | awk 'END {print \$4}'; $S -y history --revert \$id 2>&1 | sed 's/operation [0-9]*/operation N/'"
+is <<'X'
+rv=0
+1
+A-1.0_1
+revert
+slxbps: B was removed since operation N: left as it is
+Nothing of what operation N did is left to take back.
+X
 
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link

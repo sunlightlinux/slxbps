@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -35,7 +36,11 @@ func init() {
 			"packages installed since are removed, packages removed since are installed,\n" +
 			"and the others return to the version, and the build of it, they had.\n" +
 			"--undo does that for the last change: it goes back to the newest recorded\n" +
-			"state that is not the present one.\n" +
+			"state that is not the present one. --revert N takes back what operation N\n" +
+			"did and nothing else, as dnf's \"history undo N\": what it installed is\n" +
+			"removed, what it removed is installed, what it upgraded goes back, a mark\n" +
+			"it set is taken off; what was done since stays, and a package changed\n" +
+			"again since is left as it is and said.\n" +
 			"\n" +
 			"The old versions are taken from a package file slxbps kept (of a file that\n" +
 			"was installed, or made by --repack), from the package cache, where a\n" +
@@ -53,13 +58,14 @@ func init() {
 			{"snapshot", 's', "", "Record the present state as an operation of its own"},
 			{"takeback", 't', "N", "Go back to the state after operation N"},
 			{"undo", 'u', "", "Go back to the state before the last change"},
+			{"revert", 0, "N", "Take back what operation N did, and keep what was done since"},
 			{"keep", 'k', "N", "Remove all but the newest N operations from the record"},
 			{"since", 0, "N", "Show what changed between the state after operation N and now"},
 			{"package", 'p', "NAME", "List the operations that changed this package (several: -p a -p b, or a,b)"},
-			{"unverified", 0, "", "With --takeback or --undo: accept cached packages that have no valid signature"},
-			{"repack", 0, "", "With --takeback or --undo: keep a package file of each version that goes, where there is none"},
+			{"unverified", 0, "", "With --takeback, --undo or --revert: accept cached packages that have no valid signature"},
+			{"repack", 0, "", "With --takeback, --undo or --revert: keep a package file of each version that goes, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
-			{"ignore-safety", 0, "", "With --takeback or --undo: remove even the packages the system needs to work"},
+			{"ignore-safety", 0, "", "With --takeback, --undo or --revert: remove even the packages the system needs to work"},
 		},
 		max:  1,
 		json: true,
@@ -69,13 +75,13 @@ func init() {
 
 func runHistory(e *env, args []string) int {
 	n := 0
-	for _, o := range []string{"snapshot", "takeback", "undo", "keep", "since", "package"} {
+	for _, o := range []string{"snapshot", "takeback", "undo", "revert", "keep", "since", "package"} {
 		if e.opts.has(o) {
 			n++
 		}
 	}
 	if n+len(args) > 1 {
-		e.errorf("history: one of --snapshot, --takeback, --undo, --keep, --since, --package and an operation number")
+		e.errorf("history: one of --snapshot, --takeback, --undo, --revert, --keep, --since, --package and an operation number")
 		return exitUsage
 	}
 	// An option that would be ignored is a mistake to be told of.
@@ -84,8 +90,8 @@ func runHistory(e *env, args []string) int {
 		return exitUsage
 	}
 	for _, o := range []string{"unverified", "repack", "no-repack", "ignore-safety"} {
-		if e.opts.has(o) && !e.opts.has("takeback") && !e.opts.has("undo") {
-			e.errorf("history: --%s is for --takeback and --undo", o)
+		if e.opts.has(o) && !e.opts.has("takeback") && !e.opts.has("undo") && !e.opts.has("revert") {
+			e.errorf("history: --%s is for --takeback, --undo and --revert", o)
 			return exitUsage
 		}
 	}
@@ -95,7 +101,7 @@ func runHistory(e *env, args []string) int {
 	}
 	// What changes the packages or the record starts from the state
 	// read under the lock.
-	for _, o := range []string{"snapshot", "takeback", "undo", "keep"} {
+	for _, o := range []string{"snapshot", "takeback", "undo", "revert", "keep"} {
 		if e.opts.has(o) && !e.opts.has("dry-run") {
 			defer e.lockForChange()()
 			break
@@ -201,6 +207,13 @@ func runHistory(e *env, args []string) int {
 		}
 		e.printf("Removed operations %d to %d from the record; %d are kept.\n", gone[0], gone[len(gone)-1], keep)
 		return exitOK
+	case e.opts.has("revert"):
+		id, err := strconv.Atoi(e.opts.last("revert", ""))
+		if err != nil || id < 1 {
+			e.errorf("history: invalid operation number %q", e.opts.last("revert", ""))
+			return exitUsage
+		}
+		return revert(e, st, cur, id)
 	case e.opts.has("takeback"):
 		id, err := strconv.Atoi(e.opts.last("takeback", ""))
 		if err != nil || id < 1 {
@@ -427,6 +440,65 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 			target.Date.Local().Format("2006-01-02 15:04")),
 		ask: "Do you want to go back?",
 		had: fmt.Sprintf("operation %d had", target.ID),
+	})
+}
+
+// revert takes back what operation id did, as dnf's "history undo":
+// the state before it and the one after say what it changed, and that
+// is undone on the state as it is now. It needs the entry before the
+// operation; with one in between that cannot be read, what the
+// operation did is not known.
+func revert(e *env, st *history.Store, cur history.State, id int) int {
+	ids, err := st.IDs()
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	i := slices.Index(ids, id)
+	if i < 0 {
+		e.errorf("history: no operation %d in the history", id)
+		return exitFailure
+	}
+	en, err := st.Load(id)
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	var before history.State
+	switch {
+	case i > 0:
+		prev, err := st.Load(ids[i-1])
+		if err != nil {
+			e.errorf("history: operation %d cannot be read, so what %d changed is not known: %v", ids[i-1], id, err)
+			return exitFailure
+		}
+		before = prev.State
+	case id == 1 && en.Type != "snapshot":
+		before = history.State{}
+	default:
+		e.errorf("history: operation %d starts the record: what it changed is not known", id)
+		return exitFailure
+	}
+	target, kept := history.Revert(before, en.State, cur)
+	for _, k := range kept {
+		switch {
+		case k.Now == "":
+			e.errorf("%s was removed since operation %d: left as it is", k.Name, id)
+		case k.Then == "":
+			e.errorf("%s was installed again since operation %d (%s): left as it is", k.Name, id, k.Now)
+		case k.Then == k.Now:
+			e.errorf("%s was installed again since operation %d, another build of %s: left as it is", k.Name, id, k.Now)
+		default:
+			e.errorf("%s is at %s since operation %d left it at %s: left as it is", k.Name, k.Now, id, k.Then)
+		}
+	}
+	return goTo(e, cur, target, wayTo{
+		record: "revert",
+		same:   fmt.Sprintf("Nothing of what operation %d did is left to take back.", id),
+		intro: fmt.Sprintf("Taking back what operation %d (%s, %s) did:", id, en.Type,
+			en.Date.Local().Format("2006-01-02 15:04")),
+		ask: "Do you want to take it back?",
+		had: fmt.Sprintf("operation %d had before it", id),
 	})
 }
 

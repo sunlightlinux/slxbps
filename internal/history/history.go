@@ -483,3 +483,81 @@ func MakePlan(cur, target State) *Plan {
 	}
 	return p
 }
+
+// A Kept package is one an operation changed and that was changed
+// again since: Revert leaves it as it is now.
+type Kept struct {
+	Name string
+	Then string // pkgver after the operation; empty when it removed it
+	Now  string // pkgver now; empty when it is not installed
+}
+
+// Revert is cur with what the step from before to after did taken
+// back, as dnf's "history undo": of each package the operation
+// changed, what it changed and nothing since has. A package installed
+// by it is removed, one removed is installed again, one it took to
+// another version or build goes back to the one before, and a mark it
+// set or took off is put back. A package whose version, build or
+// presence is not what the operation left is not touched, and is in
+// kept. What the operation did not
+// change is as cur has it.
+func Revert(before, after, cur State) (target State, kept []Kept) {
+	target = State{}
+	for name, p := range cur {
+		target[name] = p
+	}
+	names := map[string]bool{}
+	for n := range before {
+		names[n] = true
+	}
+	for n := range after {
+		names[n] = true
+	}
+	sorted := make([]string, 0, len(names))
+	for n := range names {
+		sorted = append(sorted, n)
+	}
+	sort.Strings(sorted)
+	for _, name := range sorted {
+		b, hadB := before[name]
+		a, hadA := after[name]
+		c, hadC := cur[name]
+		versionChanged := hadA != hadB || (hadA && (a.Pkgver != b.Pkgver || !a.SameBuild(b)))
+		if versionChanged {
+			// Only from where the operation left it.
+			if hadC != hadA || (hadA && (c.Pkgver != a.Pkgver || !c.SameBuild(a))) {
+				kept = append(kept, Kept{Name: name, Then: a.Pkgver, Now: c.Pkgver})
+				continue
+			}
+			switch {
+			case !hadB:
+				delete(target, name)
+				continue
+			case !hadC:
+				// Back as it was, marks and all.
+				target[name] = b
+				continue
+			}
+			t := c
+			t.Pkgver, t.Build = b.Pkgver, b.Build
+			target[name] = t
+		}
+		if !hadA || !hadB || !hadC {
+			continue
+		}
+		// The marks the operation changed. One changed again since is
+		// back where it was before already: a mark is on or off.
+		t := target[name]
+		if a.Auto != b.Auto {
+			t.Auto = b.Auto
+		}
+		if a.Hold != b.Hold {
+			t.Hold = b.Hold
+		}
+		if a.Repolock != b.Repolock {
+			t.Repolock = b.Repolock
+		}
+		target[name] = t
+	}
+	return target, kept
+}

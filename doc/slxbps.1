@@ -1287,6 +1287,27 @@ Go back to the state after operation
 .It Fl u , Fl -undo
 Go back to the state before the last change: to the newest recorded state
 that is not the present one.
+.It Fl -revert Ar N
+Take back what operation
+.Ar N
+did, and nothing else, as
+.Ql dnf history undo N :
+the entry before it and its own say what it changed, and that is undone on
+the present state.
+A package it installed is removed, one it removed is installed again, one it
+took to another version or build goes back to the one before, and a mark it
+set or took off is put back.
+What was done since stays: a package installed since is kept, and one whose
+version, build or presence is no longer what the operation left is not
+touched, and named on standard error.
+The way is that of
+.Fl -takeback ,
+with its options, and it is recorded as an operation
+.Ql revert .
+It needs the entry before
+.Ar N ;
+for the first entry of a record that is a snapshot, what it changed is not
+known.
 .It Fl p , Fl -package Ar NAME
 List every operation that changed the package
 .Ar NAME ,
@@ -2051,6 +2072,9 @@ Go back to the state before the last operation:
 .Pp
 Show how going back to after operation 12 would be done:
 .Dl $ slxbps -n history --takeback 12
+.Pp
+Take back what operation 12 did, and keep what was done since:
+.Dl $ slxbps history --revert 12
 .Pp
 When firefox came, each version it went to, and its marks:
 .Dl $ slxbps history --package firefox
