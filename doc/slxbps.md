@@ -94,7 +94,7 @@ $ slxbps --json status | jq .upgrades
 | `provides` (`pv`) | — | `xbps-query -Rs --regex --property=provides` (`shlib-provides` for a library): the packages that have a command, a library or a virtual package, matched whole, from the indexes alone, a package from the first repository that has it; `-i` the installed ones; `--hint` the line for a command the shell did not find (see [below](#a-command-not-found)) |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories, `-e` a regular expression; several paths in turn, as eopkg |
 | `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only; `-s` one line a package, `pkgver - description` (eopkg: `--short`) |
-| `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`); `--graph` that tree for Graphviz (`xbps-dgraph -f`) |
+| `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`); `-t` that tree drawn, each package under what needs it, from the package database or the indexes (pactree); `--graph` that tree for Graphviz (`xbps-dgraph -f`) |
 | `rdepends` (`rdeps`) | — | `xbps-query -X` |
 | `files` (`fl`) | — | `xbps-query -f` |
 | `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |

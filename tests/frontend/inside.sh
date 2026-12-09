@@ -2083,6 +2083,23 @@ is <<'X'
 slxbps: needs-restart: it looks at the processes of this system, whose root is /, not DIR/root
 X
 
+# depends --tree: installed by the tools, drawn from their package
+# database; the same packages as --full.
+d=$(mktemp -d); cd "$d"; mkdir -p r empty
+(cd r && /ref/xbps-create -q -A noarch -n ta-1_1 -s "a" -D "tb>=0 tc>=0" ../empty && /ref/xbps-create -q -A noarch -n tb-1_1 -s "b" -D "tc>=0" ../empty && /ref/xbps-create -q -A noarch -n tc-1_1 -s "c" ../empty)
+/ref/xbps-rindex -a "$d"/r/*.xbps >/dev/null 2>&1
+T="slxbps -r $d/root --ignore-conf-repos -R $d/r"
+$T -y install ta >/dev/null 2>&1
+t 0 "$T depends --tree ta; $T depends -t -a tb"
+is <<'X'
+ta-1_1
+├── tb-1_1
+│   └── tc-1_1
+└── tc-1_1 (above)
+tb-1_1
+└── tc-1_1
+X
+
 # list-upgrades --long: what the index says of each version that comes.
 d=$(mktemp -d); cd "$d"; mkdir -p o n empty
 (cd o && /ref/xbps-create -q -A noarch -n lng-1.0_1 -s "long one" ../empty)

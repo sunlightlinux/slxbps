@@ -113,13 +113,23 @@ func init() {
 			"satisfy them, and the dependencies of those in turn, by name and version;\n" +
 			"that fails when one of them is nowhere to be found.\n" +
 			"\n" +
-			"With --graph, writes that tree as a graph for Graphviz, which \"dot -Tsvg\"\n" +
+			"With --tree, draws that tree, a package a line under what needs it, as\n" +
+			"pactree does: a package that comes again is marked \"(above)\", where its\n" +
+			"dependencies were shown, and one that nothing satisfies \"(not found)\".\n" +
+			"With --graph, writes it as a graph for Graphviz, which \"dot -Tsvg\"\n" +
 			"draws; the repositories are the configured ones.",
-		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE; with --graph, xbps-dgraph -c /proc/self/nonexistent [-R] -f PACKAGE",
-		flags: []flag{available, full, {"graph", 0, "", "Write the whole tree as a Graphviz graph"}},
+		runs:  "xbps-query [-R] [--fulldeptree] -x PACKAGE; with --graph, xbps-dgraph -c /proc/self/nonexistent [-R] -f PACKAGE; --tree reads the package database and the repository indexes",
+		flags: []flag{available, full, {"tree", 't', "", "Draw the whole tree, each package under what needs it"}, {"graph", 0, "", "Write the whole tree as a Graphviz graph"}},
 		json:  true,
 		min:   1, max: 1,
 		run: func(e *env, a []string) int {
+			if e.opts.has("tree") {
+				if e.opts.has("full") || e.opts.has("graph") || e.opts.has("json") {
+					e.errorf("depends: --tree is the whole tree already, drawn: not with --full, --graph or --json")
+					return exitUsage
+				}
+				return dependencyTree(e, a[0])
+			}
 			if e.opts.has("graph") {
 				return dependencyGraph(e, a[0])
 			}

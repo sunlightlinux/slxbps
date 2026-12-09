@@ -47,6 +47,11 @@ All notable changes to slxbps are documented here. Format follows
   that has it is out of `PATH`, or that an upgrade of an installed one
   brings it. It runs `provides --hint`, which prints that one line or
   nothing.
+- `depends --tree` (`-t`): the whole tree of dependencies drawn, a
+  package a line under what needs it, as pactree does; a package that
+  comes again is marked `(above)`, one nothing satisfies `(not found)`,
+  a cycle so. Read from the package database or the repository indexes
+  (47 ms for firefox), the same packages as `--full`.
 - `list-newest --since DATE`, as eopkg's: what was noticed from that
   day on (`2026-12-01`, or `2026-12-01 18:00`, local time), in place of
   the last N times of `--last`.

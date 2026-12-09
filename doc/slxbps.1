@@ -591,6 +591,21 @@ by name and version; that fails when one of them is nowhere to be found.
 Ask the repositories, installed or not.
 .It Fl -full
 Follow the dependencies all the way down.
+.It Fl t , Fl -tree
+Draw the whole tree, a package a line under what needs it, as
+.Xr pactree 8
+does; a package that comes again is marked
+.Ql (above) ,
+where its dependencies were drawn, and a dependency that nothing satisfies
+.Ql (not found) .
+Read from the package database, or the repository indexes when the package
+is not installed; the same packages as
+.Fl -full .
+Not with
+.Fl -full ,
+.Fl -graph
+or
+.Fl -json .
 .It Fl -graph
 Write the whole tree as a graph in the dot language of Graphviz, which
 .Ql dot -Tsvg
@@ -1660,6 +1675,9 @@ Those properties only:
 .Pp
 Everything mpv needs, the dependencies of its dependencies too:
 .Dl $ slxbps depends --full mpv
+.Pp
+The same, as a tree, each package under what needs it:
+.Dl $ slxbps depends --tree mpv
 .Pp
 Draw that tree, with Graphviz:
 .Dl $ slxbps depends --graph mpv | dot -Tsvg -o mpv.svg

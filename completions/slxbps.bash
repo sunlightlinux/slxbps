@@ -123,7 +123,7 @@ _slxbps() {
 		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;
 		delete-cache|dc) opts='-a --all' ;;
 		check) opts='--conf-files --reinstall --unverified --cache --only' ;;
-		depends|deps) opts='-a --available --full --graph' ;;
+		depends|deps) opts='-a --available --full -t --tree --graph' ;;
 		rdepends|rdeps|files|fl|show-file|cat) opts='-a --available' ;;
 		alternatives|alt) opts='-s --set -g --group --package' ;;
 		esac

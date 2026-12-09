@@ -317,6 +317,7 @@ _slxbps() {
 				'--graph[write the whole tree as a Graphviz graph]' \
 				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
 				'--full[follow the dependencies all the way down]' \
+				'(-t --tree)'{-t,--tree}'[draw the whole tree, each package under what needs it]' \
 				'1:package:_slxbps_installed' ;;
 		rdepends|rdeps|files|fl)
 			_arguments $global \
