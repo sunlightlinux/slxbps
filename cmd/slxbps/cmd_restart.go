@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/user"
@@ -31,7 +32,9 @@ func init() {
 			"its package was updated or removed, and only a reboot brings the new one.\n" +
 			"\n" +
 			"As root every process is looked at; as another user only that user's.\n" +
-			"It looks at the system that runs it, so not with --rootdir.",
+			"It looks at the system that runs it, so not with --rootdir. After an\n" +
+			"operation that changed the packages of this system, on a terminal, a\n" +
+			"line says how many processes it would list, when there are some.",
 		json: true, reads: true,
 		run: runNeedsRestart,
 	})
@@ -203,9 +206,7 @@ func runNeedsRestart(e *env, _ []string) int {
 			sort.Strings(procs[i].Packages)
 		}
 	}
-	var un unix.Utsname
-	unix.Uname(&un)
-	release := unix.ByteSliceToString(un.Release[:])
+	release := kernelRelease()
 	reboot := kernelGone(os.DirFS("/usr/lib/modules"), release)
 	if e.opts.has("json") {
 		if procs == nil {
@@ -243,6 +244,45 @@ func runNeedsRestart(e *env, _ []string) int {
 		e.printf("Only the processes of this user were looked at; as root, all of them are.\n")
 	}
 	return exitOK
+}
+
+// kernelRelease is the release of the running kernel, uname -r.
+func kernelRelease() string {
+	var un unix.Utsname
+	if unix.Uname(&un) != nil {
+		return ""
+	}
+	return unix.ByteSliceToString(un.Release[:])
+}
+
+// stillRunning is what the note after an operation says: how many
+// processes run files that are gone, and whether the running kernel's
+// modules are. Of this system only, and no processes when not all of
+// them could be read: a count of some would mislead.
+var stillRunning = func(rootdir string) (int, bool) {
+	if fi, err := os.Stat(rootdir); err != nil || !sameFile(fi, "/") {
+		return 0, false
+	}
+	procs, partial := staleProcs(os.DirFS("/proc"))
+	if partial {
+		procs = nil
+	}
+	return len(procs), kernelGone(os.DirFS("/usr/lib/modules"), kernelRelease())
+}
+
+// restartNote tells, after an operation that changed packages, what
+// needs-restart would list, in a line, when there is something.
+func (e *env) restartNote(rootdir string) {
+	n, reboot := stillRunning(rootdir)
+	switch {
+	case n == 1:
+		e.printf("%s\n", e.paint(e.stdout, sgrFaint, "1 process still runs files that were replaced: \"slxbps needs-restart\" lists it."))
+	case n > 1:
+		e.printf("%s\n", e.paint(e.stdout, sgrFaint, fmt.Sprintf("%d processes still run files that were replaced: \"slxbps needs-restart\" lists them.", n)))
+	}
+	if reboot {
+		e.printf("%s\n", e.paint(e.stdout, sgrFaint, "The modules of the running kernel are gone: reboot to run the kernel installed."))
+	}
 }
 
 // kernelGone says whether the modules of the running kernel are gone

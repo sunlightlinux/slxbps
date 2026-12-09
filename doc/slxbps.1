@@ -845,6 +845,9 @@ As root every process is looked at, as another user only that user's.
 It looks at the system that runs it: with another root given by
 .Fl -rootdir
 it fails.
+After an operation that changed the packages of this system, on a
+terminal, a line says how many processes it would list, and that a reboot
+is needed, when there is something to say.
 .It Cm provides , Cm pv Ar NAME...
 List the packages that provide each name: a command
 .Po

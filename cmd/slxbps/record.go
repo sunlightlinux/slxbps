@@ -110,6 +110,7 @@ func (e *env) recorded(kind string, op func() int) int {
 	// script, the way back is told.
 	if isTerminal(e.stdout) && !e.opts.has("json") {
 		e.printf("%s\n", e.paint(e.stdout, sgrFaint, fmt.Sprintf("Recorded as operation %d: \"slxbps history %d\" shows it, \"slxbps history --undo\" takes it back.", entry.ID, entry.ID)))
+		e.restartNote(rootdir)
 	}
 	pruneBySetting(e, st, set)
 	return rv

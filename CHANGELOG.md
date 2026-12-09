@@ -23,7 +23,10 @@ All notable changes to slxbps are documented here. Format follows
   that has the file now; and a reboot when the running kernel's
   modules are gone while other kernels are installed. As root all
   processes, otherwise the user's (said); `--json`. As xtools'
-  xcheckrestart, built in.
+  xcheckrestart, built in. After an operation that changed the
+  packages of `/`, on a terminal, a faint line says how many processes
+  it would list, and that a reboot is needed, when there is something
+  to say.
 - A command-not-found hook for bash and zsh,
   `/usr/share/slxbps/command-not-found.sh`: sourced in `~/.bashrc` or
   `~/.zshrc`, it says which package has a command that was not found
