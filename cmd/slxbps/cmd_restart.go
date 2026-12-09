@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 
@@ -25,8 +27,8 @@ func init() {
 	register(&command{
 		name: "needs-restart", alias: "nr", group: "Queries",
 		summary: "List the running programs that still use files an update replaced",
-		long: "Lists the processes that still have open, mapped, a file that an update\n" +
-			"or a removal took away: a library, or the program itself. They run the\n" +
+		long: "Lists the processes that still run code from a file that an update or\n" +
+			"a removal took away: a library, or the program itself. They run the\n" +
 			"old code until they are restarted; a service is restarted with the init\n" +
 			"system (\"slinitctl restart NAME\"). The package that has the file now\n" +
 			"is named, when one has it, and under slinit the service each process\n" +
@@ -36,9 +38,11 @@ func init() {
 			"its package was updated or removed, and only a reboot brings the new one.\n" +
 			"\n" +
 			"As root every process is looked at; as another user only that user's.\n" +
-			"It looks at the system that runs it, so not with --rootdir. After an\n" +
-			"operation that changed the packages of this system, on a terminal, a\n" +
-			"line says how many processes it would list, when there are some.",
+			"Those of containers, or of another root directory, are not this\n" +
+			"system's packages and are left out. It looks at the system that runs\n" +
+			"it, so not with --rootdir. After an operation that changed the packages\n" +
+			"of this system, on a terminal, a line says how many processes that\n" +
+			"operation left running replaced code, when there are some.",
 		json: true, reads: true,
 		run: runNeedsRestart,
 	})
@@ -58,27 +62,45 @@ type staleProc struct {
 	Service string `json:"service,omitempty"`
 }
 
-// serviceOf names the service a process belongs to, as slinit says:
-// "slinitctl whoami PID", a name. One process at a time: for a PID of
+// servicesOf names the service each process belongs to, as slinit
+// says: "slinitctl whoami PID", a name. One process a run: for a PID of
 // no service it prints only an error, so with several the names could
-// not be told apart. "" without slinitctl, or when it does not answer
-// in time.
-var serviceOf = func(pid int) string {
+// not be told apart. All of them within servicesTime: an init system
+// that does not answer leaves the rest without a name, not the command
+// waiting. None without slinitctl.
+var servicesOf = func(pids []int) map[int]string {
+	names := map[int]string{}
 	path, err := exec.LookPath("slinitctl")
 	if err != nil {
-		return ""
+		return names
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), servicesTime)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, "whoami", strconv.Itoa(pid)).Output()
-	if err != nil {
-		return ""
+	for _, pid := range pids {
+		out, err := exec.CommandContext(ctx, path, "whoami", strconv.Itoa(pid)).Output()
+		if ctx.Err() != nil {
+			break
+		}
+		if name := strings.TrimSpace(string(out)); err == nil && name != "" && !strings.ContainsAny(name, " \n\t") {
+			names[pid] = name
+		}
 	}
-	name := strings.TrimSpace(string(out))
-	if strings.ContainsAny(name, " \n\t") {
-		return ""
-	}
-	return name
+	return names
+}
+
+// servicesTime is how long servicesOf asks, for all processes.
+const servicesTime = 5 * time.Second
+
+// visible is s for a terminal: a control character, which a process
+// can put in its name to move the cursor or rewrite the screen of the
+// root who reads it, and what is not UTF-8, are each a "?".
+func visible(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == utf8.RuneError || unicode.IsControl(r) {
+			return '?'
+		}
+		return r
+	}, s)
 }
 
 // jsonRestart is needs-restart --json.
@@ -89,6 +111,10 @@ type jsonRestart struct {
 	Kernel string `json:"kernel"`
 	// Partial says some processes could not be looked at: not root.
 	Partial bool `json:"partial"`
+	// Elsewhere counts the processes of other mount namespaces or
+	// root directories, containers say, that run replaced files of
+	// their own; they are left out.
+	Elsewhere int `json:"elsewhere"`
 }
 
 // replaceable says whether a path is one a package could have put
@@ -104,16 +130,21 @@ func replaceable(p string) bool {
 }
 
 // deletedMaps reads a /proc/PID/maps: the paths of the files mapped
-// that are gone, which the kernel marks " (deleted)", each once, in
-// the order seen. A line is "ADDR PERMS OFFSET DEV INODE   PATH", the
-// path after the fifth field and the spaces that pad it; it may have
-// spaces of its own.
+// as code that are gone, which the kernel marks " (deleted)", each
+// once, in the order seen. Code only: a cache that a trigger wrote
+// anew (mime.cache, locale-archive) is data, read as it was, and no
+// restart is owed for it. A line is "ADDR PERMS OFFSET DEV INODE
+// PATH", the path after the fifth field and the spaces that pad it;
+// it may have spaces of its own.
 func deletedMaps(data string) []string {
 	var paths []string
 	sc := bufio.NewScanner(strings.NewReader(data))
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for sc.Scan() {
 		l := sc.Text()
+		if f := strings.Fields(l); len(f) < 2 || !strings.Contains(f[1], "x") {
+			continue
+		}
 		for range 5 {
 			l = strings.TrimLeft(l, " ")
 			i := strings.IndexByte(l, ' ')
@@ -134,12 +165,16 @@ func deletedMaps(data string) []string {
 // staleProcs looks at every process of a proc file system: those that
 // map files that are gone. A process that cannot be read, that ended
 // or belongs to another user, is left out; partial says that happened
-// for one that still runs.
-func staleProcs(proc fs.FS) (list []staleProc, partial bool) {
+// for one that still runs. A process of another mount namespace or
+// root directory than this one's, of a container say, has paths that
+// are not this system's: one that runs replaced code is counted in
+// elsewhere and left out.
+func staleProcs(proc fs.FS) (list []staleProc, partial bool, elsewhere int) {
 	ents, err := fs.ReadDir(proc, ".")
 	if err != nil {
-		return nil, true
+		return nil, true, 0
 	}
+	ourNS, _ := fs.ReadLink(proc, "self/ns/mnt")
 	for _, ent := range ents {
 		pid, err := strconv.Atoi(ent.Name())
 		if err != nil || !ent.IsDir() {
@@ -154,6 +189,16 @@ func staleProcs(proc fs.FS) (list []staleProc, partial bool) {
 		}
 		files := deletedMaps(string(maps))
 		if len(files) == 0 {
+			continue
+		}
+		// Counted only when it runs replaced code: a kernel thread
+		// with a namespace of its own (kdevtmpfs) maps nothing.
+		if ns, err := fs.ReadLink(proc, ent.Name()+"/ns/mnt"); err == nil && ourNS != "" && ns != ourNS {
+			elsewhere++
+			continue
+		}
+		if root, err := fs.ReadLink(proc, ent.Name()+"/root"); err == nil && root != "/" {
+			elsewhere++
 			continue
 		}
 		p := staleProc{PID: pid, Files: files, UID: -1, Packages: []string{}}
@@ -180,7 +225,7 @@ func staleProcs(proc fs.FS) (list []staleProc, partial bool) {
 		list = append(list, p)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].PID < list[j].PID })
-	return list, partial
+	return list, partial, elsewhere
 }
 
 // owners names, for each path wanted, the installed package whose
@@ -217,7 +262,11 @@ func runNeedsRestart(e *env, _ []string) int {
 		e.errorf("needs-restart: it looks at the processes of this system, whose root is /, not %s", h.Rootdir)
 		return exitFailure
 	}
-	procs, partial := staleProcs(os.DirFS("/proc"))
+	procs, partial, elsewhere := staleProcs(os.DirFS("/proc"))
+	// Another user's processes may be hidden from the listing itself
+	// (hidepid), with no error to tell: as such a user, it is only ever
+	// some of them.
+	partial = partial || !asRoot()
 	want := map[string]bool{}
 	for _, p := range procs {
 		for _, f := range p.Files {
@@ -236,11 +285,16 @@ func runNeedsRestart(e *env, _ []string) int {
 			sort.Strings(procs[i].Packages)
 		}
 	}
+	pids := make([]int, len(procs))
+	for i, p := range procs {
+		pids[i] = p.PID
+	}
+	names := servicesOf(pids)
 	for i := range procs {
-		procs[i].Service = serviceOf(procs[i].PID)
+		procs[i].Service = names[procs[i].PID]
 	}
 	release := kernelRelease()
-	r := jsonRestart{Processes: procs, Reboot: kernelGone(os.DirFS("/usr/lib/modules"), release), Kernel: release, Partial: partial}
+	r := jsonRestart{Processes: procs, Reboot: rebootNeeded(release), Kernel: release, Partial: partial, Elsewhere: elsewhere}
 	if r.Processes == nil {
 		r.Processes = []staleProc{}
 	}
@@ -267,15 +321,15 @@ func (e *env) showRestart(r jsonRestart) {
 			if u, err := user.LookupId(who); err == nil {
 				who = u.Username
 			}
-			row := []string{strconv.Itoa(p.PID), p.Command, who}
+			row := []string{strconv.Itoa(p.PID), visible(p.Command), visible(who)}
 			if services {
-				svc := p.Service
+				svc := visible(p.Service)
 				if svc == "" {
 					svc = "-"
 				}
 				row = append(row, svc)
 			}
-			rows = append(rows, append(row, pkgs, shortFiles(p.Files)))
+			rows = append(rows, append(row, pkgs, visible(shortFiles(p.Files))))
 		}
 		header := []string{"PID", "COMMAND", "USER", "UPDATED", "FILES"}
 		if services {
@@ -301,6 +355,12 @@ func (e *env) showRestart(r jsonRestart) {
 	if r.Partial {
 		e.printf("Only the processes of this user were looked at; as root, all of them are.\n")
 	}
+	switch {
+	case r.Elsewhere == 1:
+		e.printf("1 process of a container, or of another root directory, runs replaced files of its own, not of this system's packages: it is not listed.\n")
+	case r.Elsewhere > 1:
+		e.printf("%d processes of containers, or of other root directories, run replaced files of their own, not of this system's packages: they are not listed.\n", r.Elsewhere)
+	}
 }
 
 // kernelRelease is the release of the running kernel, uname -r.
@@ -320,6 +380,9 @@ type restartState struct {
 	// of some would mislead.
 	Processes *int `json:"processes"`
 	Reboot    bool `json:"reboot"`
+	// stale is each process and file gone, "PID PATH": what an
+	// operation made stale is what is there after it and not before.
+	stale map[string]bool
 }
 
 // stillRunning is the restartState of the system under rootdir, nil
@@ -328,25 +391,36 @@ var stillRunning = func(rootdir string) *restartState {
 	if fi, err := os.Stat(rootdir); err != nil || !sameFile(fi, "/") {
 		return nil
 	}
-	st := &restartState{Reboot: kernelGone(os.DirFS("/usr/lib/modules"), kernelRelease())}
-	if procs, partial := staleProcs(os.DirFS("/proc")); !partial {
+	st := &restartState{Reboot: rebootNeeded(kernelRelease()), stale: map[string]bool{}}
+	if procs, partial, _ := staleProcs(os.DirFS("/proc")); !partial && asRoot() {
 		n := len(procs)
 		st.Processes = &n
+		for _, p := range procs {
+			for _, f := range p.Files {
+				st.stale[strconv.Itoa(p.PID)+" "+f] = true
+			}
+		}
 	}
 	return st
 }
 
 // restartNote tells, after an operation that changed packages, what
-// needs-restart would list, in a line, when there is something.
-func (e *env) restartNote(rootdir string) {
+// it left for needs-restart to list, in a line: the processes that
+// run a file it took away, which before did not, and a reboot that
+// was not owed before. What an earlier operation left was said then.
+func (e *env) restartNote(rootdir string, before *restartState) {
 	st := stillRunning(rootdir)
-	if st == nil {
+	if st == nil || st.Processes == nil {
 		return
 	}
-	n, reboot := 0, st.Reboot
-	if st.Processes != nil {
-		n = *st.Processes
+	pids := map[string]bool{}
+	for k := range st.stale {
+		if before == nil || !before.stale[k] {
+			pid, _, _ := strings.Cut(k, " ")
+			pids[pid] = true
+		}
 	}
+	n, reboot := len(pids), st.Reboot && (before == nil || !before.Reboot)
 	switch {
 	case n == 1:
 		e.printf("%s\n", e.paint(e.stdout, sgrFaint, "1 process still runs files that were replaced: \"slxbps needs-restart\" lists it."))
@@ -356,6 +430,19 @@ func (e *env) restartNote(rootdir string) {
 	if reboot {
 		e.printf("%s\n", e.paint(e.stdout, sgrFaint, "The modules of the running kernel are gone: reboot to run the kernel installed."))
 	}
+}
+
+// rebootNeeded says whether the running kernel, of this release, is
+// gone from the system: its modules, while other kernels' are there.
+// Not in a container: it runs the kernel of its host, whatever
+// packages it has.
+func rebootNeeded(release string) bool {
+	for _, f := range []string{"/.dockerenv", "/run/.containerenv", "/run/systemd/container"} {
+		if _, err := os.Stat(f); err == nil {
+			return false
+		}
+	}
+	return kernelGone(os.DirFS("/usr/lib/modules"), release)
 }
 
 // kernelGone says whether the modules of the running kernel are gone

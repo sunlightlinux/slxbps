@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,11 +18,14 @@ func TestDeletedMaps(t *testing.T) {
 		"7f01-7f02 r--p 00001000 08:04 1                          /usr/lib/libssl.so.3 (deleted)\n" +
 		"7f02-7f03 rw-s 00000000 00:01 2                          /memfd:pulseaudio (deleted)\n" +
 		"7f03-7f04 r--p 00000000 08:04 3                          /home/u/.cache/x.kcache (deleted)\n" +
-		"7f04-7f05 r--p 00000000 08:04 4                          /usr/share/a dir/with space.dat (deleted)\n" +
+		"7f04-7f05 r-xp 00000000 08:04 4                          /usr/lib/a dir/with space.so (deleted)\n" +
+		// Data a trigger wrote anew: no code to restart for.
+		"7f09-7f0a r--s 00000000 08:04 6                          /usr/share/mime/mime.cache (deleted)\n" +
+		"7f0a-7f0b r--p 00000000 08:04 7                          /usr/lib/locale/locale-archive (deleted)\n" +
 		"7f05-7f06 rw-p 00000000 00:00 0                          [heap]\n" +
 		"7f06-7f07 rw-p 00000000 00:00 0 \n" +
 		"7f07-7f08 r-xp 00000000 08:04 5                          /opt/app/bin/app (deleted)\n"
-	want := []string{"/usr/lib/libssl.so.3", "/usr/share/a dir/with space.dat", "/opt/app/bin/app"}
+	want := []string{"/usr/lib/libssl.so.3", "/usr/lib/a dir/with space.so", "/opt/app/bin/app"}
 	if got := deletedMaps(maps); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q", got)
 	}
@@ -46,15 +50,27 @@ func TestStaleProcs(t *testing.T) {
 		"cpuinfo":    {Data: []byte("x")},
 		"40/cmdline": {Data: []byte("gone\x00")},
 		"41/maps/x":  {Data: []byte("not a file")},
+		// Of a container, and of a chroot: not this system's files.
+		"self/ns/mnt": {Mode: fs.ModeSymlink, Data: []byte("mnt:[4026531841]")},
+		"12/ns/mnt":   {Mode: fs.ModeSymlink, Data: []byte("mnt:[4026531841]")},
+		"12/root":     {Mode: fs.ModeSymlink, Data: []byte("/")},
+		"50/maps":     {Data: []byte(stale)},
+		"50/ns/mnt":   {Mode: fs.ModeSymlink, Data: []byte("mnt:[4026532999]")},
+		"51/maps":     {Data: []byte(stale)},
+		"51/root":     {Mode: fs.ModeSymlink, Data: []byte("/srv/chroot")},
+		// A kernel thread of its own namespace maps nothing: not
+		// counted.
+		"52/maps":   {Data: []byte("")},
+		"52/ns/mnt": {Mode: fs.ModeSymlink, Data: []byte("mnt:[4026531860]")},
 	}
-	got, partial := staleProcs(proc)
+	got, partial, elsewhere := staleProcs(proc)
 	want := []staleProc{
 		{PID: 7, Command: "sshd-session", UID: 1000, Files: []string{"/usr/lib/libssl.so.3"}, Packages: []string{}},
 		{PID: 9, Command: "kworker-like", UID: -1, Files: []string{"/usr/lib/libssl.so.3"}, Packages: []string{}},
 		{PID: 12, Command: "sshd", UID: 0, Files: []string{"/usr/lib/libssl.so.3"}, Packages: []string{}},
 	}
-	if !reflect.DeepEqual(got, want) || partial {
-		t.Errorf("partial %v\ngot  %+v\nwant %+v", partial, got, want)
+	if !reflect.DeepEqual(got, want) || partial || elsewhere != 2 {
+		t.Errorf("partial %v, elsewhere %d\ngot  %+v\nwant %+v", partial, elsewhere, got, want)
 	}
 }
 
@@ -118,9 +134,9 @@ func TestStatusRestart(t *testing.T) {
 		line string
 		js   string
 	}{
-		{&restartState{&n, true}, "Restart:       3 processes still running files that were replaced; a reboot, the running kernel's modules are gone (\"slxbps needs-restart\")\n", `"restart":{"processes":3,"reboot":true}`},
-		{&restartState{nil, true}, "Restart:       a reboot, the running kernel's modules are gone (\"slxbps needs-restart\")\n", `"restart":{"processes":null,"reboot":true}`},
-		{&restartState{nil, false}, "", `"restart":{"processes":null,"reboot":false}`},
+		{&restartState{Processes: &n, Reboot: true}, "Restart:       3 processes still running files that were replaced; a reboot, the running kernel's modules are gone (\"slxbps needs-restart\")\n", `"restart":{"processes":3,"reboot":true}`},
+		{&restartState{Reboot: true}, "Restart:       a reboot, the running kernel's modules are gone (\"slxbps needs-restart\")\n", `"restart":{"processes":null,"reboot":true}`},
+		{&restartState{}, "", `"restart":{"processes":null,"reboot":false}`},
 		{nil, "", ""},
 	} {
 		stillRunning = func(string) *restartState { return c.st }
@@ -173,30 +189,32 @@ func TestShowRestart(t *testing.T) {
 	if got := show(jsonRestart{Processes: []staleProc{}}); got != "No running program uses a file that was replaced.\n" {
 		t.Errorf("nothing: %q", got)
 	}
+	if got := show(jsonRestart{Processes: []staleProc{}, Elsewhere: 3}); !strings.HasSuffix(got, "\n3 processes of containers, or of other root directories, run replaced files of their own, not of this system's packages: they are not listed.\n") {
+		t.Errorf("elsewhere: %q", got)
+	}
+	// What a process names itself, and the files it maps, reach the
+	// terminal of root with no control character of theirs.
+	evil := []staleProc{{PID: 5, Command: "x\x1b]0;pwned\x07\x1b[2J\nfake", UID: 0, Files: []string{"/usr/lib/\x1b[31mred.so"}, Packages: []string{}}}
+	if got := show(jsonRestart{Processes: evil}); strings.ContainsAny(got, "\x1b\x07") || strings.Count(got, "\n") != 4 || !strings.Contains(got, "x?]0;pwned??[2J?fake") {
+		t.Errorf("control characters: %q", got)
+	}
 }
 
 // slinitctl whoami answers one name; anything else is no name.
-func TestServiceOf(t *testing.T) {
+func TestServicesOf(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	if got := serviceOf(1); got != "" {
-		t.Errorf("no slinitctl: %q", got)
+	if got := servicesOf([]int{1}); len(got) != 0 {
+		t.Errorf("no slinitctl: %v", got)
 	}
-	write := func(script string) {
-		if err := os.WriteFile(filepath.Join(dir, "slinitctl"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write(`[ "$1 $2" = "whoami 42" ] && echo sshd`)
-	if got := serviceOf(42); got != "sshd" {
-		t.Errorf("sshd: %q", got)
-	}
-	write("echo 'slinitctl: Error: no process 42' >&2; exit 1")
-	if got := serviceOf(42); got != "" {
-		t.Errorf("no process: %q", got)
-	}
-	write("printf 'a\\nb\\n'")
-	if got := serviceOf(42); got != "" {
-		t.Errorf("two lines: %q", got)
+	os.WriteFile(filepath.Join(dir, "slinitctl"), []byte(`#!/bin/sh
+case $2 in
+42) echo sshd ;;
+43) echo 'slinitctl: Error: no process 43' >&2; exit 1 ;;
+44) printf 'a\nb\n' ;;
+esac
+`), 0o755)
+	if got := servicesOf([]int{42, 43, 44}); !reflect.DeepEqual(got, map[int]string{42: "sshd"}) {
+		t.Errorf("got %v", got)
 	}
 }

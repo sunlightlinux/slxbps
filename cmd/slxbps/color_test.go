@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -281,25 +282,48 @@ func TestRecordedSaysSo(t *testing.T) {
 	if out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1"), "-r", r, "-y", "install", "baz"); out != "" {
 		t.Errorf("no change: %q", out)
 	}
-	// Processes that run what was replaced, and a kernel gone: said
-	// after it, of the root the operation changed.
+	// Processes that run what the operation replaced, and a kernel it
+	// took away: said after it, of the root it changed. What ran
+	// replaced files before it is not its doing, and not said.
 	defer func(f func(string) *restartState) { stillRunning = f }(stillRunning)
-	var asked string
-	count := func(n int) *int { return &n }
-	stillRunning = func(rootdir string) *restartState { asked = rootdir; return &restartState{count(2), true} }
+	state := func(reboot bool, stale ...string) *restartState {
+		n := len(stale)
+		st := &restartState{Processes: &n, Reboot: reboot, stale: map[string]bool{}}
+		for _, k := range stale {
+			st.stale[k] = true
+		}
+		return st
+	}
+	scans := func(asked *[]string, states ...*restartState) func(string) *restartState {
+		return func(rootdir string) *restartState {
+			*asked = append(*asked, rootdir)
+			st := states[0]
+			states = states[1:]
+			return st
+		}
+	}
+	var asked []string
+	stillRunning = scans(&asked, state(false, "7 /usr/lib/old.so"), state(true, "7 /usr/lib/old.so", "8 /usr/lib/libssl.so.3", "9 /usr/lib/libssl.so.3", "9 /usr/lib/libcrypto.so.3"))
 	out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1", "qux-1.0_1"), "-r", r, "-y", "install", "qux")
 	if !strings.HasSuffix(out, "takes it back.\033[0m\n"+
 		"\033[2m2 processes still run files that were replaced: \"slxbps needs-restart\" lists them.\033[0m\n"+
-		"\033[2mThe modules of the running kernel are gone: reboot to run the kernel installed.\033[0m\n") || asked != r {
+		"\033[2mThe modules of the running kernel are gone: reboot to run the kernel installed.\033[0m\n") || !reflect.DeepEqual(asked, []string{r, r}) {
 		t.Errorf("still running, asked of %q: %q", asked, out)
 	}
-	stillRunning = func(string) *restartState { return &restartState{count(1), false} }
-	if out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1"), "-r", r, "-y", "install", "baz"); !strings.HasSuffix(out, "\033[2m1 process still runs files that were replaced: \"slxbps needs-restart\" lists it.\033[0m\n") {
+	// A reboot owed already, and a process newly: the process alone.
+	stillRunning = scans(&asked, state(true), state(true, "8 /usr/lib/libssl.so.3"))
+	if out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1"), "-r", r, "-y", "install", "baz"); !strings.HasSuffix(out, "takes it back.\033[0m\n\033[2m1 process still runs files that were replaced: \"slxbps needs-restart\" lists it.\033[0m\n") {
 		t.Errorf("one: %q", out)
 	}
-	stillRunning = func(string) *restartState { return &restartState{nil, false} }
+	// Only what was stale before: nothing said.
+	stillRunning = scans(&asked, state(true, "8 /usr/lib/libssl.so.3"), state(true, "8 /usr/lib/libssl.so.3"))
 	if out := run(installs("foo-1.0_1", "bar-1.0_1"), "-r", r, "-y", "install", "bar"); strings.Count(out, "\n") != 1 {
-		t.Errorf("none: %q", out)
+		t.Errorf("as before: %q", out)
+	}
+	// Not all processes could be read: nothing said.
+	stillRunning = scans(&asked, &restartState{}, &restartState{Reboot: true})
+	if out := run(installs("foo-1.0_1", "bar-1.0_1", "baz-1.0_1"), "-r", r, "-y", "install", "baz"); strings.Count(out, "\n") != 1 {
+		t.Errorf("partial: %q", out)
 	}
 }
 

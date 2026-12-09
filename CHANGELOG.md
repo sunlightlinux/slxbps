@@ -19,18 +19,22 @@ All notable changes to slxbps are documented here. Format follows
   installs it, and `[*]` marks the version installed; `--installed` asks the package
   database, `--json` gives `{name, kind, pkgver, installed,
   repository}`. A name nothing provides is said, with status 2.
-- `needs-restart` (`nr`): the processes that still have mapped a file
-  an update or a removal took away (`/proc/PID/maps`, " (deleted)"),
+- `needs-restart` (`nr`): the processes that still run code from a
+  file an update or a removal took away (`/proc/PID/maps`, an
+  executable mapping, " (deleted)"; a cache a trigger wrote anew is data
+  and not counted),
   under `/usr`, `/opt`, `/lib*`, `/bin` or `/sbin`, with the package
   that has the file now and, under slinit, the service each process
   belongs to (`slinitctl whoami PID`, a column only when one is named);
   and a reboot when the running kernel's modules are gone while other
   kernels are installed. As root all
-  processes, otherwise the user's (said); `--json`. As xtools'
+  processes, otherwise the user's (said, also under hidepid);
+  processes of containers or other root directories are left out and
+  counted; names are printed with control characters as `?`; `--json`. As xtools'
   xcheckrestart, built in. After an operation that changed the
   packages of `/`, on a terminal, a faint line says how many processes
-  it would list, and that a reboot is needed, when there is something
-  to say; `status` has a `Restart:` line then, and `--json` a
+  that operation left running replaced code, and that it made a reboot
+  needed, when there is something to say; `status` has a `Restart:` line then, and `--json` a
   `restart` object.
 - doc/slxbps.md: "Coming from apt, dnf or pacman", the usual tasks
   side by side with the slxbps command for each, and the two things

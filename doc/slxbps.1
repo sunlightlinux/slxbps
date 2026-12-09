@@ -823,8 +823,10 @@ not with
 Runs
 .Ql xbps-query -Rs PATTERN [--regex] [-p PROPERTY] .
 .It Cm needs-restart , Cm nr
-List the processes that still have mapped a file that an update or a
+List the processes that still run code from a file that an update or a
 removal took away: a library, or the program itself.
+Data mapped from a file a trigger wrote anew, a cache, owes no restart and
+is not counted.
 They run the old code until they are restarted; a service is restarted
 with the init system.
 Only files under
@@ -845,12 +847,18 @@ It also says when the running kernel has no modules installed any more
 while other kernels have: its package was updated or removed, and only a
 reboot brings the new one.
 As root every process is looked at, as another user only that user's.
+The processes of containers, or of another root directory, have files of
+their own and not of this system's packages: they are left out, and
+counted.
+What a process calls itself is printed with its control characters made
+.Ql \&? .
 It looks at the system that runs it: with another root given by
 .Fl -rootdir
 it fails.
 After an operation that changed the packages of this system, on a
-terminal, a line says how many processes it would list, and that a reboot
-is needed, when there is something to say.
+terminal, a line says how many processes that operation left running
+replaced code, and that it made a reboot needed, when there is something
+to say; what ran replaced code before it is not counted again.
 .It Cm provides , Cm pv Ar NAME...
 List the packages that provide each name: a command
 .Po

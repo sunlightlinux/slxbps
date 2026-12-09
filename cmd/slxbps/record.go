@@ -92,6 +92,12 @@ func (e *env) recorded(kind string, op func() int) int {
 	if err := catchUp(st, before); err != nil {
 		e.errorf("history: %v", err)
 	}
+	// What runs replaced files already is not this operation's doing:
+	// looked at before it, for the note after it.
+	var running *restartState
+	if isTerminal(e.stdout) && !e.opts.has("json") {
+		running = stillRunning(rootdir)
+	}
 	rv = op()
 	after, _, err := e.snapshot()
 	if err != nil {
@@ -110,7 +116,7 @@ func (e *env) recorded(kind string, op func() int) int {
 	// script, the way back is told.
 	if isTerminal(e.stdout) && !e.opts.has("json") {
 		e.printf("%s\n", e.paint(e.stdout, sgrFaint, fmt.Sprintf("Recorded as operation %d: \"slxbps history %d\" shows it, \"slxbps history --undo\" takes it back.", entry.ID, entry.ID)))
-		e.restartNote(rootdir)
+		e.restartNote(rootdir, running)
 	}
 	pruneBySetting(e, st, set)
 	return rv
