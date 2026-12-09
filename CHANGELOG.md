@@ -27,6 +27,10 @@ All notable changes to slxbps are documented here. Format follows
   packages of `/`, on a terminal, a faint line says how many processes
   it would list, and that a reboot is needed, when there is something
   to say.
+- doc/slxbps.md: "Coming from apt, dnf or pacman", the usual tasks
+  side by side with the slxbps command for each, and the two things
+  XBPS does its own way (the xbps package first; the first repository
+  wins).
 - A command-not-found hook for bash and zsh,
   `/usr/share/slxbps/command-not-found.sh`: sourced in `~/.bashrc` or
   `~/.zshrc`, it says which package has a command that was not found

@@ -64,6 +64,8 @@ A session, to show what there is:
 # slxbps upgrade                      # the xbps package first when it must be, then the rest
 # slxbps install tree ./mine-1.0_1.x86_64.xbps
 # slxbps why libcap                   # who asked for it, through which dependencies
+# slxbps provides htop                # which package has the command
+# slxbps needs-restart                # what still runs the files an upgrade replaced
 # slxbps history                      # every operation, with what it changed
 # slxbps history --since 3            # what changed since operation 3
 # slxbps history --undo               # back to before the last change
@@ -154,6 +156,44 @@ name it has here (`--reinstall` is `--force`, `--bypass-update-repo`
 `--no-sync`, `--fetch-only` `--download-only`, `--destdir` `--rootdir`,
 `--yes-all` `--yes`). A command that changes the system, run by a user who may not write where
 it changes, says so before it asks or does anything.
+
+## Coming from apt, dnf or pacman
+
+The usual tasks, side by side. The slxbps column is what this command
+takes; `slxbps help COMMAND` says which xbps tool runs behind it.
+
+| Task | apt (Debian) | dnf (Fedora) | pacman (Arch) | slxbps |
+|---|---|---|---|---|
+| Fetch the repository indexes | `apt update` | `dnf makecache` | `pacman -Sy` | `slxbps update-repo` |
+| What an upgrade would change | `apt list --upgradable` | `dnf check-update` | `pacman -Qu` | `slxbps list-upgrades -S` |
+| Upgrade everything | `apt full-upgrade` | `dnf upgrade` | `pacman -Syu` | `slxbps upgrade` |
+| Install | `apt install X` | `dnf install X` | `pacman -S X` | `slxbps install X` |
+| Install again | `apt reinstall X` | `dnf reinstall X` | `pacman -S X` | `slxbps install -f X` |
+| Remove | `apt remove X` | `dnf remove X` | `pacman -R X` | `slxbps remove X` |
+| Remove, with the dependencies nothing else needs | `apt remove --auto-remove X` | `dnf remove X` | `pacman -Rs X` | `slxbps autoremove X` |
+| Remove what nothing needs | `apt autoremove` | `dnf autoremove` | `pacman -Rns $(pacman -Qdtq)` | `slxbps remove-orphans` |
+| Search | `apt search W` | `dnf search W` | `pacman -Ss W` | `slxbps search W` |
+| About a package | `apt show X` | `dnf info X` | `pacman -Si X` | `slxbps info X` |
+| Its files | `dpkg -L X` | `rpm -ql X` | `pacman -Ql X` | `slxbps files X` |
+| Which package has a file | `dpkg -S /path` | `rpm -qf /path` | `pacman -Qo /path` | `slxbps search-file /path` |
+| Which package has a command | `apt-file search bin/C` | `dnf provides '*/bin/C'` | `pacman -F C` | `slxbps provides C` |
+| What is installed | `apt list --installed` | `dnf list --installed` | `pacman -Q` | `slxbps list-installed` |
+| Why it is installed | `aptitude why X` | `dnf repoquery --installed --whatrequires X` | `pacman -Qi X` | `slxbps why X` |
+| What depends on it | `apt rdepends X` | `dnf repoquery --whatrequires X` | `pacman -Qi X` | `slxbps rdepends X` |
+| Keep at its version | `apt-mark hold X` | `dnf versionlock add X` | `IgnorePkg` in pacman.conf | `slxbps hold X` |
+| Mark as a dependency, or as wanted | `apt-mark auto X`, `manual` | `dnf mark dependency X`, `user` | `pacman -D --asdeps X`, `--asexplicit` | `slxbps mark auto X`, `manual` |
+| The operations done, and undo the last | — | `dnf history`, `dnf history undo last` | — | `slxbps history`, `slxbps history --undo` |
+| Back to an earlier state | — | `dnf history rollback N` | — | `slxbps history --takeback N` |
+| Check the installed files | `debsums` | `rpm -Va` | `pacman -Qkk` | `slxbps check` |
+| What still runs replaced files | `needrestart` | `dnf needs-restarting` | — | `slxbps needs-restart` |
+| Empty the package cache | `apt clean` | `dnf clean packages` | `pacman -Sc` | `slxbps delete-cache` |
+| Add a repository | a file in `sources.list.d` | `dnf config-manager addrepo` | `[name]` in pacman.conf | `slxbps add-repo NAME URL` |
+
+Two things XBPS does its own way. An upgrade updates the `xbps`
+package alone first when a new version of it is there, and then
+the rest: `slxbps upgrade` runs both. A package is taken from the first
+repository that has it, whatever the version in the others: the order is
+that of `slxbps list-repo`, and `slxbps repo-priority` changes it.
 
 ## A command not found
 
