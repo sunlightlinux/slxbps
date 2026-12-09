@@ -60,15 +60,18 @@ type jsonFound struct {
 // A line that is not one of those is left out.
 func parseFound(out string) []jsonFound {
 	list := []jsonFound{}
+	seen := map[string]bool{}
 	for _, l := range strings.Split(out, "\n") {
 		if len(l) < 5 || (l[:4] != "[*] " && l[:4] != "[-] ") {
 			continue
 		}
 		pkgver, desc, _ := strings.Cut(l[4:], " ")
 		name, ok := xbps.PkgName(pkgver)
-		if !ok {
+		// The same version in two repositories is listed once.
+		if !ok || seen[pkgver] {
 			continue
 		}
+		seen[pkgver] = true
 		list = append(list, jsonFound{
 			Name: name, Version: strings.TrimPrefix(pkgver, name+"-"), Pkgver: pkgver,
 			Installed: l[1] == '*', Description: strings.TrimSpace(desc),

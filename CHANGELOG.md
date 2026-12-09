@@ -47,6 +47,11 @@ All notable changes to slxbps are documented here. Format follows
   that has it is out of `PATH`, or that an upgrade of an installed one
   brings it. It runs `provides --hint`, which prints that one line or
   nothing.
+- `search` lists once a version that two repositories have: with a
+  mirror of Void beside its own repository, `search vim` listed vim,
+  gvim and the others twice. Another version stays listed. On no
+  terminal the lines are those of the tool, as they were, but for
+  that; `--property` is still the tool's own output.
 - A package name not found gets the names it is close to, after the
   error: "slxbps: pyhton3: did you mean python3, python or python2?".
   For `install`, `remove`, `info`, `depends`, `why`, `check` and the

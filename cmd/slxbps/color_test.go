@@ -47,8 +47,8 @@ func TestColors(t *testing.T) {
 	if stripped := strings.NewReplacer("\033[32m", "", "\033[1;31m", "", "\033[0m", "").Replace(out); stripped != found {
 		t.Errorf("the text changed:\n%q", stripped)
 	}
-	if plain != "" {
-		t.Errorf("not on a terminal the tool writes itself, the fake nothing: %q", plain)
+	if plain != found {
+		t.Errorf("not on a terminal, the lines of the tool as they are: %q", plain)
 	}
 	// Several patterns: each is marked.
 	if out, _, _ := slx(t, f(), "search", "font", "mono"); !strings.Contains(out, "\033[1;31mfont\033[0m-\033[1;31mmono\033[0m-1_1") {
@@ -61,7 +61,7 @@ func TestColors(t *testing.T) {
 		t.Errorf("a shell pattern was marked: %q", out)
 	}
 
-	// Off: the tool writes to the terminal itself.
+	// Off: no colour.
 	for _, off := range [][]string{{"--no-color", "search", "mono"}, {"--json", "search", "mono"}} {
 		ff := f()
 		out, _, _ := slx(t, ff, off...)
@@ -71,7 +71,7 @@ func TestColors(t *testing.T) {
 	}
 	for _, env := range [][2]string{{"NO_COLOR", "1"}, {"TERM", "dumb"}} {
 		t.Setenv(env[0], env[1])
-		if out, _, _ := slx(t, f(), "search", "mono"); out != "" {
+		if out, _, _ := slx(t, f(), "search", "mono"); out != found {
 			t.Errorf("%s=%s: %q", env[0], env[1], out)
 		}
 		t.Setenv("NO_COLOR", "")
@@ -94,8 +94,8 @@ func TestSearchCutToWidth(t *testing.T) {
 		rv  int
 	}{"xbps-query -Rs -- zz": {out: found}}}
 	out, _, _ := slx(t, f, "--no-color", "search", "zz")
-	// --no-color on a terminal: the tool writes itself, and cuts.
-	if out != "" {
+	// --no-color on a terminal: cut as the tool cuts.
+	if out != "[-] a-1_1 012345...\n[-] b-1_1 short\n" {
 		t.Errorf("--no-color: %q", out)
 	}
 	out, _, _ = slx(t, f, "search", "zz")
@@ -370,5 +370,31 @@ func TestInfoRepositoryNote(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The same version in two repositories is listed once, as and where
+// the tool first lists it; another version stays.
+func TestSearchOnceEach(t *testing.T) {
+	found := "[*] vim-9.2_1      Vim\n[-] gvim-9.2_1     Vim GTK\n[-] apvlv-0.5_1    Vim-like\n[*] vim-9.2_1      Vim\n[-] gvim-9.1_1     Vim GTK\n"
+	f := func() *fake {
+		return &fake{answers: answers{"xbps-query -Rs -- vim": {out: found}, "xbps-query -Rs -- gvim": {out: "[-] gvim-9.2_1 Vim GTK\n[-] gvim-9.2_1 Vim GTK\n[-] gvim-9.1_1 Vim GTK\n"}}}
+	}
+	want := "[*] vim-9.2_1      Vim\n[-] gvim-9.2_1     Vim GTK\n[-] apvlv-0.5_1    Vim-like\n[-] gvim-9.1_1     Vim GTK\n"
+	if out, _, _ := slx(t, f(), "search", "vim"); out != want {
+		t.Errorf("plain:\n%s", out)
+	}
+	if out, _, _ := slx(t, f(), "search", "--name", "vim"); out != "[*] vim-9.2_1      Vim\n[-] gvim-9.2_1     Vim GTK\n[-] gvim-9.1_1     Vim GTK\n" {
+		t.Errorf("--name:\n%s", out)
+	}
+	if got := compact(jsonOf(t, f(), 0, "search", "vim")); strings.Count(got, `"pkgver":"vim-9.2_1"`) != 1 || strings.Count(got, `"pkgver":"gvim-9.1_1"`) != 1 {
+		t.Errorf("json: %s", got)
+	}
+	if out, _, _ := slx(t, f(), "search", "vim", "gvim"); out != "[-] gvim-9.2_1    Vim GTK\n[-] gvim-9.1_1    Vim GTK\n" {
+		t.Errorf("several patterns:\n%q", out)
+	}
+	onTerminal(t, 0)
+	if out, _, _ := slx(t, f(), "--no-color", "search", "vim"); out != want {
+		t.Errorf("on a terminal:\n%s", out)
 	}
 }

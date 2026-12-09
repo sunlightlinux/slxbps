@@ -54,9 +54,10 @@ func init() {
 		name: "search", alias: "sr", group: "Queries", operand: "PATTERN...",
 		summary: "Search packages by name and description",
 		long: "Lists the packages of the repositories whose name or description has the\n" +
-			"pattern; \"[*]\" marks the installed ones. With --installed only the\n" +
-			"installed packages are searched. The pattern is a piece of text, a shell\n" +
-			"pattern, or with --regex an extended regular expression. --property\n" +
+			"pattern; \"[*]\" marks the installed ones. A version that two\n" +
+			"repositories have is listed once. With --installed only the installed\n" +
+			"packages are searched. The pattern is a piece of text, a shell pattern,\n" +
+			"or with --regex an extended regular expression. --property\n" +
 			"searches one property of the packages in place of name and description,\n" +
 			"and prints its value: \"search -p maintainer @example.org\". --name takes a\n" +
 			"piece of text and lists the packages that have it in their name or\n" +
@@ -128,7 +129,7 @@ func init() {
 				return e.jsonOut(list)
 			}
 			colored := e.colored(e.stdout) && !e.opts.has("property")
-			if !e.opts.has("name") && !colored {
+			if e.opts.has("property") && !colored {
 				return e.run("xbps-query", args, nil)
 			}
 			// The tool looks in the descriptions too, and for a short
@@ -137,12 +138,23 @@ func init() {
 			// pkgver has the text stay, letters compared as the tool
 			// compares them. On a terminal the lines are cut to its
 			// width here, the tool writing to no terminal.
+			// The tool lists a package of each repository that has it: the
+			// same version in two is listed once, in the first, from
+			// which XBPS installs it. Other versions stay.
 			out, rv := e.capture("xbps-query", args)
 			want := strings.ToLower(a[0])
 			re := matcher(a, e.opts.has("regex"))
+			seen := map[string]bool{}
 			for _, l := range strings.SplitAfter(out, "\n") {
-				if f := strings.Fields(l); e.opts.has("name") && (len(f) < 2 || !strings.Contains(strings.ToLower(f[1]), want)) {
+				f := strings.Fields(l)
+				if e.opts.has("name") && (len(f) < 2 || !strings.Contains(strings.ToLower(f[1]), want)) {
 					continue
+				}
+				if len(f) >= 2 && (f[0] == "[*]" || f[0] == "[-]") {
+					if seen[f[1]] {
+						continue
+					}
+					seen[f[1]] = true
 				}
 				if text, ok := strings.CutSuffix(l, "\n"); ok && text != "" {
 					e.printf("%s\n", e.foundLine(text, re))
