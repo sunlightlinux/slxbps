@@ -1166,6 +1166,12 @@ then fetches its index and asks about its key.
 .Bl -tag -width Ds
 .It Fl p , Fl -priority Ar NN
 Priority, 0 to 99, lower comes first (default: 50).
+.It Fl S , Fl -sync
+Fetch the index of this repository at once, and ask about its key, as
+eopkg's
+.Cm add-repo
+does; the other repositories are not fetched.
+The repository stays added when the index cannot be fetched.
 .El
 .It Cm disable-repo , Cm dr Ar NAME|URL
 Disable a repository: its line stays in its file as a comment, and
@@ -2060,6 +2066,9 @@ Use the packages of a directory:
 .Pp
 Add a mirror, asked before the others:
 .Dl $ slxbps add-repo -p 10 mirror https://example.org/current
+.Pp
+Add a repository and fetch its index at once:
+.Dl $ slxbps add-repo -S extra https://example.org/extra
 .Pp
 Stop using it and keep it configured:
 .Dl $ slxbps disable-repo local

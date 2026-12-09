@@ -122,6 +122,7 @@ var examples = map[string][]example{
 	"add-repo": {
 		{"slxbps add-repo local /srv/xbps", "use the packages of a directory"},
 		{"slxbps add-repo -p 10 mirror https://example.org/current", "add a mirror, asked before the others"},
+		{"slxbps add-repo -S extra https://example.org/extra", "add a repository and fetch its index at once"},
 	},
 	"remove-repo": {
 		{"slxbps remove-repo local", "stop using it and forget it"},

@@ -8,6 +8,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- `add-repo --sync` (`-S`): the index of the repository added is
+  fetched at once, and its key asked about, as eopkg's `add-repo`
+  does; the others are not fetched.
 - `history --revert N`: what operation N did is taken back, and nothing
   else, as `dnf history undo N`. What it installed is removed, what it
   removed comes back, what it upgraded or rebuilt returns to the version

@@ -144,7 +144,7 @@ _slxbps() {
 		search|sr) opts='--name -i --installed -e --regex -p --property --from' ;;
 		provides|pv) opts='-i --installed --hint' ;;
 		search-file|sf) opts='-a --available -e --regex -q --quiet' ;;
-		add-repo|ar) opts='-p --priority' ;;
+		add-repo|ar) opts='-p --priority -S --sync' ;;
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo --revert -k --keep --since -p --package --unverified --repack --no-repack --ignore-safety' ;;
 		update-repo|ur) opts='-f --force' ;;
 		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;

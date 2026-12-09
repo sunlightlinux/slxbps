@@ -118,7 +118,7 @@ $ slxbps --json status | jq .upgrades
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--package PACKAGE` the groups of one package (`-l PACKAGE`); `--set PACKAGE` runs `-s` |
 | `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S`; `-f` fetches every index whole again, as eopkg's `--force` (the copies are dated to the epoch, and get their date back where the fetch fails) |
 | `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
-| `add-repo` (`ar`) | `add-repo` (`ar`) | writes `xbps.d` |
+| `add-repo` (`ar`) | `add-repo` (`ar`) | writes `xbps.d`; `-S` fetches its index at once, as eopkg does |
 | `remove-repo` (`rr`) | `remove-repo` (`rr`) | writes `xbps.d` |
 | `enable-repo` (`er`), `disable-repo` (`dr`) | the same | write `xbps.d` |
 | `repo-priority` (`rp`) | `repo-priority` (`rp`) | writes `xbps.d` |

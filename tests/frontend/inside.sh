@@ -2351,6 +2351,14 @@ revert
 slxbps: B was removed since operation N: left as it is
 Nothing of what operation N did is left to take back.
 X
+# add-repo --sync: the index of the one added is fetched at once, and
+# its key asked about; the repository is ready to install from.
+mkdir -p sroot/var/db/xbps
+t 0 "yes | slxbps -r $d/sroot add-repo -S remote $U >sy.out 2>&1; grep -c 'added: remote' sy.out; slxbps -r $d/sroot status --json | python3 -c 'import json,sys; print([(r[\"indexed\"], r[\"key_accepted\"]) for r in json.load(sys.stdin)[\"repositories\"]])'"
+is <<'X'
+1
+[(True, True)]
+X
 
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link

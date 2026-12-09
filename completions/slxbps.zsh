@@ -330,6 +330,7 @@ _slxbps() {
 		add-repo|ar)
 			_arguments $global \
 				'(-p --priority)'{-p,--priority}'[priority, 0 to 99, lower comes first]:priority:' \
+				'(-S --sync)'{-S,--sync}'[fetch the index of this repository at once]' \
 				'1:name:' '2:URL or directory:_files -/' ;;
 		disable-repo|dr)
 			_arguments $global '1:repository:_slxbps_repos_enabled' ;;

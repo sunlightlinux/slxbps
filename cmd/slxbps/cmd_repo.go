@@ -202,9 +202,12 @@ func init() {
 			"order of their names, and the first repository that has a package gives\n" +
 			"it. Repositories that packages declare, in the system directory, come\n" +
 			"after all of these whatever the number. \"update-repo\" then fetches the\n" +
-			"index and asks about the key.",
+			"index and asks about the key; --sync does that at once for this one, as\n" +
+			"eopkg's add-repo does.",
+		runs: "xbps-install -S --repository=URL, with --sync",
 		flags: []flag{
 			{"priority", 'p', "NN", "Priority, 0 to 99, lower comes first (default: 50)"},
+			{"sync", 'S', "", "Fetch the index of this repository at once, and ask about its key"},
 		},
 		min: 2, max: 2,
 		run: func(e *env, a []string) int {
@@ -215,12 +218,28 @@ func init() {
 					return exitUsage
 				}
 			}
-			return repoChange(e, "added", func(c repoconf.Conf) (repoconf.Repo, error) {
+			rv := repoChange(e, "added", func(c repoconf.Conf) (repoconf.Repo, error) {
 				if err := c.Add(a[0], a[1], prio); err != nil {
 					return repoconf.Repo{}, err
 				}
 				return c.Find(a[0])
 			})
+			if rv != exitOK || !e.opts.has("sync") {
+				return rv
+			}
+			// The one added alone: the others are as they were.
+			if rv := e.onlyRepository(a[0]); rv != exitOK {
+				return rv
+			}
+			h, err := e.handle()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			if rv := e.writable(h.Metadir); rv != exitOK {
+				return rv
+			}
+			return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
 		},
 	}, &command{
 		name: "remove-repo", alias: "rr", group: "Repositories", operand: "NAME|URL",
