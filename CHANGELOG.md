@@ -6,6 +6,18 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- `provides` (`pv`): the packages that have a command (`htop`, or
+  `/usr/bin/htop`), a shared library (`libssl.so.3`) or a virtual
+  package (`awk`), from the repository indexes alone, which list the
+  commands of every package as `cmd:NAME`: no file list is fetched, as
+  `search-file --available` does. The name is matched whole, a package
+  is listed from the first repository that has it, as XBPS installs it,
+  and `[*]` marks the installed ones; `--installed` asks the package
+  database, `--json` gives `{name, kind, pkgver, installed,
+  repository}`. A name nothing provides is said, with status 2.
+
 ## [1.51.2] - 2026-12-09
 
 slxbps, where it replaces xbps, is kept from removal as xbps is.

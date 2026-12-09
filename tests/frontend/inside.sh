@@ -2007,6 +2007,30 @@ new-1.0_1
 xbps-1.1_1
 X
 
+# ---------------------------------------------------------------- provides
+# What has a command, a library or a virtual package, from the index:
+# matched whole, a package once, from the first repository.
+d=$(mktemp -d); cd "$d"; mkdir -p p1 p2 empty
+(cd p1 && /ref/xbps-create -q -A noarch -n tool-1.0_1 -s "tool" --provides "cmd:tool-1.0_1 cmd:toolx-1.0_1" ../empty && /ref/xbps-create -q -A noarch -n libfoo-1.0_1 -s "lib" --shlib-provides "libfoo.so.1" ../empty && /ref/xbps-create -q -A noarch -n myawk-1.0_1 -s "awk" --provides "awk-0_1" ../empty)
+(cd p2 && /ref/xbps-create -q -A noarch -n tool-0.9_1 -s "tool" --provides "cmd:tool-0.9_1" ../empty)
+/ref/xbps-rindex -a "$d"/p1/*.xbps >/dev/null 2>&1; /ref/xbps-rindex -a "$d"/p2/*.xbps >/dev/null 2>&1
+P="slxbps -r $d/root --ignore-conf-repos -R $d/p1 -R $d/p2"
+$P -y install myawk >/dev/null 2>&1
+t 2 "$P provides /usr/bin/tool libfoo.so.1 awk tool-x ool >pv.out 2>&1; rv=\$?; sed 's,$d,DIR,' pv.out; (exit \$rv)"
+is <<'X'
+slxbps: nothing in the repositories provides tool-x; "slxbps search-file -a" looks for a file of any name
+slxbps: nothing in the repositories provides ool; "slxbps search-file -a" looks for a file of any name
+PACKAGE           PROVIDES             REPOSITORY
+[-] tool-1.0_1    command tool         DIR/p1
+[-] libfoo-1.0_1  library libfoo.so.1  DIR/p1
+[*] myawk-1.0_1   virtual awk          DIR/p1
+X
+t 0 "$P provides -i awk"
+is <<'X'
+PACKAGE          PROVIDES
+[*] myawk-1.0_1  virtual awk
+X
+
 # ---------------------------------------------------------------- the two package managers
 # slxbps replaces xbps and is the package manager as xbps is: it is
 # not removed; but going back to xbps, or forward to slxbps again,

@@ -87,6 +87,8 @@ _slxbps() {
 		'lu:list the packages an upgrade would change'
 		'search:search packages by name and description'
 		'sr:search packages by name and description'
+		'provides:find the packages that have a command, a library or a virtual package'
+		'pv:find the packages that have a command, a library or a virtual package'
 		'search-file:find the package a file belongs to'
 		'sf:find the package a file belongs to'
 		'add-repo:add a repository'
@@ -251,6 +253,10 @@ _slxbps() {
 				'--name[only the packages that have the text in their name or version]' \
 				'--from[search only this repository]:repository:_slxbps_repos' \
 				'*:pattern:' ;;
+		provides|pv)
+			_arguments $global \
+				'(-i --installed)'{-i,--installed}'[ask the installed packages]' \
+				'*:command, library or virtual package:' ;;
 		search-file|sf)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[search the packages of the repositories]' \

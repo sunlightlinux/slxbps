@@ -55,6 +55,11 @@ var examples = map[string][]example{
 		{"slxbps search -p maintainer @example.org", "the packages whose maintainer has that text"},
 		{"slxbps search --from sunlight slinit", "search one repository, by its name in list-repo"},
 	},
+	"provides": {
+		{"slxbps provides htop", "the packages that have the command htop"},
+		{"slxbps provides libssl.so.3", "the packages that have that library"},
+		{"slxbps provides -i awk", "the installed packages that are an awk"},
+	},
 	"search-file": {
 		{"slxbps search-file /usr/bin/vi", "the installed package that has /usr/bin/vi"},
 		{"slxbps search-file -a /usr/bin/htop", "the packages of the repositories that have it"},

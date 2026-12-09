@@ -88,6 +88,7 @@ $ slxbps --json status | jq .upgrades
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
 | `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
 | `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property, `--name` a piece of text in the name or version only (eopkg: `--name`); several patterns list what each of them finds, as eopkg's `search font mono`; `--from REPO` only that repository (eopkg: `search --repository`; here `--repository` is the global option) |
+| `provides` (`pv`) | — | `xbps-query -Rs --regex --property=provides` (`shlib-provides` for a library): the packages that have a command, a library or a virtual package, matched whole, from the indexes alone, a package from the first repository that has it; `-i` the installed ones |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories, `-e` a regular expression; several paths in turn, as eopkg |
 | `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only; `-s` one line a package, `pkgver - description` (eopkg: `--short`) |
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`); `--graph` that tree for Graphviz (`xbps-dgraph -f`) |

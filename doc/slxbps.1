@@ -808,6 +808,39 @@ not with
 .Pp
 Runs
 .Ql xbps-query -Rs PATTERN [--regex] [-p PROPERTY] .
+.It Cm provides , Cm pv Ar NAME...
+List the packages that provide each name: a command
+.Po
+.Ql htop ,
+or its path,
+.Ql /usr/bin/htop
+.Pc ,
+a shared library
+.Pq Ql libssl.so.3
+or a virtual package
+.Pq Ql awk .
+.Ql [*]
+marks the installed ones.
+The answer comes from the repository indexes, which list the commands of
+every package: no file list is fetched, as
+.Cm search-file Fl -available
+does.
+The name is matched whole:
+.Ql vi
+is not
+.Ql vim .
+A name nothing provides is said, and the status is then 2.
+A package that several repositories have is listed from the first, which
+XBPS installs it from.
+.Bl -tag -width Ds
+.It Fl i , Fl -installed
+Ask the installed packages, not the repositories.
+.El
+.Pp
+Runs
+.Ql xbps-query -Rs --regex --property=provides '^(cmd:)?NAME-[^-]+$' ;
+for a library,
+.Ql --property=shlib-provides '^NAME$' .
 .It Cm search-file , Cm sf Ar PATH|PATTERN...
 List the installed packages that have the file: a full path, or a shell
 pattern
@@ -1603,6 +1636,15 @@ The installed package that has /usr/bin/vi:
 .Pp
 The packages of the repositories that have it:
 .Dl $ slxbps search-file -a /usr/bin/htop
+.Pp
+The packages that have the command htop:
+.Dl $ slxbps provides htop
+.Pp
+The packages that have that library:
+.Dl $ slxbps provides libssl.so.3
+.Pp
+The installed packages that are an awk:
+.Dl $ slxbps provides -i awk
 .Pp
 Use the packages of a directory:
 .Dl $ slxbps add-repo local /srv/xbps

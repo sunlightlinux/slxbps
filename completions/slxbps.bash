@@ -36,7 +36,7 @@ _slxbps() {
 	local commands='autoremove rmf fetch fc hold install it remove rm
 		remove-orphans rmo unhold upgrade up blame bl info why
 		list-available la list-installed li list-pending lp
-		list-upgrades lu search sr search-file sf add-repo ar
+		list-upgrades lu provides pv search sr search-file sf add-repo ar
 		disable-repo dr enable-repo er list-repo lr remove-repo rr
 		list-keys lk remove-key rk list-newest ln index ix
 		repo-priority rp update-repo ur history hs check
@@ -115,6 +115,7 @@ _slxbps() {
 		list-upgrades|lu) opts='-S --sync' ;;
 		list-newest|ln) opts='-l --last --new' ;;
 		search|sr) opts='--name -i --installed -e --regex -p --property --from' ;;
+		provides|pv) opts='-i --installed' ;;
 		search-file|sf) opts='-a --available -e --regex' ;;
 		add-repo|ar) opts='-p --priority' ;;
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack --ignore-safety' ;;
