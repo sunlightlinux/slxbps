@@ -245,7 +245,8 @@ _slxbps() {
 				'--new[only the packages that were not there]' ;;
 		list-upgrades|lu)
 			_arguments $global \
-				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' ;;
+				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' \
+				'(-l --long)'{-l,--long}'[describe each package: what it is, its homepage, its changes]' ;;
 		search|sr)
 			_arguments $global \
 				'(-i --installed)'{-i,--installed}'[search the installed packages]' \

@@ -790,3 +790,29 @@ func TestOptionSuggested(t *testing.T) {
 		}
 	}
 }
+
+// list-upgrades --long describes each package that comes from what
+// the index of its repository says of that version, and nothing of
+// one that goes.
+func TestListUpgradesLong(t *testing.T) {
+	r := root(t, "foo-1.0_1", "old-1_1")
+	repo := filepath.Join(t.TempDir(), "repo")
+	// The one that goes is in the repository too: what it is is not
+	// told, it goes.
+	writeRepo(t, repo, "foo-1.1_1", "old-1_1")
+	f := &fake{answers: answers{
+		"xbps-install -r " + r + " --repository=" + repo + " -u -n": {out: "foo-1.1_1 update noarch " + repo + " 10 20\nold-1_1 remove noarch " + repo + " 1 2\n"},
+	}}
+	out, _, rv := slx(t, f, "-r", r, "-R", repo, "list-upgrades", "--long")
+	if rv != 0 || !strings.HasSuffix(out, "afterwards\n\nfoo 1.1_1: a package\n") || strings.Contains(out, "Homepage") {
+		t.Fatalf("status %d\n%s", rv, out)
+	}
+	got := compact(jsonOf(t, f, 0, "-r", r, "-R", repo, "list-upgrades", "-l"))
+	if !strings.Contains(got, `"name":"foo","new":"1.1_1","repository":"`+repo+`","short_desc":"a package"}`) || strings.Count(got, "short_desc") != 1 {
+		t.Fatalf("json: %s", got)
+	}
+	// Without --long, nothing of that.
+	if got := compact(jsonOf(t, f, 0, "-r", r, "-R", repo, "list-upgrades")); strings.Contains(got, "short_desc") {
+		t.Fatalf("json without --long: %s", got)
+	}
+}

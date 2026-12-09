@@ -448,10 +448,14 @@ func init() {
 		summary: "List the packages an upgrade would change",
 		long: "Lists what \"upgrade\" would do, and changes nothing: each package with the\n" +
 			"version installed and the new one. The repository indexes are used as\n" +
-			"they were last fetched; --sync fetches them first.",
+			"they were last fetched; --sync fetches them first. With --long, each\n" +
+			"package is described after the table, from the repository index: what\n" +
+			"it is, its homepage, and where its changes are told, as eopkg's\n" +
+			"\"list-upgrades --long\".",
 		runs: "xbps-install -un, after xbps-install -S with --sync",
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
+			{"long", 'l', "", "Describe each package: what it is, its homepage, its changes"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
@@ -470,11 +474,30 @@ func init() {
 			if rv != exitOK {
 				return rv
 			}
+			if e.opts.has("long") {
+				if rv := describeUpgrades(e, list); rv != exitOK {
+					return rv
+				}
+			}
 			if e.opts.has("json") {
 				return e.jsonOut(list)
 			}
 			e.table(planHeader, rows)
 			e.printf("\n%s\n", sum)
+			if e.opts.has("long") {
+				for _, u := range list {
+					if u.ShortDesc == "" && u.Homepage == "" && u.Changelog == "" {
+						continue
+					}
+					e.printf("\n%s\n", e.paint(e.stdout, sgrBold, u.Name+" "+u.New+": "+u.ShortDesc))
+					if u.Homepage != "" {
+						e.printf("  Homepage:  %s\n", u.Homepage)
+					}
+					if u.Changelog != "" {
+						e.printf("  Changes:   %s\n", u.Changelog)
+					}
+				}
+			}
 			return exitOK
 		},
 	}, &command{
@@ -845,7 +868,7 @@ func plan(e *env, lines [][]string, fetchOnly bool) (rows [][]string, list []jso
 			}
 		}
 		rows = append(rows, []string{name, old, newver, action, from})
-		list = append(list, jsonUpgrade{name, installed, ver, f[1], f[3], dsize, isize})
+		list = append(list, jsonUpgrade{Name: name, Installed: installed, New: ver, Action: f[1], Repository: f[3], DownloadSize: dsize, InstalledSize: isize})
 	}
 	sum = plural(len(rows), "package") + "; " + size(download) + " to download"
 	switch {
@@ -1199,4 +1222,34 @@ func (e *env) repositoryNote(pkg string) {
 		what = "In the repositories: the same version."
 	}
 	e.printf("%s\n", e.paint(e.stdout, sgrFaint, what))
+}
+
+// describeUpgrades fills in, for each package that comes, what the
+// index of its repository says of it: the very package the tool
+// planned, by its version and its repository. One that goes has
+// nothing to tell.
+func describeUpgrades(e *env, list []jsonUpgrade) int {
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	// The repositories are opened as they are gone through: one the
+	// tool named is found among them.
+	repos := map[string]*xbps.Repo{}
+	h.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
+		repos[r.URI] = r
+		return 0
+	})
+	for i, u := range list {
+		if u.Action == "remove" || u.Action == "hold" {
+			continue
+		}
+		d, _ := repos[u.Repository].GetPkg(u.Name + "-" + u.New)
+		if d == nil {
+			continue
+		}
+		list[i].ShortDesc, list[i].Homepage, list[i].Changelog = d.Str("short_desc"), d.Str("homepage"), d.Str("changelog")
+	}
+	return exitOK
 }

@@ -20,6 +20,11 @@ All notable changes to slxbps are documented here. Format follows
 - `list-newest --since DATE`, as eopkg's: what was noticed from that
   day on (`2026-12-01`, or `2026-12-01 18:00`, local time), in place of
   the last N times of `--last`.
+- `list-upgrades --long` (`-l`), as eopkg's: after the table, each
+  package that comes with what it is, its homepage and where its
+  changes are told (the `changelog` of the index, which xbps-src
+  fills in for most packages); `--json` has them as `short_desc`,
+  `homepage` and `changelog`.
 
 ## [1.51.2] - 2026-12-09
 

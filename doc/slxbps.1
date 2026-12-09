@@ -760,9 +760,15 @@ less, the disk holds afterwards.
 The repository indexes are used as they were last fetched;
 .Fl -sync
 fetches them first.
+With
+.Fl -long ,
+each package that comes is described after the table, from the index of
+its repository: what it is, its homepage, and where its changes are told.
 .Bl -tag -width Ds
 .It Fl S , Fl -sync
 Fetch the repository indexes first.
+.It Fl l , Fl -long
+Describe each package: what it is, its homepage, its changes.
 .El
 .Pp
 Runs

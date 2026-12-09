@@ -88,6 +88,12 @@ type jsonUpgrade struct {
 	// cache) and what it takes installed.
 	DownloadSize  int64 `json:"download_size"`
 	InstalledSize int64 `json:"installed_size"`
+	// With list-upgrades --long, what the index says of the new
+	// package: what it is, its homepage, and where its changes are
+	// told; each left out when the package has none.
+	ShortDesc string `json:"short_desc,omitempty"`
+	Homepage  string `json:"homepage,omitempty"`
+	Changelog string `json:"changelog,omitempty"`
 }
 
 type jsonRepo struct {

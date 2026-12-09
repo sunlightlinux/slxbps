@@ -2036,6 +2036,20 @@ PACKAGE          PROVIDES
 [*] myawk-1.0_1  virtual awk
 X
 
+# list-upgrades --long: what the index says of each version that comes.
+d=$(mktemp -d); cd "$d"; mkdir -p o n empty
+(cd o && /ref/xbps-create -q -A noarch -n lng-1.0_1 -s "long one" ../empty)
+(cd n && /ref/xbps-create -q -A noarch -n lng-1.1_1 -s "long one, newer" --homepage https://example.org/lng --changelog https://example.org/lng/NEWS ../empty)
+/ref/xbps-rindex -a "$d"/o/*.xbps >/dev/null 2>&1; /ref/xbps-rindex -a "$d"/n/*.xbps >/dev/null 2>&1
+slxbps -r $d/root --ignore-conf-repos -R $d/o -y install lng >/dev/null 2>&1
+t 0 "slxbps -r $d/root --ignore-conf-repos -R $d/n list-upgrades -l | tail -4"
+is <<'X'
+
+lng 1.1_1: long one, newer
+  Homepage:  https://example.org/lng
+  Changes:   https://example.org/lng/NEWS
+X
+
 # ---------------------------------------------------------------- the two package managers
 # slxbps replaces xbps and is the package manager as xbps is: it is
 # not removed; but going back to xbps, or forward to slxbps again,
