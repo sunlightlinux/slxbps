@@ -181,6 +181,10 @@ var eopkgOptions = map[string]string{
 	"fetch-only":         "download-only",
 	"destdir":            "rootdir",
 	"yes-all":            "yes",
+	// fetch --repo, search --repository is the global -R here.
+	"repo":       "from",
+	"output-dir": "output",
+	"explicit":   "manual",
 }
 
 // nearestLong is the long option of flags nearest to name, a word

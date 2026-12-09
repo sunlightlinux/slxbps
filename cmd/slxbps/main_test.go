@@ -844,6 +844,10 @@ func TestOptionSuggested(t *testing.T) {
 		"install --x foo":             "slxbps: install: unknown option --x\nTry \"slxbps help install\".\n",
 		"install --reinstall foo":     "slxbps: install: unknown option --reinstall\n--reinstall is eopkg's; here it is \"--force\"\nTry \"slxbps help install\".\n",
 		"--destdir /x list-installed": "slxbps: unknown option --destdir\n--destdir is eopkg's; here it is \"--rootdir\"\nTry \"slxbps help\".\n",
+		// Not "--regex", two edits away: what eopkg calls it.
+		"search --repo x foo":       "slxbps: search: unknown option --repo\n--repo is eopkg's; here it is \"--from\"\nTry \"slxbps help search\".\n",
+		"fetch --output-dir /x foo": "slxbps: fetch: unknown option --output-dir\n--output-dir is eopkg's; here it is \"--output\"\nTry \"slxbps help fetch\".\n",
+		"list-installed --explicit": "slxbps: list-installed: unknown option --explicit\n--explicit is eopkg's; here it is \"--manual\"\nTry \"slxbps help list-installed\".\n",
 		// Where the command has no such option, it is not offered.
 		"remove --fetch-only foo": "slxbps: remove: unknown option --fetch-only\nTry \"slxbps help remove\".\n",
 		"install --ye foo":        "slxbps: install: unknown option --ye\nDid you mean \"--yes\"?\nTry \"slxbps help install\".\n",

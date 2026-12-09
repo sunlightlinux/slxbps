@@ -45,6 +45,9 @@ All notable changes to slxbps are documented here. Format follows
 - `search-file --quiet` (`-q`): the names of the packages only, once
   each, as eopkg's; `search-file --json`: `{pattern, package, pkgver,
   path, type, target}` a line of `xbps-query -o`.
+- eopkg's `--repo`, `--output-dir` and `--explicit` are answered with
+  the names they have here (`--from`, `--output`, `--manual`) where the
+  command has them; `search --repo` offered `--regex` before.
 - `fetch --from REPOSITORY`: from that repository alone, by its name in
   `list-repo` or its URL, as eopkg's `fetch --repo`.
 - Completions of `history -t`, `--since` and `history N` offer the
