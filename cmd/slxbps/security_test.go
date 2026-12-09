@@ -246,6 +246,21 @@ func TestLeftReposRemoved(t *testing.T) {
 			t.Errorf("%s: there %v, want %v", filepath.Base(d), err == nil, want)
 		}
 	}
+	// Without the lock held, nothing is removed: another host sharing
+	// the root may have its repository in use. The lock file is a
+	// directory here, which cannot be opened to be locked.
+	os.MkdirAll(dead, 0o755)
+	lock := filepath.Join(r, lockPath)
+	os.Remove(lock)
+	if err := os.Mkdir(lock, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "unhold", "foo"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	if _, err := os.Lstat(dead); err != nil {
+		t.Errorf("removed without the lock: %v", err)
+	}
 }
 
 // A link on the way to a tool is followed, and where it leads is asked
