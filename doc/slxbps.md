@@ -190,6 +190,9 @@ takes; `slxbps help COMMAND` says which xbps tool runs behind it.
 | Mark as a dependency, or as wanted | `apt-mark auto X`, `manual` | `dnf mark dependency X`, `user` | `pacman -D --asdeps X`, `--asexplicit` | `slxbps mark auto X`, `manual` |
 | The operations done, and undo the last | — | `dnf history`, `dnf history undo last` | — | `slxbps history`, `slxbps history --undo` |
 | Back to an earlier state | — | `dnf history rollback N` | — | `slxbps history --takeback N` |
+| The versions there are | `apt policy X` | `dnf list --showduplicates X` | — | `slxbps versions X` |
+| An older version | `apt install X=1.2` | `dnf downgrade X` | `pacman -U` a cached file | `slxbps downgrade X [1.2_1]` |
+| The installed set, to another machine | `apt-mark showmanual` | `dnf repoquery --userinstalled` | `pacman -Qqe` | `slxbps export`, `slxbps import FILE` |
 | Check the installed files | `debsums` | `rpm -Va` | `pacman -Qkk` | `slxbps check` |
 | What still runs replaced files | `needrestart` | `dnf needs-restarting` | — | `slxbps needs-restart` |
 | Empty the package cache | `apt clean` | `dnf clean packages` | `pacman -Sc` | `slxbps delete-cache` |
@@ -673,6 +676,30 @@ after operation N: what was installed since is removed, what was
 removed is installed, the rest returns to its version, and the marks
 are set as they were. It is a new operation in the record, so it can be
 taken back too.
+
+One package alone goes back with `slxbps downgrade NAME`: to the
+newest version older than the one installed that is to be had, or to
+the one named. `slxbps versions NAME` lists them, and where each is.
+On a system that took slxbps from its own repository after Void's:
+
+```
+$ slxbps versions NetworkManager
+VERSION   WHERE
+1.58.1_4  installed, http://repo-default-internal.ionutnechita.ro/current, https://repo-default.ionutnechita.ro/current, cache
+1.58.1_2  https://repo-default.voidlinux.org/current
+$ slxbps -n downgrade NetworkManager
+Downgrading NetworkManager:
+
+  downgraded NetworkManager 1.58.1_4 -> 1.58.1_2
+
+Every version is available: 0 from the cache, 1 from the repositories.
+Nothing was changed.
+```
+
+It goes the way a takeback does, from the same places, with the same
+checks; `--hold` keeps the package there, so that `upgrade` leaves it.
+A package that needs the newer version stops it, as XBPS says, and
+downgrading that one first lets it go.
 
 XBPS repositories keep one version of a package. The old versions come
 from:
