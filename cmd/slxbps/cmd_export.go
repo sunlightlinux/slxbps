@@ -307,14 +307,11 @@ func makeImportPlan(sel *selection, cur history.State, repos []string, db *plist
 	}
 	// A choice that is made already is not made again. One that cannot
 	// be made now may be once packages come, as a dependency too: it is
-	// asked of the package database after them.
+	// asked of the package database after them, and one that cannot be
+	// made then is said.
 	groups := alternativeGroups(db)
 	for _, a := range sel.Alternatives {
-		list := groups[a.Group]
-		if len(list) > 0 && list[0] == a.Package {
-			continue
-		}
-		if slices.Contains(list, a.Package) || len(p.Install) > 0 {
+		if list := groups[a.Group]; len(list) == 0 || list[0] != a.Package {
 			p.Alternatives = append(p.Alternatives, a)
 		}
 	}

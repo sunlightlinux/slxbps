@@ -39,9 +39,10 @@ func init() {
 			"--undo does that for the last change: it goes back to the newest recorded\n" +
 			"state that is not the present one. --revert N takes back what operation N\n" +
 			"did and nothing else, as dnf's \"history undo N\": what it installed is\n" +
-			"removed, what it removed is installed, what it upgraded goes back, a mark\n" +
-			"it set is taken off; what was done since stays, and a package changed\n" +
-			"again since is left as it is and said.\n" +
+			"removed, what it removed is installed, what it took to another version or\n" +
+			"build goes back, a mark it changed is put back. What was done since stays:\n" +
+			"a package changed again since, one it installed that was marked since or\n" +
+			"that a package which stays needs, is left as it is and said.\n" +
 			"\n" +
 			"The old versions are taken from a package file slxbps kept (of a file that\n" +
 			"was installed, or made by --repack), from the package cache, where a\n" +

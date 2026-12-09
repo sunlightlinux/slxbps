@@ -177,8 +177,18 @@ The commands
 .Cm config ,
 .Cm list-keys ,
 .Cm history
-(the list, or one operation) and
-.Cm why
+(the list, one operation,
+.Fl -since
+and
+.Fl -package ) ,
+.Cm why ,
+.Cm provides ,
+.Cm needs-restart ,
+.Cm merge-conf ,
+.Cm search-file ,
+.Cm versions
+and
+.Cm export
 have it; with another command it is an error.
 An empty result is an empty list.
 .It Fl v , Fl -verbose
@@ -1318,8 +1328,11 @@ List every operation that changed the package
 oldest first, and how: installed, upgraded or downgraded from one version to
 another, rebuilt, marked (what changed of hold, repolock, automatic and its
 state), removed.
-The oldest entry of a record that is a snapshot says only that the package
-was there.
+The oldest entry read, when what it changed is not known (a snapshot that
+starts the record, the oldest left by
+.Fl -keep ,
+one after entries that cannot be read), says only that the package was
+there.
 Several packages, as
 .Fl p Ar a Fl p Ar b
 or
@@ -1347,15 +1360,17 @@ Every entry holds the whole list of packages; the states removed cannot be
 gone back to.
 .It Fl -unverified
 With
-.Fl -takeback
+.Fl -takeback ,
+.Fl -undo
 or
-.Fl -undo :
+.Fl -revert :
 accept cached packages that have no valid signature.
 .It Fl -repack
 With
-.Fl -takeback
+.Fl -takeback ,
+.Fl -undo
 or
-.Fl -undo :
+.Fl -revert :
 before going back, make a package file of each version that goes, where
 there is none, as
 .Cm repack
@@ -1366,9 +1381,10 @@ Do not repack, though
 says to.
 .It Fl -ignore-safety
 With
-.Fl -takeback
+.Fl -takeback ,
+.Fl -undo
 or
-.Fl -undo :
+.Fl -revert :
 remove even what the system needs to work; see
 .Sx SAFETY .
 .El

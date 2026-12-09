@@ -14,10 +14,21 @@ _slxbps_operations() {
 	_describe -V operation ops
 }
 
-# The versions "slxbps versions" lists of the package on the line.
+# The versions "slxbps versions" lists of the package on the line, the
+# first word after the command that is not an option, older than the
+# one installed: "downgrade" refuses the others.
 _slxbps_versions() {
 	local -a vs
-	vs=(${(f)"$(slxbps versions -- ${words[CURRENT-1]} 2>/dev/null | awk 'NR > 1 { print $1 }')"})
+	local i pkg= seen=
+	for ((i = 2; i < CURRENT; i++)); do
+		if [[ -z $seen ]]; then
+			[[ $words[i] == downgrade ]] && seen=1
+		elif [[ $words[i] != -* ]]; then
+			pkg=$words[i]; break
+		fi
+	done
+	[[ -n $pkg ]] || return 1
+	vs=(${(f)"$(slxbps versions -- $pkg 2>/dev/null | awk 'NR > 1 && older { print $1 } $2 ~ /^installed,?$/ { older = 1 }')"})
 	compadd -a vs
 }
 

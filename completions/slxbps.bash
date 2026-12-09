@@ -60,7 +60,7 @@ _slxbps() {
 	for ((i = 1; i < COMP_CWORD; i++)); do
 		w=${COMP_WORDS[i]}
 		case $w in
-		-r|--rootdir|-C|--config|-c|--cachedir|-R|--repository) ((i++)) ;;
+		-r|--rootdir|-C|--config|-c|--cachedir|-R|--repository|--retry) ((i++)) ;;
 		-*) ;;
 		*) cmd=$w; break ;;
 		esac
@@ -94,6 +94,9 @@ _slxbps() {
 		return ;;
 	--from)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur"))
+		return ;;
+	--retry)
+		COMPREPLY=($(compgen -W '0 1 2 3 4 5 6 7 8 9 10' -- "$cur"))
 		return ;;
 	--only)
 		[[ $cmd == check ]] && COMPREPLY=($(compgen -W 'files dependencies alternatives pkgdb' -- "${cur##*,}"))
@@ -188,7 +191,8 @@ _slxbps() {
 		if [[ -z $pkg ]]; then
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
 		else
-			COMPREPLY=($(compgen -W '$(slxbps versions -- "$pkg" 2>/dev/null | awk "NR > 1 { print \$1 }")' -- "$cur"))
+			# Older than the one installed: the newer ones are refused.
+			COMPREPLY=($(compgen -W '$(slxbps versions -- "$pkg" 2>/dev/null | awk "NR > 1 && older { print \$1 } \$2 ~ /^installed,?\$/ { older = 1 }")' -- "$cur"))
 		fi ;;
 	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why|repack)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;

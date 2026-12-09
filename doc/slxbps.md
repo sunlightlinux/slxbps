@@ -86,7 +86,7 @@ $ slxbps --json status | jq .upgrades
 | `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R`; `--purge` as for `remove` |
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o`; `--purge` as for `remove` |
 | `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run, and `--exclude-from FILE` those whose name matches a pattern of a file |
-| `downgrade PACKAGE [VERSION]` | — | `xbps-install -f` of an older version, the one given or the newest one there is, from the repositories, the cache (signed) or the files slxbps kept, as `history --takeback` goes back: marks kept, `--hold` to stay there; one operation of the history (`dnf downgrade`, Arch's `downgrade`) |
+| `downgrade PACKAGE [VERSION]` | — | `xbps-install -f` of an older version, the one given or the newest one older than the one installed, from the repositories, the cache (signed) or the files slxbps kept, as `history --takeback` goes back: marks kept, `--hold` to stay there; one operation of the history (`dnf downgrade`, Arch's `downgrade`) |
 | `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory; `--from REPO` from that repository alone (eopkg: `--repo`) |
 | `export` | — | the packages asked for, their marks, the dependencies on hold or locked, the repositories (a password as `***`), the alternatives chosen, as a file for `import` (`dnf repoquery --userinstalled`, `apt-mark showmanual`) |
 | `import FILE` | — | `xbps-install` of those missing, in one transaction, then `xbps-pkgdb -m manual/auto/hold/repolock`, `xbps-alternatives -s`; removes nothing, adds no repository (it says which are missing); one operation of the history; `-n` the plan |
@@ -276,7 +276,7 @@ their marks, the repositories and the alternatives chosen:
 repository https://repo-default.ionutnechita.ro/current
 package NetworkManager
 package tree hold
-package oniguruma automatic repolock
+package oniguruma repolock automatic
 alternative vi nvi
 ```
 
@@ -429,7 +429,7 @@ removed once released; new ones may be added.
 | `check --cache` | list of `{file, pkgver, state, repository, size}`, `state` being `verified` (a signature made with an accepted key of a configured repository), `matches` (the SHA-256 an index has for that version), `unknown` (no signature, and no index names the version), `failed` (a signature that does not stand, whatever an index says) or `unreadable`; `repository` the one whose key or index vouched for the file |
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
 | `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
-| `history --package NAME` | list of `{id, date, type, status, command, name, change, old, new, marks}`, oldest first: `change` is `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` or `present` (the oldest entry is a snapshot: the package was there), `old` and `new` pkgvers, `marks` for `marked` (`hold`, `unhold`, `repolock`, `repounlock`, `automatic`, `manual`, a state `a -> b`) |
+| `history --package NAME` | list of `{id, date, type, status, command, name, change, old, new, marks}`, oldest first: `change` is `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` or `present` (the oldest entry read, of which what it changed is not known: a snapshot that starts the record, the oldest left by `--keep`, the first after entries that cannot be read; the package was there), `old` and `new` pkgvers, each left out where there is none, `marks`, there only for `marked` (`hold`, `unhold`, `repolock`, `repounlock`, `automatic`, `manual`, a state `a -> b`) |
 | `search-file PATH...` | list of `{pattern, package, pkgver, path, type, target}`: `type` is `file`, `link` or `configuration`, `target` there for a link (` -> ` in a path's own name reads as a link) |
 | `versions PACKAGE` | list of `{pkgver, installed, repositories, cache, signed, kept}`, newest first: `cache` and `kept` the files, or empty; `signed` whether the cache's file has a signature by a key of a repository in use |
 | `export` | `{repositories, packages: [{name, hold, repolock, automatic}], alternatives: [{group, package}]}` |

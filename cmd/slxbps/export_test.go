@@ -419,3 +419,16 @@ func TestImportAlternativesGoOn(t *testing.T) {
 		t.Errorf("status %d, ran %q, %q", rv, f.calls, stderr)
 	}
 }
+
+// Every package here and an alternative that cannot be chosen: it is
+// said, and the status is not 0, as when packages came.
+func TestImportAlternativeNowhere(t *testing.T) {
+	r := root(t, "a-1_1")
+	file := filepath.Join(t.TempDir(), "sel")
+	os.WriteFile(file, []byte("package a\nalternative vi nvi\n"), 0o644)
+	f := &fake{}
+	_, stderr, rv := slx(t, f, "-r", r, "-y", "import", file)
+	if rv != 1 || len(f.calls) != 0 || !strings.Contains(stderr, "no alternatives group vi") {
+		t.Errorf("status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+}

@@ -44,7 +44,7 @@ var globalFlags = []flag{
 	{"no-history", 0, "", "Do not record this operation in the history"},
 	{"retry", 0, "N", "When a download fails, try the run again up to N times (0 to 10)"},
 	{"no-color", 0, "", "No colours on the terminal (as NO_COLOR=1 does)"},
-	{"json", 0, "", "Give the result as JSON; for the lists, search, info, files, depends, status, config, history and why"},
+	{"json", 0, "", "Give the result as JSON; for the lists, queries, status, history and a few more (see the manual)"},
 	{"verbose", 'v', "", "Verbose messages"},
 	{"debug", 'd', "", "Debug messages on standard error"},
 	{"help", 'h', "", "Show help, for a command when one is named"},
