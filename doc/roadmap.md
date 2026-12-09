@@ -31,4 +31,12 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | a check before an install or an upgrade that would remove a package the system needs (eopkg's "system.base" safety) | done: the plan of the dry run, after a sync; `--ignore-safety` |
 | as root, nothing of slxbps's own written through a link another user may have put under the root directory; no tool of `SLXBPS_TOOLS` another user may change | done: state paths, `--purge`, repository files, the cache repository of a takeback copied and verified again |
 | examples for each command, in `help COMMAND` and the manual page | done: each one run by a test |
+| what a server needs after an upgrade: the programs still running replaced code, their slinit services, a kernel to reboot into; the new versions of configuration files merged | done: `needs-restart`, the note after an operation and in `status`; `merge-conf` |
+| which package has a command, from the indexes alone; a command-not-found hook for bash and zsh | done: `provides`, `provides --hint`, `share/slxbps/command-not-found.sh` |
 | components and delta packages, as eopkg has | not planned: XBPS has nothing under them; their commands say so and what to use instead |
+
+## Proposed
+
+| Proposal | Why, and what stands in the way |
+|----------|---------------------------------|
+| one multicall binary for the tools and `slxbps`, chosen by the name it is run as | The 17 static binaries take 102 MB installed (37 MB as a package), each with its own copy of the Go runtime and of `pkg/xbps`; one would take about 12 MB. It needs each `cmd/xbps-*` turned into a package with a `Main(args) int`, the `init` functions of all tools checked to run together, and the template of the package changed. `xbps-uchroot` stays a binary of its own: Void installs it setuid, and one setuid binary would make every tool setuid. |
