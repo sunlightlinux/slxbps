@@ -40,7 +40,7 @@ _slxbps() {
 		disable-repo dr enable-repo er list-repo lr remove-repo rr
 		list-keys lk remove-key rk list-newest ln index ix
 		repo-priority rp update-repo ur history hs check
-		configure-pending cp delete-cache dc depends deps rdepends rdeps
+		configure-pending cp merge-conf mc delete-cache dc depends deps rdepends rdeps
 		files fl show-file cat mark repolock repounlock alternatives alt
 		status st config cfg repack help ?'
 
@@ -121,6 +121,7 @@ _slxbps() {
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since --unverified --repack --no-repack --ignore-safety' ;;
 		update-repo|ur) opts='-f --force' ;;
 		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;
+		merge-conf|mc) opts='-k --keep -u --use-new' ;;
 		delete-cache|dc) opts='-a --all' ;;
 		check) opts='--conf-files --reinstall --unverified --cache --only' ;;
 		depends|deps) opts='-a --available --full -t --tree --graph' ;;

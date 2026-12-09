@@ -160,6 +160,10 @@ var examples = map[string][]example{
 		{"slxbps check --conf-files", "the configuration files changed since installation"},
 		{"slxbps check --reinstall", "install again the packages whose files fail"},
 	},
+	"merge-conf": {
+		{"slxbps merge-conf", "what the new versions of the configuration files change, each asked about"},
+		{"slxbps merge-conf --use-new /etc/ssh/sshd_config", "take the new version of one, keeping yours as .old"},
+	},
 	"configure-pending": {
 		{"slxbps configure-pending", "configure what a run left unconfigured"},
 		{"slxbps configure-pending -f dbus", "run the configuration of dbus again"},

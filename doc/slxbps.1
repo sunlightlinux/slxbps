@@ -1276,6 +1276,30 @@ with
 then
 .Ql xbps-install -f PKGVER...
 and the check again.
+.It Cm merge-conf , Cm mc Op Ar FILE...
+An update does not overwrite a configuration file that was changed: XBPS
+keeps it and writes the new version of the package beside it, as
+.Pa FILE.new-VERSION .
+Show, for each such file or those named, what the new version changes
+.Pq Ql diff -u ,
+and ask what to do: keep yours and remove the new one, use the new one and
+keep yours as
+.Pa FILE.old ,
+or leave both.
+With several new versions the newest is the one; the older ones go with it.
+The file is replaced at once, never missing:
+.Pa FILE.old
+is made a link to yours first.
+A file that is not a regular file is left as it is.
+Without a terminal to ask on, and without the options, the changes are only
+shown.
+.Bl -tag -width Ds
+.It Fl k , Fl -keep
+Keep your files, and remove their new versions.
+.It Fl u , Fl -use-new
+Use the new versions, keeping yours as
+.Pa FILE.old .
+.El
 .It Cm configure-pending , Cm cp Op Ar PACKAGE...
 Run the configuration step of every package that still needs it; with
 .Fl -force ,
@@ -1681,6 +1705,12 @@ The same, as a tree, each package under what needs it:
 .Pp
 Draw that tree, with Graphviz:
 .Dl $ slxbps depends --graph mpv | dot -Tsvg -o mpv.svg
+.Pp
+What the new versions of the configuration files change, each asked about:
+.Dl $ slxbps merge-conf
+.Pp
+Take the new version of one, keeping yours as .old:
+.Dl $ slxbps merge-conf --use-new /etc/ssh/sshd_config
 .Pp
 The installed packages that need glibc:
 .Dl $ slxbps rdepends glibc

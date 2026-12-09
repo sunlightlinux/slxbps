@@ -1,0 +1,143 @@
+package main
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+)
+
+// confRoot is a root where the package sshd has two configuration
+// files, /etc/ssh/sshd_config with two new versions waiting and
+// /etc/ssh/moduli with one.
+func confRoot(t *testing.T) string {
+	t.Helper()
+	r := root(t)
+	os.WriteFile(filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>sshd</key><dict><key>conf_files</key><array><string>/etc/ssh/sshd_config</string><string>/etc/ssh/moduli</string></array><key>pkgver</key><string>sshd-9.10_1</string><key>state</key><string>installed</string></dict>
+</dict></plist>
+`), 0o644)
+	os.WriteFile(filepath.Join(r, "var/db/xbps/.sshd-files.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>conf_files</key><array>
+<dict><key>file</key><string>/etc/ssh/sshd_config</string></dict>
+<dict><key>file</key><string>/etc/ssh/moduli</string></dict>
+</array></dict></plist>
+`), 0o644)
+	etc := filepath.Join(r, "etc/ssh")
+	os.MkdirAll(etc, 0o755)
+	for name, data := range map[string]string{
+		"sshd_config":           "Port 22\nPermitRootLogin no\n",
+		"sshd_config.new-9.9_1": "Port 22\n",
+		// 9.10 is newer than 9.9, as XBPS compares versions.
+		"sshd_config.new-9.10_1": "Port 22\nPermitRootLogin prohibit-password\n",
+		"moduli":                 "old moduli\n",
+		"moduli.new-9.10_1":      "new moduli\n",
+	} {
+		os.WriteFile(filepath.Join(etc, name), []byte(data), 0o644)
+	}
+	return r
+}
+
+func readConf(t *testing.T, r, file string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(r, file))
+	if err != nil {
+		return "(none)"
+	}
+	return string(b)
+}
+
+func TestMergeConfList(t *testing.T) {
+	r := confRoot(t)
+	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "merge-conf"))
+	want := `[{"file":"/etc/ssh/sshd_config","new":["/etc/ssh/sshd_config.new-9.10_1","/etc/ssh/sshd_config.new-9.9_1"],"newest":"/etc/ssh/sshd_config.new-9.10_1","package":"sshd"},` +
+		`{"file":"/etc/ssh/moduli","new":["/etc/ssh/moduli.new-9.10_1"],"newest":"/etc/ssh/moduli.new-9.10_1","package":"sshd"}]`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	// No terminal to ask on: the changes are shown, nothing changed.
+	out, _, rv := slx(t, &fake{}, "-r", r, "merge-conf", "/etc/ssh/sshd_config")
+	if rv != 0 || !strings.Contains(out, "--- /etc/ssh/sshd_config\n+++ /etc/ssh/sshd_config.new-9.10_1\n") ||
+		!strings.Contains(out, "-PermitRootLogin no\n+PermitRootLogin prohibit-password\n") || !strings.Contains(out, "\nNothing was changed:") ||
+		readConf(t, r, "etc/ssh/sshd_config") != "Port 22\nPermitRootLogin no\n" {
+		t.Errorf("shown: status %d\n%s", rv, out)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "/etc/fstab"); rv != int(syscall.ENOENT) || !strings.Contains(stderr, "/etc/fstab has no new version waiting") {
+		t.Errorf("not waiting: status %d, %q", rv, stderr)
+	}
+	if _, _, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-k", "-u"); rv != exitUsage {
+		t.Errorf("both: status %d", rv)
+	}
+}
+
+func TestMergeConfUseNew(t *testing.T) {
+	r := confRoot(t)
+	before, _ := os.Stat(filepath.Join(r, "etc/ssh/sshd_config"))
+	if out, _, _ := slx(t, &fake{}, "-r", r, "-n", "merge-conf", "-u"); !strings.Contains(out, "/etc/ssh/sshd_config: /etc/ssh/sshd_config.new-9.10_1 would take its place, yours kept as /etc/ssh/sshd_config.old.\n") ||
+		readConf(t, r, "etc/ssh/sshd_config") != "Port 22\nPermitRootLogin no\n" {
+		t.Errorf("dry run:\n%s", out)
+	}
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "--use-new", "/etc/ssh/sshd_config")
+	if rv != 0 || out != "/etc/ssh/sshd_config: the new version is in place; yours is /etc/ssh/sshd_config.old.\n" {
+		t.Fatalf("status %d, %q, %q", rv, out, stderr)
+	}
+	old, _ := os.Stat(filepath.Join(r, "etc/ssh/sshd_config.old"))
+	if readConf(t, r, "etc/ssh/sshd_config") != "Port 22\nPermitRootLogin prohibit-password\n" ||
+		readConf(t, r, "etc/ssh/sshd_config.old") != "Port 22\nPermitRootLogin no\n" || !os.SameFile(before, old) ||
+		readConf(t, r, "etc/ssh/sshd_config.new-9.9_1") != "(none)" || readConf(t, r, "etc/ssh/sshd_config.new-9.10_1") != "(none)" {
+		t.Errorf("after: the old one is yours %v", os.SameFile(before, old))
+	}
+	// The other file was not named: still waiting.
+	if readConf(t, r, "etc/ssh/moduli.new-9.10_1") != "new moduli\n" {
+		t.Errorf("moduli was merged too")
+	}
+}
+
+func TestMergeConfKeep(t *testing.T) {
+	r := confRoot(t)
+	out, _, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-k")
+	if rv != 0 || !strings.Contains(out, "/etc/ssh/moduli: yours is kept; /etc/ssh/moduli.new-9.10_1 removed.\n") {
+		t.Errorf("status %d\n%s", rv, out)
+	}
+	if readConf(t, r, "etc/ssh/sshd_config") != "Port 22\nPermitRootLogin no\n" || readConf(t, r, "etc/ssh/moduli") != "old moduli\n" ||
+		readConf(t, r, "etc/ssh/moduli.new-9.10_1") != "(none)" || readConf(t, r, "etc/ssh/sshd_config.new-9.9_1") != "(none)" {
+		t.Errorf("after --keep")
+	}
+	if out, _, _ := slx(t, &fake{}, "-r", r, "merge-conf"); out != "No configuration file has a new version waiting.\n" {
+		t.Errorf("none left: %q", out)
+	}
+}
+
+// On a terminal each file is asked about.
+func TestMergeConfAsks(t *testing.T) {
+	r := confRoot(t)
+	defer func(f func(io.Reader) bool) { stdinTerminal = f }(stdinTerminal)
+	stdinTerminal = func(io.Reader) bool { return true }
+	var out, errb strings.Builder
+	rv := dispatch(&env{stdin: strings.NewReader("u\n\n"), stdout: &out, stderr: &errb, run: (&fake{}).run}, []string{"-r", r, "merge-conf"})
+	if rv != 0 || !strings.Contains(out.String(), "/etc/ssh/sshd_config: keep yours (k), use the new one (u), or leave both (l)? [l] /etc/ssh/sshd_config: the new version is in place") ||
+		!strings.Contains(out.String(), "/etc/ssh/moduli: both are left.\n") || strings.Contains(out.String(), "Nothing was changed") {
+		t.Errorf("status %d\n%s%s", rv, out.String(), errb.String())
+	}
+	if readConf(t, r, "etc/ssh/moduli.new-9.10_1") != "new moduli\n" || readConf(t, r, "etc/ssh/sshd_config") != "Port 22\nPermitRootLogin prohibit-password\n" {
+		t.Errorf("after the answers")
+	}
+}
+
+// A configuration file that is a link is not replaced through it.
+func TestMergeConfLink(t *testing.T) {
+	r := confRoot(t)
+	p := filepath.Join(r, "etc/ssh/moduli")
+	os.Remove(p)
+	os.Symlink("/etc/passwd", p)
+	_, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-u", "/etc/ssh/moduli")
+	if rv != exitFailure || !strings.Contains(stderr, "/etc/ssh/moduli is not a regular file") {
+		t.Errorf("status %d, %q", rv, stderr)
+	}
+	if l, _ := os.Readlink(p); l != "/etc/passwd" || readConf(t, r, "etc/ssh/moduli.new-9.10_1") != "new moduli\n" {
+		t.Errorf("the link was touched")
+	}
+}

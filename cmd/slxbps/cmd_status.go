@@ -284,7 +284,7 @@ func runStatus(e *env, _ []string) int {
 		e.printf("Orphans:       %d, dependencies that nothing needs any more (\"slxbps remove-orphans\")\n", p.Orphans)
 	}
 	if s.ToMerge > 0 {
-		e.printf("To merge:      %s with a new version beside %s (\"slxbps check --conf-files\")\n",
+		e.printf("To merge:      %s with a new version beside %s (\"slxbps merge-conf\")\n",
 			plural(s.ToMerge, "configuration file"), map[bool]string{true: "it", false: "them"}[s.ToMerge == 1])
 	}
 	switch {

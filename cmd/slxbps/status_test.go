@@ -247,7 +247,7 @@ func TestStatusToMerge(t *testing.T) {
 	os.WriteFile(filepath.Join(r, "etc/other.new-1_1"), []byte("x\n"), 0o644)
 	out, _, _ = slx(t, &fake{}, "-r", r, "status")
 	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"to_merge":1`) ||
-		!strings.Contains(out, "To merge:      1 configuration file with a new version beside it (\"slxbps check --conf-files\")\n") {
+		!strings.Contains(out, "To merge:      1 configuration file with a new version beside it (\"slxbps merge-conf\")\n") {
 		t.Fatalf("one file, two versions waiting:\n%s\n%s", out, got)
 	}
 }

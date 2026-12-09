@@ -1460,7 +1460,7 @@ FILE  PACKAGE  STATE  TO MERGE
 X
 t 0 "$S status | grep 'To merge'; $S --json status | grep -o '\"to_merge\": *[0-9]*' | tr -d ' '"
 is <<'X'
-To merge:  1 configuration file with a new version beside it ("slxbps check --conf-files")
+To merge:  1 configuration file with a new version beside it ("slxbps merge-conf")
 "to_merge":1
 X
 t 0 "mv root/etc/q.conf.new-1.1_1 root/etc/q.conf && $S check --conf-files Q"
@@ -2098,6 +2098,39 @@ ta-1_1
 └── tc-1_1 (above)
 tb-1_1
 └── tc-1_1
+X
+
+# merge-conf: a configuration file changed here, then updated by the
+# package: XBPS keeps it and writes the new version beside it.
+d=$(mktemp -d); cd "$d"; mkdir -p r1 r2 v1/etc v2/etc
+printf 'a=1\n' >v1/etc/cf.conf; printf 'a=1\nb=2\n' >v2/etc/cf.conf
+(cd r1 && /ref/xbps-create -q -A noarch -n cf-1_1 -s "cf" --config-files /etc/cf.conf ../v1)
+(cd r2 && /ref/xbps-create -q -A noarch -n cf-2_1 -s "cf" --config-files /etc/cf.conf ../v2)
+/ref/xbps-rindex -a "$d"/r1/*.xbps >/dev/null 2>&1; /ref/xbps-rindex -a "$d"/r2/*.xbps >/dev/null 2>&1
+M="slxbps -r $d/root --ignore-conf-repos"
+$M -R $d/r1 -y install cf >/dev/null 2>&1; printf 'a=9\n' >$d/root/etc/cf.conf
+$M -R $d/r2 -y upgrade >/dev/null 2>&1
+t 0 "ls $d/root/etc; $M merge-conf"
+is <<'X'
+cf.conf
+cf.conf.new-2_1
+--- /etc/cf.conf
++++ /etc/cf.conf.new-2_1
+@@ -1 +1,2 @@
+-a=9
++a=1
++b=2
+
+Nothing was changed: "slxbps merge-conf --keep" or "--use-new", with the files named or not, does it; on a terminal each is asked.
+X
+t 0 "$M merge-conf --use-new; cat $d/root/etc/cf.conf $d/root/etc/cf.conf.old; ls $d/root/etc"
+is <<'X'
+/etc/cf.conf: the new version is in place; yours is /etc/cf.conf.old.
+a=1
+b=2
+a=9
+cf.conf
+cf.conf.old
 X
 
 # list-upgrades --long: what the index says of each version that comes.

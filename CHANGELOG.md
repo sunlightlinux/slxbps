@@ -47,6 +47,13 @@ All notable changes to slxbps are documented here. Format follows
   that has it is out of `PATH`, or that an upgrade of an installed one
   brings it. It runs `provides --hint`, which prints that one line or
   nothing.
+- `merge-conf` (`mc`): the configuration files that an update left a
+  `FILE.new-VERSION` beside, because they were changed here: `diff -u`
+  of each, then keep yours, use the new one (yours kept as
+  `FILE.old`; the file replaced at once, never missing), or leave
+  both; `--keep` / `--use-new` for all without asking, `-n` to see
+  what they would do; with several new versions the newest is merged.
+  As pacdiff or etc-update. `status` points to it for "To merge".
 - `depends --tree` (`-t`): the whole tree of dependencies drawn, a
   package a line under what needs it, as pactree does; a package that
   comes again is marked `(above)`, one nothing satisfies `(not found)`,

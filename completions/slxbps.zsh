@@ -117,6 +117,8 @@ _slxbps() {
 		'hs:show the operations done, or go back to the state after one'
 		'check:verify the files of installed packages'
 		'configure-pending:configure packages that were unpacked and not configured'
+		'merge-conf:merge the new versions of configuration files'
+		'mc:merge the new versions of configuration files'
 		'cp:configure packages that were unpacked and not configured'
 		'delete-cache:remove downloaded packages that are no longer of use'
 		'repack:make package files of installed packages, to go back to them later'
@@ -303,6 +305,11 @@ _slxbps() {
 		update-repo|ur)
 			_arguments $global \
 				'(-f --force)'{-f,--force}'[fetch every index again, changed or not]' ;;
+		merge-conf|mc)
+			_arguments $global \
+				'(-k --keep -u --use-new)'{-k,--keep}'[keep your files, remove their new versions]' \
+				'(-k --keep -u --use-new)'{-u,--use-new}'[use the new versions, keeping yours as .old]' \
+				'*:configuration file:_files' ;;
 		configure-pending|cp)
 			_arguments $global \
 				'(-f --force)'{-f,--force}'[configure every package again]' \
