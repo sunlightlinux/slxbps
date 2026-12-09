@@ -637,6 +637,16 @@ through another package.
 .Bl -tag -width Ds
 .It Fl a , Fl -available
 Ask the repositories, installed or not.
+.It Fl t , Fl -tree
+Draw the whole tree: what depends on the package, under it what depends on
+those, and so on; what goes with the package, and through what.
+Marked as by
+.Cm depends Fl -tree .
+From the indexes it is what
+.Ql xbps-query -RX
+says of each, one index of their dependencies made for all.
+Not with
+.Fl -json .
 .El
 .Pp
 Runs
@@ -1731,6 +1741,9 @@ Take the new version of one, keeping yours as .old:
 .Pp
 The installed packages that need glibc:
 .Dl $ slxbps rdepends glibc
+.Pp
+All that needs libass, and through what:
+.Dl $ slxbps rdepends --tree libass
 .Pp
 The files of the installed vim:
 .Dl $ slxbps files vim

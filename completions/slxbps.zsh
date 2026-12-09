@@ -326,7 +326,12 @@ _slxbps() {
 				'--full[follow the dependencies all the way down]' \
 				'(-t --tree)'{-t,--tree}'[draw the whole tree, each package under what needs it]' \
 				'1:package:_slxbps_installed' ;;
-		rdepends|rdeps|files|fl)
+		rdepends|rdeps)
+			_arguments $global \
+				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
+				'(-t --tree)'{-t,--tree}'[draw the whole tree of what depends on it]' \
+				'1:package:_slxbps_installed' ;;
+		files|fl)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
 				'1:package:_slxbps_installed' ;;

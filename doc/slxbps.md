@@ -95,7 +95,7 @@ $ slxbps --json status | jq .upgrades
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories, `-e` a regular expression; several paths in turn, as eopkg |
 | `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only; `-s` one line a package, `pkgver - description` (eopkg: `--short`) |
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`); `-t` that tree drawn, each package under what needs it, from the package database or the indexes (pactree); `--graph` that tree for Graphviz (`xbps-dgraph -f`) |
-| `rdepends` (`rdeps`) | — | `xbps-query -X` |
+| `rdepends` (`rdeps`) | — | `xbps-query -X`; `-t` the whole tree of what depends on it, and on those, drawn: what goes with it and through what; from the indexes with `-a` (an index of their dependencies made once: glibc, 74505 lines, in a second) |
 | `files` (`fl`) | — | `xbps-query -f` |
 | `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |

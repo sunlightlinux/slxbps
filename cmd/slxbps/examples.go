@@ -86,6 +86,7 @@ var examples = map[string][]example{
 	},
 	"rdepends": {
 		{"slxbps rdepends glibc", "the installed packages that need glibc"},
+		{"slxbps rdepends --tree libass", "all that needs libass, and through what"},
 	},
 	"blame": {
 		{"slxbps blame vim", "who maintains vim, when it was built and where it comes from"},

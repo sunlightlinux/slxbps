@@ -88,8 +88,10 @@ func treeMark(n *depNode) string {
 
 // dependencyTree is depends --tree: the dependencies of the installed
 // package, or of the one in the repositories when it is not installed
-// or --available is given, each resolved where the package is.
-func dependencyTree(e *env, pkg string) int {
+// or --available is given, each resolved where the package is. With
+// reverse it is rdepends --tree: what depends on the package, and on
+// those, as xbps_pkgdb_get_pkg_revdeps() and its rpool twin say.
+func dependencyTree(e *env, pkg string, reverse bool) int {
 	h, err := e.handle()
 	if err != nil {
 		e.errorf("%v", err)
@@ -115,15 +117,32 @@ func dependencyTree(e *env, pkg string) int {
 		return d
 	}
 	get := installed
-	if e.opts.has("available") || installed(pkg) == nil {
+	fromRepos := e.opts.has("available") || installed(pkg) == nil
+	if fromRepos {
 		get = available
 	}
+	var ri revIndex
 	lookup := func(p string) (string, []string) {
 		d := get(p)
 		if d == nil {
 			return "", nil
 		}
-		return d.Str("pkgver"), d.GetArray("run_depends").Strings()
+		if !reverse {
+			return d.Str("pkgver"), d.GetArray("run_depends").Strings()
+		}
+		var revdeps []string
+		if !fromRepos {
+			revdeps = h.PkgdbGetPkgRevdeps(d.Str("pkgver")).Strings()
+		} else {
+			if ri == nil {
+				ri = newRevIndex(h)
+			}
+			// By the name given: when it is a virtual package, what
+			// depends on that and not on all the provider provides.
+			revdeps = ri.revdeps(h, p)
+		}
+		slices.Sort(revdeps)
+		return d.Str("pkgver"), revdeps
 	}
 	t := depTree(pkg, lookup)
 	if t.Missing {
@@ -133,4 +152,117 @@ func dependencyTree(e *env, pkg string) int {
 	}
 	e.printf("%s\n", strings.Join(renderTree(t), "\n"))
 	return exitOK
+}
+
+// revIndex is, for each repository, its packages under the names of
+// their run_depends: xbps_rpool_get_pkg_revdeps() goes through every
+// package of every index for one package, which for a tree of
+// hundreds is minutes; this goes through them once. A dependency that
+// is a glob ("foo*", which "foobar" matches) is under "", which every
+// package is looked up in.
+type revIndex []struct {
+	repo *xbps.Repo
+	by   map[string][]*plist.Dict
+	// provided are the names of the virtual packages of the
+	// repository: one that is none of them is not looked for there.
+	provided map[string]bool
+}
+
+func newRevIndex(h *xbps.Handle) revIndex {
+	var ri revIndex
+	h.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
+		by := map[string][]*plist.Dict{}
+		provided := map[string]bool{}
+		if r.Idx != nil {
+			for _, k := range r.Idx.Keys() {
+				pkgd := r.Idx.GetDict(k)
+				if pkgd == nil {
+					continue
+				}
+				for _, v := range pkgd.GetArray("provides").Strings() {
+					provided[v] = true
+					if n, ok := xbps.PkgName(v); ok {
+						provided[n] = true
+					}
+				}
+				var names []string
+				for _, dep := range pkgd.GetArray("run_depends").Strings() {
+					name := ""
+					if !strings.ContainsAny(dep, "*?[") {
+						var ok bool
+						if name, ok = xbps.PkgPatternName(dep); !ok {
+							if name, ok = xbps.PkgName(dep); !ok {
+								name = dep
+							}
+						}
+					}
+					if !slices.Contains(names, name) {
+						names = append(names, name)
+						by[name] = append(by[name], pkgd)
+					}
+				}
+			}
+		}
+		ri = append(ri, struct {
+			repo     *xbps.Repo
+			by       map[string][]*plist.Dict
+			provided map[string]bool
+		}{r, by, provided})
+		return 0
+	})
+	return ri
+}
+
+// revdeps is RpoolGetPkgRevdeps(pkg), each pkgver once and sorted:
+// in each repository, the packages whose run_depends match the
+// package there, its pkgver or what it provides, or only the virtual
+// package when pkg names one, as xbps_repo_get_pkg_revdeps().
+func (ri revIndex) revdeps(h *xbps.Handle, pkg string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, x := range ri {
+		tpkgd, _ := x.repo.GetPkg(pkg)
+		if tpkgd == nil {
+			// Looking for a virtual package goes through the whole
+			// index: only where it can be found.
+			name := pkg
+			if n, ok := xbps.PkgName(pkg); ok {
+				name = n
+			}
+			if x.provided[pkg] || x.provided[name] || h.VpkgConfigured(name) {
+				tpkgd = x.repo.GetVirtualpkg(pkg)
+			}
+			if tpkgd == nil {
+				continue
+			}
+		}
+		targets := append(tpkgd.GetArray("provides").Strings(), tpkgd.Str("pkgver"))
+		for _, vpkg := range tpkgd.GetArray("provides").Strings() {
+			if n, ok := xbps.PkgName(vpkg); ok && n == pkg {
+				targets = []string{vpkg}
+				break
+			}
+		}
+		for _, t := range targets {
+			name, ok := xbps.PkgName(t)
+			if !ok {
+				continue
+			}
+			// The package itself is left out, as upstream does by
+			// comparing the dictionaries: an index has one a name.
+			self := tpkgd.Str("pkgver")
+			for _, pkgd := range append(slices.Clip(x.by[name]), x.by[""]...) {
+				pv := pkgd.Str("pkgver")
+				if pv == self || seen[pv] || !h.PkgArchMatch(pkgd.Str("architecture"), "") {
+					continue
+				}
+				if xbps.MatchPkgdepInArray(pkgd.GetArray("run_depends"), t) {
+					seen[pv] = true
+					out = append(out, pv)
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }

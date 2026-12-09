@@ -2099,6 +2099,21 @@ ta-1_1
 tb-1_1
 └── tc-1_1
 X
+# rdepends --tree, from the package database and from the index: the
+# first level is what the tool says.
+t 0 "$T rdepends tc; $T rdepends --tree tc; $T rdepends -t -a tc"
+is <<'X'
+ta-1_1
+tb-1_1
+tc-1_1
+├── ta-1_1
+└── tb-1_1
+    └── ta-1_1 (above)
+tc-1_1
+├── ta-1_1
+└── tb-1_1
+    └── ta-1_1 (above)
+X
 
 # merge-conf: a configuration file changed here, then updated by the
 # package: XBPS keeps it and writes the new version beside it.

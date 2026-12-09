@@ -47,6 +47,15 @@ All notable changes to slxbps are documented here. Format follows
   that has it is out of `PATH`, or that an upgrade of an installed one
   brings it. It runs `provides --hint`, which prints that one line or
   nothing.
+- `rdepends --tree` (`-t`): the whole tree of what depends on a
+  package, and on those, drawn as `depends --tree` draws: what goes
+  with it, and through what. From the package database, or from the
+  indexes with `-a`, where an index of the dependencies of every
+  package is made once: xbps_rpool_get_pkg_revdeps() goes through all
+  of them for each package, which for glibc's 74505 lines took
+  more than two minutes on sl-demo1; now a second, with the same packages for each (checked
+  against it for 612 names and pkgvers of the Void and Sunlight
+  indexes).
 - `search` lists once a version that two repositories have: with a
   mirror of Void beside its own repository, `search vim` listed vim,
   gvim and the others twice. Another version stays listed. On no

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -62,6 +63,47 @@ func TestDependsTree(t *testing.T) {
 		}
 	}
 	if _, _, rv := slx(t, &fake{}, "-r", r, "--json", "depends", "-t", "app"); rv != exitUsage {
+		t.Errorf("--json: status %d", rv)
+	}
+}
+
+// rdepends --tree: what depends on the package, and on those; from the
+// package database, or from the indexes.
+func TestRdependsTree(t *testing.T) {
+	r := root(t, "app-1_1 lib>=0 tool>=0", "lib-1_1", "tool-1_1 lib>=0", "other-1_1")
+	f := &fake{}
+	out, _, rv := slx(t, f, "-r", r, "rdepends", "--tree", "lib")
+	if want := "lib-1_1\n├── app-1_1\n└── tool-1_1\n    └── app-1_1 (above)\n"; rv != 0 || out != want || len(f.calls) != 0 {
+		t.Errorf("installed: status %d, ran %q\n%s", rv, f.calls, out)
+	}
+	if out, _, _ := slx(t, &fake{}, "-r", r, "rdepends", "-t", "other"); out != "other-1_1\n" {
+		t.Errorf("nothing depends on it: %q", out)
+	}
+
+	// The indexes: two repositories with the same versions, a virtual
+	// package, a dependency by a glob whose name is not the package's.
+	fixtureDepends = map[string][]string{
+		"app-2_1":  {"lib>=2", "tool>=0"},
+		"tool-2_1": {"li*"},
+		"old-1_1":  {"lib<2"},
+		"web-1_1":  {"httpd>=0"},
+		"cli-1_1":  {"tool>=0"},
+	}
+	fixtureProvides = map[string][]string{"lib-2_1": {"httpd-1_1"}}
+	defer func() { fixtureDepends, fixtureProvides = nil, nil }()
+	repo1, repo2 := filepath.Join(t.TempDir(), "r1"), filepath.Join(t.TempDir(), "r2")
+	writeRepo(t, repo1, "lib-2_1", "app-2_1", "tool-2_1")
+	writeRepo(t, repo2, "lib-2_1", "app-2_1", "tool-2_1", "old-1_1", "web-1_1", "cli-1_1")
+	out, _, rv = slx(t, &fake{}, "-r", r, "-R", repo1, "-R", repo2, "rdepends", "-t", "-a", "lib")
+	want := "lib-2_1\n├── app-2_1\n├── tool-2_1\n│   ├── app-2_1 (above)\n│   └── cli-1_1\n└── web-1_1\n"
+	if rv != 0 || out != want {
+		t.Errorf("available: status %d\n%s\nwant\n%s", rv, out, want)
+	}
+	// By the virtual package: what depends on that only.
+	if out, _, _ := slx(t, &fake{}, "-r", r, "-R", repo1, "-R", repo2, "rdepends", "-t", "-a", "httpd"); out != "lib-2_1\n└── web-1_1\n" {
+		t.Errorf("virtual: %q", out)
+	}
+	if _, _, rv := slx(t, &fake{}, "-r", r, "--json", "rdepends", "-t", "lib"); rv != exitUsage {
 		t.Errorf("--json: status %d", rv)
 	}
 }

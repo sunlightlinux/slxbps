@@ -130,7 +130,7 @@ func init() {
 					e.errorf("depends: --tree is the whole tree already, drawn: not with --full, --graph or --json")
 					return exitUsage
 				}
-				return dependencyTree(e, a[0])
+				return dependencyTree(e, a[0], false)
 			}
 			if e.opts.has("graph") {
 				return dependencyGraph(e, a[0])
@@ -146,14 +146,25 @@ func init() {
 		long: "Lists the installed packages that depend on the package; or, when it is\n" +
 			"not installed or --available is given, the packages of the repositories\n" +
 			"that do. Only those that name it themselves are listed, not those that\n" +
-			"need it through another package.",
+			"need it through another package; --tree draws those too, a package a\n" +
+			"line under what it depends on: what goes with it, and through what.",
 		// No --full: xbps-query takes --fulldeptree with -X and lists the
 		// same packages.
-		runs:  "xbps-query [-R] -X PACKAGE",
-		flags: []flag{available},
-		json:  true,
-		min:   1, max: 1,
-		run: func(e *env, a []string) int { return queryPackage(e, a[0], asIs, "-X") },
+		runs: "xbps-query [-R] -X PACKAGE",
+		flags: []flag{available,
+			{"tree", 't', "", "Draw the whole tree of what depends on it, and on those"}},
+		json: true,
+		min:  1, max: 1,
+		run: func(e *env, a []string) int {
+			if e.opts.has("tree") {
+				if e.opts.has("json") {
+					e.errorf("rdepends: --tree draws: not with --json")
+					return exitUsage
+				}
+				return dependencyTree(e, a[0], true)
+			}
+			return queryPackage(e, a[0], asIs, "-X")
+		},
 	}, &command{
 		name: "files", alias: "fl", group: "Queries", operand: "PACKAGE",
 		summary: "List the files of a package",
