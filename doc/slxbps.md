@@ -86,6 +86,7 @@ $ slxbps --json status | jq .upgrades
 | `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R`; `--purge` as for `remove` |
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o`; `--purge` as for `remove` |
 | `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run, and `--exclude-from FILE` those whose name matches a pattern of a file |
+| `downgrade PACKAGE [VERSION]` | — | `xbps-install -f` of an older version, the one given or the newest one there is, from the repositories, the cache (signed) or the files slxbps kept, as `history --takeback` goes back: marks kept, `--hold` to stay there; one operation of the history (`dnf downgrade`, Arch's `downgrade`) |
 | `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory |
 | `export` | — | the packages asked for, their marks, the dependencies on hold or locked, the repositories (a password as `***`), the alternatives chosen, as a file for `import` (`dnf repoquery --userinstalled`, `apt-mark showmanual`) |
 | `import FILE` | — | `xbps-install` of those missing, in one transaction, then `xbps-pkgdb -m manual/auto/hold/repolock`, `xbps-alternatives -s`; removes nothing, adds no repository (it says which are missing); one operation of the history; `-n` the plan |
@@ -102,6 +103,7 @@ $ slxbps --json status | jq .upgrades
 | `files` (`fl`) | — | `xbps-query -f` |
 | `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
+| `versions` (`vs`) | — | the versions of a package that can be had, newest first: installed, in which repositories, in the cache (with a signature that stands or not), kept by slxbps (`dnf list --showduplicates`, `apt policy`) |
 | `why` | — | reads the package database: on request or as a dependency, and of what |
 | `list-installed` (`li`) | `list-installed` (`li`) | `xbps-query -l`, `-m`, `-H`, `-O`, `--list-repolock-pkgs`; `-a` the dependencies, `-s` by installed size, `-i` a table of version, why installed, hold and lock, date and repository (eopkg: `--install-info`), `--date` by when each was installed or last updated (eopkg: `list-newest`, for what is installed) |
 | `list-available` (`la`) | `list-available` (`la`) | `xbps-query -Rs ''`; `-U` only what is not installed at that version; `list-available REPO`, by its name in `list-repo` or its URL, only that repository's (`-i --repository=URL`), as eopkg |
@@ -422,6 +424,7 @@ removed once released; new ones may be added.
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
 | `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
 | `history --package NAME` | list of `{id, date, type, status, command, name, change, old, new, marks}`, oldest first: `change` is `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` or `present` (the oldest entry is a snapshot: the package was there), `old` and `new` pkgvers, `marks` for `marked` (`hold`, `unhold`, `repolock`, `repounlock`, `automatic`, `manual`, a state `a -> b`) |
+| `versions PACKAGE` | list of `{pkgver, installed, repositories, cache, signed, kept}`, newest first: `cache` and `kept` the files, or empty; `signed` whether the cache's file has a signature by a key of a repository in use |
 | `export` | `{repositories, packages: [{name, hold, repolock, automatic}], alternatives: [{group, package}]}` |
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
 | `list-installed --date` | the list of `list-installed`, each with `install_date` as the package database has it (`2026-12-08 13:40 EET`, or empty), the latest first |

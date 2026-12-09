@@ -7,6 +7,13 @@ _slxbps_installed() {
 	_wanted packages expl 'installed package' compadd -a pkgs
 }
 
+# The versions "slxbps versions" lists of the package on the line.
+_slxbps_versions() {
+	local -a vs
+	vs=(${(f)"$(slxbps versions -- ${words[CURRENT-1]} 2>/dev/null | awk 'NR > 1 { print $1 }')"})
+	compadd -a vs
+}
+
 # The packages of the repositories that begin with what is typed, once
 # something is: the repositories have thousands.
 _slxbps_available() {
@@ -85,6 +92,9 @@ _slxbps() {
 		'bl:show who maintains a package and where it comes from'
 		'info:show what is known about packages'
 		'why:show what an installed package is there for'
+		'versions:list the versions of a package there are to install, and where'
+		'vs:list the versions of a package there are to install, and where'
+		'downgrade:install an older version of a package'
 		'list-available:list the packages of the repositories'
 		'la:list the packages of the repositories'
 		'list-installed:list the installed packages'
@@ -239,6 +249,17 @@ _slxbps() {
 		why)
 			_arguments $global \
 				'*:package:_slxbps_installed' ;;
+		versions|vs)
+			_arguments $global ':package:_slxbps_installed' ;;
+		downgrade)
+			_arguments $global \
+				'--hold[put the package on hold at that version]' \
+				'--unverified[accept cached packages that have no valid signature]' \
+				'--repack[keep a package file of the version that goes]' \
+				'--no-repack[do not repack, though the settings say to]' \
+				'--ignore-safety[go on even when the system needs what would change]' \
+				':package:_slxbps_installed' \
+				':version:_slxbps_versions' ;;
 		info)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[show the package of the repositories]' \

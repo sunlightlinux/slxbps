@@ -48,7 +48,7 @@ _slxbps() {
 		repo-priority rp update-repo ur history hs check
 		configure-pending cp merge-conf mc delete-cache dc depends deps rdepends rdeps
 		files fl show-file cat mark repolock repounlock alternatives alt
-		status st config cfg repack export import help ?'
+		status st config cfg repack export import versions vs downgrade help ?'
 
 	# The command is the first word that is not an option or the
 	# argument of one.
@@ -118,6 +118,7 @@ _slxbps() {
 		remove-orphans|rmo) opts='--purge --ignore-safety --repack --no-repack' ;;
 		fetch|fc) opts='-o --output' ;;
 		import) opts='-S --sync' ;;
+		downgrade) opts='--hold --unverified --repack --no-repack --ignore-safety' ;;
 		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack --ignore-safety' ;;
 		upgrade|up) opts='--no-sync -x --exclude --exclude-from --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack --ignore-safety' ;;
 		list-available|la) opts='-U --uninstalled' ;;
@@ -155,6 +156,20 @@ _slxbps() {
 		fi ;;
 	fetch|fc)
 		COMPREPLY=($(compgen -W '$(_slxbps_available "$cur")' -- "$cur")) ;;
+	versions|vs)
+		[[ $COMP_CWORD -le $((i + 1)) ]] &&
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
+	downgrade)
+		# The package, then one of its versions.
+		local w pkg=
+		for w in "${COMP_WORDS[@]:i+1:COMP_CWORD-i-1}"; do
+			[[ $w == -* ]] || { pkg=$w; break; }
+		done
+		if [[ -z $pkg ]]; then
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
+		else
+			COMPREPLY=($(compgen -W '$(slxbps versions -- "$pkg" 2>/dev/null | awk "NR > 1 { print \$1 }")' -- "$cur"))
+		fi ;;
 	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why|repack)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	depends|deps|rdepends|rdeps|files|fl|repolock|repounlock)

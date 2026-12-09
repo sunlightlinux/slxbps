@@ -91,6 +91,12 @@ var examples = map[string][]example{
 	"blame": {
 		{"slxbps blame vim", "who maintains vim, when it was built and where it comes from"},
 	},
+	"versions": {
+		{"slxbps versions firefox", "the versions of firefox there are, and where"},
+	},
+	"downgrade": {
+		{"slxbps downgrade --hold mesa", "go back to the version of mesa before the one installed, and keep it there"},
+	},
 	"why": {
 		{"slxbps why libdrm", "what libdrm is there for: a package asked for, through which ones"},
 	},

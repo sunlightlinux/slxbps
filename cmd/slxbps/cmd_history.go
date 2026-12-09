@@ -420,20 +420,43 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
+	return goTo(e, cur, target.State, wayTo{
+		record: "takeback",
+		same:   fmt.Sprintf("The packages are as they were after operation %d: nothing to do.", id),
+		intro: fmt.Sprintf("Going back to the state after operation %d (%s, %s):", id, target.Type,
+			target.Date.Local().Format("2006-01-02 15:04")),
+		ask: "Do you want to go back?",
+		had: fmt.Sprintf("operation %d had", target.ID),
+	})
+}
+
+// wayTo is what goTo says of the state it brings the packages to, and
+// how the operation is recorded.
+type wayTo struct {
+	record string // the operation of the history
+	same   string // said when the packages are in that state
+	intro  string // said ahead of the changes
+	ask    string // the question before anything is changed
+	had    string // "operation N had": what a build was wanted from
+}
+
+// goTo brings the installed packages to the state target: the
+// versions (from the repositories, the cache or the files slxbps kept,
+// each verified), the packages there and not, and their marks. It is
+// the way back of history --takeback and of downgrade.
+func goTo(e *env, cur, target history.State, w wayTo) int {
 	// Going back removes and replaces versions as any operation does,
 	// and the way forward again is kept the same way.
 	repacking, rv := e.wantRepack()
 	if rv != exitOK {
 		return rv
 	}
-	plan := history.MakePlan(cur, target.State)
+	plan := history.MakePlan(cur, target)
 	if plan.Empty() {
-		e.printf("The packages are as they were after operation %d: nothing to do.\n", id)
+		e.printf("%s\n", w.same)
 		return exitOK
 	}
-	e.printf("Going back to the state after operation %d (%s, %s):\n\n%s\n\n", id, target.Type,
-		target.Date.Local().Format("2006-01-02 15:04"),
-		strings.Join(changeLines(history.Diff(cur, target.State)), "\n"))
+	e.printf("%s\n\n%s\n\n", w.intro, strings.Join(changeLines(history.Diff(cur, target)), "\n"))
 
 	h, err := e.handle()
 	if err != nil {
@@ -454,7 +477,7 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 	}
 	// After what cannot be done at all: --ignore-safety would not
 	// help with that.
-	if rv := safeToGoBack(e, h, plan.Remove, target.State); rv != exitOK {
+	if rv := safeToGoBack(e, h, plan.Remove, target); rv != exitOK {
 		return rv
 	}
 	if e.opts.has("dry-run") {
@@ -472,12 +495,12 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 	if rv := e.writable(h.Metadir); rv != exitOK {
 		return rv
 	}
-	if !confirm(e, "Do you want to go back?") {
+	if !confirm(e, w.ask) {
 		e.printf("Nothing was changed.\n")
 		return exitOK
 	}
 
-	return e.recorded("takeback", func() int {
+	return e.recorded(w.record, func() int {
 		// The packages are answered for above; the tools need not ask.
 		e.opts["yes"] = []string{""}
 		install := e.toolArgs("xbps-install", "-f")
@@ -607,7 +630,7 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 				other = append(other, pkgver)
 			}
 		}
-		modes := history.MakePlan(now, target.State).Modes
+		modes := history.MakePlan(now, target).Modes
 		for _, m := range []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"} {
 			if rv := setMode(m, modes[m]); rv != 0 {
 				e.errorf("the versions are back; setting the marks failed with %d", rv)
@@ -622,7 +645,7 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 				}
 			}
 			e.errorf("the versions are back, but what was installed of these is another build than the one\n"+
-				"operation %d had:\n  %s\n%s", target.ID, strings.Join(other, "\n  "), hint)
+				"%s:\n  %s\n%s", w.had, strings.Join(other, "\n  "), hint)
 			return exitFailure
 		}
 		return exitOK

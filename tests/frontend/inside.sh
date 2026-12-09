@@ -273,6 +273,38 @@ Every package of DIR/sel.txt is here, with its marks.
 X
 t 1 "printf 'package C\npackage C;id\n' | $I -y import -"
 has "standard input:2: \"C;id\" is not a package name"
+# The versions of A there are, and going down to the older one: B
+# needs the newer one, which XBPS says; with B down first, A goes, and
+# the history takes it back.
+t 0 $I versions A
+is <<'X'
+VERSION  WHERE
+1.1_1    installed, DIR/repo2
+1.0_1    DIR/repo
+X
+t 19 $I -y downgrade A
+has "A-1.0_1 in transaction breaks installed pkg \`B-1.1_1'"
+t 0 $I -y downgrade B
+t 0 $I -y downgrade --hold A
+t 0 "$I list-installed -i | awk '{print \$1, \$2, \$4}'"
+is <<'X'
+PACKAGE VERSION FLAGS
+A 1.0_1 hold
+B 1.0_1 -
+C 1.0_1 -
+E 1.0_1 -
+X
+t 0 $I history -l 2
+has "downgrade  +0 ~1 -0  -r DIR/root3 -R DIR/repo2 -R DIR/repo -y downgrade --hold A"
+t 0 $I -y history --undo
+t 0 $I versions A
+is <<'X'
+VERSION  WHERE
+1.1_1    installed, DIR/repo2
+1.0_1    DIR/repo
+X
+t 64 $I downgrade A 1.1_1
+has "A-1.1_1 is the version installed"
 
 # ---------------------------------------------------------------- going back
 # To the state after the first install: A and B at 1.0 again, B asked

@@ -27,6 +27,22 @@ All notable changes to slxbps are documented here. Format follows
   removed and no repository is added (a missing one is said); a line
   not understood stops it with its number before anything is done. One
   operation of the history; `-n` shows the plan; `export --json`.
+- `versions PACKAGE` (`vs`): the versions of a package that can be had,
+  newest first, and where: installed, the repositories that have it,
+  the cache (with a signature that stands, or not), the files slxbps
+  kept. As `dnf list --showduplicates`. `--json`.
+- `downgrade PACKAGE [VERSION]`: installs the version given, or the
+  newest one older than the one installed, from where `versions` found
+  it, the way `history --takeback` goes back: a cached file only with a
+  signature by a key of a repository in use (`--unverified` otherwise),
+  the marks kept, `--hold` to stay there, one operation of the history.
+  A newer or the same version is refused and says so. Completions offer
+  the versions after the package.
+
+### Changed
+
+- `history --takeback` and `--undo` go back through a function of their
+  own that `downgrade` shares: no change in what they do or say.
 
 ## [1.52.0] - 2026-12-09
 

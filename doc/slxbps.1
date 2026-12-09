@@ -219,6 +219,45 @@ says to.
 .Pp
 Runs
 .Ql xbps-remove -R PACKAGE... .
+.It Cm downgrade Ar PACKAGE Op Ar VERSION
+Install the
+.Ar VERSION
+given
+.Po Ql 1.2_1 ,
+or the whole
+.Ql name-1.2_1
+.Pc ,
+or else the newest one older than the one installed, from the
+repositories, the cache or the package files slxbps kept:
+.Cm versions
+lists them.
+A file of the cache is installed only with a signature by a key of a
+repository in use, as a download is.
+The package keeps its marks.
+A package that needs the newer version stops it, as XBPS says;
+downgrading that one first lets it go.
+It is one operation of the history, the way back of
+.Cm history Fl -takeback :
+.Cm history Fl -undo
+takes it back.
+.Bl -tag -width Ds
+.It Fl -hold
+Put the package on hold at that version, so that
+.Cm upgrade
+leaves it there.
+.It Fl -unverified
+Accept cached packages that have no valid signature.
+.It Fl -repack , Fl -no-repack
+As for
+.Cm history .
+.It Fl -ignore-safety
+As for
+.Cm remove .
+.El
+.Pp
+Runs
+.Ql xbps-install -f --repository=DIR PACKAGE-VERSION ,
+DIR a repository of the files of the cache and those kept.
 .It Cm fetch , Cm fc Ar PACKAGE...
 Download the packages named, and what they depend on that is not
 installed, into a directory: the current one, or the one given.
@@ -580,6 +619,22 @@ Show the package of the repositories, installed or not.
 .Pp
 Runs
 .Ql xbps-query [-R] -p maintainer,... PACKAGE .
+.It Cm versions , Cm vs Ar PACKAGE
+List, newest first, the versions of a package that can be had: the
+one installed, those of the repositories, the package files of the
+cache and those slxbps kept
+.Pq see Cm repack .
+A file of the cache without a signature by a key of a repository in
+use is said to have none that stands.
+With
+.Fl -json ,
+a list of
+.Ql {pkgver, installed, repositories, cache, signed, kept} ,
+newest first,
+.Ql cache
+and
+.Ql kept
+the files or empty.
 .It Cm why Ar PACKAGE...
 Say whether a package was installed on request or as a dependency, and for
 a dependency show the packages installed on request that need it, each with
@@ -1942,6 +1997,12 @@ The packages asked for, with their marks, as import reads them:
 .Pp
 What importing that file on another system would do:
 .Dl $ slxbps -n import packages.txt
+.Pp
+The versions of firefox there are, and where:
+.Dl $ slxbps versions firefox
+.Pp
+Go back to the version of mesa before the one installed, and keep it there:
+.Dl $ slxbps downgrade --hold mesa
 .Pp
 The groups, with their packages and the current one:
 .Dl $ slxbps alternatives
