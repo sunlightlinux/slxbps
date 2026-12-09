@@ -1928,10 +1928,22 @@ X
 # search-file: several paths, and --regex.
 t 0 "$S -y -R $d/pg install PG >/dev/null 2>&1; $S search-file /nowhere /etc/pg.conf; $S sf -e '^/etc/p.\.conf\$' '^/x'; $S sf -e /etc/pg.conf; $S sf '/etc/p?.conf'; $S -y -R $d/pg remove PG >/dev/null 2>&1"
 is <<'X'
+slxbps: no installed package has /nowhere
 PG-1.1_1: /etc/pg.conf (configuration file)
 PG-1.1_1: /etc/pg.conf (configuration file)
+slxbps: no installed package has ^/x
 PG-1.1_1: /etc/pg.conf (configuration file)
 PG-1.1_1: /etc/pg.conf (configuration file)
+X
+# The names only, once each; the status of a path no package has.
+t 0 "$S -y -R $d/pg install PG >/dev/null 2>&1; $S sf -q '/etc/*.conf' /etc/pg.conf; $S -y -R $d/pg remove PG >/dev/null 2>&1"
+is <<'X'
+P
+PG
+X
+t 2 $S sf /etc/pg.conf
+is <<'X'
+slxbps: no installed package has /etc/pg.conf
 X
 
 # Safety: what a base meta package depends on is not removed without

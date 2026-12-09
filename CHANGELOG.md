@@ -38,11 +38,17 @@ All notable changes to slxbps are documented here. Format follows
   the marks kept, `--hold` to stay there, one operation of the history.
   A newer or the same version is refused and says so. Completions offer
   the versions after the package.
+- `search-file --quiet` (`-q`): the names of the packages only, once
+  each, as eopkg's; `search-file --json`: `{pattern, package, pkgver,
+  path, type, target}` a line of `xbps-query -o`.
 
 ### Changed
 
 - `history --takeback` and `--undo` go back through a function of their
   own that `downgrade` shares: no change in what they do or say.
+- `search-file`: a path that no package has is said ("no installed
+  package has /x", as eopkg does), and the status is then 2 (ENOENT)
+  where it was 0. The other paths are looked for all the same.
 
 ## [1.52.0] - 2026-12-09
 

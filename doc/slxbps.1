@@ -1061,11 +1061,30 @@ the packages of the repositories are searched, which reads the file list of
 every one and takes long with a remote repository.
 Several paths are looked for in turn, as eopkg does; the status is the
 first that is not 0.
+A path no package has is said, and the status is then
+.Er ENOENT
+(2).
+With
+.Fl -json ,
+a list of
+.Ql {pattern, package, pkgver, path, type, target} ,
+.Ql type
+being
+.Ql file ,
+.Ql link
+or
+.Ql configuration
+and
+.Ql target
+there for a link.
 .Bl -tag -width Ds
 .It Fl a , Fl -available
 Search the packages of the repositories.
 .It Fl e , Fl -regex
 The pattern is an extended regular expression.
+.It Fl q , Fl -quiet
+Only the names of the packages, once each, as eopkg's
+.Fl -quiet .
 .El
 .Pp
 Runs
@@ -1928,6 +1947,9 @@ The installed package that has /usr/bin/vi:
 .Pp
 The packages of the repositories that have it:
 .Dl $ slxbps search-file -a /usr/bin/htop
+.Pp
+Only the names of the packages that have a file of libssl:
+.Dl $ slxbps search-file -q '/usr/lib/libssl*'
 .Pp
 The programs to restart after an upgrade:
 .Dl $ slxbps needs-restart

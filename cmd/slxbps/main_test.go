@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -113,9 +114,6 @@ func TestCommandsRun(t *testing.T) {
 		{"ur -y -R /r", []string{"xbps-install --repository=/r -y -S"}},
 		{"search foo", []string{"xbps-query -Rs -- foo"}},
 		{"sr -i foo", []string{"xbps-query -s -- foo"}},
-		{"search-file /bin/sh", []string{"xbps-query -o -- /bin/sh"}},
-		{"sf -a */bin/sh", []string{"xbps-query -Ro -- */bin/sh"}},
-		{"sf -e ^/usr/s?bin/x /bin/sh", []string{"xbps-query -o --regex -- ^/usr/s?bin/x", "xbps-query -o --regex -- /bin/sh"}},
 		{"info -a -f foo", []string{"xbps-query -R -f -- foo"}},
 		{"list-installed", []string{"xbps-query -l"}},
 		{"li -m", []string{"xbps-query -m"}},
@@ -135,7 +133,6 @@ func TestCommandsRun(t *testing.T) {
 		{"-R /repo li", []string{"xbps-query -l"}},
 		{"-R /repo search -i foo", []string{"xbps-query -s -- foo"}},
 		{"-R /repo search foo", []string{"xbps-query --repository=/repo -Rs -- foo"}},
-		{"-R /repo sf /bin/sh", []string{"xbps-query -o -- /bin/sh"}},
 		{"-n search foo", []string{"xbps-query -Rs -- foo"}},
 		// A pattern or a property that begins like an option is
 		// neither taken for one by the tool nor for a request to
@@ -665,8 +662,71 @@ func TestSearchFileEach(t *testing.T) {
 	}}
 	// The tool writes to the terminal itself, which the fake does
 	// not; tests/frontend sees the output.
-	if _, _, rv := slx(t, f, "search-file", "/a", "/b", "/c"); rv != 2 || len(f.calls) != 3 {
-		t.Errorf("status %d, ran %q", rv, f.calls)
+	out, stderr, rv := slx(t, f, "search-file", "/a", "/b", "/c")
+	if rv != 2 || len(f.calls) != 3 || out != "a-1_1: /a (regular file)\nc-1_1: /c (regular file)\n" || stderr != "" {
+		t.Errorf("status %d, ran %q, %q, %q", rv, f.calls, out, stderr)
+	}
+}
+
+// A path no package has is said, and its status is ENOENT; the ones
+// after it are looked for all the same. --quiet names each package
+// once; --json gives the lines, a link with its target.
+func TestSearchFileOutput(t *testing.T) {
+	type answers = map[string]struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: answers{
+		"xbps-query -o -- /usr/bin/*": {out: "vim-9_1: /usr/bin/vim (regular file)\n" +
+			"vim-9_1: /usr/bin/vi -> /usr/bin/vim (link)\n" +
+			"tar-1.35_1: /usr/bin/tar (regular file)\n" +
+			"vim-9_1: /usr/bin/ex -> vim (link)\n"},
+		"xbps-query -Ro --regex -- ^/etc/vimrc$": {out: "vim-common-9_1: /etc/vimrc (configuration file)\n"},
+	}}
+	out, stderr, rv := slx(t, f, "search-file", "/nowhere", "/usr/bin/*")
+	if rv != 2 || stderr != "slxbps: no installed package has /nowhere\n" || strings.Count(out, "\n") != 4 {
+		t.Errorf("status %d, %q, %q", rv, out, stderr)
+	}
+	out, stderr, rv = slx(t, f, "sf", "-q", "/usr/bin/*", "/nowhere")
+	if rv != 2 || out != "vim\ntar\n" || !strings.Contains(stderr, "no installed package has /nowhere") {
+		t.Errorf("quiet: status %d, %q, %q", rv, out, stderr)
+	}
+	got := compact(jsonOf(t, f, 0, "sf", "-a", "-e", "^/etc/vimrc$"))
+	want := `[{"package":"vim-common","path":"/etc/vimrc","pattern":"^/etc/vimrc$","pkgver":"vim-common-9_1","type":"configuration"}]`
+	if got != want {
+		t.Errorf("json\n got %s\nwant %s", got, want)
+	}
+	got = compact(jsonOf(t, f, 0, "sf", "/usr/bin/*"))
+	if !strings.Contains(got, `{"package":"vim","path":"/usr/bin/vi","pattern":"/usr/bin/*","pkgver":"vim-9_1","target":"/usr/bin/vim","type":"link"}`) ||
+		!strings.Contains(got, `"path":"/usr/bin/ex","pattern":"/usr/bin/*","pkgver":"vim-9_1","target":"vim"`) {
+		t.Errorf("json links: %s", got)
+	}
+	out, stderr, _ = slx(t, f, "--json", "sf", "-a", "/x")
+	if compact(func() any { var v any; json.Unmarshal([]byte(out), &v); return v }()) != "[]" || !strings.Contains(stderr, "no package of the repositories has /x") {
+		t.Errorf("json, nothing: %q, %q", out, stderr)
+	}
+	if _, stderr, rv := slx(t, f, "--json", "sf", "-q", "/x"); rv != exitUsage || !strings.Contains(stderr, "--quiet or --json") {
+		t.Errorf("both: status %d, %q", rv, stderr)
+	}
+}
+
+// What search-file asks the tool, found or not.
+func TestSearchFileRuns(t *testing.T) {
+	for _, c := range []struct {
+		line string
+		want []string
+	}{
+		{"search-file /bin/sh", []string{"xbps-query -o -- /bin/sh"}},
+		{"sf -a */bin/sh", []string{"xbps-query -Ro -- */bin/sh"}},
+		{"sf -e ^/usr/s?bin/x /bin/sh", []string{"xbps-query -o --regex -- ^/usr/s?bin/x", "xbps-query -o --regex -- /bin/sh"}},
+		{"-R /repo sf /bin/sh", []string{"xbps-query -o -- /bin/sh"}},
+		{"sf -q -- -x", []string{"xbps-query -o -- -x"}},
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, strings.Fields(c.line)...)
+		if rv != 2 || !strings.HasPrefix(stderr, "slxbps: no ") || !reflect.DeepEqual(f.calls, c.want) {
+			t.Errorf("slxbps %s\n ran %q\nwant %q\n(status %d, stderr %q)", c.line, f.calls, c.want, rv, stderr)
+		}
 	}
 }
 

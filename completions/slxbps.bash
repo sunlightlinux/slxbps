@@ -129,7 +129,7 @@ _slxbps() {
 		list-newest|ln) opts='-l --last --since --new' ;;
 		search|sr) opts='--name -i --installed -e --regex -p --property --from' ;;
 		provides|pv) opts='-i --installed --hint' ;;
-		search-file|sf) opts='-a --available -e --regex' ;;
+		search-file|sf) opts='-a --available -e --regex -q --quiet' ;;
 		add-repo|ar) opts='-p --priority' ;;
 		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo -k --keep --since -p --package --unverified --repack --no-repack --ignore-safety' ;;
 		update-repo|ur) opts='-f --force' ;;

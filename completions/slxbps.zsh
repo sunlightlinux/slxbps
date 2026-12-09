@@ -305,6 +305,7 @@ _slxbps() {
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[search the packages of the repositories]' \
 				'(-e --regex)'{-e,--regex}'[the pattern is an extended regular expression]' \
+				'(-q --quiet)'{-q,--quiet}'[only the names of the packages, once each]' \
 				'*:path or pattern:_files' ;;
 		add-repo|ar)
 			_arguments $global \

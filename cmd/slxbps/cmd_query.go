@@ -171,29 +171,17 @@ func init() {
 			"pattern (\"*/bin/tar\"), or with --regex an extended regular expression.\n" +
 			"With --available the packages of the repositories are searched, which\n" +
 			"reads the file list of every one and takes long with a remote repository.\n" +
-			"Several paths are looked for in turn, as eopkg does.",
+			"Several paths are looked for in turn, as eopkg does; one that no package\n" +
+			"has is said, and the status is then ENOENT (2).",
 		runs: "xbps-query [-R] [--regex] -o PATH, once a path",
 		flags: []flag{
 			{"available", 'a', "", "Search the packages of the repositories"},
 			{"regex", 'e', "", "The pattern is an extended regular expression"},
+			{"quiet", 'q', "", "Only the names of the packages, once each"},
 		},
 		min: 1, max: -1,
-		run: func(e *env, a []string) int {
-			mode := []string{"-o"}
-			if e.opts.has("available") {
-				mode[0] = "-Ro"
-			}
-			mode = passSwitches(e, mode, "regex", "--regex")
-			// Each in turn; the status is the first that is not 0,
-			// and the others are looked for all the same.
-			rv := exitOK
-			for _, p := range a {
-				if r := e.run("xbps-query", e.toolArgs("xbps-query", append(append([]string{}, mode...), "--", p)...), nil); r != 0 && rv == exitOK {
-					rv = r
-				}
-			}
-			return rv
-		},
+		json: true,
+		run:  runSearchFile,
 	}, &command{
 		name: "info", group: "Queries", operand: "PACKAGE...",
 		summary: "Show what is known about packages",
@@ -1266,4 +1254,113 @@ func describeUpgrades(e *env, list []jsonUpgrade) int {
 		list[i].ShortDesc, list[i].Homepage, list[i].Changelog = d.Str("short_desc"), d.Str("homepage"), d.Str("changelog")
 	}
 	return exitOK
+}
+
+// An ownedFile is a line of xbps-query -o: "pkgver: path (type)", a
+// link with " -> target" after its path.
+type ownedFile struct {
+	Pattern string `json:"pattern"`
+	Package string `json:"package"`
+	Pkgver  string `json:"pkgver"`
+	Path    string `json:"path"`
+	Type    string `json:"type"`
+	Target  string `json:"target,omitempty"`
+}
+
+// ownedTypes are the kinds xbps-query names, and the words of the JSON.
+var ownedTypes = []struct{ suffix, word string }{
+	{" (regular file)", "file"}, {" (link)", "link"}, {" (configuration file)", "configuration"},
+}
+
+// parseOwned reads the lines of xbps-query -o; a line it does not know
+// is left out.
+func parseOwned(pattern, out string) []ownedFile {
+	var files []ownedFile
+	for _, l := range strings.Split(out, "\n") {
+		pkgver, rest, ok := strings.Cut(l, ": ")
+		name, nok := xbps.PkgName(pkgver)
+		if !ok || !nok {
+			continue
+		}
+		for _, t := range ownedTypes {
+			if path, ok := strings.CutSuffix(rest, t.suffix); ok {
+				f := ownedFile{Pattern: pattern, Package: name, Pkgver: pkgver, Path: path, Type: t.word}
+				if t.word == "link" {
+					f.Path, f.Target, _ = strings.Cut(path, " -> ")
+				}
+				files = append(files, f)
+				break
+			}
+		}
+	}
+	return files
+}
+
+// countLines passes what is written on, and counts the lines.
+type countLines struct {
+	w io.Writer
+	n int
+}
+
+func (c *countLines) Write(p []byte) (int, error) {
+	c.n += bytes.Count(p, []byte("\n"))
+	return c.w.Write(p)
+}
+
+func runSearchFile(e *env, a []string) int {
+	if e.opts.has("quiet") && e.opts.has("json") {
+		e.errorf("search-file: --quiet or --json, not both")
+		return exitUsage
+	}
+	mode := []string{"-o"}
+	where := "installed package"
+	if e.opts.has("available") {
+		mode[0] = "-Ro"
+		where = "package of the repositories"
+	}
+	mode = passSwitches(e, mode, "regex", "--regex")
+	// Each in turn; the status is the first that is not 0, and the
+	// others are looked for all the same.
+	rv := exitOK
+	fail := func(r int) {
+		if r != 0 && rv == exitOK {
+			rv = r
+		}
+	}
+	all := []ownedFile{}
+	seen := map[string]bool{}
+	for _, p := range a {
+		args := e.toolArgs("xbps-query", append(append([]string{}, mode...), "--", p)...)
+		var found int
+		var r int
+		if e.opts.has("quiet") || e.opts.has("json") {
+			var out string
+			out, r = e.capture("xbps-query", args)
+			files := parseOwned(p, out)
+			found = len(files)
+			all = append(all, files...)
+			for _, f := range files {
+				if e.opts.has("quiet") && !seen[f.Package] {
+					seen[f.Package] = true
+					e.printf("%s\n", f.Package)
+				}
+			}
+		} else {
+			// As it comes: from the repositories it comes slowly.
+			c := &countLines{w: e.stdout}
+			r = e.run("xbps-query", args, c)
+			found = c.n
+		}
+		fail(r)
+		if r == 0 && found == 0 {
+			e.errorf("no %s has %s", where, p)
+			fail(int(syscall.ENOENT))
+		}
+	}
+	if e.opts.has("json") {
+		if jrv := e.jsonOut(all); jrv != exitOK {
+			return jrv
+		}
+	}
+	return rv
 }

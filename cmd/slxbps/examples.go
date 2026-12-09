@@ -66,6 +66,7 @@ var examples = map[string][]example{
 	"search-file": {
 		{"slxbps search-file /usr/bin/vi", "the installed package that has /usr/bin/vi"},
 		{"slxbps search-file -a /usr/bin/htop", "the packages of the repositories that have it"},
+		{"slxbps search-file -q '/usr/lib/libssl*'", "only the names of the packages that have a file of libssl"},
 	},
 	"info": {
 		{"slxbps info vim", "what is known of vim, installed or in the repositories"},
