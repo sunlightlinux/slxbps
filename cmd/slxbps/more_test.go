@@ -488,8 +488,11 @@ func TestMemorySync(t *testing.T) {
 			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
 		}
 	}
+	// A root of its own: "/" of the machine that runs the tests may
+	// have the packages the system needs, which add a dry run.
+	r := t.TempDir()
 	f := &fake{}
-	if _, _, rv := slx(t, f, "--no-history", "-R", "https://e.org/r", "--memory-sync", "-y", "upgrade"); rv != 0 || !reflect.DeepEqual(f.calls, []string{"xbps-install --repository=https://e.org/r -M -y -u"}) {
+	if _, _, rv := slx(t, f, "--no-history", "-r", r, "-R", "https://e.org/r", "--memory-sync", "-y", "upgrade"); rv != 0 || !reflect.DeepEqual(f.calls, []string{"xbps-install -r " + r + " --repository=https://e.org/r -M -y -u"}) {
 		t.Errorf("upgrade: status %d, ran %q", rv, f.calls)
 	}
 	// A dry run with it does read what the repositories have now.

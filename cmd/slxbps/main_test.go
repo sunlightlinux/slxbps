@@ -99,13 +99,13 @@ func TestCommandsRun(t *testing.T) {
 		{"-n -R /r --ignore-conf-repos --memory-sync install foo", []string{"xbps-install --repository=/r -i -M -n -- foo"}},
 		{"--memory-sync search foo", []string{"xbps-query -M -Rs -- foo"}},
 		{"sr -i --ignore-conf-repos foo", []string{"xbps-query -i -s -- foo"}},
-		{"-n --ignore-conf-repos --memory-sync remove foo", []string{"xbps-remove -n -- foo"}},
+		{"-r ROOT -n --ignore-conf-repos --memory-sync remove foo", []string{"xbps-remove -r ROOT -n -- foo"}},
 		{"-n install -- -odd", []string{"xbps-install -n -- -odd"}},
-		{"-n remove foo", []string{"xbps-remove -n -- foo"}},
-		{"-n rm -f -F foo", []string{"xbps-remove -n -f -F -- foo"}},
-		{"-n autoremove foo", []string{"xbps-remove -n -R -- foo"}},
-		{"-n rmo", []string{"xbps-remove -n -o"}},
-		{"-n -R /repo remove foo", []string{"xbps-remove -n -- foo"}},
+		{"-r ROOT -n remove foo", []string{"xbps-remove -r ROOT -n -- foo"}},
+		{"-r ROOT -n rm -f -F foo", []string{"xbps-remove -r ROOT -n -f -F -- foo"}},
+		{"-r ROOT -n autoremove foo", []string{"xbps-remove -r ROOT -n -R -- foo"}},
+		{"-r ROOT -n rmo", []string{"xbps-remove -r ROOT -n -o"}},
+		{"-r ROOT -n -R /repo remove foo", []string{"xbps-remove -r ROOT -n -- foo"}},
 		{"-n -R /r up --no-sync foo", []string{"xbps-install --repository=/r -n -u -- foo"}},
 		{"--no-history hold foo bar", []string{"xbps-pkgdb -m hold -- foo bar"}},
 		{"--no-history unhold foo", []string{"xbps-pkgdb -m unhold -- foo"}},
@@ -221,7 +221,11 @@ func TestUpgradeUpdatesXbpsFirst(t *testing.T) {
 		out string
 		rv  int
 	}
-	probe := "xbps-install --repository=/r -y -u -n xbps"
+	// A root of its own: "/" of the machine that runs the tests may
+	// have the packages the system needs, which add a dry run first.
+	r := t.TempDir()
+	x := "xbps-install -r " + r + " --repository=/r"
+	probe := x + " -y -u -n xbps"
 	f := &fake{answers: map[string]answer{probe: {out: "xbps-0.60_1 update x86_64 /r 1 2\n"}}}
 	busy := true
 	run := func(tool string, args []string, out io.Writer) int {
@@ -234,15 +238,15 @@ func TestUpgradeUpdatesXbpsFirst(t *testing.T) {
 	}
 	var out, errb bytes.Buffer
 	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run}
-	if rv := dispatch(e, []string{"--no-history", "-R", "/r", "-y", "upgrade"}); rv != 0 {
+	if rv := dispatch(e, []string{"--no-history", "-r", r, "-R", "/r", "-y", "upgrade"}); rv != 0 {
 		t.Fatalf("status %d, stderr %q", rv, errb.String())
 	}
-	want := []string{"xbps-install --repository=/r -y -u -S", probe, "xbps-install --repository=/r -y -u xbps", "xbps-install --repository=/r -y -u -S"}
+	want := []string{x + " -y -u -S", probe, x + " -y -u xbps", x + " -y -u -S"}
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Fatalf("ran %q", f.calls)
 	}
 	// How the packages are installed holds for the xbps package too.
-	how := "xbps-install --repository=/r -y -u -I -U --staging --reproducible"
+	how := x + " -y -u -I -U --staging --reproducible"
 	f = &fake{answers: map[string]answer{how + " -n xbps": {out: "xbps-0.60_1 update x86_64 /r 1 2\n"}}}
 	busy = true
 	e = &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
@@ -253,27 +257,27 @@ func TestUpgradeUpdatesXbpsFirst(t *testing.T) {
 		}
 		return rv
 	}}
-	if rv := dispatch(e, []string{"--no-history", "-R", "/r", "-y", "upgrade", "--no-sync", "--ignore-file-conflicts", "--unpack-only", "--staging", "--reproducible"}); rv != 0 ||
+	if rv := dispatch(e, []string{"--no-history", "-r", r, "-R", "/r", "-y", "upgrade", "--no-sync", "--ignore-file-conflicts", "--unpack-only", "--staging", "--reproducible"}); rv != 0 ||
 		!reflect.DeepEqual(f.calls, []string{how, how + " -n xbps", how + " xbps", how}) {
 		t.Fatalf("status %d, ran %q", rv, f.calls)
 	}
 	// A run that only downloads installs nothing, the xbps package
 	// neither: that status is a download that failed.
-	f = &fake{answers: map[string]answer{"xbps-install --repository=/r -y -u -D": {rv: 16}, "xbps-install --repository=/r -y -u -n xbps": {out: "xbps-0.60_1 update x86_64 /r 1 2\n"}}}
-	if _, _, rv := slx(t, f, "--no-history", "-R", "/r", "-y", "upgrade", "--no-sync", "--download-only"); rv != 16 || len(f.calls) != 1 {
+	f = &fake{answers: map[string]answer{x + " -y -u -D": {rv: 16}, x + " -y -u -n xbps": {out: "xbps-0.60_1 update x86_64 /r 1 2\n"}}}
+	if _, _, rv := slx(t, f, "--no-history", "-r", r, "-R", "/r", "-y", "upgrade", "--no-sync", "--download-only"); rv != 16 || len(f.calls) != 1 {
 		t.Fatalf("download only: status %d, ran %q", rv, f.calls)
 	}
 	// What the question about the xbps package says is not shown,
 	// and something that is not an update of it is no update.
-	f = &fake{answers: map[string]answer{"xbps-install --repository=/r -y -u": {rv: 16}, "xbps-install --repository=/r -y -u -n xbps": {out: "Package 'xbps' is up to date.\nxbps-triggers-1_1 update noarch /r 1 2\n"}}}
-	if stdout, stderr, rv := slx(t, f, "--no-history", "-R", "/r", "-y", "upgrade", "--no-sync"); rv != 16 || len(f.calls) != 2 || strings.Contains(stdout+stderr, "up to date") {
+	f = &fake{answers: map[string]answer{x + " -y -u": {rv: 16}, x + " -y -u -n xbps": {out: "Package 'xbps' is up to date.\nxbps-triggers-1_1 update noarch /r 1 2\n"}}}
+	if stdout, stderr, rv := slx(t, f, "--no-history", "-r", r, "-R", "/r", "-y", "upgrade", "--no-sync"); rv != 16 || len(f.calls) != 2 || strings.Contains(stdout+stderr, "up to date") {
 		t.Fatalf("no update, said: status %d, ran %q, %q %q", rv, f.calls, stdout, stderr)
 	}
 	// That status with no update of the xbps package is another
 	// failure of the tool: it stands, and nothing more is run.
-	f = &fake{answers: map[string]answer{"xbps-install --repository=/r -y -u": {rv: 16}}}
+	f = &fake{answers: map[string]answer{x + " -y -u": {rv: 16}}}
 	out.Reset()
-	if _, _, rv := slx(t, f, "--no-history", "-R", "/r", "-y", "upgrade", "--no-sync"); rv != 16 || len(f.calls) != 2 {
+	if _, _, rv := slx(t, f, "--no-history", "-r", r, "-R", "/r", "-y", "upgrade", "--no-sync"); rv != 16 || len(f.calls) != 2 {
 		t.Fatalf("no update of xbps: status %d, ran %q", rv, f.calls)
 	}
 }
@@ -551,9 +555,13 @@ func TestDryRunSaysItFetchesNothing(t *testing.T) {
 		{"-n install foo", "xbps-install -n -- foo", false},
 		{"-R /r upgrade", "xbps-install --repository=/r -u -S", false},
 	} {
+		// A root of its own: "/" of the machine that runs the tests
+		// may have the packages the system needs, which add a dry run.
+		r := t.TempDir()
+		want := strings.Replace(c.want, "xbps-install ", "xbps-install -r "+r+" ", 1)
 		f := &fake{}
-		_, stderr, rv := slx(t, f, append([]string{"--no-history"}, strings.Fields(c.line)...)...)
-		if rv != 0 || len(f.calls) != 1 || f.calls[0] != c.want || strings.Contains(stderr, "a dry run fetches nothing") != c.note {
+		_, stderr, rv := slx(t, f, append([]string{"--no-history", "-r", r}, strings.Fields(c.line)...)...)
+		if rv != 0 || len(f.calls) != 1 || f.calls[0] != want || strings.Contains(stderr, "a dry run fetches nothing") != c.note {
 			t.Errorf("slxbps %s: status %d, ran %q, stderr %q", c.line, rv, f.calls, stderr)
 		}
 	}

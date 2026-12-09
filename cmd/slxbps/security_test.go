@@ -188,7 +188,12 @@ func TestToolsForRoot(t *testing.T) {
 	if p, err := toolPath("env"); err != nil || p != "/usr/bin/env" {
 		t.Errorf("/usr/bin: %q, %v", p, err)
 	}
+	// Its mode set, not left to the umask: under 002 (a CI agent's) it
+	// would be writable by the group, and refused for that.
 	mine := t.TempDir()
+	if err := os.Chmod(mine, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	os.WriteFile(filepath.Join(mine, "xbps-query"), []byte("#!/bin/sh\n"), 0o755)
 	t.Setenv("SLXBPS_TOOLS", mine)
 	if os.Geteuid() != 0 {
