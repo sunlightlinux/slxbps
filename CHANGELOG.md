@@ -60,7 +60,8 @@ All notable changes to slxbps are documented here. Format follows
   then twice as long each time, at most a minute. XBPS downloads and
   checks every package before it unpacks one, so such a run changed
   nothing; what came whole stays in the cache. Any other failure is
-  not tried again, and the question, answered once, is not asked again. eopkg's `--retry-attempts`. `status` shows the
+  not tried again, and the question, answered once, is not asked again.
+  Given to a command that downloads no package, `--retry` is an error. eopkg's `--retry-attempts`. `status` shows the
   setting.
 - eopkg's `--repo`, `--output-dir` and `--explicit` are answered with
   the names they have here (`--from`, `--output`, `--manual`) where the

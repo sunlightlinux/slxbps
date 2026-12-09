@@ -133,8 +133,9 @@ func init() {
 		json: true,
 		run:  runVersions,
 	}, &command{
-		dry:  true,
-		name: "downgrade", group: "Packages", operand: "PACKAGE [VERSION]",
+		dry:       true,
+		downloads: true,
+		name:      "downgrade", group: "Packages", operand: "PACKAGE [VERSION]",
 		summary: "Install an older version of a package",
 		long: "Installs the version given (\"1.2_1\", or the whole \"name-1.2_1\"), or else\n" +
 			"the newest one older than the one installed, from the repositories,\n" +

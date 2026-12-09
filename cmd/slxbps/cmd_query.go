@@ -570,9 +570,10 @@ func init() {
 	})
 
 	register(&command{
-		reads: true,
-		dry:   true,
-		name:  "check", group: "Maintenance", operand: "[PACKAGE...]",
+		reads:     true,
+		dry:       true,
+		downloads: true,
+		name:      "check", group: "Maintenance", operand: "[PACKAGE...]",
 		summary: "Verify the files of installed packages",
 		long: "Checks the packages named, or all of them: that their files are there\n" +
 			"with the contents the package had, that their dependencies are installed,\n" +

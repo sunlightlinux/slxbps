@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,7 +107,10 @@ type command struct {
 	// --dry-run is refused: the tools behind most such commands have
 	// no dry run and would make the change.
 	dry, reads bool
-	run        func(e *env, args []string) int
+	// downloads says the command may download packages, with
+	// xbps-install: --retry is for it.
+	downloads bool
+	run       func(e *env, args []string) int
 }
 
 var groups = []string{"Packages", "Queries", "Repositories", "History", "Maintenance"}
@@ -283,6 +287,18 @@ func dispatch(e *env, args []string) int {
 		n, err := strconv.Atoi(e.opts.last("retry", ""))
 		if err != nil || n < 0 || n > settings.MaxDownloadRetries || strings.Trim(e.opts.last("retry", ""), "0123456789") != "" {
 			e.errorf("--retry is a number from 0 to %d, not %q", settings.MaxDownloadRetries, e.opts.last("retry", ""))
+			return exitUsage
+		}
+		// An option that would be ignored is a mistake to be told of.
+		if !c.downloads {
+			var those []string
+			for _, d := range commands {
+				if d.downloads {
+					those = append(those, d.name)
+				}
+			}
+			slices.Sort(those)
+			e.errorf("%s downloads no package: --retry is for %s", c.name, strings.Join(those, ", "))
 			return exitUsage
 		}
 	}

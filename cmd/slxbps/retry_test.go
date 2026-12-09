@@ -94,6 +94,20 @@ func TestRetryDownload(t *testing.T) {
 			}
 		}
 	}
+	// A command that downloads nothing: told, not ignored.
+	for _, args := range [][]string{{"--retry", "2", "update-repo"}, {"search", "--retry=1", "vim"}} {
+		calls, _, stderr, rv := retryRun(t, root(t), nil, args...)
+		if rv != exitUsage || len(calls) != 0 || !strings.Contains(stderr, "downloads no package: --retry is for check, downgrade, fetch, history, import, install, upgrade") {
+			t.Errorf("%q: status %d, %q", args, rv, stderr)
+		}
+	}
+	// The setting is for what downloads, and nothing else minds it.
+	r := root(t)
+	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
+	os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte("download-retries=3\n"), 0o644)
+	if _, _, stderr, rv := retryRun(t, r, nil, "list-installed"); rv != 0 {
+		t.Errorf("setting: status %d, %q", rv, stderr)
+	}
 	for _, bad := range []string{"-1", "11", "x", "+1", ""} {
 		if _, _, stderr, rv := retryRun(t, root(t), nil, "--retry", bad, "install", "a"); rv != exitUsage || !strings.Contains(stderr, "--retry is a number from 0 to 10") {
 			t.Errorf("--retry %q: status %d, %q", bad, rv, stderr)

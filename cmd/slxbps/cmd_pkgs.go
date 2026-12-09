@@ -324,8 +324,9 @@ func selfUpdateArgs(e *env, args []string) []string {
 
 func init() {
 	register(&command{
-		dry:  true,
-		name: "install", alias: "it", group: "Packages", operand: "PACKAGE...",
+		dry:       true,
+		downloads: true,
+		name:      "install", alias: "it", group: "Packages", operand: "PACKAGE...",
 		summary: "Install packages, with what they depend on",
 		long: "Installs the packages named and their dependencies. A package may be a\n" +
 			"name, a name with a version (foo-1.0_1) or a pattern (\"foo>=1.0\").\n" +
@@ -573,8 +574,9 @@ func init() {
 	})
 
 	register(&command{
-		dry:  true,
-		name: "upgrade", alias: "up", group: "Packages", operand: "[PACKAGE...]",
+		dry:       true,
+		downloads: true,
+		name:      "upgrade", alias: "up", group: "Packages", operand: "[PACKAGE...]",
 		summary: "Update every package, or the ones named",
 		long: "Fetches the repository indexes and updates every installed package that\n" +
 			"has a newer version, or only the packages named. Packages on hold stay.\n" +
@@ -701,8 +703,9 @@ func init() {
 	})
 
 	register(&command{
-		dry:  true,
-		name: "fetch", alias: "fc", group: "Packages", operand: "PACKAGE...",
+		dry:       true,
+		downloads: true,
+		name:      "fetch", alias: "fc", group: "Packages", operand: "PACKAGE...",
 		summary: "Download packages without installing them",
 		long: "Downloads the packages named, and what they depend on that is not\n" +
 			"installed, into a directory: the current one, or the one given. Their\n" +

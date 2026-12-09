@@ -18,8 +18,9 @@ import (
 
 func init() {
 	register(&command{
-		dry:  true,
-		name: "history", alias: "hs", group: "History", operand: "[OPERATION]",
+		dry:       true,
+		downloads: true,
+		name:      "history", alias: "hs", group: "History", operand: "[OPERATION]",
 		summary: "Show the operations done, or go back to the state after one",
 		long: "Without arguments, lists the operations recorded for this system, the\n" +
 			"newest last: its number, when, what, and how many packages it installed\n" +

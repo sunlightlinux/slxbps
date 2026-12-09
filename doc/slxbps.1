@@ -135,6 +135,16 @@ XBPS downloads and checks every package of a transaction before it
 unpacks one, so a run a download stopped changed nothing; what it
 downloaded whole stays in the cache.
 Any other failure is not tried again.
+It is for the commands that may download packages:
+.Cm install ,
+.Cm upgrade ,
+.Cm fetch ,
+.Cm import ,
+.Cm downgrade ,
+.Cm check
+and
+.Cm history ;
+with another it is an error.
 The question, answered once, is not asked again: a run tried again has
 .Fl y .
 Without it, the setting

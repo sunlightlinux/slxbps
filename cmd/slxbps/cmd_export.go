@@ -358,8 +358,9 @@ func init() {
 		json: true,
 		run:  runExport,
 	}, &command{
-		dry:  true,
-		name: "import", group: "Packages", operand: "FILE",
+		dry:       true,
+		downloads: true,
+		name:      "import", group: "Packages", operand: "FILE",
 		summary: "Install the packages of a file \"export\" wrote, with their marks",
 		long: "Brings this system to the packages of FILE (\"-\" for the standard input),\n" +
 			"as \"export\" wrote it: installs those that are missing, with their\n" +
