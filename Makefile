@@ -73,6 +73,8 @@ install: all
 	install -m 644 completions/slxbps.zsh $(DESTDIR)$(SHAREDIR)/zsh/site-functions/_slxbps
 	install -m 644 completions/slxbps.bash $(DESTDIR)$(SHAREDIR)/bash-completion/completions/slxbps
 	for f in $(BASH_NAMES); do ln -sf xbps $(DESTDIR)$(SHAREDIR)/bash-completion/completions/$$f || exit 1; done
+	install -d $(DESTDIR)$(SHAREDIR)/slxbps
+	install -m 644 shell/command-not-found.sh $(DESTDIR)$(SHAREDIR)/slxbps/command-not-found.sh
 
 .PHONY: clean
 clean:

@@ -2036,6 +2036,26 @@ PACKAGE          PROVIDES
 [*] myawk-1.0_1  virtual awk
 X
 
+# The hook of a shell for a command it does not find: what has it, as
+# the indexes say; the shell's own message when nothing does, or the
+# name is a path. The status is 127 either way.
+cat >hook.sh <<EOF
+slxbps() { command slxbps -r $d/root --ignore-conf-repos -R $d/p1 -R $d/p2 "\$@"; }
+. /shell/command-not-found.sh
+EOF
+t 127 "bash -c '. ./hook.sh; tool'"
+is <<'X'
+tool: command not found; "slxbps install tool" installs it
+X
+t 127 "bash -c '. ./hook.sh; nosuchcmd'"
+is <<'X'
+nosuchcmd: command not found
+X
+t 127 "bash -c '. ./hook.sh; ./tool'"
+is <<'X'
+bash: line 1: ./tool: No such file or directory
+X
+
 # list-upgrades --long: what the index says of each version that comes.
 d=$(mktemp -d); cd "$d"; mkdir -p o n empty
 (cd o && /ref/xbps-create -q -A noarch -n lng-1.0_1 -s "long one" ../empty)

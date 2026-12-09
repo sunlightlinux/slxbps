@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"strings"
@@ -22,10 +23,18 @@ func init() {
 			"\n" +
 			"The name is matched whole: \"vi\" is not \"vim\". A name nothing provides\n" +
 			"is said, and the status is then 2. A package that several repositories\n" +
-			"have is listed from the first, which XBPS installs it from.",
+			"have is listed from the first, which XBPS installs it from.\n" +
+			"\n" +
+			"--hint is for a shell that did not find a command. It prints one line,\n" +
+			"as: htop: command not found; \"slxbps install htop\" installs it. When no\n" +
+			"package has the command, or the indexes cannot be read, it prints\n" +
+			"nothing, and its status is not 0.\n" +
+			"/usr/share/slxbps/command-not-found.sh, sourced in ~/.bashrc or\n" +
+			"~/.zshrc, runs it.",
 		runs: "xbps-query -Rs --regex --property=provides '^(cmd:)?NAME-[^-]+$'; for a library, --property=shlib-provides '^NAME$'",
 		flags: []flag{
 			{"installed", 'i', "", "Ask the installed packages, not the repositories"},
+			{"hint", 0, "", "For a command a shell did not find: one line, or nothing"},
 		},
 		json: true,
 		min:  1, max: -1,
@@ -51,6 +60,13 @@ type provider struct {
 }
 
 func runProvides(e *env, names []string) int {
+	if e.opts.has("hint") {
+		if len(names) != 1 || e.opts.has("installed") || e.opts.has("json") {
+			e.errorf("provides: --hint takes one command, and not --installed or --json")
+			return exitUsage
+		}
+		return commandHint(e, names[0])
+	}
 	// Every name is checked before anything is asked.
 	for i, n := range names {
 		if !strings.Contains(n, "/") {
@@ -175,4 +191,55 @@ func parseProviders(out string) []provider {
 		list = append(list, p)
 	}
 	return list
+}
+
+// hintMost is how many packages a hint names; more are counted.
+const hintMost = 4
+
+// commandHint is provides --hint: the line a shell prints for a
+// command it did not find, from the commands the repository indexes
+// list. It says nothing when it has nothing to say, an error
+// included: the shell then says "command not found" alone, as it
+// would without it.
+func commandHint(e *env, name string) int {
+	if strings.Contains(name, "/") || name == "" {
+		return int(syscall.ENOENT)
+	}
+	h, err := e.handle()
+	if err != nil {
+		return exitFailure
+	}
+	out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", "--regex", "--property=provides", "--", "^cmd:"+regexp.QuoteMeta(name)+"-[^-]+$"))
+	if rv != 0 {
+		return rv
+	}
+	var pkgs []string
+	seen := map[string]bool{}
+	for _, p := range parseProviders(out) {
+		n, ok := xbps.PkgName(p.Pkgver)
+		if !ok || seen[n] {
+			continue
+		}
+		seen[n] = true
+		// Installed, it has the command and the shell did not find
+		// it: that is what to say, and not to install it.
+		if h.PkgdbGetPkg(n) != nil {
+			e.printf("%s: command not found; the installed package %s has it: its directory may not be in PATH, or \"slxbps alternatives\" chose another\n", name, n)
+			return exitOK
+		}
+		pkgs = append(pkgs, n)
+	}
+	switch {
+	case len(pkgs) == 0:
+		return int(syscall.ENOENT)
+	case len(pkgs) == 1:
+		e.printf("%s: command not found; \"slxbps install %s\" installs it\n", name, pkgs[0])
+	default:
+		list := strings.Join(pkgs[:len(pkgs)-1], ", ") + " and " + pkgs[len(pkgs)-1]
+		if len(pkgs) > hintMost {
+			list = strings.Join(pkgs[:hintMost], ", ") + fmt.Sprintf(" and %d more", len(pkgs)-hintMost)
+		}
+		e.printf("%s: command not found; it is in %s: \"slxbps install PACKAGE\" installs one\n", name, list)
+	}
+	return exitOK
 }

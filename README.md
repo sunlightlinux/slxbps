@@ -200,6 +200,7 @@ internal/         what the tools share and libxbps does not have: getopt_long,
                   (repoconf) and its settings file (settings)
 completions/      bash and zsh completions (upstream's)
 data/             xbps.conf, repository configuration and key (upstream's)
+shell/            for slxbps: the command-not-found hook of bash and zsh
 doc/man/          18 man pages (upstream's)
 demo/             the Go tools in a Void container, interactively
 Makefile          build, check, and upstream's install layout
@@ -225,7 +226,7 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 256 test functions, upstream's ATF cases among them
+go test ./...                             # 257 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 1560 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools

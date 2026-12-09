@@ -32,6 +32,7 @@ for tools in /slx /ref; do
     "$RUNTIME" run --rm -e VERBOSE="${VERBOSE:-}" -e SLXBPS_TOOLS=$tools \
         -v "$BUILD/bin:/slx:ro,z" -v "$BUILD/aux:/aux:ro,z" \
         -v "$CT_DIR:/ct:ro,z" -v "$FE_DIR:/fe:ro,z" \
+        -v "$FE_DIR/../../shell:/shell:ro,z" \
         "$IMAGE" sh /fe/inside.sh || status=1
 done
 exit $status

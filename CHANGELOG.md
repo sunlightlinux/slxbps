@@ -17,6 +17,12 @@ All notable changes to slxbps are documented here. Format follows
   and `[*]` marks the installed ones; `--installed` asks the package
   database, `--json` gives `{name, kind, pkgver, installed,
   repository}`. A name nothing provides is said, with status 2.
+- A command-not-found hook for bash and zsh,
+  `/usr/share/slxbps/command-not-found.sh`: sourced in `~/.bashrc` or
+  `~/.zshrc`, it says which package has a command that was not found
+  (`"slxbps install htop" installs it`), or that the installed package
+  that has it is out of `PATH`. It runs `provides --hint`, which prints
+  that one line or nothing.
 - `list-newest --since DATE`, as eopkg's: what was noticed from that
   day on (`2026-12-01`, or `2026-12-01 18:00`, local time), in place of
   the last N times of `--last`.

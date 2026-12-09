@@ -849,6 +849,16 @@ XBPS installs it from.
 .Bl -tag -width Ds
 .It Fl i , Fl -installed
 Ask the installed packages, not the repositories.
+.It Fl -hint
+For a command a shell did not find: one line, as
+.Dl htop: command not found; \(dqslxbps install htop\(dq installs it
+or, when an installed package has it, that its directory may not be in
+.Ev PATH .
+When no package has the command, or the indexes cannot be read, nothing is
+printed and the status is not 0.
+.Pa /usr/share/slxbps/command-not-found.sh
+runs it; see
+.Sx FILES .
 .El
 .Pp
 Runs
@@ -1456,6 +1466,16 @@ set to
 .El
 .Sh FILES
 .Bl -tag -width Ds
+.It Pa /usr/share/slxbps/command-not-found.sh
+For bash and zsh: when a command is not found, says which package has it,
+with
+.Cm provides Fl -hint ,
+from the repository indexes as they were last fetched.
+To use it, add to
+.Pa ~/.bashrc
+or
+.Pa ~/.zshrc :
+.Dl . /usr/share/slxbps/command-not-found.sh
 .It Pa /etc/xbps.d
 Configuration directory, where repositories are written; see
 .Xr xbps.d 5 .

@@ -258,6 +258,7 @@ _slxbps() {
 		provides|pv)
 			_arguments $global \
 				'(-i --installed)'{-i,--installed}'[ask the installed packages]' \
+				'--hint[one line for a command the shell did not find]' \
 				'*:command, library or virtual package:' ;;
 		search-file|sf)
 			_arguments $global \

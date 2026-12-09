@@ -61,3 +61,53 @@ func TestProvides(t *testing.T) {
 		t.Errorf("failing: status %d\n%s", rv, stderr)
 	}
 }
+
+// provides --hint: the line a shell prints for a command it did not
+// find, or nothing.
+func TestProvidesHint(t *testing.T) {
+	r := root(t, "nvi-1.81_1")
+	q := func(re string) string {
+		return "xbps-query -r " + r + " -Rs --regex --property=provides -- " + re
+	}
+	cases := []struct {
+		name, out string
+		rv        int
+		want      string
+	}{
+		{"htop", "htop-3.5.3_1: cmd:htop-3.5.3_1 (https://r)\nhtop-3.5.2_1: cmd:htop-3.5.2_1 (https://v)\n", 0,
+			"htop: command not found; \"slxbps install htop\" installs it\n"},
+		{"ed", "ed-1_1: cmd:ed-1_1 (https://r)\nbusybox-1_1: cmd:ed-0_1 (https://r)\n", 0,
+			"ed: command not found; it is in ed and busybox: \"slxbps install PACKAGE\" installs one\n"},
+		{"many", "a-1_1: cmd:many-1_1 (r)\nb-1_1: cmd:many-1_1 (r)\nc-1_1: cmd:many-1_1 (r)\nd-1_1: cmd:many-1_1 (r)\ne-1_1: cmd:many-1_1 (r)\nf-1_1: cmd:many-1_1 (r)\n", 0,
+			"many: command not found; it is in a, b, c, d and 2 more: \"slxbps install PACKAGE\" installs one\n"},
+		// Installed, of another version: not to be installed again.
+		{"vi", "busybox-1_1: cmd:vi-0_1 (r)\nnvi-1.82_1: cmd:vi-1.82_1 (r)\n", 0,
+			"vi: command not found; the installed package nvi has it: its directory may not be in PATH, or \"slxbps alternatives\" chose another\n"},
+		{"nothing", "", 2, ""},
+	}
+	for _, c := range cases {
+		f := &fake{answers: answers{q("^cmd:" + c.name + "-[^-]+$"): {out: c.out}}}
+		out, stderr, rv := slx(t, f, "-r", r, "provides", "--hint", "--", c.name)
+		if rv != c.rv || out != c.want || stderr != "" {
+			t.Errorf("%s: status %d, %q, %q", c.name, rv, out, stderr)
+		}
+	}
+	// A tool that fails, or a path: nothing at all, and not 0.
+	f := &fake{answers: answers{q("^cmd:x-[^-]+$"): {out: "ERROR: no index\n", rv: 5}}}
+	if out, stderr, rv := slx(t, f, "-r", r, "provides", "--hint", "x"); rv != 5 || out != "" || stderr != "" {
+		t.Errorf("failing: status %d, %q, %q", rv, out, stderr)
+	}
+	f = &fake{}
+	if out, stderr, rv := slx(t, f, "-r", r, "provides", "--hint", "./x"); rv != 2 || out != "" || stderr != "" || len(f.calls) != 0 {
+		t.Errorf("a path: status %d, %q, %q", rv, out, stderr)
+	}
+	for _, bad := range [][]string{{"--hint", "a", "b"}, {"--hint", "-i", "a"}, {"--json", "provides", "--hint", "a"}} {
+		args := append([]string{"-r", r}, bad...)
+		if bad[0] != "--json" {
+			args = append([]string{"-r", r, "provides"}, bad...)
+		}
+		if _, _, rv := slx(t, &fake{}, args...); rv != exitUsage {
+			t.Errorf("%q: status %d", bad, rv)
+		}
+	}
+}
