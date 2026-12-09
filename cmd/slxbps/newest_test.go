@@ -53,6 +53,9 @@ var fixtureStage []string
 // fixtureSums are the filename-sha256 writeRepoSums gives packages.
 var fixtureSums map[string]string
 
+// fixtureProvides are the virtual packages writeRepo gives packages.
+var fixtureProvides map[string][]string
+
 // writeRepoSums is writeRepo of these packages, pkgver to the SHA-256
 // the index has for their file.
 func writeRepoSums(t *testing.T, dir string, sums map[string]string) {
@@ -89,6 +92,13 @@ func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
 		d.SetString("short_desc", "a package")
 		if sum := fixtureSums[p]; sum != "" {
 			d.SetString("filename-sha256", sum)
+		}
+		if pv := fixtureProvides[p]; pv != nil {
+			a := plist.NewArray()
+			for _, v := range pv {
+				a.AddString(v)
+			}
+			d.Set("provides", a)
 		}
 		index.Set(p[:strings.LastIndexByte(p, '-')], d)
 	}

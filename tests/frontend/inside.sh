@@ -2132,6 +2132,15 @@ a=9
 cf.conf
 cf.conf.old
 X
+# A name mistyped: what it is close to, after the tool's error.
+t 2 "$M -R $d/r2 -n install cff 2>&1; $M -n remove fc 2>&1; $M -R $d/r2 info cff-x 2>&1"
+is <<'X'
+ERROR: Package 'cff' not found in repository pool.
+slxbps: cff: did you mean cf?
+Package `fc' is not currently installed.
+slxbps: fc: did you mean cf?
+slxbps: no package cff-x, installed or in the repositories
+X
 
 # list-upgrades --long: what the index says of each version that comes.
 d=$(mktemp -d); cd "$d"; mkdir -p o n empty

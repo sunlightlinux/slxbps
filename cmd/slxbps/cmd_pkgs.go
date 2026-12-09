@@ -412,6 +412,9 @@ func init() {
 			// Also when it failed: a package whose script failed is
 			// in the database and in the record all the same.
 			settleKept(e, kept)
+			if rv == int(syscall.ENOENT) {
+				e.didYouMean(pkgs, false)
+			}
 			return rv
 		},
 	})
@@ -445,7 +448,7 @@ func init() {
 				return args
 			}
 			args := toolArgs(more...)
-			return e.recorded(kind, func() int {
+			rv = e.recorded(kind, func() int {
 				var said []string
 				var leftover map[string][]string
 				// What goes is what a dry run of the same says, asked
@@ -507,6 +510,10 @@ func init() {
 				}
 				return rv
 			})
+			if rv == int(syscall.ENOENT) {
+				e.didYouMean(pkgs, true)
+			}
+			return rv
 		}
 	}
 	register(&command{

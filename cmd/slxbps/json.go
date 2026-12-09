@@ -243,6 +243,7 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 		}
 		if d == nil {
 			e.errorf("no package %s, installed or in the repositories", pkg)
+			e.didYouMean([]string{pkg}, false)
 			status = int(syscall.ENOENT)
 			continue
 		}

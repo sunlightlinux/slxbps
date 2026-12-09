@@ -35,6 +35,7 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 	}
 	if rv == int(syscall.ENOENT) {
 		e.errorf("no package %s, installed or in the repositories", pkg)
+		e.didYouMean([]string{pkg}, false)
 	}
 	if out == nil || rv != 0 {
 		return rv
@@ -252,6 +253,7 @@ func init() {
 					pkg := e.opts.last("package", "")
 					if !e.installed(pkg) {
 						e.errorf("%s is not installed", pkg)
+						e.didYouMean([]string{pkg}, true)
 						return int(syscall.ENOENT)
 					}
 					args = append(args, "--", pkg)

@@ -74,6 +74,7 @@ func checkConfFiles(e *env, names []string) int {
 		for _, n := range names {
 			if _, ok := cur[n]; !ok {
 				e.errorf("check: %s is not installed", n)
+				e.didYouMean([]string{n}, true)
 				return int(syscall.ENOENT)
 			}
 		}

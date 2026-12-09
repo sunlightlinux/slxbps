@@ -47,6 +47,13 @@ All notable changes to slxbps are documented here. Format follows
   that has it is out of `PATH`, or that an upgrade of an installed one
   brings it. It runs `provides --hint`, which prints that one line or
   nothing.
+- A package name not found gets the names it is close to, after the
+  error: "slxbps: pyhton3: did you mean python3, python or python2?".
+  For `install`, `remove`, `info`, `depends`, `why`, `check` and the
+  others that take a package; installed names for what must be
+  installed, those of the repositories too otherwise. One or two
+  letters off, or two swapped (Damerau-Levenshtein), the reach
+  growing with the name; read only after a failure.
 - `merge-conf` (`mc`): the configuration files that an update left a
   `FILE.new-VERSION` beside, because they were changed here: `diff -u`
   of each, then keep yours, use the new one (yours kept as

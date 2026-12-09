@@ -279,6 +279,7 @@ func init() {
 				}
 				if rv == int(syscall.ENOENT) {
 					e.errorf("no package %s, installed or in the repositories", pkg)
+					e.didYouMean([]string{pkg}, false)
 				}
 				if rv != 0 {
 					status = rv
@@ -321,6 +322,7 @@ func init() {
 				}
 				if _, rv := query(repo, "pkgver"); rv != 0 {
 					e.errorf("no package %s, installed or in the repositories", pkg)
+					e.didYouMean([]string{pkg}, false)
 					status = int(syscall.ENOENT)
 					continue
 				}

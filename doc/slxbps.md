@@ -329,6 +329,18 @@ tool fails, its status is passed on unchanged: an `errno` value, as
 XBPS returns (`2` no such package, `19` unresolved dependencies, `16`
 the `xbps` package must be updated first, and so on).
 
+A package name that is not found, by `install`, `remove`, `info`,
+`depends`, `why`, `check` and the others that take one, gets after
+the error the names it is close to: one or two letters off, or two
+swapped, more for a longer name; the installed ones for what must be
+installed, those of the repositories too otherwise.
+
+```
+$ slxbps install pyhton3
+ERROR: Package 'pyhton3' not found in repository pool.
+slxbps: pyhton3: did you mean python3, python or python2?
+```
+
 ## JSON
 
 What slxbps prints for people, tables and sentences, is not meant to

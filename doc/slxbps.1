@@ -1639,6 +1639,12 @@ When a tool fails, its status is passed on unchanged, an
 .Xr errno 3
 value as XBPS returns it, for example 2 for no such package and 19 for
 unresolved dependencies.
+.Pp
+When a package named is not found, installed or in the repositories,
+the names it is close to are given after the error, one or two letters
+off or two swapped:
+.Dl slxbps: pyhton3: did you mean python3, python or python2?
+The status stays that of the failure.
 .Sh EXAMPLES
 Remove mpv and the dependencies nothing else needs:
 .Dl $ slxbps autoremove mpv

@@ -128,6 +128,7 @@ func dependencyTree(e *env, pkg string) int {
 	t := depTree(pkg, lookup)
 	if t.Missing {
 		e.errorf("no package %s, installed or in the repositories", pkg)
+		e.didYouMean([]string{pkg}, false)
 		return int(syscall.ENOENT)
 	}
 	e.printf("%s\n", strings.Join(renderTree(t), "\n"))
