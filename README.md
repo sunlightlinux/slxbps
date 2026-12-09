@@ -11,8 +11,8 @@ files on disk.
 
 | Project | Details |
 |---|---|
-| **Latest release** | v1.49.0 (2026-12-08), the first: all 16 tools — [CHANGELOG.md](CHANGELOG.md) |
-| **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, real packages of Void install, update and remove to the same root with both, and `xbps-src` builds the same packages with them, on the host and inside the masterdir — see [doc/roadmap.md](doc/roadmap.md). Since the release: the `slxbps` front end ([doc/slxbps.md](doc/slxbps.md)) |
+| **Latest release** | v1.51.0 (2026-12-09); the first, v1.49.0 (2026-12-08), has all 16 tools, and v1.50.0 the `slxbps` front end — [CHANGELOG.md](CHANGELOG.md) |
+| **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, real packages of Void install, update and remove to the same root with both, and `xbps-src` builds the same packages with them, on the host and inside the masterdir — see [doc/roadmap.md](doc/roadmap.md). Since v1.50.0: the `slxbps` front end ([doc/slxbps.md](doc/slxbps.md)) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
 | **License** | [Apache 2.0](LICENSE); a Go port of XBPS (BSD-2-Clause), whose notices are kept in [NOTICE](NOTICE) and [LICENSE.xbps](LICENSE.xbps) |
@@ -57,7 +57,7 @@ CGO_ENABLED=0 go build -trimpath -o . ./cmd/...   # static binaries, into the re
 
 `go build ./...` on its own only compiles: given several packages, Go
 discards the binaries. The tools keep upstream's names, so installing
-them over a C xbps replaces those commands; while the port is partial,
+them over a C xbps replaces those commands; while they are new,
 keep them in a directory of their own and put it first in `PATH` when
 wanted.
 
