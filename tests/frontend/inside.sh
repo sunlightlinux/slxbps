@@ -243,6 +243,36 @@ has "Q is in no recorded operation"
 t 0 $S --no-history -y install C
 t 0 $S history -l 1
 has "autoremove"
+# The packages asked for, onto an empty root: the same packages, the
+# same reasons, in one recorded operation; a second import has nothing
+# to do.
+t 0 "$S export >$d/sel.txt && grep -v '^#' $d/sel.txt"
+is <<'X'
+repository DIR/repo2
+repository DIR/repo
+package C
+package E
+X
+I="slxbps -r $d/root3 -R $d/repo2 -R $d/repo"
+t 0 $I -n import $d/sel.txt
+has "  install:  C E"
+t 0 $I -y import $d/sel.txt
+t 0 "$I list-installed -i | awk '{print \$1, \$3}'"
+is <<'X'
+PACKAGE REASON
+A auto
+B auto
+C manual
+E manual
+X
+t 0 $I history -l 1
+has "import"
+t 0 $I -y import $d/sel.txt
+is <<'X'
+Every package of DIR/sel.txt is here, with its marks.
+X
+t 1 "printf 'package C\npackage C;id\n' | $I -y import -"
+has "standard input:2: \"C;id\" is not a package name"
 
 # ---------------------------------------------------------------- going back
 # To the state after the first install: A and B at 1.0 again, B asked

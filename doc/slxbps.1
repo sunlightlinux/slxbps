@@ -230,6 +230,60 @@ Directory for the packages (default: the current one).
 .Pp
 Runs
 .Ql xbps-install -D -y -c DIR PACKAGE... .
+.It Cm export
+Write to the standard output what
+.Cm import
+needs to bring another system to the same packages: the
+repositories, the packages asked for (not those that came as
+dependencies), their marks (hold, repolock), the dependencies on hold
+or locked, and for each alternatives group with more than one package
+the current one.
+A password in a repository URL is written as
+.Ql *** .
+Versions are not written: the other system installs what its
+repositories have.
+One directive a line:
+.Ql repository URL ,
+.Ql package NAME Op hold Op repolock Op automatic ,
+.Ql alternative GROUP PACKAGE ;
+.Ql #
+begins a comment.
+With
+.Fl -json ,
+.Ql {repositories, packages: [{name, hold, repolock, automatic}], alternatives: [{group, package}]} .
+.It Cm import Ar FILE
+Bring this system to the packages of
+.Ar FILE
+.Po Ql -
+for the standard input
+.Pc ,
+as
+.Cm export
+wrote it: install those that are missing, with their dependencies, in
+one transaction; mark as asked for those here as dependencies; hold
+and lock those that are so in
+.Ar FILE ;
+choose the alternatives.
+Nothing else is added or removed.
+A repository of
+.Ar FILE
+that is not configured here is said, and not added: adding one means
+trusting its key, which is for
+.Cm add-repo
+to ask.
+.Ar FILE
+must be a regular file of at most 1 MiB; a line that is not
+understood stops the import before anything is done, with its number.
+It is one operation of the history.
+.Bl -tag -width Ds
+.It Fl S , Fl -sync
+Fetch the repository indexes first.
+.El
+.Pp
+Runs
+.Ql xbps-install PACKAGE... ,
+.Ql xbps-pkgdb -m manual|auto|hold|repolock PACKAGE... ,
+.Ql xbps-alternatives -s PACKAGE -g GROUP .
 .It Cm hold Ar PACKAGE...
 Put the packages on hold:
 .Cm upgrade
@@ -1882,6 +1936,12 @@ Show how going back to after operation 12 would be done:
 .Pp
 When firefox came, each version it went to, and its marks:
 .Dl $ slxbps history --package firefox
+.Pp
+The packages asked for, with their marks, as import reads them:
+.Dl $ slxbps export
+.Pp
+What importing that file on another system would do:
+.Dl $ slxbps -n import packages.txt
 .Pp
 The groups, with their packages and the current one:
 .Dl $ slxbps alternatives

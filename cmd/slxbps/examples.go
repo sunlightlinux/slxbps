@@ -144,6 +144,12 @@ var examples = map[string][]example{
 	"remove-key": {
 		{"slxbps remove-key 60:ae:0c:d6:f0:95:17:80:bc:93:46:7a:89:af:a3:2d", "stop trusting a key, by its fingerprint"},
 	},
+	"export": {
+		{"slxbps export", "the packages asked for, with their marks, as import reads them"},
+	},
+	"import": {
+		{"slxbps -n import packages.txt", "what importing that file on another system would do"},
+	},
 	"history": {
 		{"slxbps history", "the operations done"},
 		{"slxbps history 12", "what operation 12 changed"},

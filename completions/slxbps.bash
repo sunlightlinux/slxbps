@@ -48,7 +48,7 @@ _slxbps() {
 		repo-priority rp update-repo ur history hs check
 		configure-pending cp merge-conf mc delete-cache dc depends deps rdepends rdeps
 		files fl show-file cat mark repolock repounlock alternatives alt
-		status st config cfg repack help ?'
+		status st config cfg repack export import help ?'
 
 	# The command is the first word that is not an option or the
 	# argument of one.
@@ -117,6 +117,7 @@ _slxbps() {
 		autoremove|rmf|remove|rm) opts='-f --force -F --force-revdeps --purge --ignore-safety --repack --no-repack' ;;
 		remove-orphans|rmo) opts='--purge --ignore-safety --repack --no-repack' ;;
 		fetch|fc) opts='-o --output' ;;
+		import) opts='-S --sync' ;;
 		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack --ignore-safety' ;;
 		upgrade|up) opts='--no-sync -x --exclude --exclude-from --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack --ignore-safety' ;;
 		list-available|la) opts='-U --uninstalled' ;;
@@ -178,6 +179,8 @@ _slxbps() {
 		else
 			_filedir -d
 		fi ;;
+	import)
+		[[ $cur == -* ]] || _filedir ;;
 	merge-conf|mc)
 		COMPREPLY=($(compgen -W '$(_slxbps_pending_conf)' -- "$cur")) ;;
 	remove-key|rk)

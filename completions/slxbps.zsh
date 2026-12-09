@@ -68,6 +68,8 @@ _slxbps() {
 		'autoremove:remove packages and the dependencies only they needed'
 		'rmf:remove packages and the dependencies only they needed'
 		'fetch:download packages without installing them'
+		'export:write the packages asked for, their marks and repositories, for import'
+		'import:install the packages of a file export wrote, with their marks'
 		'fc:download packages without installing them'
 		'hold:keep packages at their version when upgrading'
 		'install:install packages, with what they depend on'
@@ -180,6 +182,12 @@ _slxbps() {
 			_arguments $global \
 				'(-o --output)'{-o,--output}'[directory for the packages]:directory:_files -/' \
 				'*:package:_slxbps_available' ;;
+		export)
+			_arguments $global ;;
+		import)
+			_arguments $global \
+				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' \
+				':file:_files' ;;
 		check)
 			_arguments $global \
 				'--conf-files[list the configuration files changed since they were installed]' \

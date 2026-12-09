@@ -18,6 +18,15 @@ All notable changes to slxbps are documented here. Format follows
   A change made since the last entry, outside slxbps, is said after the
   list; a name in no operation and not installed is said with the names
   it is close to, status 2. As `dnf history list NAME`.
+- `export` and `import FILE`: the packages asked for, their marks, the
+  dependencies on hold or locked, the repositories and the alternatives
+  chosen, written as a file of one directive a line (`package NAME
+  hold`, `repository URL`, `alternative GROUP PACKAGE`; a password in a
+  URL as `***`), and brought onto another system: what is missing in
+  one transaction, then the marks and the alternatives. Nothing is
+  removed and no repository is added (a missing one is said); a line
+  not understood stops it with its number before anything is done. One
+  operation of the history; `-n` shows the plan; `export --json`.
 
 ## [1.52.0] - 2026-12-09
 

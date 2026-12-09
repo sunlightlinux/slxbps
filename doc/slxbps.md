@@ -87,6 +87,8 @@ $ slxbps --json status | jq .upgrades
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o`; `--purge` as for `remove` |
 | `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run, and `--exclude-from FILE` those whose name matches a pattern of a file |
 | `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory |
+| `export` | — | the packages asked for, their marks, the dependencies on hold or locked, the repositories (a password as `***`), the alternatives chosen, as a file for `import` (`dnf repoquery --userinstalled`, `apt-mark showmanual`) |
+| `import FILE` | — | `xbps-install` of those missing, in one transaction, then `xbps-pkgdb -m manual/auto/hold/repolock`, `xbps-alternatives -s`; removes nothing, adds no repository (it says which are missing); one operation of the history; `-n` the plan |
 | `hold`, `unhold` | — | `xbps-pkgdb -m hold`, `-m unhold` |
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
 | `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
@@ -255,6 +257,29 @@ Each has `--json`, for a script or a monitoring check:
 `slxbps --json needs-restart` and `slxbps --json status` give the
 same in one object.
 
+## The same packages on another system
+
+`slxbps export > packages.txt` writes the packages asked for, with
+their marks, the repositories and the alternatives chosen:
+
+```
+# slxbps export, 2026-12-09 21:28 UTC: 59 packages asked for.
+# "slxbps import FILE" installs them, with their marks, on another system.
+repository https://repo-default.ionutnechita.ro/current
+package NetworkManager
+package tree hold
+package oniguruma automatic repolock
+alternative vi nvi
+```
+
+On the other system, `slxbps -n import packages.txt` says what would
+be done, and `slxbps import packages.txt` does it: what is missing is
+installed in one transaction, and the marks are set. A package there
+that the file does not name stays; a repository the file names and
+that system has not is said, and not added (`slxbps add-repo` asks
+about its key). The import is one operation of the history:
+`slxbps history --undo` takes it back.
+
 ## A repository of one's own
 
 `eopkg index` makes the index of a directory of packages. XBPS has
@@ -397,6 +422,7 @@ removed once released; new ones may be added.
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
 | `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
 | `history --package NAME` | list of `{id, date, type, status, command, name, change, old, new, marks}`, oldest first: `change` is `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` or `present` (the oldest entry is a snapshot: the package was there), `old` and `new` pkgvers, `marks` for `marked` (`hold`, `unhold`, `repolock`, `repounlock`, `automatic`, `manual`, a state `a -> b`) |
+| `export` | `{repositories, packages: [{name, hold, repolock, automatic}], alternatives: [{group, package}]}` |
 | `list-installed --size` | the list of `list-installed`, each with `installed_size` in bytes, the largest first |
 | `list-installed --date` | the list of `list-installed`, each with `install_date` as the package database has it (`2026-12-08 13:40 EET`, or empty), the latest first |
 | `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` of `{name, old, new}` |
