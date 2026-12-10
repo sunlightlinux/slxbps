@@ -1,7 +1,8 @@
 # Formatting, vet, the static build on every architecture, the unit
 # suite (with -race), fuzzing, a scan for known vulnerabilities, and the
 # three suites that compare slxbps with the C xbps in a Void Linux
-# container: on every push and pull request.
+# container: on every pull request, and every push to main or to a
+# branch under dev/ (the branches work is done on before a merge).
 #
 # Why this exists: the only CI was the Jenkinsfile, which runs vet, the
 # build and the unit tests on a Sunlight build machine. The suites that
@@ -19,7 +20,7 @@ name: slxbps tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'dev/**']
   workflow_dispatch:
 
 permissions:
