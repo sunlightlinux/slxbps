@@ -6,6 +6,17 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.53.0] - 2026-12-10
+
+The slxbps command takes back one operation of the history and keeps
+what came after it (history --revert), tries again a run a download
+stopped (--retry and download-retries), exports and imports the
+packages asked for, shows the versions a package can be had in and
+downgrades to one, says what the history records of one package, and
+fetches the index of a repository as it is added (add-repo --sync).
+Of the xbps-* tools, xbps-uunshare and xbps-dgraph fail as upstream's
+do on two more kinds of kernel.
+
 ### Added
 
 - `add-repo --sync` (`-S`): the index of the repository added is
@@ -87,6 +98,15 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `xbps-uunshare` under AppArmor's restriction of unprivileged user
+  namespaces (`kernel.apparmor_restrict_unprivileged_userns=1`, as on
+  Ubuntu): the re-exec of `/proc/self/exe` that the profile refuses is
+  made by the executable's path, and the tool fails as upstream does,
+  "failed to write to /proc/self/uid_map (Operation not permitted)",
+  status 1, not "failed to unshare ... (Permission denied)", status 99.
+- `xbps-dgraph -c DIR`: the errno of a directory given as the
+  configuration file is what the kernel's mmap() says, as proplib's is
+  (`ENODEV` on newer kernels, `EACCES` on others), not always `EACCES`.
 - bash completion: `depends -t`, `rdepends -t` (`--tree`, which takes
   nothing) completed no package after them, as if `-t` took a value as
   history's does; and the commands with one operand counted options as
