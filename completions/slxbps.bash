@@ -139,7 +139,7 @@ _slxbps() {
 		blame|bl) opts='-a --available' ;;
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps -s --short' ;;
 		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date -i --install-info' ;;
-		list-upgrades|lu) opts='-S --sync -l --long' ;;
+		list-upgrades|lu) opts='-S --sync -l --long -i --install-info' ;;
 		list-newest|ln) opts='-l --last --since --new' ;;
 		search|sr) opts='--name -i --installed -e --regex -p --property --from' ;;
 		provides|pv) opts='-i --installed --hint' ;;

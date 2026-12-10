@@ -956,11 +956,24 @@ With
 .Fl -long ,
 each package that comes is described after the table, from the index of
 its repository: what it is, its homepage, and where its changes are told.
+With
+.Fl -install-info ,
+the table has, for each package, what the package database says of the
+version installed, as
+.Cm list-installed Fl -install-info
+has it: why it was installed, its hold and lock, when, and from which
+repository; a package that would be installed new has
+.Ql -
+there.
 .Bl -tag -width Ds
 .It Fl S , Fl -sync
 Fetch the repository indexes first.
 .It Fl l , Fl -long
 Describe each package: what it is, its homepage, its changes.
+.It Fl i , Fl -install-info
+With why, when and from where the version installed came.
+Not with
+.Fl -long .
 .El
 .Pp
 Runs
@@ -2024,6 +2037,9 @@ The packages a run left half done; "configure-pending" ends them:
 .Pp
 Fetch the indexes, then list what an upgrade would change:
 .Dl $ slxbps list-upgrades -S
+.Pp
+With why each package installed is there, when it came and from where:
+.Dl $ slxbps list-upgrades -i
 .Pp
 The packages with "editor" in their name or description:
 .Dl $ slxbps search editor

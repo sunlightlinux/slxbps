@@ -2274,6 +2274,17 @@ lng 1.1_1: long one, newer
   Homepage:  https://example.org/lng
   Changes:   https://example.org/lng/NEWS
 X
+# list-upgrades --install-info: what the package database says of the
+# version installed, beside the one that comes.
+t 0 "slxbps -r $d/root --ignore-conf-repos -R $d/n list-upgrades -i | awk 'NR == 1 || NR == 2 { print \$1, \$2, \$3, \$4, \$5, \$6, \$NF }' | sed \"s#$d#DIR#\""
+is <<'X'
+PACKAGE INSTALLED NEW ACTION REASON FLAGS FROM
+lng 1.0_1 1.1_1 update manual - DIR/o
+X
+t 0 "slxbps --json -r $d/root --ignore-conf-repos -R $d/n list-upgrades -i | $J '[(p[\"name\"], p[\"install_info\"][\"version\"], p[\"install_info\"][\"automatic\"], p[\"install_info\"][\"install_date\"] != \"\") for p in d]'"
+is <<'X'
+[('lng', '1.0_1', False, True)]
+X
 
 # ---------------------------------------------------------------- the two package managers
 # slxbps replaces xbps and is the package manager as xbps is: it is

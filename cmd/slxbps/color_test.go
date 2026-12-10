@@ -175,6 +175,50 @@ func TestInstallInfo(t *testing.T) {
 	}
 }
 
+// list-upgrades --install-info: each package of the upgrade with what
+// the package database says of the version installed; one that comes
+// new has none of it.
+func TestListUpgradesInstallInfo(t *testing.T) {
+	r := root(t)
+	db := `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>bar</key><dict><key>automatic-install</key><true/><key>pkgver</key><string>bar-2.0_1</string><key>state</key><string>installed</string></dict>
+<key>foo</key><dict><key>install-date</key><string>2026-12-08 09:05 EET</string><key>pkgver</key><string>foo-1.0_1</string><key>repolock</key><true/><key>repository</key><string>https://e.org/r</string><key>state</key><string>installed</string></dict>
+</dict></plist>
+`
+	if err := os.WriteFile(filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist"), []byte(db), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{
+		"xbps-install -r " + r + " --repository=/repo -u -n": {out: "bar-2.1_1 update noarch https://e.org/r 10 20\nfoo-1.1_1 update noarch https://e.org/r 10 20\nnew-0.3_2 install x86_64 https://e.org/r 1 2\n"},
+	}}
+	out, _, rv := slx(t, f, "-r", r, "-R", "/repo", "lu", "-i")
+	want := "PACKAGE  INSTALLED  NEW    ACTION   REASON  FLAGS     DATE                  FROM\n" +
+		"bar      2.0_1      2.1_1  update   auto    -         -                     -\n" +
+		"foo      1.0_1      1.1_1  update   manual  repolock  2026-12-08 09:05 EET  https://e.org/r\n" +
+		"new      -          0.3_2  install  -       -         -                     -\n"
+	if rv != 0 || !strings.HasPrefix(out, want) || !strings.Contains(out[len(want):], "to download") {
+		t.Errorf("status %d\n%s", rv, out)
+	}
+	got := compact(jsonOf(t, f, 0, "-r", r, "-R", "/repo", "list-upgrades", "--install-info"))
+	foo := `"install_info":{"automatic":false,"hold":false,"install_date":"2026-12-08 09:05 EET","name":"foo","pkgver":"foo-1.0_1","repolock":true,"repository":"https://e.org/r","state":"installed","version":"1.0_1"}`
+	if !strings.Contains(got, foo) || strings.Count(got, "install_info") != 2 || strings.Contains(got, `"name":"new","new":"0.3_2","repository":"https://e.org/r","install_info"`) {
+		t.Errorf("--json:\n%s", got)
+	}
+	// Without --install-info, nothing of that.
+	if got := compact(jsonOf(t, f, 0, "-r", r, "-R", "/repo", "list-upgrades")); strings.Contains(got, "install_info") {
+		t.Errorf("--json without it: %s", got)
+	}
+	// --long describes from the index, this from the database: one.
+	g := &fake{}
+	if _, stderr, rv := slx(t, g, "-r", r, "-R", "/repo", "lu", "-i", "-l"); rv != exitUsage || !strings.Contains(stderr, "only one of --long and --install-info") || len(g.calls) != 0 {
+		t.Errorf("with --long: status %d, %q", rv, stderr)
+	}
+}
+
 // info --short: one line a package, of two properties the tool gives.
 func TestInfoShort(t *testing.T) {
 	type answers = map[string]struct {

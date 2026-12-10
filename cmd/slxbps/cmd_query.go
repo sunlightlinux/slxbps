@@ -453,14 +453,22 @@ func init() {
 			"they were last fetched; --sync fetches them first. With --long, each\n" +
 			"package is described after the table, from the repository index: what\n" +
 			"it is, its homepage, and where its changes are told, as eopkg's\n" +
-			"\"list-upgrades --long\".",
+			"\"list-upgrades --long\". With --install-info, each package with what the\n" +
+			"package database says of the version installed: why it was installed,\n" +
+			"hold and lock, when, and from which repository, as eopkg's\n" +
+			"\"list-upgrades --install-info\".",
 		runs: "xbps-install -un, after xbps-install -S with --sync",
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
 			{"long", 'l', "", "Describe each package: what it is, its homepage, its changes"},
+			{"install-info", 'i', "", "With why, when and from where the version installed came, as eopkg's --install-info"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
+			if e.opts.has("long") && e.opts.has("install-info") {
+				e.errorf("list-upgrades: only one of --long and --install-info")
+				return exitUsage
+			}
 			if e.noRepositories() {
 				return exitFailure
 			}
@@ -481,8 +489,18 @@ func init() {
 					return rv
 				}
 			}
+			if e.opts.has("install-info") {
+				if rv := upgradesInstallInfo(e, list); rv != exitOK {
+					return rv
+				}
+			}
 			if e.opts.has("json") {
 				return e.jsonOut(list)
+			}
+			if e.opts.has("install-info") {
+				e.table(upgradeInfoHeader, upgradeInfoRows(list))
+				e.printf("\n%s\n", sum)
+				return exitOK
 			}
 			e.table(planHeader, rows)
 			e.printf("\n%s\n", sum)
@@ -961,15 +979,37 @@ func installedInfo(e *env, mode string) int {
 	}
 	list := []jsonInstallInfo{}
 	for _, p := range pkgs {
-		i := jsonInstallInfo{jsonPkg: p}
-		if d := h.PkgdbGetPkg(p.Name); d != nil {
-			i.InstallDate, _ = d.GetString("install-date")
-			i.Repository, _ = d.GetString("repository")
-		}
-		list = append(list, i)
+		list = append(list, installInfo(h, p))
 	}
 	if e.opts.has("json") {
 		return e.jsonOut(list)
+	}
+	rows := make([][]string, 0, len(list))
+	for _, p := range list {
+		reason, flags, date, repo := installInfoCells(&p)
+		rows = append(rows, []string{p.Name, p.Version, reason, flags, date, repo})
+	}
+	e.table([]string{"PACKAGE", "VERSION", "REASON", "FLAGS", "INSTALLED", "REPOSITORY"}, rows)
+	return exitOK
+}
+
+// installInfo is p with when it was installed or last updated and
+// the repository it came from, as the package database has them.
+func installInfo(h *xbps.Handle, p jsonPkg) jsonInstallInfo {
+	i := jsonInstallInfo{jsonPkg: p}
+	if d := h.PkgdbGetPkg(p.Name); d != nil {
+		i.InstallDate, _ = d.GetString("install-date")
+		i.Repository, _ = d.GetString("repository")
+	}
+	return i
+}
+
+// installInfoCells are the cells of a table of --install-info for p:
+// why it was installed, its hold and lock, when, and from where; "-"
+// for each when p is nil, a package not installed.
+func installInfoCells(p *jsonInstallInfo) (reason, flags, date, repo string) {
+	if p == nil {
+		return "-", "-", "-", "-"
 	}
 	dash := func(s string) string {
 		if s == "" {
@@ -977,23 +1017,57 @@ func installedInfo(e *env, mode string) int {
 		}
 		return s
 	}
-	rows := make([][]string, 0, len(list))
-	for _, p := range list {
-		reason := "manual"
-		if p.Automatic {
-			reason = "auto"
-		}
-		var flags []string
-		if p.Hold {
-			flags = append(flags, "hold")
-		}
-		if p.Repolock {
-			flags = append(flags, "repolock")
-		}
-		rows = append(rows, []string{p.Name, p.Version, reason, dash(strings.Join(flags, ",")), dash(p.InstallDate), dash(p.Repository)})
+	reason = "manual"
+	if p.Automatic {
+		reason = "auto"
 	}
-	e.table([]string{"PACKAGE", "VERSION", "REASON", "FLAGS", "INSTALLED", "REPOSITORY"}, rows)
+	var f []string
+	if p.Hold {
+		f = append(f, "hold")
+	}
+	if p.Repolock {
+		f = append(f, "repolock")
+	}
+	return reason, dash(strings.Join(f, ",")), dash(p.InstallDate), dash(p.Repository)
+}
+
+// upgradeInfoHeader is the table of list-upgrades --install-info.
+var upgradeInfoHeader = []string{"PACKAGE", "INSTALLED", "NEW", "ACTION", "REASON", "FLAGS", "DATE", "FROM"}
+
+// upgradesInstallInfo gives each package of list that is installed
+// what list-installed --install-info says of it.
+func upgradesInstallInfo(e *env, list []jsonUpgrade) int {
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	for i, u := range list {
+		if p, ok := cur[u.Name]; ok {
+			info := installInfo(h, toJSONPkg(u.Name, p))
+			list[i].InstallInfo = &info
+		}
+	}
 	return exitOK
+}
+
+// upgradeInfoRows are the rows of list-upgrades --install-info.
+func upgradeInfoRows(list []jsonUpgrade) [][]string {
+	rows := make([][]string, 0, len(list))
+	for _, u := range list {
+		reason, flags, date, repo := installInfoCells(u.InstallInfo)
+		installed := u.Installed
+		if installed == "" {
+			installed = "-"
+		}
+		rows = append(rows, []string{u.Name, installed, u.New, u.Action, reason, flags, date, repo})
+	}
+	return rows
 }
 
 // installedSubset is the packages of the package database, or the

@@ -6,6 +6,14 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- `list-upgrades --install-info` (`-i`), as eopkg's: each package of the
+  upgrade with what the package database says of the version installed,
+  as `list-installed --install-info` has it: why it was installed, hold
+  and lock, when, and from which repository; `install_info` in the JSON.
+  Not with `--long`.
+
 ## [1.53.0] - 2026-12-10
 
 The slxbps command takes back one operation of the history and keeps

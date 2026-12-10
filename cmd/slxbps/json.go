@@ -97,6 +97,10 @@ type jsonUpgrade struct {
 	ShortDesc string `json:"short_desc,omitempty"`
 	Homepage  string `json:"homepage,omitempty"`
 	Changelog string `json:"changelog,omitempty"`
+	// With list-upgrades --install-info, the package installed as
+	// list-installed --install-info has it; left out for one that
+	// is not installed.
+	InstallInfo *jsonInstallInfo `json:"install_info,omitempty"`
 }
 
 type jsonRepo struct {

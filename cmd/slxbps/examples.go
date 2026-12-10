@@ -112,6 +112,7 @@ var examples = map[string][]example{
 	},
 	"list-upgrades": {
 		{"slxbps list-upgrades -S", "fetch the indexes, then list what an upgrade would change"},
+		{"slxbps list-upgrades -i", "with why each package installed is there, when it came and from where"},
 	},
 	"list-newest": {
 		{"slxbps list-newest", "what the indexes had new or at a new version, when they were last found changed"},

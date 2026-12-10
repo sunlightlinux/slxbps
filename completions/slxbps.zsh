@@ -307,7 +307,8 @@ _slxbps() {
 		list-upgrades|lu)
 			_arguments $global \
 				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' \
-				'(-l --long)'{-l,--long}'[describe each package: what it is, its homepage, its changes]' ;;
+				'(-l --long -i --install-info)'{-l,--long}'[describe each package: what it is, its homepage, its changes]' \
+				'(-i --install-info -l --long)'{-i,--install-info}'[with why, when and from where the version installed came]' ;;
 		search|sr)
 			_arguments $global \
 				'(-i --installed)'{-i,--installed}'[search the installed packages]' \
