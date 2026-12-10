@@ -6,6 +6,12 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-12-10
+
+list-upgrades shows, with --install-info, what the package database
+says of each version installed beside the one that comes, as eopkg's
+list-upgrades --install-info. The xbps-* tools are those of 1.53.0.
+
 ### Added
 
 - `list-upgrades --install-info` (`-i`), as eopkg's: each package of the
