@@ -6,6 +6,14 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- Notices: `install` and `upgrade` print `/usr/share/slxbps/notices/NAME`
+  before XBPS asks, of each package a dry run says is installed anew;
+  a dry run prints them after the plan. A package says through it what
+  another is to its system: Sunlight's `slinit-services` says that
+  `runit-void` is an optional init and does not replace slinit.
+
 ## [1.54.0] - 2026-12-10
 
 list-upgrades shows, with --install-info, what the package database
