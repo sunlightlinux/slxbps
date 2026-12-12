@@ -232,8 +232,15 @@ func downloadOnly(args []string) bool {
 // the tool printed is passed on first.
 //
 // more are lines said of the plan after its sum.
+//
+// What xbps-install would install anew that has a notice (see
+// showNotices) is said too: in a dry run after the plan, otherwise
+// before the tool runs and asks.
 func runChange(e *env, tool string, args []string, more ...string) int {
 	if !e.opts.has("dry-run") {
+		if tool == "xbps-install" && !downloadOnly(args) {
+			showNotices(e, args)
+		}
 		return runTransaction(e, tool, args)
 	}
 	out, rv := e.capture(tool, args)
@@ -252,6 +259,13 @@ func runChange(e *env, tool string, args []string, more ...string) int {
 	e.printf("\n%s\n", sum)
 	for _, l := range more {
 		e.printf("%s\n", l)
+	}
+	if tool == "xbps-install" && !downloadOnly(args) {
+		if h, err := e.handle(); err == nil {
+			for _, n := range notices(e, h.Rootdir, lines) {
+				e.printf("\n%s\n", n)
+			}
+		}
 	}
 	e.printf("Nothing was changed: this was a dry run.\n")
 	return rv

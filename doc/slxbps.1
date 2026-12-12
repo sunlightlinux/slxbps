@@ -1880,6 +1880,22 @@ A line that cannot be understood is an error, and no operation that changes
 the packages is started;
 .Cm status
 shows the settings, or what is wrong with the file.
+.It Pa /usr/share/slxbps/notices/ Ns Ar NAME
+What to know before
+.Ar NAME
+is installed, put there by another package: Sunlight's
+.Ql slinit-services
+says so of
+.Ql runit-void ,
+an init Sunlight does not boot with.
+.Cm install
+and
+.Cm upgrade
+print it before XBPS asks, when a dry run of
+.Ql xbps-install
+says the package is installed anew; an update of it says nothing.
+A dry run prints it after the plan.
+Without the directory under the root directory, nothing more is run.
 .It Pa /var/db/slxbps/history
 The record of operations, under the root directory.
 .It Pa /var/db/slxbps/lock
