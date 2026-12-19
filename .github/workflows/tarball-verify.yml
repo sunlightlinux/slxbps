@@ -109,3 +109,13 @@ jobs:
       - name: Unit tests
         working-directory: slxbps
         run: go test -count=1 -timeout 10m ./...
+
+  triage:
+    name: triage the failure
+    needs: [verify]
+    if: failure()
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/ci-triage.yml
+    secrets: inherit

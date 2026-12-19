@@ -212,3 +212,13 @@ jobs:
 
       - name: The slxbps command, over the Go and the C tools
         run: ./tests/frontend/run.sh
+
+  triage:
+    name: triage the failure
+    needs: [unit, fuzz, govulncheck, container, upstream, frontend]
+    if: failure()
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/ci-triage.yml
+    secrets: inherit
