@@ -89,7 +89,7 @@ all three are upstream's files, unmodified.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); installed setuid root, as upstream's |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
-| `slxbps` | not part of XBPS: 51 commands in front of the tools above, the history with takeback and undo, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
+| `slxbps` | not part of XBPS: 51 commands in front of the tools above, the history with takeback, undo and the revert of one operation, a run a download stopped tried again, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 
@@ -164,8 +164,10 @@ C tools do; `-r <rootdir>` and `-C <confdir>` point them elsewhere.
 | **Building** | binary packages written as libarchive writes them (pax restricted, the five compressions); repository indexes; RSA signatures over SHA-256 with keys in the traditional, PKCS#8 and encrypted forms OpenSSL reads |
 | **Command line** | GNU `getopt_long` with permutation, option clusters and abbreviated long options, and glibc's diagnostics word for word |
 
-Not implemented: `ftp://`. [doc/roadmap.md](doc/roadmap.md)
-has the order they come in.
+Not implemented: `ftp://`, which is refused as an invalid scheme
+([doc/divergences.md](doc/divergences.md#not-implemented-yet)).
+[doc/roadmap.md](doc/roadmap.md) has the phases of the port and what
+came after it.
 
 ## Architecture
 
@@ -199,7 +201,8 @@ internal/         what the tools share and libxbps does not have: getopt_long,
                   fnmatch, C's stdio buffering, syslog(3), execvp(3), the
                   transaction's questions and tables (txn); for slxbps, the
                   record of operations (history), the repository files
-                  (repoconf) and its settings file (settings)
+                  (repoconf), what came new to the repositories (reponews)
+                  and its settings file (settings)
 completions/      bash and zsh completions (upstream's)
 data/             xbps.conf, repository configuration and key (upstream's)
 shell/            for slxbps: the command-not-found hook of bash and zsh
@@ -207,7 +210,7 @@ doc/man/          18 man pages (upstream's)
 demo/             the Go tools in a Void container, interactively
 Makefile          build, check, and upstream's install layout
 lib/              reserved for a C-ABI libxbps
-tests/            unit tests beside the code; container, upstream, real-package and fuzz suites
+tests/            unit tests beside the code; container, upstream, front-end, real-package and fuzz suites
 tools/stats/      the counts quoted in the documentation
 ```
 
@@ -246,6 +249,11 @@ run in a Void Linux container once with the C tools and once with the
 Go tools, and stdout, stderr and the exit status must be identical. It
 reports unexpected differences and documented divergences separately;
 a documented divergence that stops differing is a failure too.
+
+On GitHub the `slxbps tests` workflow runs the unit tests, the fuzz
+targets and the container, upstream and front-end suites on every pull
+request and every push to `main`; the `tests/real` scripts need Void's
+mirror and are run by hand ([CONTRIBUTING.md](CONTRIBUTING.md#testing)).
 
 `SLXBPS_PLIST_CORPUS=<dir> go test ./pkg/plist` round-trips every
 property list under a directory — a copy of `/var/db/xbps`, an unpacked
