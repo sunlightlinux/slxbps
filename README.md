@@ -36,7 +36,9 @@ still use the files an upgrade replaced, and answers as JSON. It runs the
 [doc/slxbps.md](doc/slxbps.md).
 
 **Not there yet:** use on real systems. Every tool is ported and
-released; none has been used outside containers.
+released. Outside containers they run on one machine, a test VM of the
+project that has had slxbps as its package manager since 2026-12-10;
+no system has been installed with them.
 `xbps-install` and `xbps-remove` are compared with the C ones on what
 they print and on every file they leave, with made-up packages and
 with some hundreds of real ones, but they are new: try them on
@@ -87,7 +89,7 @@ all three are upstream's files, unmodified.
 | `xbps-checkvers` | complete: every option and output format, the template reader, the cache file |
 | `xbps-dgraph` | complete: the configuration file, graphs of the package database and of repositories, `--fulldeptree` |
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
-| `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); installed setuid root, as upstream's |
+| `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); setuid root where the package makes it so, as with upstream's (`make install` does not) |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
 | `slxbps` | not part of XBPS: 51 commands in front of the tools above, the history with takeback, undo and the revert of one operation, a run a download stopped tried again, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
 

@@ -196,7 +196,8 @@ else.
 
 ### The setuid tool
 
-`xbps-uchroot` is installed setuid root, as upstream's. It makes the
+`xbps-uchroot` is meant to run setuid root, as upstream's (the
+package sets the mode; `make install` does not). It makes the
 mounts as root in namespaces of its own and gives up root (group, then
 user, with the `NOROOT` securebit locked) before it runs the command.
 
@@ -228,7 +229,10 @@ In a container they have installed 135 packages from Void's
 repository, signatures verified, into a root that is then the same,
 file for file, as the one the C tools make (`tests/real`), updated a
 Void system of 2024 to the same state as the C tools, and built
-packages under `xbps-src` that are the ones the C tools build. They
+packages under `xbps-src` that are the ones the C tools build.
+Outside containers they are the package manager of one machine, a
+test VM of the project (slxbps installed over xbps on 2026-12-10,
+1.54.0 there on 2026-12-24). They
 have not yet installed a system that boots, and have not been reviewed
 by anybody outside the project. Release 1.54.0 does not say otherwise:
 use them on a root directory given with `-r`.
