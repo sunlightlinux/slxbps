@@ -302,3 +302,56 @@ func TestToolsThroughLinks(t *testing.T) {
 		t.Errorf("a loop was taken")
 	}
 }
+
+// A password in the URL of a repository is shown by no command of
+// slxbps's own, in a table, a sentence, an error or the JSON.
+func TestNoPasswordShown(t *testing.T) {
+	const url = "https://user:secret@example.org/r"
+	r := root(t, "foo-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	b, _ := os.ReadFile(db)
+	os.WriteFile(db, []byte(strings.Replace(string(b), "<key>state</key>", "<key>repository</key><string>"+url+"</string><key>state</key>", 1)), 0o644)
+	conf := filepath.Join(r, "etc/xbps.d")
+	os.MkdirAll(filepath.Join(conf, "inc"), 0o755)
+	os.WriteFile(filepath.Join(conf, "90-inc.conf"), []byte("include=inc/*.conf\n"), 0o644)
+	os.WriteFile(filepath.Join(conf, "inc/inc.conf"), []byte("repository=https://user:secret@example.org/included\n"), 0o644)
+	query := "xbps-query -r " + r + " "
+	f := &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{
+		"xbps-install -r " + r + " -u -n": {out: "foo-1.1_1 update noarch " + url + " 10 5\n"},
+		query + "-p repository -- foo":    {out: url + "\n"},
+		query + "-p pkgver -- foo":        {out: "foo-1.0_1\n"},
+	}}
+	for _, c := range []struct{ line, shows string }{
+		{"add-repo x " + url, "added: x (https://***@example.org/r)"},
+		{"add-repo x " + url + "2", "repository x exists: https://***@example.org/r"},
+		{"add-repo y " + url + "\x01", "invalid repository URL"},
+		{"list-repo", "https://***@example.org/r"},
+		{"list-repo -v", "https://***@example.org/included"},
+		{"list-repo --json", `"url": "https://***@example.org/r"`},
+		{"list-upgrades", "https://***@example.org/r"},
+		{"list-upgrades --json", `"repository": "https://***@example.org/r"`},
+		{"list-installed -i", "https://***@example.org/r"},
+		{"list-installed -i --json", `"repository": "https://***@example.org/r"`},
+		{"info foo --json", `"repository": "https://***@example.org/r"`},
+		{"blame foo", "https://***@example.org/r"},
+		{"disable-repo " + url, "disabled: x (https://***@example.org/r)"},
+		{"enable-repo x", "enabled: x (https://***@example.org/r)"},
+		{"repo-priority x 10", "moved: x (https://***@example.org/r)"},
+		{"-R /other list-available " + url, "only https://***@example.org/r is asked"},
+		{"list-available " + url + "/none", "no repository https://***@example.org/r/none"},
+		{"remove-repo x", "removed: x (https://***@example.org/r)"},
+		{"remove-repo " + url, "no such repository: https://***@example.org/r"},
+	} {
+		stdout, stderr, _ := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...)
+		if out := stdout + stderr; strings.Contains(out, "secret") || !strings.Contains(out, c.shows) {
+			t.Errorf("%s: want %q in\n%s", c.line, c.shows, out)
+		}
+	}
+	p := parseProviders("foo-1.0_1: cmd:foo-1.0_1 (" + url + ")\n")
+	if len(p) != 1 || p[0].Repository != "https://***@example.org/r" {
+		t.Errorf("provides: %+v", p)
+	}
+}

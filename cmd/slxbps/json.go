@@ -255,6 +255,9 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 			continue
 		}
 		props := jsonValue(d).(map[string]any)
+		if repo, ok := props["repository"].(string); ok {
+			props["repository"] = redactURL(repo)
+		}
 		// Where it comes from is the file, not the repository made
 		// of it for this run.
 		if file := e.fromFile[pkg]; file != "" {

@@ -357,6 +357,9 @@ func init() {
 				}
 				for _, p := range props {
 					if v, _ := query(repo, p[0]); v != "" {
+						if p[0] == "repository" {
+							v = redactURL(v)
+						}
 						lines := strings.Split(v, "\n")
 						for i := range lines {
 							lines[i] = e.shown(lines[i])
@@ -925,7 +928,7 @@ func plan(e *env, lines [][]string, fetchOnly bool) (rows [][]string, list []jso
 		// In the table: a package that goes has no new version, one
 		// that is only fetched is not installed, and a repository
 		// made for this run of package files is no place to name.
-		action, newver, from := f[1], ver, f[3]
+		action, newver, from := f[1], ver, redactURL(f[3])
 		if action == "remove" {
 			newver = "-"
 		}
@@ -938,7 +941,7 @@ func plan(e *env, lines [][]string, fetchOnly bool) (rows [][]string, list []jso
 			}
 		}
 		rows = append(rows, []string{name, old, newver, action, from})
-		list = append(list, jsonUpgrade{Name: name, Installed: installed, New: ver, Action: f[1], Repository: f[3], DownloadSize: dsize, InstalledSize: isize})
+		list = append(list, jsonUpgrade{Name: name, Installed: installed, New: ver, Action: f[1], Repository: redactURL(f[3]), DownloadSize: dsize, InstalledSize: isize})
 	}
 	sum = plural(len(rows), "package") + "; " + size(download) + " to download"
 	switch {
@@ -1048,7 +1051,7 @@ func installInfo(h *xbps.Handle, p jsonPkg) jsonInstallInfo {
 	i := jsonInstallInfo{jsonPkg: p}
 	if d := h.PkgdbGetPkg(p.Name); d != nil {
 		i.InstallDate, _ = d.GetString("install-date")
-		i.Repository, _ = d.GetString("repository")
+		i.Repository = redactURL(d.Str("repository"))
 	}
 	return i
 }
@@ -1368,7 +1371,7 @@ func describeUpgrades(e *env, list []jsonUpgrade) int {
 	// tool named is found among them.
 	repos := map[string]*xbps.Repo{}
 	h.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
-		repos[r.URI] = r
+		repos[redactURL(r.URI)] = r
 		return 0
 	})
 	for i, u := range list {

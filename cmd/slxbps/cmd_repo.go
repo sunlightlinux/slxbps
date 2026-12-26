@@ -32,10 +32,11 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 	}
 	r, err := change(c)
 	if err != nil {
-		e.errorf("%v", err)
+		// Which may name a URL.
+		e.errorf("%s", redactURL(err.Error()))
 		return exitFailure
 	}
-	e.printf("%s: %s (%s)\n", what, r.Name, r.URL)
+	e.printf("%s: %s (%s)\n", what, r.Name, redactURL(r.URL))
 	return exitOK
 }
 
@@ -70,7 +71,7 @@ func (e *env) onlyRepository(namesOrURLs ...string) int {
 		if len(urls) > 1 {
 			is = "are"
 		}
-		e.errorf("only %s %s asked; not %s", strings.Join(urls, ", "), is, strings.Join(left, ", "))
+		e.errorf("only %s %s asked; not %s", strings.Join(redact(urls), ", "), is, strings.Join(redact(left), ", "))
 	}
 	e.opts["repository"] = urls
 	e.opts["ignore-conf-repos"] = []string{""}
@@ -88,10 +89,10 @@ func (e *env) repositoryURL(nameOrURL string) (string, int) {
 		case err == nil:
 			url = r.URL
 			if r.Disabled && (!e.fetchesIndexes() || e.opts.has("dry-run")) {
-				e.errorf("%s is disabled: its packages are as its index was when last fetched", nameOrURL)
+				e.errorf("%s is disabled: its packages are as its index was when last fetched", redactURL(nameOrURL))
 			}
 		case !errors.Is(err, repoconf.ErrNotFound):
-			e.errorf("%v", err)
+			e.errorf("%s", redactURL(err.Error()))
 			return "", exitUsage
 		}
 	}
@@ -105,7 +106,7 @@ func (e *env) repositoryURL(nameOrURL string) (string, int) {
 		}
 	}
 	if url == "" {
-		e.errorf("no repository %s: \"slxbps list-repo\" lists them", nameOrURL)
+		e.errorf("no repository %s: \"slxbps list-repo\" lists them", redactURL(nameOrURL))
 		return "", int(syscall.ENOENT)
 	}
 	return url, exitOK
@@ -157,7 +158,7 @@ func init() {
 					known = known || (r.URL == url && !r.Disabled)
 				}
 				if !known {
-					included = append(included, url)
+					included = append(included, redactURL(url))
 				}
 			}
 			if e.opts.has("json") {
@@ -173,7 +174,7 @@ func init() {
 							n++
 							order = n
 						}
-						list = append(list, jsonRepo{r.Name, r.URL, !disabled, order, r.File, true})
+						list = append(list, jsonRepo{r.Name, redactURL(r.URL), !disabled, order, r.File, true})
 					}
 				}
 				for _, url := range included {
@@ -201,7 +202,7 @@ func init() {
 						n++
 						num, status = strconv.Itoa(n), "enabled"
 					}
-					row := []string{num, r.Name, status, r.URL}
+					row := []string{num, r.Name, status, redactURL(r.URL)}
 					if e.opts.has("verbose") {
 						row = append(row, r.File)
 					}

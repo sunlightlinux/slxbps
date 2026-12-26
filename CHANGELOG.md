@@ -65,6 +65,11 @@ All notable changes to slxbps are documented here. Format follows
   it was; what `xbps-query` writes itself is as XBPS writes it.
 - A query whose output could not be written, to a full disk say, ended
   with status 0; it says "write error" and ends with 1.
+- A password in a repository URL is `***` in all that `slxbps` itself
+  prints, as the manual said and only some commands did: `add-repo`,
+  `list-repo`, `enable-repo`, `disable-repo`, `repo-priority`,
+  `remove-repo` and their errors, `list-upgrades`, `list-installed -i`,
+  `provides`, `blame` and `info --json`, tables and JSON alike.
 
 ## [1.54.0] - 2026-12-10
 

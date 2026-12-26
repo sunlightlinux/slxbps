@@ -209,7 +209,7 @@ func parseProviders(out string) []provider {
 		}
 		p := provider{Pkgver: pkgver, Kind: "virtual"}
 		if v, repo, ok := strings.Cut(value, " ("); ok && strings.HasSuffix(repo, ")") {
-			value, p.Repository = v, strings.TrimSuffix(repo, ")")
+			value, p.Repository = v, redactURL(strings.TrimSuffix(repo, ")"))
 		}
 		p.value = value
 		switch {
