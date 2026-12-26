@@ -397,8 +397,9 @@ func fetchNoProxyMatch(host string) bool {
 	return false
 }
 
-// fetchTLSConfig has the authorities the environment names, as
-// fetch_ssl_setup_peer_verification() takes them. The variables that
+// fetchTLSConfig has the authorities and the client certificate the
+// environment names, as fetch_ssl_setup_peer_verification() and
+// fetch_ssl_setup_client_certificate() take them. The variables that
 // turn verification off are not taken: with them set a connection is
 // verified as without.
 func fetchTLSConfig() *tls.Config {
@@ -407,6 +408,27 @@ func fetchTLSConfig() *tls.Config {
 	caPath, hasPath := os.LookupEnv("SSL_CA_CERT_PATH")
 	if hasFile || hasPath {
 		cfg.RootCAs = fetchRootCAs(caFile, hasFile, caPath, hasPath)
+	}
+	certFile, ok := os.LookupEnv("SSL_CLIENT_CERT_FILE")
+	if !ok {
+		return cfg
+	}
+	keyFile, ok := os.LookupEnv("SSL_CLIENT_KEY_FILE")
+	if !ok {
+		keyFile = certFile
+	}
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		// No connection is made without it, asked for or not.
+		cfg.VerifyConnection = func(tls.ConnectionState) error {
+			return fmt.Errorf("could not load client certificate %s: %w", certFile, err)
+		}
+		return cfg
+	}
+	// Sent to any server that asks for one, as OpenSSL does; with
+	// Certificates only to one that names its issuer.
+	cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		return &cert, nil
 	}
 	return cfg
 }

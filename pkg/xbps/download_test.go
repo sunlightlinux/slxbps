@@ -2,10 +2,17 @@ package xbps
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/pem"
 	"io"
 	"log"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -703,5 +710,73 @@ func TestFetchCACert(t *testing.T) {
 		if _, err := newHTTPClient().Get(strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)); err == nil {
 			t.Errorf("%q: accepted for localhost", tc.env)
 		}
+	}
+}
+
+// SSL_CLIENT_CERT_FILE is the certificate a server that asks for one
+// gets, its key in SSL_CLIENT_KEY_FILE or in the same file. One that
+// cannot be read stops the connection.
+func TestFetchClientCert(t *testing.T) {
+	var got []string
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.TLS.PeerCertificates[0].Subject.CommonName)
+	}))
+	srv.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.StartTLS()
+	defer srv.Close()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "client"}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	dir := t.TempDir()
+	file := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	ca := file("ca", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
+	cert, keyFile := file("cert", certPEM), file("key", keyPEM)
+	both := file("both", append(certPEM, keyPEM...))
+
+	get := func() error {
+		resp, err := newHTTPClient().Get(srv.URL)
+		if err == nil {
+			resp.Body.Close()
+		}
+		return err
+	}
+	t.Setenv("SSL_CA_CERT_FILE", ca)
+	if get() == nil {
+		t.Error("no certificate: accepted")
+	}
+	t.Setenv("SSL_CLIENT_CERT_FILE", both)
+	if err := get(); err != nil {
+		t.Errorf("certificate and key in one file: %v", err)
+	}
+	t.Setenv("SSL_CLIENT_CERT_FILE", cert)
+	if err := get(); err == nil || !strings.Contains(err.Error(), "could not load client certificate") {
+		t.Errorf("a certificate without its key: %v", err)
+	}
+	t.Setenv("SSL_CLIENT_KEY_FILE", keyFile)
+	if err := get(); err != nil {
+		t.Errorf("certificate and key: %v", err)
+	}
+	if !slices.Equal(got, []string{"client", "client"}) {
+		t.Errorf("the server got the certificates of %q", got)
 	}
 }

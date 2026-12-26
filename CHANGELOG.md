@@ -377,6 +377,8 @@ All notable changes to slxbps are documented here. Format follows
   mirror with a certificate of a private authority could not be used.
   They are read as xbps reads them. `SSL_NO_VERIFY_PEER` and
   `SSL_NO_VERIFY_HOSTNAME` still have no effect.
+- `SSL_CLIENT_CERT_FILE` and `SSL_CLIENT_KEY_FILE` were ignored by the
+  tools; as with xbps the certificate is shown to a server that asks.
 
 ## [1.54.0] - 2026-12-10
 
