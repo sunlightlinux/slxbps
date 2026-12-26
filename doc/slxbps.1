@@ -1921,12 +1921,41 @@ asks: one in
 that another user may change is not run, and the command goes on without
 it.
 .It
-A password in the URL of a repository is shown as
-.Ql *** ,
+A password in the URL of a repository, all that stands before the
+.Ql @
+of its host, is shown as
+.Ql ***
 in the history and in what
 .Nm
-itself prints (the tools print it as it is), and a repository file made
-with one is readable by its owner alone.
+itself prints: its tables, sentences, errors and JSON, and the
+.Ql repository
+of
+.Cm info .
+A repository file made with one is readable by its owner alone.
+It is not hidden in what the tools print, which goes to the terminal as
+XBPS writes it: the line
+.Ql [*] Updating repository ,
+the question whether to import the key of a repository, the errors of a
+download, and the lines of
+.Fl v
+and
+.Fl d .
+Nor is it where XBPS keeps it: the package database, which all may read,
+has the URL each package came from.
+And
+.Nm
+gives a tool the URL on its command line, where
+.Xr ps 1
+shows it to every user while the tool runs, when it was given with
+.Fl R
+or a repository was named to
+.Fl -from ,
+.Cm update-repo
+or
+.Cm list-available .
+Nothing after a
+.Ql \&?
+in a URL is hidden.
 .It
 A change that the user may not make is refused before anything is
 asked or run, with what to do: run it as root.

@@ -115,7 +115,10 @@ All notable changes to slxbps are documented here. Format follows
   prints, as the manual said and only some commands did: `add-repo`,
   `list-repo`, `enable-repo`, `disable-repo`, `repo-priority`,
   `remove-repo` and their errors, `list-upgrades`, `list-installed -i`,
-  `provides`, `blame` and `info --json`, tables and JSON alike.
+  `provides`, `blame` and `info --json`, tables and JSON alike. What
+  the tools print themselves (`Updating repository`, the key question,
+  `-v`, `-d`), their command line as `ps` shows it and the package
+  database have it as before: the manual says where.
 - `repo-priority`, and `disable-repo` of a repository of a system file,
   write a new file with the mode of the one the line comes from: a file
   made `0600` for a token in its URL became readable by everybody.
@@ -219,6 +222,10 @@ All notable changes to slxbps are documented here. Format follows
   package's repository with its password, as `xbps-query` writes it:
   that output is shown with the password as `***`, as `info --json` has
   it.
+- The password was hidden in the first URL of a sentence only: an error
+  that names two repositories showed that of the second. And an `@`
+  after the host, or further on in a sentence, was taken for the end of
+  a password and the host before it hidden.
 
 ## [1.54.0] - 2026-12-10
 

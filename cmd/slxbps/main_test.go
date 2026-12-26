@@ -513,6 +513,19 @@ func TestRedact(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q", got)
 	}
+	// Every URL of a sentence, and nothing that only looks like the
+	// user of one: an "@" after the host, or after a space.
+	for in, want := range map[string]string{
+		"only https://u:p@a/x is asked; not https://v:q@b/y, http://c/z": "only https://***@a/x is asked; not https://***@b/y, http://c/z",
+		"http://host/x?to=me@example.org":                                "http://host/x?to=me@example.org",
+		"http://host?to=me@example.org":                                  "http://host?to=me@example.org",
+		"see http://host and write to me@example.org":                    "see http://host and write to me@example.org",
+		"http://[::1]:8080/r http://t0ken@[::1]:8080/r":                  "http://[::1]:8080/r http://***@[::1]:8080/r",
+	} {
+		if got := redactURL(in); got != want {
+			t.Errorf("%q: got %q", in, got)
+		}
+	}
 }
 
 // With no repository to ask, XBPS finds nothing to do and says

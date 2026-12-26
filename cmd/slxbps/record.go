@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
-	"strings"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -147,23 +147,17 @@ func pruneBySetting(e *env, st *history.Store, set settings.Settings) {
 	}
 }
 
+// userinfoRE finds what a URL has before the "@" of its host: a user,
+// a user and a password, or a token.
+var userinfoRE = regexp.MustCompile(`://[^/?#\s]*@`)
+
 // redact returns the command line without the passwords a URL may
-// carry: the history is readable by everybody.
+// carry: the history is readable by everybody. Every URL of an
+// argument, which may be a sentence that names several.
 func redact(argv []string) []string {
 	out := make([]string, len(argv))
 	for i, a := range argv {
-		out[i] = a
-		scheme := strings.Index(a, "://")
-		if scheme < 0 {
-			continue
-		}
-		rest := a[scheme+3:]
-		if end := strings.IndexByte(rest, '/'); end >= 0 {
-			rest = rest[:end]
-		}
-		if at := strings.LastIndexByte(rest, '@'); at >= 0 {
-			out[i] = a[:scheme+3] + "***" + a[scheme+3+at:]
-		}
+		out[i] = userinfoRE.ReplaceAllString(a, "://***@")
 	}
 	return out
 }

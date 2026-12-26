@@ -630,9 +630,19 @@ no way in:
   The same holds for `diff`, which `merge-conf` runs, and `slinitctl`,
   which `needs-restart` asks: as root, one in `PATH` that another user
   may change is not run, and the command goes on without it.
-- A password in a repository URL is `***` in the history and in what
-  slxbps itself prints (the tools print it as it is); a repository
-  file made with one is `0600`.
+- A password in a repository URL, all that stands before the `@` of
+  its host, is `***` in the history and in what slxbps itself prints:
+  its tables, sentences, errors and JSON, and the `repository` of
+  `info`. A repository file made with one is `0600`. It is not hidden
+  in what the tools print, which goes to the terminal as XBPS writes
+  it: ``[*] Updating repository `URL' ...``, the question whether to
+  import the key of a repository, the errors of a download, and the
+  lines of `-v` and `-d`. Nor is it where XBPS keeps it: the package
+  database, which all may read, has the URL each package came from.
+  And slxbps gives a tool the URL on its command line, where `ps` shows
+  it to every user while the tool runs, when it was given with `-R` or
+  a repository was named to `--from`, `update-repo` or
+  `list-available`. Nothing after a `?` in a URL is hidden.
 - A change the user may not make is refused before anything is asked
   or run, with what to do: "run it as root".
 
