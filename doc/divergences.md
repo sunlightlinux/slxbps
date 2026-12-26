@@ -314,6 +314,30 @@ repository: URI: failed to read index: Value too large for defined
 data type". One case in `install.cases`, an index whose header says
 3 GB: the C tool allocates that and then finds the archive truncated.
 
+## Metadata that makes the C tools fail an assertion
+
+Some damage in what the tools read ends the C tools on `assert(3)`
+("Assertion `...' failed", status 134), with whatever they had not
+written yet lost:
+
+- `xbps-pkgdb`: a hash in a package's file list that has not 64
+  characters. slxbps says "hash mismatch" for the file, as for any
+  other wrong hash, and goes on to the other checks.
+- `xbps-reconfigure`: an `install-script` in the package database that
+  is empty or no data. slxbps has nothing to run and configures the
+  package.
+- `xbps-rindex -a`: a package whose `props.plist` has no `pkgver` or no
+  `architecture`. slxbps ignores it, as it does a package of another
+  architecture, and adds the other packages of the command line.
+- `xbps-create`: a symlink with `./` in its target that leads to an
+  existing file outside the destination directory, whose path is
+  shorter than that of the directory. xbps 0.60.7 reads past the end of
+  the path, and an assertion fails if there is nothing there. slxbps
+  takes what is there as empty.
+
+One case in `pkgdb.cases`, two in `reconfigure.cases`, three in
+`rindex.cases`, one in `create.cases`.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

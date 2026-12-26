@@ -148,3 +148,5 @@ d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && ln -s "$(printf 't\303\
 d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && mkdir "pkg/$(printf 'd\303\266r')" && (xbps-create -q -A noarch -n foo-1.0_1 -s d --compression none pkg 2>&1; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist | grep -c d)
 # a package made by the C tool, read by the tools under test
 d=$(sh /ct/fixtures/create-destdir.sh) && cd $d && /ref/xbps-create -q -A noarch -n foo-1.0_1 -s "A description" -D "zlib>=1" $d/pkg && /ref/xbps-rindex -a $d/*.xbps >/dev/null && (xbps-query -i --repository=$d -S foo; xbps-query -i --repository=$d -f foo; xbps-query -i --repository=$d -x foo; xbps-query -i --repository=$d --cat=/etc/foo.conf foo) | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g" | grep -v "^filename-s"
+# what makes the C tool fail an assertion (doc/divergences.md)
+! d=$(sh /ct/fixtures/create-destdir.sh plain) && cd $d && ( ln -s ./../../../../../../../../etc/hostname pkg/usr/out; xbps-create -A noarch -n foo-1.0_1 -s d --compression none $d/pkg; echo $?; tar xOf foo-1.0_1.noarch.xbps ./files.plist | grep -A3 "usr/out<" ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
