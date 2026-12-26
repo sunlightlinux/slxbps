@@ -86,6 +86,8 @@ All notable changes to slxbps are documented here. Format follows
   new version itself, and not through a link put in its place while the
   question waited: whoever may write in the directory of a
   configuration file could have the mode of any file changed by root.
+- `-r DIR merge-conf` leaves alone, and says so, a configuration file
+  whose directory is a link out of `DIR`: it merged the host's.
 
 ## [1.54.0] - 2026-12-10
 

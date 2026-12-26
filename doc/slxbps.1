@@ -1797,8 +1797,10 @@ own state is written through a symbolic link that another user may have
 made: a command is refused when one of its paths under the root
 directory is such a link.
 .Fl -purge
-removes nothing out of the root directory, and a repository file that
-is a link out of it is not written through.
+removes nothing out of the root directory,
+.Cm merge-conf
+merges nothing there, and a repository file that is a link out of it is
+not written through.
 .It
 As root, a tool in
 .Ev SLXBPS_TOOLS

@@ -222,3 +222,32 @@ func TestMergeConfNewSwapped(t *testing.T) {
 		t.Errorf("status %d, .old there: %v\n%s%s", rv, err == nil, out.String(), errb.String())
 	}
 }
+
+// Under -r, a directory of the root that is a link out of it takes no
+// merge to the files there.
+func TestMergeConfStaysInRoot(t *testing.T) {
+	for _, how := range []string{"-k", "-u"} {
+		r := confRoot(t)
+		host := filepath.Join(t.TempDir(), "ssh")
+		if err := os.Rename(filepath.Join(r, "etc/ssh"), host); err != nil {
+			t.Fatal(err)
+		}
+		os.Symlink(host, filepath.Join(r, "etc/ssh"))
+		_, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", how)
+		ents, _ := os.ReadDir(host)
+		b, _ := os.ReadFile(filepath.Join(host, "moduli"))
+		if len(ents) != 5 || string(b) != "old moduli\n" {
+			t.Errorf("%s: changed out of the root directory: %v, moduli %q", how, ents, b)
+		}
+		if rv != exitFailure || !strings.Contains(stderr, "/etc/ssh/moduli is out of the root directory, through a link") {
+			t.Errorf("%s: status %d, %q", how, rv, stderr)
+		}
+		// A link within the root directory is followed.
+		os.Remove(filepath.Join(r, "etc/ssh"))
+		os.Rename(host, filepath.Join(r, "etc/real"))
+		os.Symlink("real", filepath.Join(r, "etc/ssh"))
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", how); rv != exitOK {
+			t.Errorf("%s: within the root directory: status %d, %q", how, rv, stderr)
+		}
+	}
+}

@@ -253,6 +253,11 @@ func runMergeConf(e *env, files []string) int {
 		if i > 0 {
 			e.printf("\n")
 		}
+		if !inRoot(e, filepath.Join(h.Rootdir, c.File)) {
+			e.errorf("%s is out of the root directory, through a link: it is left as it is, with %s", c.File, strings.Join(c.New, " "))
+			status = exitFailure
+			continue
+		}
 		if fi, err := os.Lstat(filepath.Join(h.Rootdir, c.File)); err == nil && !fi.Mode().IsRegular() {
 			e.errorf("%s is not a regular file: it is left as it is, with %s", c.File, strings.Join(c.New, " "))
 			status = exitFailure

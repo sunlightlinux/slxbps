@@ -594,8 +594,9 @@ no way in:
   away, after it was looked at is not what is installed.
 - Nothing of slxbps's own state is written through a symbolic link
   another user may have made under the root directory: the command is
-  refused. `--purge` removes nothing out of the root directory, and a
-  repository file that is a link out of it is not written through.
+  refused. `--purge` removes nothing out of the root directory,
+  `merge-conf` merges nothing there, and a repository file that is a
+  link out of it is not written through.
 - A tool in `SLXBPS_TOOLS` is run only when root alone may change it,
   the directories above it and where the links on the way lead
   (`sudo -E` keeps a user's environment).
