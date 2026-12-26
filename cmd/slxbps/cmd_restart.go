@@ -67,10 +67,11 @@ type staleProc struct {
 // no service it prints only an error, so with several the names could
 // not be told apart. All of them within servicesTime: an init system
 // that does not answer leaves the rest without a name, not the command
-// waiting. None without slinitctl.
+// waiting. None without slinitctl, or with one in PATH that root runs
+// and another user may change.
 var servicesOf = func(pids []int) map[int]string {
 	names := map[int]string{}
-	path, err := exec.LookPath("slinitctl")
+	path, err := lookPath("slinitctl")
 	if err != nil {
 		return names
 	}

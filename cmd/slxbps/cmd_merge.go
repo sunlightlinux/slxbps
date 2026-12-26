@@ -205,10 +205,15 @@ var stdinTerminal = func(r io.Reader) bool {
 // showConfDiff prints what the new version changes, as diff -u does,
 // its labels the paths on the system.
 func (e *env) showConfDiff(root string, c confMerge) {
-	cmd := exec.Command("diff", "-u", "--label", c.File, "--label", c.Newest, filepath.Join(root, c.File), filepath.Join(root, c.Newest))
+	diff, err := lookPath("diff")
+	if err != nil {
+		e.printf("%s: cannot be compared with %s here (%v): \"diff -u\" them by hand.\n", c.File, c.Newest, err)
+		return
+	}
+	cmd := exec.Command(diff, "-u", "--label", c.File, "--label", c.Newest, filepath.Join(root, c.File), filepath.Join(root, c.Newest))
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
+	err = cmd.Run()
 	var exit *exec.ExitError
 	switch {
 	case err == nil:

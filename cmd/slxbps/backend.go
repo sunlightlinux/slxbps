@@ -55,9 +55,15 @@ func toolPath(tool string) (string, error) {
 			return p, nil
 		}
 	}
-	p, err := exec.LookPath(tool)
+	return lookPath(tool)
+}
+
+// lookPath finds a program in PATH, and as root only one that root
+// alone may change: "su" and "sudo -E" keep a user's PATH. For the
+// tools, and for whatever else slxbps runs by its name.
+func lookPath(name string) (string, error) {
+	p, err := exec.LookPath(name)
 	if err == nil && asRoot() {
-		// "su" and "sudo -E" keep a user's PATH.
 		if err := rootsAlone(p); err != nil {
 			return "", fmt.Errorf("PATH: %v: not run as root", err)
 		}

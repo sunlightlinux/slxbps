@@ -627,6 +627,9 @@ no way in:
   the way lead (`sudo -E` keeps a user's environment). So is one beside
   `slxbps`, unless `slxbps` itself is where another user may change it
   (the one just built, in a home directory).
+  The same holds for `diff`, which `merge-conf` runs, and `slinitctl`,
+  which `needs-restart` asks: as root, one in `PATH` that another user
+  may change is not run, and the command goes on without it.
 - A password in a repository URL is `***` in the history and in what
   slxbps itself prints (the tools print it as it is); a repository
   file made with one is `0600`.

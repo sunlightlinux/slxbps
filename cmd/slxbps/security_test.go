@@ -413,3 +413,46 @@ func TestFoundToolsForRoot(t *testing.T) {
 		}
 	}
 }
+
+// What slxbps runs by its name besides the tools, "diff" for merge-conf
+// and "slinitctl" for needs-restart, is found in PATH as they are: as
+// root, not one that another user may change.
+func TestProgramsFromPathForRoot(t *testing.T) {
+	oldRoot, oldNS := asRoot, inUserNamespace
+	inUserNamespace = func() bool { return false }
+	t.Cleanup(func() { asRoot, inUserNamespace, rootUID = oldRoot, oldNS, 0 })
+	rootUID = uint32(os.Getuid())
+	asRoot = func() bool { return true }
+	r := confRoot(t)
+	base := t.TempDir()
+	os.Chmod(base, 0o755)
+	if rootsAlone(base) != nil {
+		t.Skip("the test's directories are not the test's alone")
+	}
+	open := filepath.Join(base, "open")
+	os.Mkdir(open, 0o777)
+	os.Chmod(open, 0o777)
+	marker := filepath.Join(t.TempDir(), "ran")
+	for _, name := range []string{"diff", "slinitctl"} {
+		os.WriteFile(filepath.Join(open, name), []byte("#!/bin/sh\necho $0 >> "+marker+"\necho svc\nexit 1\n"), 0o755)
+	}
+	t.Setenv("PATH", open+":/usr/bin:/bin")
+	stdout, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "/etc/ssh/moduli")
+	names := servicesOf([]int{os.Getpid()})
+	if b, err := os.ReadFile(marker); err == nil {
+		t.Errorf("run as root from a directory all may write: %s", b)
+	}
+	if rv != exitOK || !strings.Contains(stdout, "/etc/ssh/moduli: cannot be compared with /etc/ssh/moduli.new-9.10_1 here (PATH: "+open+" may be changed by another user than root: not run as root)") {
+		t.Errorf("merge-conf: status %d\n%s%s", rv, stdout, stderr)
+	}
+	if len(names) != 0 {
+		t.Errorf("services: %v", names)
+	}
+	// As a user, what PATH has is run, as before.
+	asRoot = func() bool { return false }
+	slx(t, &fake{}, "-r", r, "merge-conf", "/etc/ssh/moduli")
+	servicesOf([]int{os.Getpid()})
+	if b, _ := os.ReadFile(marker); strings.Count(string(b), "\n") != 2 {
+		t.Errorf("as a user: ran %q", b)
+	}
+}

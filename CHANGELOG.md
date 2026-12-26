@@ -203,6 +203,10 @@ All notable changes to slxbps are documented here. Format follows
   out of `DIR`, and the answer carried out in it. A link with an
   absolute target on the way counts as one out of `DIR` now, wherever
   it leads.
+- As root, `merge-conf` ran `diff` and `needs-restart` ran `slinitctl`
+  from `PATH` wherever they were found, when the tools were no longer.
+  One that another user may change is not run: `merge-conf` says that
+  the files cannot be compared here, `needs-restart` names no service.
 
 ## [1.54.0] - 2026-12-10
 

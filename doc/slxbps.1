@@ -1908,6 +1908,18 @@ So is one beside
 unless
 .Nm
 itself is where another user may change it.
+The same holds for
+.Xr diff 1 ,
+which
+.Cm merge-conf
+runs, and
+.Xr slinitctl 8 ,
+which
+.Cm needs-restart
+asks: one in
+.Ev PATH
+that another user may change is not run, and the command goes on without
+it.
 .It
 A password in the URL of a repository is shown as
 .Ql *** ,
