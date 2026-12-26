@@ -33,7 +33,7 @@ func main() {
 		{Name: "help", Val: 'h'},
 		{Name: "version", Val: 'V'},
 	})
-	mode := ""
+	mode := "sha256"
 	for {
 		c, arg := p.Next()
 		if c == -1 {
@@ -51,7 +51,7 @@ func main() {
 			usage(true)
 		}
 	}
-	if mode != "" && mode != "sha256" {
+	if mode != "sha256" {
 		xbps.Errorf("%s: unsupported digest mode\n", progname)
 		cstdio.Exit(1)
 	}

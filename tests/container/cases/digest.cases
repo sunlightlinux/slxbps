@@ -13,3 +13,5 @@ xbps-digest -m
 xbps-digest -x
 printf abc | xbps-digest
 xbps-digest < b
+# an empty mode is no mode; the last one given counts
+xbps-digest a b a; echo $?; xbps-digest ""; echo $?; xbps-digest -; echo $?; xbps-digest -- -x; echo $?; xbps-digest a -h | head -1; xbps-digest -m "" a; echo $?; xbps-digest -m SHA256 a; echo $?; xbps-digest -m sha256 -m md5 a; echo $?; xbps-digest -m md5 -m sha256 a; echo $?
