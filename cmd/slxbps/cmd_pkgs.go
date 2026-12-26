@@ -607,10 +607,16 @@ func init() {
 			"signed package of the cache has, as \"repack\" does: \"history --undo\" can\n" +
 			"then go back whatever the repositories have by then. A package whose\n" +
 			"files were changed cannot be repacked; that is said, and the upgrade\n" +
-			"goes on.",
-		runs: "xbps-install -Su [PACKAGE...]; with --exclude, xbps-pkgdb -m hold before and -m unhold after",
+			"goes on.\n" +
+			"\n" +
+			"--from upgrades to what one repository has and leaves the others out, as\n" +
+			"eopkg's \"upgrade --repository\": a package it does not have stays as it\n" +
+			"is, and what a new version needs and is not installed has to be in that\n" +
+			"repository too, or XBPS stops and says what is missing.",
+		runs: "xbps-install -Su [-i --repository=URL] [PACKAGE...]; with --exclude, xbps-pkgdb -m hold before and -m unhold after",
 		flags: []flag{
 			{"no-sync", 0, "", "Use the repository indexes as they were last fetched"},
+			{"from", 0, "REPOSITORY", "Upgrade from this repository only, by its name in list-repo or its URL"},
 			{"exclude", 'x', "PACKAGE", "Leave this installed package at its version; may be repeated"},
 			{"exclude-from", 0, "FILE", "Leave the installed packages that match a line of FILE at their version"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
@@ -624,6 +630,11 @@ func init() {
 		},
 		max: -1,
 		run: func(e *env, pkgs []string) int {
+			if e.opts.has("from") {
+				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+					return rv
+				}
+			}
 			// What is to be repacked is told by a dry run, and a dry
 			// run fetches no index: with --repack they are fetched by
 			// a run of their own, first.

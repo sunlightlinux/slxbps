@@ -465,18 +465,25 @@ func init() {
 			"\"list-upgrades --long\". With --install-info, each package with what the\n" +
 			"package database says of the version installed: why it was installed,\n" +
 			"hold and lock, when, and from which repository, as eopkg's\n" +
-			"\"list-upgrades --install-info\".",
-		runs: "xbps-install -un, after xbps-install -S with --sync",
+			"\"list-upgrades --install-info\". With --from, what \"upgrade --from\" of\n" +
+			"that repository would do.",
+		runs: "xbps-install -un [-i --repository=URL], after xbps-install -S with --sync",
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
 			{"long", 'l', "", "Describe each package: what it is, its homepage, its changes"},
 			{"install-info", 'i', "", "With why, when and from where the version installed came, as eopkg's --install-info"},
+			{"from", 0, "REPOSITORY", "What this repository alone has, by its name in list-repo or its URL"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
 			if e.opts.has("long") && e.opts.has("install-info") {
 				e.errorf("list-upgrades: only one of --long and --install-info")
 				return exitUsage
+			}
+			if e.opts.has("from") {
+				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+					return rv
+				}
 			}
 			if e.noRepositories() {
 				return exitFailure

@@ -246,6 +246,7 @@ _slxbps() {
 			_arguments $global \
 				'--ignore-safety[go on even when a new package replaces one the system needs]' \
 				'--no-sync[use the repository indexes as they were last fetched]' \
+				'--from[upgrade from this repository only]:repository:_slxbps_repos' \
 				'*'{-x,--exclude}'[leave this installed package at its version]:package:_slxbps_installed' \
 				'*--exclude-from[leave the installed packages that match a line of this file at their version]:file:_files' \
 				'--download-only[download the packages to the cache and install nothing]' \
@@ -308,7 +309,8 @@ _slxbps() {
 			_arguments $global \
 				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' \
 				'(-l --long -i --install-info)'{-l,--long}'[describe each package: what it is, its homepage, its changes]' \
-				'(-i --install-info -l --long)'{-i,--install-info}'[with why, when and from where the version installed came]' ;;
+				'(-i --install-info -l --long)'{-i,--install-info}'[with why, when and from where the version installed came]' \
+				'--from[what this repository alone has]:repository:_slxbps_repos' ;;
 		search|sr)
 			_arguments $global \
 				'(-i --installed)'{-i,--installed}'[search the installed packages]' \

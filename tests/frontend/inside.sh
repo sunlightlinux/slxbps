@@ -2394,6 +2394,48 @@ is <<'X'
 slxbps: no repository nosuch: "slxbps list-repo" lists them
 X
 
+# upgrade --from: what one repository has, though another, asked first,
+# has a newer version of another package; list-upgrades --from says so
+# before. What it lacks stops it, and changes nothing.
+mkdir -p froot/var/db/xbps
+mk() { # directory pkgver file-directory [dependency]
+    rm -rf pk && mkdir -p $1 pk/usr/share/$3 && echo $2 >pk/usr/share/$3/f
+    (cd $1 && /ref/xbps-create -q -A noarch -n $2 -s "an upgrade" ${4:+-D "$4"} ../pk >/dev/null && /ref/xbps-rindex -a "$d/$1/$2.noarch.xbps" >/dev/null 2>&1)
+}
+mk up1 ONE-1.0_1 one; mk up1 TWO-1.0_1 two
+mk up2 ONE-1.1_1 one; mk up3 TWO-1.2_1 two 'nowhere>=1'; mk up4 TWO-1.1_1 two
+F="slxbps -r $d/froot"
+$F -y -R $d/up1 install ONE TWO >/dev/null 2>&1
+$F add-repo -p 10 up4 $d/up4 >/dev/null; $F add-repo up2 $d/up2 >/dev/null; $F add-repo up3 $d/up3 >/dev/null
+t 0 "$F list-upgrades | awk '\$4 == \"update\" { print \$1, \$2, \$3 }'"
+is <<'X'
+ONE 1.0_1 1.1_1
+TWO 1.0_1 1.1_1
+X
+t 0 "$F list-upgrades --from up2 | awk '\$4 == \"update\" { print \$1, \$2, \$3 }'"
+is <<'X'
+ONE 1.0_1 1.1_1
+X
+t 0 "$F -y upgrade --from up2 >/dev/null 2>&1; $F li | awk '{print \$2}'; $F history | grep -c 'upgrade --from up2'"
+is <<'X'
+ONE-1.1_1
+TWO-1.0_1
+1
+X
+t 19 "$F -y upgrade --from up3 >uf.out 2>&1; rv=\$?; grep -q 'nowhere>=1' uf.out && echo said; $F li | awk '{print \$2}'; (exit \$rv)"
+is <<'X'
+said
+ONE-1.1_1
+TWO-1.0_1
+X
+t 2 $F upgrade --from nosuch
+has "no repository nosuch"
+t 0 "$F -y upgrade >/dev/null 2>&1; $F li | awk '{print \$2}'"
+is <<'X'
+ONE-1.1_1
+TWO-1.1_1
+X
+
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link
 # that another user made, or one in a directory another user may

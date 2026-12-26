@@ -17,6 +17,10 @@ All notable changes to slxbps are documented here. Format follows
 - `update-repo REPOSITORY...`, as eopkg's: the indexes of the
   repositories named are fetched, by their names in `list-repo` or
   their URLs, and no other; that of a disabled one too.
+- `upgrade --from REPOSITORY`, as eopkg's `upgrade --repository`: the
+  versions that repository has, by its name in `list-repo` or its URL,
+  and nothing of the others; `list-upgrades --from REPOSITORY` shows it
+  first.
 
 ### Fixed
 

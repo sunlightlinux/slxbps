@@ -591,6 +591,17 @@ and first; that is done, and the upgrade goes on.
 .Bl -tag -width Ds
 .It Fl -no-sync
 Use the repository indexes as they were last fetched.
+.It Fl -from Ar REPOSITORY
+Upgrade to what this repository has, by its name in
+.Cm list-repo
+or its URL, and leave the others out, as eopkg's
+.Cm upgrade Fl -repository :
+its index is the only one fetched, and a package it does not have, or
+that is locked to another one, stays as it is.
+What a new version needs and is not installed has to be in that repository
+too, or XBPS stops, says what is missing and changes nothing.
+.Cm list-upgrades Fl -from
+shows it first.
 .It Fl -exclude-from Ar FILE
 As
 .Fl -exclude
@@ -655,7 +666,7 @@ XBPS then removes; see
 .El
 .Pp
 Runs
-.Ql xbps-install -Su Op PACKAGE... ;
+.Ql xbps-install -Su Oo -i --repository=URL Oc Op PACKAGE... ;
 with
 .Fl -exclude ,
 .Ql xbps-pkgdb -m hold
@@ -974,10 +985,14 @@ Describe each package: what it is, its homepage, its changes.
 With why, when and from where the version installed came.
 Not with
 .Fl -long .
+.It Fl -from Ar REPOSITORY
+What
+.Cm upgrade Fl -from
+of this repository would do: only what it has.
 .El
 .Pp
 Runs
-.Ql xbps-install -un ,
+.Ql xbps-install -un Op -i --repository=URL ,
 after
 .Ql xbps-install -S
 with
@@ -1988,6 +2003,9 @@ Update all but the kernel, keeping a package of each version replaced:
 .Pp
 Update firefox alone, with what it needs:
 .Dl $ slxbps upgrade firefox
+.Pp
+Update what one repository has a newer version of, and nothing else:
+.Dl $ slxbps upgrade --from sunlight
 .Pp
 Who maintains vim, when it was built and where it comes from:
 .Dl $ slxbps blame vim
