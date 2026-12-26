@@ -131,6 +131,8 @@ func (h *Handle) PkgdbInit() syscall.Errno {
 		return 0
 	}
 	if h.pkgdbRv != 0 {
+		// Every call says so again, as upstream's.
+		Errorf("failed to initialize pkgdb: %s\n", Strerror(h.pkgdbRv))
 		return h.pkgdbRv
 	}
 	if h.pkgdbPlist == "" {
