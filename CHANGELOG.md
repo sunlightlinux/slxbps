@@ -168,6 +168,12 @@ All notable changes to slxbps are documented here. Format follows
   size its header gives is reported as xbps reports it, "Truncated tar
   archive detected while reading data", and fails with `EINVAL`
   (`xbps-query --repository=... -f`: status 22, was 5).
+- A repository index whose `stage.plist` cannot be read is refused, as
+  xbps refuses it; a read error there passed for the end of an index
+  that has no stage, and the repository was used. For each of the three
+  members of an index, the line that says which one could not be read
+  is printed ("failed to open repository: ...: failed to read index:
+  ...").
 
 ## [1.54.0] - 2026-12-10
 

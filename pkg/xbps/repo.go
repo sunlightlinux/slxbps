@@ -131,18 +131,22 @@ func (r *Repo) readMember(a *Archive, want string) ([]byte, bool, syscall.Errno)
 	}
 	b, err := readEntry(a, hdr)
 	if err != nil {
-		return nil, false, errno(err)
+		// The member is there and could not be read.
+		return nil, true, errno(err)
 	}
 	return b, true, 0
 }
 
 func (r *Repo) read(a *Archive) syscall.Errno {
 	// index.plist
-	b, _, rv := r.readMember(a, RepodataIndex)
+	b, found, rv := r.readMember(a, RepodataIndex)
 	if rv == syscall.EBADMSG {
 		Errorf("failed to read repository index: %s: unexpected archive entry\n", r.URI)
 		return syscall.EINVAL
 	} else if rv != 0 {
+		if found {
+			Errorf("failed to open repository: %s: failed to read index: %s\n", r.URI, Strerror(rv))
+		}
 		return rv
 	}
 	if b == nil {
@@ -158,11 +162,14 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 	}
 
 	// index-meta.plist
-	b, _, rv = r.readMember(a, RepodataMeta)
+	b, found, rv = r.readMember(a, RepodataMeta)
 	if rv == syscall.EBADMSG {
 		Errorf("failed to read repository metadata: %s: unexpected archive entry\n", r.URI)
 		return syscall.EINVAL
 	} else if rv != 0 {
+		if found {
+			Errorf("failed to read repository metadata: %s: failed to read metadata: %s\n", r.URI, Strerror(rv))
+		}
 		return rv
 	}
 	// "DEADBEEF" is what very old xbps-rindex wrote for "unsigned".
@@ -178,8 +185,17 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 	}
 
 	// stage.plist; old repodata simply ends here.
-	b, _, rv = r.readMember(a, RepodataStage)
+	b, found, rv = r.readMember(a, RepodataStage)
 	switch {
+	case found && rv != 0:
+		// Not the end of an old index, whatever the errno: upstream
+		// prints libarchive's text for it and fails with EIO.
+		msg := Strerror(rv)
+		if rv == syscall.EINVAL {
+			msg = truncatedTar
+		}
+		Errorf("failed to open repository: %s: reading stage: %s\n", r.URI, msg)
+		return syscall.EIO
 	case rv == syscall.EIO:
 		r.Stage = plist.NewDict()
 		return 0

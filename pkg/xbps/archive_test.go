@@ -64,3 +64,94 @@ func TestReadEntryShortMember(t *testing.T) {
 		t.Errorf("printed %q\n   want %q", said, want)
 	}
 }
+
+// failingReader gives b and then an error that is not the end.
+type failingReader struct {
+	b   []byte
+	err error
+}
+
+func (f *failingReader) Read(p []byte) (int, error) {
+	if len(f.b) == 0 {
+		return 0, f.err
+	}
+	n := copy(p, f.b)
+	f.b = f.b[n:]
+	return n, nil
+}
+
+// A stage.plist that cannot be read for another reason than the end of
+// the file fails with EIO, which is also what the end of an index
+// without a stage.plist is told by: the index must not pass for one.
+func TestRepoReadStageError(t *testing.T) {
+	const idx = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict></dict></plist>`
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, m := range [][2]string{{"index.plist", idx}, {"index-meta.plist", ""}, {"stage.plist", idx}} {
+		h := &tar.Header{Name: m[0], Mode: 0o644, Size: int64(len(m[1])), Format: tar.FormatPAX}
+		if m[0] == "stage.plist" {
+			h.Size = 100000
+		}
+		if err := tw.WriteHeader(h); err != nil {
+			t.Fatal(err)
+		}
+		tw.Write([]byte(m[1]))
+	}
+	a, err := NewArchive(&failingReader{buf.Bytes(), syscall.ENXIO})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Repo{h: &Handle{}, URI: "/repo"}
+	var rv syscall.Errno
+	said := captureStderr(t, func() { rv = r.read(a) })
+	if rv != syscall.EIO || r.Stage != nil {
+		t.Errorf("read: %d, stage %v; want EIO and no stage", int(rv), r.Stage)
+	}
+	if want := "ERROR: failed to read archive entry: stage.plist: could not read enough data: Input/output error\n" +
+		"ERROR: failed to open repository: /repo: reading stage: Input/output error\n"; said != want {
+		t.Errorf("printed %q\n   want %q", said, want)
+	}
+}
+
+// A repository index whose member cannot be read whole is not a
+// repository: upstream says which part failed, after the line of
+// xbps_archive_get_file(), and fails. That holds for stage.plist too,
+// where EIO from the end of the archive means an index without one.
+func TestRepoReadShortMember(t *testing.T) {
+	const idx = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict></dict></plist>`
+	for _, c := range []struct {
+		name    string
+		size    int64
+		members [][2]string
+		want    syscall.Errno
+		said    string
+	}{
+		{"index", 100000, [][2]string{{"index.plist", idx}}, syscall.EINVAL,
+			"ERROR: failed to read archive entry: index.plist: " + truncatedTar + "\n" +
+				"ERROR: failed to open repository: /repo: failed to read index: Invalid argument\n"},
+		{"metadata", 100000, [][2]string{{"index.plist", idx}, {"index-meta.plist", idx}}, syscall.EINVAL,
+			"ERROR: failed to read archive entry: index-meta.plist: " + truncatedTar + "\n" +
+				"ERROR: failed to read repository metadata: /repo: failed to read metadata: Invalid argument\n"},
+		{"stage", 100000, [][2]string{{"index.plist", idx}, {"index-meta.plist", ""}, {"stage.plist", idx}}, syscall.EIO,
+			"ERROR: failed to read archive entry: stage.plist: " + truncatedTar + "\n" +
+				"ERROR: failed to open repository: /repo: reading stage: " + truncatedTar + "\n"},
+		// An index without a stage.plist, as old xbps-rindex wrote.
+		{"no stage", 0, [][2]string{{"index.plist", idx}, {"index-meta.plist", ""}}, 0, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := shortArchive(t, c.size, c.members...)
+			r := &Repo{h: &Handle{}, URI: "/repo"}
+			var rv syscall.Errno
+			said := captureStderr(t, func() { rv = r.read(a) })
+			if rv != c.want {
+				t.Errorf("read: %v (%d), want %d", rv, int(rv), int(c.want))
+			}
+			if said != c.said {
+				t.Errorf("printed %q\n   want %q", said, c.said)
+			}
+			if c.want == 0 && (r.Index == nil || r.Stage == nil) {
+				t.Errorf("index %v, stage %v", r.Index, r.Stage)
+			}
+		})
+	}
+}
