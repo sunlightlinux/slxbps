@@ -73,6 +73,7 @@ var examples = map[string][]example{
 		{"slxbps info vim", "what is known of vim, installed or in the repositories"},
 		{"slxbps info -s vim mpv", "one line a package: version and description"},
 		{"slxbps info -p maintainer,homepage vim", "those properties only"},
+		{"slxbps info --from sunlight slinit", "slinit as one repository has it"},
 	},
 	"files": {
 		{"slxbps files vim", "the files of the installed vim"},

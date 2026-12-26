@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -71,5 +72,37 @@ func TestUpgradeFrom(t *testing.T) {
 	f = &fake{}
 	if _, stderr, rv := slx(t, f, "-r", r, "upgrade", "--from", "nosuch"); rv != 2 || len(f.calls) != 0 || !strings.Contains(stderr, "no repository nosuch") {
 		t.Errorf("unknown: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+}
+
+// info --from shows the package of one repository, though another
+// version is installed and another repository is asked first.
+func TestInfoFrom(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	first, second := filepath.Join(t.TempDir(), "first"), filepath.Join(t.TempDir(), "second")
+	writeRepo(t, first, "foo-1.2_1", "bar-1_1")
+	writeRepo(t, second, "foo-1.1_1")
+	slx(t, &fake{}, "-r", r, "add-repo", "-p", "10", "first", first)
+	slx(t, &fake{}, "-r", r, "add-repo", "second", second)
+	x := "xbps-query -r " + r + " --repository=" + second + " -i -R "
+	for line, want := range map[string]string{
+		"info --from second foo":    x + "-- foo",
+		"info --from second -f foo": x + "-f -- foo",
+	} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...); rv != 0 || stderr != "" || !reflect.DeepEqual(f.calls, []string{want}) {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "info", "--from", "second", "-p", "pkgver", "foo")); got != `[{"pkgver":"foo-1.1_1","properties":{"pkgver":"foo-1.1_1"},"source":"repository"}]` {
+		t.Errorf("json: %s", got)
+	}
+	// What only another repository has is not in this one.
+	if _, stderr, rv := slx(t, &fake{}, "--json", "-r", r, "info", "--from", "second", "bar"); rv != 2 || !strings.Contains(stderr, "no package bar in the repository second") {
+		t.Errorf("not there: status %d, %q", rv, stderr)
+	}
+	f := &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "info", "--from", "second", "./foo-1_1.noarch.xbps"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "is a package file") {
+		t.Errorf("a file: status %d, ran %q, %q", rv, f.calls, stderr)
 	}
 }

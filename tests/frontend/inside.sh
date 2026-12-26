@@ -2436,6 +2436,18 @@ ONE-1.1_1
 TWO-1.1_1
 X
 
+# info --from: the package as one repository has it, though it is
+# installed and another is asked first.
+t 0 "$F info -s TWO; $F info -s --from up3 TWO; $F info --from up3 -x TWO; $F --json info --from $d/up3 TWO | python3 -c 'import json,sys; print([(p[\"pkgver\"], p[\"source\"], p[\"properties\"][\"repository\"]) for p in json.load(sys.stdin)])'"
+is <<'X'
+TWO-1.1_1 - an upgrade
+TWO-1.2_1 - an upgrade
+nowhere>=1
+[('TWO-1.2_1', 'repository', 'DIR/up3')]
+X
+t 2 $F info --from up3 ONE
+has "no package ONE in the repository up3"
+
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link
 # that another user made, or one in a directory another user may

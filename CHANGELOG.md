@@ -21,6 +21,10 @@ All notable changes to slxbps are documented here. Format follows
   versions that repository has, by its name in `list-repo` or its URL,
   and nothing of the others; `list-upgrades --from REPOSITORY` shows it
   first.
+- `info --from REPOSITORY`, as eopkg's `info --repo`: the package as
+  that repository has it, installed or not and whichever repository it
+  would be installed from; with `--files`, `--property`, `--short` and
+  `--json` too.
 
 ### Fixed
 

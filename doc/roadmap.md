@@ -37,6 +37,7 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | every version of a package that can be had, and going to an older one | done: `versions`, `downgrade PACKAGE [VERSION]`, the way of `--takeback`, recorded |
 | taking back one operation and keeping what came after it, as `dnf history undo N` | done: `history --revert N`; a package changed again since is left and named |
 | a run a download stopped, tried again, as eopkg's `--retry-attempts` | done: `--retry N`, `download-retries=N`; only a failed download, which XBPS leaves with nothing changed |
+| one repository alone, by its name, as eopkg's `--repository` and `update-repo REPO` | done: `--from` of `upgrade`, `list-upgrades`, `info`, `fetch` and `search`; `update-repo REPOSITORY...`, `list-available REPOSITORY` |
 | components and delta packages, as eopkg has | not planned: XBPS has nothing under them; their commands say so and what to use instead |
 
 ## Proposed

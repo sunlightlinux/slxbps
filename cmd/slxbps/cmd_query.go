@@ -22,6 +22,16 @@ func (e *env) capture(tool string, args []string) (string, int) {
 	return b.String(), rv
 }
 
+// noPackage says that info found no package of that name where it was
+// to look.
+func (e *env) noPackage(pkg string) {
+	if e.opts.has("from") {
+		e.errorf("no package %s in the repository %s", pkg, redactURL(e.opts.last("from", "")))
+		return
+	}
+	e.errorf("no package %s, installed or in the repositories", pkg)
+}
+
 // upgrades asks xbps-install what an upgrade would do. Its dry run
 // prints a line for each package: pkgver, action, architecture,
 // repository, installed size, download size.
@@ -190,11 +200,13 @@ func init() {
 			"With --property only the properties named, one value a line. On a\n" +
 			"terminal, an installed package ends with what the repositories have of\n" +
 			"it: an update, the same version, an older one, or nothing.\n" +
+			"With --from, the package as that repository has it, installed or not and\n" +
+			"whichever repository it would be installed from, as eopkg's \"info --repo\".\n" +
 			"\n" +
 			"A package file (./foo-1.0_1.x86_64.xbps) can be given in place of a name,\n" +
 			"here and to \"files\", \"depends\" and \"show-file\": what is shown is the\n" +
 			"package in the file.",
-		runs: "xbps-query [-R] [-f|-x|-X|-p PROPERTIES] PACKAGE",
+		runs: "xbps-query [-R [-i --repository=URL]] [-f|-x|-X|-p PROPERTIES] PACKAGE",
 		flags: []flag{
 			{"available", 'a', "", "Show the package of the repositories, installed or not"},
 			{"property", 'p', "PROP[,PROP...]", "Show these properties only (pkgver, short_desc, installed_size, ...)"},
@@ -202,10 +214,23 @@ func init() {
 			{"deps", 'x', "", "List what it depends on instead"},
 			{"revdeps", 'X', "", "List what depends on it instead"},
 			{"short", 's', "", "One line a package: its version and description, as eopkg's --short"},
+			{"from", 0, "REPOSITORY", "Show the package of this repository, by its name in list-repo or its URL"},
 		},
 		min: 1, max: -1,
 		json: true,
 		run: func(e *env, pkgs []string) int {
+			if e.opts.has("from") {
+				for _, p := range pkgs {
+					if strings.HasSuffix(p, ".xbps") {
+						e.errorf("info: --from asks a repository; %s is a package file", p)
+						return exitUsage
+					}
+				}
+				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+					return rv
+				}
+				e.opts["available"] = []string{""}
+			}
 			pkgs, done, rv := e.queryFiles(pkgs)
 			defer done()
 			if rv != exitOK {
@@ -279,7 +304,7 @@ func init() {
 					rv = run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
 				}
 				if rv == int(syscall.ENOENT) {
-					e.errorf("no package %s, installed or in the repositories", pkg)
+					e.noPackage(pkg)
 					e.didYouMean([]string{pkg}, false)
 				}
 				if rv != 0 {

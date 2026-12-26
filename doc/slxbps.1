@@ -748,10 +748,17 @@ as eopkg's
 .Fl -short .
 Not with the options above, nor
 .Fl -json .
+.It Fl -from Ar REPOSITORY
+Show the package as this repository has it, by its name in
+.Cm list-repo
+or its URL, installed or not and whichever repository it would be
+installed from, as eopkg's
+.Cm info Fl -repo .
+With the options above, what they show of that package.
 .El
 .Pp
 Runs
-.Ql xbps-query [-R] [-f|-x|-X|-p PROPERTIES] PACKAGE .
+.Ql xbps-query [-R [-i --repository=URL]] [-f|-x|-X|-p PROPERTIES] PACKAGE .
 .It Cm depends , Cm deps Ar PACKAGE
 List the dependencies of the package as it declares them
 .Pq Ql foo>=1.0 :
@@ -2021,6 +2028,9 @@ One line a package: version and description:
 .Pp
 Those properties only:
 .Dl $ slxbps info -p maintainer,homepage vim
+.Pp
+Slinit as one repository has it:
+.Dl $ slxbps info --from sunlight slinit
 .Pp
 Everything mpv needs, the dependencies of its dependencies too:
 .Dl $ slxbps depends --full mpv

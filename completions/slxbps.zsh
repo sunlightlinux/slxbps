@@ -289,6 +289,7 @@ _slxbps() {
 				'(-x --deps)'{-x,--deps}'[list what it depends on instead]' \
 				'(-X --revdeps)'{-X,--revdeps}'[list what depends on it instead]' \
 				'(-s --short)'{-s,--short}'[one line a package: version and description]' \
+				'--from[show the package of this repository]:repository:_slxbps_repos' \
 				'*:package:_slxbps_installed' ;;
 		list-installed|li)
 			_arguments $global \
