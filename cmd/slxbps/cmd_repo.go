@@ -2,12 +2,15 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/repoconf"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // repoConf returns the configuration directories this command was
@@ -113,6 +116,38 @@ func (e *env) repositoryURL(nameOrURL string) (string, int) {
 		return "", int(syscall.ENOENT)
 	}
 	return url, exitOK
+}
+
+// repositoryIsNoName refuses a --repository that is the name of a
+// repository in list-repo, as eopkg's takes, and neither a URL nor
+// something that is there: XBPS would take it for a directory, find
+// none, and go on with the configured repositories.
+func (e *env) repositoryIsNoName(c *command) int {
+	for _, repo := range e.opts["repository"] {
+		if xbps.IsRemote(repo) || strings.Contains(repo, "/") {
+			continue
+		}
+		if _, err := os.Lstat(repo); err == nil {
+			continue
+		}
+		conf, err := e.repoConf()
+		if err != nil {
+			continue
+		}
+		if r, err := conf.Find(repo); err != nil || r.Name != repo {
+			continue
+		}
+		how := "\"slxbps list-repo\" has its URL, for --repository=URL"
+		switch {
+		case findLong(c.flags, "from") != nil:
+			how = fmt.Sprintf("\"slxbps %s --from %s\" asks that repository alone", c.name, repo)
+		case strings.HasPrefix(c.operand, "[REPOSITORY"):
+			how = fmt.Sprintf("\"slxbps %s %s\" is for that repository alone", c.name, repo)
+		}
+		e.errorf("%s: --repository %s: that is the name of a repository, and the option takes a URL or a directory, to be asked before the configured ones\n%s", c.name, repo, how)
+		return exitUsage
+	}
+	return exitOK
 }
 
 func parsePriority(e *env, s string) (int, bool) {

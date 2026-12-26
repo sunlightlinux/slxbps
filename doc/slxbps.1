@@ -78,6 +78,11 @@ Package cache instead of
 .It Fl R , Fl -repository Ar URL
 Use this repository before the configured ones.
 It may be repeated.
+It is a URL or a directory: the name a repository has in
+.Cm list-repo ,
+which eopkg's option takes, is refused with status 64 and the way to ask
+that one alone, as
+.Cm upgrade Fl -from .
 .It Fl -ignore-conf-repos
 Use the repositories given with
 .Fl -repository

@@ -2472,6 +2472,13 @@ TWO-1.0_1
 X
 t 2 $F upgrade --from nosuch
 has "no repository nosuch"
+# --repository is no name: refused, where XBPS went on with them all.
+# (Here there is a directory up2, which it would be.)
+t 64 "(cd / && $F -y upgrade --repository up2)"
+is <<'X'
+slxbps: upgrade: --repository up2: that is the name of a repository, and the option takes a URL or a directory, to be asked before the configured ones
+"slxbps upgrade --from up2" asks that repository alone
+X
 t 0 "$F -y upgrade >/dev/null 2>&1; $F li | awk '{print \$2}'"
 is <<'X'
 ONE-1.1_1

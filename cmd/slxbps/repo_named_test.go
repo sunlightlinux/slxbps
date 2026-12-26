@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -104,5 +105,42 @@ func TestInfoFrom(t *testing.T) {
 	f := &fake{}
 	if _, stderr, rv := slx(t, f, "-r", r, "info", "--from", "second", "./foo-1_1.noarch.xbps"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "is a package file") {
 		t.Errorf("a file: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+}
+
+// --repository is a URL or a directory. The name of a repository, as
+// eopkg's "upgrade --repository" takes, went to the tools as a
+// directory that is not there; it is refused, with how to ask that
+// repository alone.
+func TestRepositoryIsNoName(t *testing.T) {
+	r := root(t)
+	slx(t, &fake{}, "-r", r, "add-repo", "extra", "https://example.org/extra")
+	slx(t, &fake{}, "-r", r, "add-repo", "off", "https://example.org/off")
+	slx(t, &fake{}, "-r", r, "disable-repo", "off")
+	t.Chdir(t.TempDir())
+	for line, says := range map[string]string{
+		"upgrade --repository extra":        `"slxbps upgrade --from extra"`,
+		"upgrade -R off":                    `"slxbps upgrade --from off"`,
+		"-R extra search foo":               `"slxbps search --from extra"`,
+		"list-available --repository extra": `"slxbps list-available extra"`,
+		"update-repo --repository=extra":    `"slxbps update-repo extra"`,
+		"install --repository extra foo":    `--repository=URL`,
+		"install -R /r -R extra foo":        `--repository extra: `,
+	} {
+		f := &fake{}
+		out, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...)
+		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, says) {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	// What is no name is XBPS's to judge, and a directory of that name
+	// is a directory.
+	os.Mkdir("extra", 0o755)
+	for _, repo := range []string{"nosuch", "/nosuch", "https://example.org/x", "extra"} {
+		f := &fake{}
+		want := []string{"xbps-install -r " + r + " --repository=" + repo + " -u"}
+		if _, stderr, rv := slx(t, f, "--no-history", "-r", r, "upgrade", "--no-sync", "-R", repo); rv != 0 || !reflect.DeepEqual(f.calls, want) {
+			t.Errorf("%s: status %d, ran %q, %q", repo, rv, f.calls, stderr)
+		}
 	}
 }

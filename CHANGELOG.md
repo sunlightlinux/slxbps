@@ -38,6 +38,12 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `--repository NAME`, with the name a repository has in `list-repo` as
+  eopkg's `upgrade --repository` takes it, went to XBPS as a directory
+  that is not there, and the command went on with every configured
+  repository. It is refused, with the command that asks that repository
+  alone (`upgrade --from NAME`). A URL, a path and what is there under
+  that name are taken as before.
 - `check --config PACKAGE`, eopkg's name of `check --conf-files`, took
   the package for the configuration directory, since `--config DIR` is
   a global option, and checked every package against it with status 0.
