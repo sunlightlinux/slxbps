@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -234,6 +235,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Args[0] = tool
+	cmd.Env = toolEnv(tool, args, os.Environ())
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	if out != nil {
@@ -288,6 +290,18 @@ func runTool(tool string, args []string, out io.Writer) int {
 		fmt.Fprintf(os.Stderr, "slxbps: cannot run %s: %v\n", path, err)
 		return 126
 	}
+}
+
+// toolEnv is the environment a tool runs in: this command's, without
+// the passphrase of a signing key (XBPS_PASSPHRASE) for every run but
+// that of xbps-rindex with a key to sign with. No other tool reads it,
+// and the tools hand their environment on to the scripts of the
+// packages they install, configure and remove.
+func toolEnv(tool string, args, env []string) []string {
+	if tool == "xbps-rindex" && slices.Contains(args, "--privkey") {
+		return env
+	}
+	return slices.DeleteFunc(slices.Clone(env), func(v string) bool { return strings.HasPrefix(v, "XBPS_PASSPHRASE=") })
 }
 
 // Which of the common options each tool takes.

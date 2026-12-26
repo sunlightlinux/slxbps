@@ -248,6 +248,10 @@ All notable changes to slxbps are documented here. Format follows
 - `index` shows the names of the files of the directory, and what a
   package or the index says it holds, with control characters as `?`
   on a terminal, in its lists and in its complaints.
+- `XBPS_PASSPHRASE`, the passphrase of a signing key, went with the
+  rest of the environment to every tool, and from `xbps-install`,
+  `xbps-remove` and `xbps-reconfigure` to the scripts of packages. Only
+  `xbps-rindex` gets it, when `index --sign-key` has it sign.
 
 ## [1.54.0] - 2026-12-10
 

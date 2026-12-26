@@ -2006,6 +2006,17 @@ may be changed by root alone
 .Ql sudo -E
 keeps a user's environment
 .Pc .
+.It Ev XBPS_PASSPHRASE
+The passphrase of the key given to
+.Cm index Fl -sign-key ,
+which
+.Xr xbps-rindex 1
+reads.
+It is handed to that tool when it signs and taken out of the environment
+of every other tool
+.Nm
+runs, and so of the scripts of the packages they install, configure and
+remove.
 .It Ev NO_COLOR
 With any value, no colours on the terminal, as with
 .Fl -no-color .

@@ -643,6 +643,10 @@ no way in:
   it to every user while the tool runs, when it was given with `-R` or
   a repository was named to `--from`, `update-repo` or
   `list-available`. Nothing after a `?` in a URL is hidden.
+- `XBPS_PASSPHRASE`, the passphrase of a signing key, reaches
+  `xbps-rindex` when `index --sign-key` has it sign, and no other tool
+  slxbps runs: it is taken out of their environment, which the scripts
+  of packages inherit.
 - A change the user may not make is refused before anything is asked
   or run, with what to do: "run it as root".
 
