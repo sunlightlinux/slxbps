@@ -1115,6 +1115,10 @@ What a process calls itself is printed with its control characters made
 It looks at the system that runs it: with another root given by
 .Fl -rootdir
 it fails.
+Where
+.Pa /proc
+is not mounted, in a chroot say, no process can be looked at: that is said,
+and the status is 1.
 After an operation that changed the packages of this system, on a
 terminal, a line says how many processes that operation left running
 replaced code, and that it made a reboot needed, when there is something
@@ -1528,6 +1532,9 @@ those files are listed with it, to be merged.
 These are the packages
 .Cm repack
 refuses.
+A package that has configuration files and whose list of files cannot be
+read is said on standard error, and the status is then 1; the others are
+listed all the same.
 .It Fl -reinstall
 After the check, install again the packages whose files are missing or are
 not what the package had: at the version and in the build they have, from
@@ -1984,6 +1991,11 @@ Success.
 .It 1
 .Nm
 itself failed.
+So does a command that only reads when what it prints cannot be written, to
+a full disk say
+.Pq Ql write error ;
+an operation that changed packages keeps its own status, and the output that
+an xbps tool writes itself is not covered.
 .It 64
 The command line is wrong: an unknown command or option, or a missing
 argument.

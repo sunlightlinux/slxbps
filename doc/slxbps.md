@@ -95,7 +95,7 @@ $ slxbps --json status | jq .upgrades
 | `mark` | — | `mark auto PACKAGE`, `mark manual PACKAGE`: `xbps-pkgdb -m auto`, `-m manual` |
 | `repolock`, `repounlock` | — | `xbps-pkgdb -m repolock`, `-m repounlock` |
 | `search` (`sr`) | `search` (`sr`) | `xbps-query -Rs`; `-i` only the installed, `-e` a regular expression, `-p PROP` in that property, `--name` a piece of text in the name or version only (eopkg: `--name`); several patterns list what each of them finds, as eopkg's `search font mono`; `--from REPO` only that repository (eopkg: `search --repository`; here `--repository` is the global option); a version that two repositories have is listed once, where XBPS lists it first |
-| `needs-restart` (`nr`) | — | reads `/proc/*/maps`: the processes that still run code (an executable mapping) from a file of `/usr`, `/opt`, `/lib*`, `/bin`, `/sbin` that is gone, with the package that has it now and, under slinit, the service of each (`slinitctl whoami`), and whether the running kernel's modules are gone while others are installed (a reboot); as root all processes, otherwise the user's. Not with `-r` |
+| `needs-restart` (`nr`) | — | reads `/proc/*/maps`: the processes that still run code (an executable mapping) from a file of `/usr`, `/opt`, `/lib*`, `/bin`, `/sbin` that is gone, with the package that has it now and, under slinit, the service of each (`slinitctl whoami`), and whether the running kernel's modules are gone while others are installed (a reboot); as root all processes, otherwise the user's. Not with `-r`; status 1 where `/proc` is not mounted |
 | `provides` (`pv`) | — | `xbps-query -Rs --regex --property=provides` (`shlib-provides` for a library): the packages that have a command, a library or a virtual package, matched whole, from the indexes alone, a package from the first repository that has it; `-i` the installed ones; `--hint` the line for a command the shell did not find (see [below](#a-command-not-found)) |
 | `search-file` (`sf`) | `search-file` (`sf`) | `xbps-query -o`; `-a` in the repositories, `-e` a regular expression; several paths in turn, as eopkg; one that no package has is said, status 2; `-q` the names of the packages only (eopkg: `--quiet`) |
 | `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only; `-s` one line a package, `pkgver - description` (eopkg: `--short`); `--from REPO` the package as that repository has it (eopkg: `--repo`) |
@@ -411,6 +411,16 @@ or option, a missing argument), `1` when slxbps itself fails. When a
 tool fails, its status is passed on unchanged: an `errno` value, as
 XBPS returns (`2` no such package, `19` unresolved dependencies, `16`
 the `xbps` package must be updated first, and so on).
+
+An answer that is not whole is no success either. The status is `1` when
+
+- a command that only reads cannot write its output, to a full disk
+  say: `write error`. An operation that changed packages keeps its own
+  status, and what an xbps tool writes itself is not covered.
+- `needs-restart` runs where `/proc` is not mounted, in a chroot say: no
+  process was looked at.
+- `check --conf-files` cannot read the list of files of a package that
+  has configuration files; the other packages are listed all the same.
 
 A package name that is not found, by `install`, `remove`, `info`,
 `depends`, `why`, `check` and the others that take one, gets after
@@ -797,7 +807,8 @@ repacked. Where a later version of a package brought another default
 for a file that had been changed, XBPS keeps the changed file and
 writes the new one beside it as `<file>.new-<version>`, saying so once
 in the middle of the upgrade; the column TO MERGE has those files for
-as long as they are there.
+as long as they are there. A package whose list of files cannot be read
+is said on standard error, and the status is then 1.
 
 A package is repacked only when it is provably the one installed:
 the list of its files must have the hash the package database
