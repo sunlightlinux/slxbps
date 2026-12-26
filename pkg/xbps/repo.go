@@ -45,6 +45,9 @@ func RemoteRepoString(uri string) (string, bool) {
 	}
 	// Drop user[:password]@ when it precedes the first '/'.
 	if i := strings.IndexAny(rest, "/@"); i >= 0 && rest[i] == '@' {
+		if _, _, _, ok := fetchUserinfo("http://" + rest); !ok {
+			return "", false
+		}
 		rest = rest[i+1:]
 	}
 	hostEnd := strings.IndexAny(rest, "/:")

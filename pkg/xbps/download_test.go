@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -421,8 +422,43 @@ func TestFetchUserinfo(t *testing.T) {
 		"/srv/u:p@h":            {"", "", "/srv/u:p@h"},
 		"http://u@[::1]:8080/x": {"u", "", "http://[::1]:8080/x"},
 	} {
-		if user, pwd, rest := fetchUserinfo(uri); user != want[0] || pwd != want[1] || rest != want[2] {
+		if user, pwd, rest, _ := fetchUserinfo(uri); user != want[0] || pwd != want[1] || rest != want[2] {
 			t.Errorf("%s: %q, %q, %q", uri, user, pwd, rest)
+		}
+	}
+}
+
+// A user or a password of more than 256 bytes, once decoded, is
+// refused before anything is asked, and libfetch has no text for it.
+func TestFetchUserinfoLength(t *testing.T) {
+	var seen http.Header
+	srv := fileServer(t, &seen)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	long := strings.Repeat("a", 256)
+	for userinfo, want := range map[string]int{
+		long + ":" + long:                    FetchDone,
+		long[1:] + "%40:" + long[1:] + "%40": FetchDone,
+		long + "a:":                          FetchFailed,
+		":" + long + "a":                     FetchFailed,
+		"user:" + long + "%40":               FetchFailed,
+	} {
+		seen = nil
+		uri := "http://" + userinfo + "@" + host + "/f"
+		rv, err := (&Handle{}).FetchFileDest(uri, filepath.Join(t.TempDir(), "f"))
+		if rv != want {
+			t.Errorf("%s: rv %d, err %v, want %d", userinfo, rv, err, want)
+		}
+		if want != FetchFailed {
+			continue
+		}
+		if seen != nil || FetchErrorString(err) != "(null)" {
+			t.Errorf("%s: asked %v, error %q", userinfo, seen != nil, FetchErrorString(err))
+		}
+		if _, err := OpenArchive(uri); err != syscall.EINVAL {
+			t.Errorf("%s: OpenArchive: %v", userinfo, err)
+		}
+		if name, ok := RemoteRepoString(uri); ok {
+			t.Errorf("%s: RemoteRepoString: %q", userinfo, name)
 		}
 	}
 }

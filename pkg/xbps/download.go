@@ -240,7 +240,7 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time) (resp *http.Response, body io.Reader, bodyOffset, size int64, err error) {
 	req, err := fetchRequest(uri)
 	if err != nil {
-		return nil, nil, 0, -1, fmt.Errorf("%w: %v", syscall.EINVAL, err)
+		return nil, nil, 0, -1, fmt.Errorf("%w: %w", syscall.EINVAL, err)
 	}
 	setRequestHeaders(req)
 	if offset > 0 {
@@ -290,7 +290,10 @@ func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time
 // They are sent as libfetch sends them, as basic authentication, when
 // either is not empty.
 func fetchRequest(uri string) (*http.Request, error) {
-	user, pwd, rest := fetchUserinfo(uri)
+	user, pwd, rest, ok := fetchUserinfo(uri)
+	if !ok {
+		return nil, errUserinfoLength
+	}
 	req, err := http.NewRequest(http.MethodGet, rest, nil)
 	if err != nil {
 		return nil, err
@@ -302,30 +305,44 @@ func fetchRequest(uri string) (*http.Request, error) {
 }
 
 // fetchUserinfo is the find_user part of fetchParseURL(): the user and
-// the password of uri, and uri without them.
-func fetchUserinfo(uri string) (user, pwd, rest string) {
+// the password of uri, and uri without them. It is not ok when one of
+// the two has more than 256 bytes.
+func fetchUserinfo(uri string) (user, pwd, rest string, ok bool) {
 	i := strings.Index(uri, "://")
 	if i < 0 || (uri[:i] != "http" && uri[:i] != "https") {
-		return "", "", uri
+		return "", "", uri, true
 	}
 	body := uri[i+3:]
 	at := strings.IndexAny(body, "/@")
 	if at < 0 || body[at] != '@' {
-		return "", "", uri
+		return "", "", uri, true
 	}
 	user, n := fetchPctdecode(body)
+	if len(user) > fetchUserinfoMax {
+		return "", "", "", false
+	}
 	if body[n] == ':' {
 		// The password ends at a second ":" as well; what follows it,
 		// up to the "@", is dropped, as libfetch drops it.
 		pwd, _ = fetchPctdecode(body[n+1:])
+		if len(pwd) > fetchUserinfoMax {
+			return "", "", "", false
+		}
 	}
-	return user, pwd, uri[:i+3] + body[at+1:]
+	return user, pwd, uri[:i+3] + body[at+1:], true
 }
+
+// fetchUserinfoMax is URL_USERLEN and URL_PWDLEN of fetch.h.
+const fetchUserinfoMax = 256
+
+// errUserinfoLength is a user or a password longer than that.
+// fetchParseURL() refuses the URL and records no error for it, so
+// upstream has no text to show.
+var errUserinfoLength = errors.New("user or password too long")
 
 // fetchPctdecode is fetch_pctdecode(): s up to its end, an "@" or a
 // ":", with %XX decoded where XX are hexadecimal digits and not 00,
-// and how much of s that was. libfetch refuses more than 256 bytes;
-// here they are taken.
+// and how much of s that was.
 func fetchPctdecode(s string) (string, int) {
 	hex := func(c byte) int {
 		switch {
@@ -459,7 +476,7 @@ func FetchErrorString(err error) string {
 	var dns *net.DNSError
 	var errno syscall.Errno
 	switch {
-	case err == nil, errors.As(err, new(*fileReadError)):
+	case err == nil, errors.As(err, new(*fileReadError)), errors.Is(err, errUserinfoLength):
 		return "(null)"
 	case errors.Is(err, errMalformedURL):
 		return errMalformedURL.Error()
