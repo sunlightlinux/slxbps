@@ -207,6 +207,10 @@ All notable changes to slxbps are documented here. Format follows
   from `PATH` wherever they were found, when the tools were no longer.
   One that another user may change is not run: `merge-conf` says that
   the files cannot be compared here, `needs-restart` names no service.
+- The check that a tool is root's alone took `..` in the way to it as
+  text: after a link, a target as `link/..` among them, it looked at the
+  directory the link is in and not the one above where it leads, which
+  is where the tool is run from.
 
 ## [1.54.0] - 2026-12-10
 

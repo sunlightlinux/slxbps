@@ -456,3 +456,46 @@ func TestProgramsFromPathForRoot(t *testing.T) {
 		t.Errorf("as a user: ran %q", b)
 	}
 }
+
+// ".." after a link is the directory above where the link leads: the
+// way is not taken as text, where "link/.." is the directory the link
+// is in.
+func TestRootsAloneDotDotAfterLink(t *testing.T) {
+	oldNS := inUserNamespace
+	inUserNamespace = func() bool { return false }
+	t.Cleanup(func() { inUserNamespace, rootUID = oldNS, 0 })
+	rootUID = uint32(os.Getuid())
+	base := t.TempDir()
+	os.Chmod(base, 0o755)
+	if rootsAlone(base) != nil {
+		t.Skip("the test's directories are not the test's alone")
+	}
+	// a/link leads to open/deep: a/link/../xbps-query is
+	// open/xbps-query, and so is a/up/xbps-query.
+	os.MkdirAll(filepath.Join(base, "a"), 0o755)
+	os.MkdirAll(filepath.Join(base, "open/deep"), 0o755)
+	os.Symlink(filepath.Join(base, "open/deep"), filepath.Join(base, "a/link"))
+	os.Symlink("link/..", filepath.Join(base, "a/up"))
+	os.WriteFile(filepath.Join(base, "open/xbps-query"), []byte("#!/bin/sh\n"), 0o755)
+	os.WriteFile(filepath.Join(base, "a/xbps-query"), []byte("#!/bin/sh\n"), 0o755)
+	ways := []string{filepath.Join(base, "a/link") + "/../xbps-query", filepath.Join(base, "a/up/xbps-query"), filepath.Join(base, "a") + "/./link/.././xbps-query"}
+	for _, p := range ways {
+		if real, _ := filepath.EvalSymlinks(p); real != filepath.Join(base, "open/xbps-query") {
+			t.Fatalf("%s leads to %s", p, real)
+		}
+		if err := rootsAlone(p); err != nil {
+			t.Errorf("%s, all root's: %v", p, err)
+		}
+	}
+	os.Chmod(filepath.Join(base, "open"), 0o777)
+	for _, p := range ways {
+		if err := rootsAlone(p); err == nil || !strings.Contains(err.Error(), filepath.Join(base, "open")+" may be changed by another user") {
+			t.Errorf("%s leads into a directory all may write, and is taken as root's alone: %v", p, err)
+		}
+	}
+	// A relative path is one from the working directory, ".." and all.
+	t.Chdir(filepath.Join(base, "a/link"))
+	if err := rootsAlone("../xbps-query"); err == nil {
+		t.Errorf("../xbps-query from %s is taken as root's alone", filepath.Join(base, "open/deep"))
+	}
+}

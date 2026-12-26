@@ -79,17 +79,23 @@ func lookPath(name string) (string, error) {
 // root's to a directory another user may write is no better than that
 // directory.
 func rootsAlone(path string) error {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return err
+	// Not filepath.Abs, which cleans: see rootsWay.
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		path = wd + "/" + path
 	}
-	_, err = rootsWay(abs, 0)
+	_, err := rootsWay(path, 0)
 	return err
 }
 
 // rootsWay is rootsAlone of the absolute path abs, and returns where it
 // leads, its links followed; depth counts the links, as the kernel
-// does, to stop a loop.
+// does, to stop a loop. The path is walked as the kernel walks it, not
+// cleaned first: ".." after a link is the directory above where the
+// link leads, not the one the link is in.
 func rootsWay(abs string, depth int) (string, error) {
 	if depth > 40 {
 		return "", &os.PathError{Op: "stat", Path: abs, Err: syscall.ELOOP}
@@ -102,8 +108,13 @@ func rootsWay(abs string, depth int) (string, error) {
 		return "", fmt.Errorf("/ may be changed by another user than root")
 	}
 	cur := "/"
-	for _, part := range strings.Split(strings.TrimPrefix(filepath.Clean(abs), "/"), "/") {
-		if part == "" {
+	for _, part := range strings.Split(abs, "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		if part == ".." {
+			// Of what is left of the way with its links followed.
+			cur = filepath.Dir(cur)
 			continue
 		}
 		next := filepath.Join(cur, part)
@@ -123,7 +134,7 @@ func rootsWay(abs string, depth int) (string, error) {
 			return "", err
 		}
 		if !filepath.IsAbs(target) {
-			target = filepath.Join(cur, target)
+			target = cur + "/" + target
 		}
 		if cur, err = rootsWay(target, depth+1); err != nil {
 			return "", err
