@@ -45,7 +45,7 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 	r, err := change(c)
 	if err != nil {
 		// Which may name a URL.
-		e.errorf("%s", redactURL(err.Error()))
+		e.errorf("%s", redactText(err.Error()))
 		return exitFailure
 	}
 	e.printf("%s: %s (%s)\n", what, r.Name, redactURL(r.URL))
@@ -104,7 +104,7 @@ func (e *env) repositoryURL(nameOrURL string) (string, int) {
 				e.errorf("%s is disabled: its packages are as its index was when last fetched", redactURL(nameOrURL))
 			}
 		case !errors.Is(err, repoconf.ErrNotFound):
-			e.errorf("%s", redactURL(err.Error()))
+			e.errorf("%s", redactText(err.Error()))
 			return "", exitUsage
 		}
 	}

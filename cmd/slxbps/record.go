@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strings"
 	"syscall"
 	"time"
 
@@ -151,19 +152,42 @@ func pruneBySetting(e *env, st *history.Store, set settings.Settings) {
 	}
 }
 
-// userinfoRE finds what a URL has before the "@" of its host: a user,
-// a user and a password, or a token.
-var userinfoRE = regexp.MustCompile(`://[^/?#\s]*@`)
-
 // redact returns the command line without the passwords a URL may
-// carry: the history is readable by everybody. Every URL of an
-// argument, which may be a sentence that names several.
+// carry: the history is readable by everybody. Each argument is taken
+// as XBPS takes a URL: what stands between "://" and the "@" before
+// the first "/" is the user and the password, whatever is in it, a
+// "?", a "#" or a blank too. The last "@" there: more is hidden than
+// XBPS sends, never less.
 func redact(argv []string) []string {
 	out := make([]string, len(argv))
 	for i, a := range argv {
-		out[i] = userinfoRE.ReplaceAllString(a, "://***@")
+		out[i] = a
+		scheme := strings.Index(a, "://")
+		if scheme < 0 {
+			continue
+		}
+		rest := a[scheme+3:]
+		if end := strings.IndexByte(rest, '/'); end >= 0 {
+			rest = rest[:end]
+		}
+		if at := strings.LastIndexByte(rest, '@'); at >= 0 {
+			out[i] = a[:scheme+3] + "***" + a[scheme+3+at:]
+		}
 	}
 	return out
+}
+
+// userinfoRE finds, in a text, what a URL has before the "@" of its
+// host: "user:password", the password with anything in it but a "/" or
+// a blank, or a user or token alone, which ends at a "?" or a "#" as
+// well: in a sentence, an "@" further on is more often an address.
+var userinfoRE = regexp.MustCompile(`://(?:[^/?#\s:]*:[^/\s]*|[^/?#\s]*)@`)
+
+// redactText is a text, an error or a line of the library, without the
+// passwords of the URLs in it: of each of them. Where the text is known
+// to be one URL, redactURL hides more.
+func redactText(s string) string {
+	return userinfoRE.ReplaceAllString(s, "://***@")
 }
 
 // redacted passes on what the library writes, a message at a time,
@@ -171,7 +195,7 @@ func redact(argv []string) []string {
 type redacted struct{ w io.Writer }
 
 func (r redacted) Write(p []byte) (int, error) {
-	if _, err := io.WriteString(r.w, redactURL(string(p))); err != nil {
+	if _, err := io.WriteString(r.w, redactText(string(p))); err != nil {
 		return 0, err
 	}
 	return len(p), nil

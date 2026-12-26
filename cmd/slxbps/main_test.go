@@ -522,8 +522,39 @@ func TestRedact(t *testing.T) {
 		"see http://host and write to me@example.org":                    "see http://host and write to me@example.org",
 		"http://[::1]:8080/r http://t0ken@[::1]:8080/r":                  "http://[::1]:8080/r http://***@[::1]:8080/r",
 	} {
-		if got := redactURL(in); got != want {
+		if got := redactText(in); got != want {
 			t.Errorf("%q: got %q", in, got)
+		}
+	}
+	// A password may have what ends a host in it; in a text it is
+	// still told from an address after a URL without one.
+	for in, want := range map[string]string{
+		"cannot fetch https://user:pa?ss@host/r: refused": "cannot fetch https://***@host/r: refused",
+		"cannot fetch https://user:pa#ss@host/r: refused": "cannot fetch https://***@host/r: refused",
+		"cannot fetch https://user:p@ss@host/r: refused":  "cannot fetch https://***@host/r: refused",
+		"https://a.org?m=x@y":                             "https://a.org?m=x@y",
+		"see https://a.org, mail me@b.org":                "see https://a.org, mail me@b.org",
+		"homepage: https://medium.com/@x":                 "homepage: https://medium.com/@x",
+	} {
+		if got := redactText(in); got != want {
+			t.Errorf("text %q: got %q", in, got)
+		}
+	}
+	// One URL, as XBPS reads it: all before the "@" that comes before
+	// the first "/" is the user and the password.
+	for in, want := range map[string]string{
+		"https://user:pa?ss@host/r":               "https://***@host/r",
+		"https://user:pa#ss@host/r":               "https://***@host/r",
+		"https://user:pa ss@host/r":               "https://***@host/r",
+		"https://to?ken@host/r":                   "https://***@host/r",
+		"https://user:p@ss@host/r":                "https://***@host/r",
+		"repository: https://user:pa ss@host/r\n": "repository: https://***@host/r\n",
+		"--repository=https://user:pa?ss@host/r":  "--repository=https://***@host/r",
+		"https://[::1]/a@b":                       "https://[::1]/a@b",
+		"https://u:s@[::1]:80/r":                  "https://***@[::1]:80/r",
+	} {
+		if got := redactURL(in); got != want {
+			t.Errorf("URL %q: got %q", in, got)
 		}
 	}
 }

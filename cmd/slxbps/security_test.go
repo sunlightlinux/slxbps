@@ -369,6 +369,38 @@ func TestNoPasswordShown(t *testing.T) {
 	}
 }
 
+// A password with a "?", a "#" or a blank in it is one all the same:
+// XBPS sends it, and it is not shown or recorded.
+func TestNoPasswordWithMarksShown(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	conf := filepath.Join(r, "etc/xbps.d")
+	os.MkdirAll(conf, 0o755)
+	os.WriteFile(filepath.Join(conf, "10-repository-x.conf"), []byte("repository=https://user:sec?ret@host/q\nrepository=https://user:sec#ret@host/h\nrepository=https://user:sec ret@host/b\n"), 0o600)
+	for _, line := range []string{"list-repo", "list-repo --json", "config", "config --json", "-R https://user:sec?ret@other/r -R https://to#ken@other/t history --snapshot", "history", "history --json"} {
+		stdout, stderr, rv := slx(t, &fake{}, append([]string{"-r", r}, strings.Fields(line)...)...)
+		if out := stdout + stderr; strings.Contains(out, "sec") || strings.Contains(out, "ken") || rv != 0 {
+			t.Errorf("%s: status %d\n%s", line, rv, out)
+		}
+	}
+	if out, _, _ := slx(t, &fake{}, "-r", r, "list-repo"); strings.Count(out, "https://***@host/") != 3 {
+		t.Errorf("list-repo:\n%s", out)
+	}
+	recorded := 0
+	filepath.Walk(filepath.Join(r, "var/db/slxbps/history"), func(p string, fi os.FileInfo, err error) error {
+		if err == nil && fi.Mode().IsRegular() {
+			b, _ := os.ReadFile(p)
+			recorded++
+			if strings.Contains(string(b), "ret@") || strings.Contains(string(b), "ken@") || !strings.Contains(string(b), "https://***@other/r") {
+				t.Errorf("%s has the password:\n%s", p, b)
+			}
+		}
+		return nil
+	})
+	if recorded == 0 {
+		t.Errorf("no operation recorded")
+	}
+}
+
 // As root, a tool found beside slxbps or in PATH that another user may
 // replace is not run either: in /tmp anybody can put one beside a
 // slxbps of root's, and "su" and "sudo -E" keep a user's PATH.

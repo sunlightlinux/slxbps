@@ -409,5 +409,6 @@ func plural(n int, what string) string {
 	return strconv.Itoa(n) + " " + what + "s"
 }
 
-// redactURL hides a password in a URL, as the history does.
+// redactURL hides a password in a URL, as the history does: u is one
+// URL, or a line that ends with one.
 func redactURL(u string) string { return redact([]string{u})[0] }
