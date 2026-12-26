@@ -226,6 +226,10 @@ func Open(rootdir string) *Store {
 	return &Store{Dir: filepath.Join(rootdir, Path)}
 }
 
+// maxID is the highest number an entry can have: its file's name has
+// eight digits.
+const maxID = 99999999
+
 func (s *Store) file(id int) string {
 	return filepath.Join(s.Dir, fmt.Sprintf("%08d.plist", id))
 }
@@ -243,6 +247,11 @@ func (s *Store) IDs() ([]int, error) {
 	for _, de := range ents {
 		name := de.Name()
 		if len(name) != len("00000000.plist") || !strings.HasSuffix(name, ".plist") {
+			continue
+		}
+		// Digits and nothing else: Atoi takes a sign, and "+0000007"
+		// is not the name of entry 7.
+		if strings.Trim(name[:8], "0123456789") != "" {
 			continue
 		}
 		id, err := strconv.Atoi(name[:8])
@@ -322,6 +331,11 @@ func (s *Store) Add(e *Entry) error {
 		e.ID = 1
 		if len(ids) > 0 {
 			e.ID = ids[len(ids)-1] + 1
+		}
+		// The name of a file has eight digits: an entry under a longer
+		// one would be written and never listed.
+		if e.ID > maxID {
+			return fmt.Errorf("history: no number is left for a new entry: %s has the last one", s.file(maxID))
 		}
 		tmp, err := os.CreateTemp(s.Dir, ".new-*")
 		if err != nil {

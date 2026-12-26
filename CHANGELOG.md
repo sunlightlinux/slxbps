@@ -252,6 +252,12 @@ All notable changes to slxbps are documented here. Format follows
   rest of the environment to every tool, and from `xbps-install`,
   `xbps-remove` and `xbps-reconfigure` to the scripts of packages. Only
   `xbps-rindex` gets it, when `index --sign-key` has it sign.
+- The history listed a file whose name has a sign where a digit goes
+  (`+0000007.plist`) as the entry of that number, and after entry
+  99999999 wrote the next one under a name of nine digits that it never
+  listed again: the operation was recorded and lost. Only eight digits
+  name an entry, and past the last number the record says that none is
+  left.
 
 ## [1.54.0] - 2026-12-10
 

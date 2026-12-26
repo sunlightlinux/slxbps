@@ -395,3 +395,37 @@ func TestRevertKeepsWhatIsNeeded(t *testing.T) {
 		t.Errorf("kept %+v", kept)
 	}
 }
+
+// Only a file named by eight digits is an entry: one with a sign in
+// its name is not listed as the entry of that number, and the number
+// of a new entry does not follow it.
+func TestIDsAreDigits(t *testing.T) {
+	st := Open(t.TempDir())
+	os.MkdirAll(st.Dir, 0o755)
+	for _, name := range []string{"+0000007.plist", "-0000003.plist", "0000 005.plist", "0000000a.plist"} {
+		os.WriteFile(filepath.Join(st.Dir, name), nil, 0o644)
+	}
+	if ids, err := st.IDs(); err != nil || len(ids) != 0 {
+		t.Errorf("listed %v, %v", ids, err)
+	}
+	e := &Entry{Date: time.Now(), Type: "snapshot", State: State{}}
+	if err := st.Add(e); err != nil || e.ID != 1 {
+		t.Errorf("the first entry got %d, %v", e.ID, err)
+	}
+}
+
+// After the last number that a file's name can hold there is none: an
+// entry is not written under a name that is never listed.
+func TestAddAfterTheLastNumber(t *testing.T) {
+	st := Open(t.TempDir())
+	os.MkdirAll(st.Dir, 0o755)
+	os.WriteFile(filepath.Join(st.Dir, "99999999.plist"), nil, 0o644)
+	e := &Entry{Date: time.Now(), Type: "snapshot", State: State{}}
+	err := st.Add(e)
+	if err == nil || !strings.Contains(err.Error(), "no number is left") {
+		t.Errorf("Add: %v", err)
+	}
+	if ents, _ := os.ReadDir(st.Dir); len(ents) != 1 {
+		t.Errorf("left in the directory: %v", ents)
+	}
+}
