@@ -78,7 +78,11 @@ func (h *Handle) removeAltSymlinks(a *plist.Array, grname string) {
 		} else {
 			lnk = h.Rootdir + l
 		}
-		if !h.underRoot(lnk[len(h.Rootdir):], false) {
+		// For a relative link with a relative target upstream's path
+		// has no slash after the root directory ("%s%s/%s"): it
+		// names nothing below it, and may name a symlink of a
+		// directory beside it. Such a path is not looked at.
+		if at := lnk[len(h.Rootdir):]; h.Rootdir != "/" && at[0] != '/' || !h.underRoot(at, false) {
 			Dbgf("alternatives group '%s': symlink %s is outside the root directory, not removed\n", grname, l)
 			continue
 		}

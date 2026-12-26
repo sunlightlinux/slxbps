@@ -484,6 +484,30 @@ func TestAlternativesRemoveLeavesLinksOutsideRoot(t *testing.T) {
 	}
 }
 
+// A relative link with a relative target: the path upstream puts
+// together has no slash between the root directory and the directory
+// of the target, so that "localtime:2/etc/x" under DIR/root names
+// DIR/root2/etc/localtime. That is not a path of the root directory.
+func TestAlternativesRemoveLeavesSiblingOfRoot(t *testing.T) {
+	f, _ := outsideFixture(t)
+	sibling := f.h.Rootdir + "2/etc"
+	if err := os.MkdirAll(sibling, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("x", sibling+"/localtime"); err != nil {
+		t.Fatal(err)
+	}
+	a := plist.NewArray()
+	a.AddString("localtime:2/etc/x")
+	f.h.removeAltSymlinks(a, "g")
+	if l, err := os.Readlink(sibling + "/localtime"); err != nil || l != "x" {
+		t.Errorf("the symlink in the directory beside the root directory: %q %v, want it left", l, err)
+	}
+	if said := f.takeSaid(); len(said) != 0 {
+		t.Errorf("said %q of a link it must leave", said)
+	}
+}
+
 // What stays inside the root directory is made as before, through
 // symlinks and ".." included.
 func TestAlternativesLinkInsideRootAllowed(t *testing.T) {

@@ -229,10 +229,16 @@ would be made outside the root directory" and `EPERM` (the transaction
 fails as it does for an alternative that is not `link:target`;
 `xbps-alternatives -s` says "failed to update alternatives group:
 Operation not permitted"), and such a link is left alone on removal.
+A relative link with a relative target is looked for, when the links
+are removed, at a path that has no slash after the root directory
+(`DIR/root` and `localtime:2/etc/x` give `DIR/root2/etc/localtime`):
+xbps 0.60.7 removes a symlink it finds there, in the directory beside
+the root directory; slxbps looks at no such path. Under `-r` neither
+removes the link it made for such an entry.
 Symlinks that stay inside (`/bin` to `usr/bin`) are followed as
 before. Under the root directory `/` nothing is outside, and nothing
 is refused. None of the 1496 alternatives of Void's index (2026-12-07,
-223 packages) is refused. Two cases in `install.cases`.
+223 packages) is refused. Three cases in `install.cases`.
 
 ## A member whose name does not start with `./` is refused
 
