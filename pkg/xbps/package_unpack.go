@@ -534,6 +534,8 @@ func (h *Handle) removePkg(pkgver string, update bool) (rv int) {
 					if uint32(euid) == st.Uid {
 						continue
 					}
+					// 0.60.7 reads an errno that nothing set
+					// here; see doc/divergences.md.
 					err = syscall.EPERM
 				}
 				if err != syscall.ENOENT {

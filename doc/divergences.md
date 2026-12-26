@@ -107,6 +107,24 @@ anything is written: the package cannot be removed. Upstream after
 slxbps has no link to remove for such an entry, removes those of the
 other entries and removes the package. One case in `remove.cases`.
 
+## `xbps-remove` as another user: why a file cannot be removed
+
+Before it removes a package, a user who is not root is told of every
+file that belongs to somebody else: "cannot remove `FILE': REASON".
+xbps 0.60.7 takes the reason from `errno`, which no call has set when
+the file is there and only its owner is wrong: for the first such file
+it is whatever an earlier, unrelated call left ("File exists" in the
+reference container), for the others "Operation not permitted". Were
+that leftover ENOENT, the first file would not be reported at all.
+slxbps says "Operation not permitted" for each, as upstream does since
+commit dff0e9a0. The package stays and the exit status is 1 in both.
+
+There is no `! ` case for it: what is left in `errno` depends on what
+ran before. The same command gave "File exists" from the C tool when
+run alone in the reference container and "Operation not permitted" in
+the middle of the suite. A case in `remove.cases` compares the output
+without the line of the first file.
+
 ## `xbps-rindex -c` and `-r` report in the index's order
 
 Upstream checks packages on one thread per processor and the messages
