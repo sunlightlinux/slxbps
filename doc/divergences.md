@@ -206,6 +206,21 @@ the first dot wherever that is. slxbps prints "invalid archive entry"
 and skips it, as upstream does after 0.60.7 (commit b8345365). One
 case in `install.cases`.
 
+## A package whose metadata cannot be read fails the transaction
+
+Before it unpacks anything, the library reads `props.plist`,
+`files.plist` and the scripts of every package of the transaction.
+When one of the two property lists is missing or cannot be read,
+xbps-install 0.60.7 prints why and then fails an assertion
+(`prop_object_release: Assertion `obj' failed`, status 134, what it
+had written to standard output lost): `internalize_binpkg()` releases
+the dictionary it did not get. slxbps prints the same reason, then
+"Transaction failed! see above for errors.", and exits with the
+negative errno the function returns, as the C tool does for the
+failures that leave it both dictionaries (a package of another version
+than the index says). Nothing is unpacked in either. One case in
+`install.cases`, a package that ends inside `files.plist`.
+
 ## A property list of more than 1 GiB inside an archive is refused
 
 `index.plist`, `index-meta.plist` and `stage.plist` of a repository,
