@@ -123,7 +123,11 @@ and
 then show what the indexes had when they were last fetched, and say so.
 The commands that install, remove, upgrade, fetch and clean the cache have
 it, and
-.Cm history Fl -takeback .
+.Cm history Fl -takeback ,
+.Cm index ,
+.Cm merge-conf
+and
+.Cm remove-key .
 A command that changes something and has no way to show it first refuses
 the option, with status 64, and changes nothing.
 .It Fl -no-history
@@ -201,9 +205,14 @@ and
 .Cm needs-restart ,
 .Cm merge-conf ,
 .Cm search-file ,
-.Cm versions
-and
+.Cm versions ,
 .Cm export
+and
+.Cm check
+(with
+.Fl -cache
+or
+.Fl -conf-files )
 have it; with another command it is an error.
 An empty result is an empty list.
 .It Fl v , Fl -verbose
