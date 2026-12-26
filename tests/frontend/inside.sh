@@ -745,6 +745,18 @@ is <<'X'
 V-1.0_1 was installed as a dependency, and nothing installed on request needs it any more.
 "slxbps remove-orphans" removes such packages.
 X
+# The same with their sizes: installed, and in a repository.
+t 0 "slxbps -r $d/vroot --ignore-conf-repos files -s vp && mkdir vroot2 && slxbps -r $d/vroot2 --ignore-conf-repos -R $d/repo files -s vp"
+is <<'X'
+SIZE  FILE
+8 B  /usr/share/v/file
+
+1 file, 8 B
+SIZE  FILE
+8 B  /usr/share/v/file
+
+1 file, 8 B
+X
 # A package of the index whose file is gone from the repository.
 mv repo/X-1.0_1.noarch.xbps X.away
 for c in "files X" "info -f X"; do

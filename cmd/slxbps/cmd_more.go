@@ -191,18 +191,34 @@ func filesBySize(e *env, pkg string) int {
 		files = h.PkgdbGetPkgFiles(pkg)
 	}
 	if files == nil {
-		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "--cat=/files.plist", "--", pkg))
-		if rv == int(syscall.ENOENT) {
-			e.errorf("no package %s, installed or in the repositories", pkg)
-			e.didYouMean([]string{pkg}, false)
+		mode := "--cat=/files.plist"
+		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", mode, "--", pkg))
+		// As askProvider: of the package that provides pkg, the list
+		// beside the package database when that one is installed.
+		if rv == int(syscall.ENOENT) || rv == int(syscall.ENOTSUP) {
+			d, installed, virtual := e.packageOf(pkg)
+			switch {
+			case d == nil || !virtual:
+			case installed:
+				if h, err := e.handle(); err == nil {
+					files = h.PkgdbGetPkgFiles(d.Str("pkgver"))
+				}
+			default:
+				out, rv = e.capture("xbps-query", e.toolArgs("xbps-query", "-R", mode, "--", d.Str("pkgver")))
+			}
 		}
-		if rv != 0 {
-			return rv
-		}
-		var err error
-		if files, err = plist.InternalizeDict([]byte(out)); err != nil {
-			e.errorf("%s: its list of files cannot be read: %v", pkg, err)
-			return exitFailure
+		if files == nil {
+			if rv == int(syscall.ENOENT) {
+				e.sayNoPackage(pkg, []string{mode})
+			}
+			if rv != 0 {
+				return rv
+			}
+			var err error
+			if files, err = plist.InternalizeDict([]byte(out)); err != nil {
+				e.errorf("%s: its list of files cannot be read: %v", pkg, err)
+				return exitFailure
+			}
 		}
 	}
 	list := []jsonSizedFile{}
