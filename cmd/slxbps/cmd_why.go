@@ -40,6 +40,9 @@ func runWhy(e *env, args []string) int {
 	for i, arg := range args {
 		d := h.PkgdbGetPkg(arg)
 		if d == nil {
+			d = h.PkgdbGetVirtualpkg(arg)
+		}
+		if d == nil {
 			e.errorf("%s is not installed", arg)
 			e.didYouMean([]string{arg}, true)
 			status = int(syscall.ENOENT)

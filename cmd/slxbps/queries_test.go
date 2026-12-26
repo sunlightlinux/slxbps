@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -237,5 +238,79 @@ func TestFilesUnreadableIsNotNoPackage(t *testing.T) {
 				t.Errorf("%q %s: status %d, %q, %q", c, p, rv, out, stderr)
 			}
 		}
+	}
+}
+
+// files, show-file and info -f take a virtual package for the one that
+// provides it, as info and depends do: the installed provider first. A
+// package of that very name comes before a provider.
+func TestFilesOfVirtualPackage(t *testing.T) {
+	fixtureProvides = map[string][]string{"gawk-2_1": {"awk-2_1", "real-1_1"}, "mawk-1_1": {"pawk-1_1"}}
+	defer func() { fixtureProvides = nil }()
+	r, repo := root(t, "gawk-1_1"), filepath.Join(t.TempDir(), "r")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := strings.Replace(string(data), "<key>state</key>", "<key>provides</key><array><string>awk-1_1</string></array><key>state</key>", 1)
+	os.WriteFile(db, []byte(s), 0o644)
+	writeRepo(t, repo, "gawk-2_1", "mawk-1_1", "real-1_1")
+	tool := "xbps-query -r " + r + " "
+	repos := tool + "--repository=" + repo + " -R "
+	f := &fake{answers: answers{
+		tool + "-f -- gawk-1_1": {out: "/usr/bin/gawk\n"}, repos + "-f -- gawk-2_1": {out: "/usr/bin/gawk2\n"},
+		repos + "-f -- mawk-1_1": {out: "/usr/bin/mawk\n"}, repos + "-f -- real": {out: "/usr/bin/real\n"},
+		tool + "--cat=/x -- gawk-1_1": {out: "text\n"},
+	}}
+	for _, p := range []string{"awk", "pawk", "real"} {
+		for _, q := range []string{tool + "-f -- ", repos + "-f -- ", tool + "--cat=/x -- ", repos + "--cat=/x -- "} {
+			if _, ok := f.answers[q+p]; !ok {
+				a := f.answers[q+p]
+				a.rv = 2
+				f.answers[q+p] = a
+			}
+		}
+	}
+	// What the tool writes itself is looked at here.
+	ask := func(args ...string) (string, string, int) {
+		var out, errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+			if w == nil {
+				w = &out
+			}
+			return f.run(tool, args, w)
+		}}
+		rv := dispatch(e, append([]string{"-r", r}, args...))
+		return out.String(), errb.String(), rv
+	}
+	for _, c := range []struct{ line, want string }{
+		{"files awk", "/usr/bin/gawk\n"}, {"info -f awk", "/usr/bin/gawk\n"}, {"show-file awk /x", "text\n"},
+		{"files -a awk", "/usr/bin/gawk2\n"}, {"files pawk", "/usr/bin/mawk\n"}, {"info -f pawk", "/usr/bin/mawk\n"},
+		{"files real", "/usr/bin/real\n"},
+	} {
+		out, stderr, rv := ask(append([]string{"-R", repo}, strings.Fields(c.line)...)...)
+		if rv != 0 || out != c.want || stderr != "" {
+			t.Errorf("%s: status %d, %q, %q", c.line, rv, out, stderr)
+		}
+	}
+	// Without a repository xbps-query ends with ENOTSUP.
+	f.answers[tool+"-R -f -- awk"] = struct {
+		out string
+		rv  int
+	}{rv: 95}
+	if out, _, rv := ask("files", "awk"); rv != 0 || out != "/usr/bin/gawk\n" {
+		t.Errorf("no repository: status %d, %q", rv, out)
+	}
+}
+
+// why is asked of a virtual package as rdepends is: it is there for
+// the reasons the package that provides it is.
+func TestWhyVirtualPackage(t *testing.T) {
+	r := root(t, "app-1_1 gawk", "gawk-1_1 +auto")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := strings.Replace(string(data), "<key>pkgver</key><string>gawk-1_1</string>", "<key>pkgver</key><string>gawk-1_1</string><key>provides</key><array><string>awk-1_1</string></array>", 1)
+	os.WriteFile(db, []byte(s), 0o644)
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "why", "awk")
+	if rv != 0 || out != "gawk-1_1 was installed as a dependency. It is needed by:\n  app-1_1 -> gawk-1_1\n" {
+		t.Errorf("status %d, %q, %q", rv, out, stderr)
 	}
 }

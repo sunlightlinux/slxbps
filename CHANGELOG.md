@@ -120,6 +120,9 @@ All notable changes to slxbps are documented here. Format follows
   repository, or whose list of files is gone from beside the package
   database, said "no package foo, installed or in the repositories";
   they say that its files cannot be read. The status is 2 as before.
+- `files`, `show-file`, `info --files` and `why` take the name of a
+  virtual package for the package that provides it, as `info`, `depends`
+  and `rdepends` do; they said there was no such package.
 
 - bash completion of `slxbps`: after `-s` (of `info`, say) and after
   `merge-conf -k` nothing was completed.

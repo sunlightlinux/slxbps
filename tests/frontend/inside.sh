@@ -731,6 +731,20 @@ is <<'X'
 X
 t 2 $S files nothing
 has "no package nothing, installed or in the repositories"
+# By a virtual package, the files of the one that provides it.
+t 0 "$S files vp; $S info -f vp; $S show-file vp /usr/share/v/file"
+is <<'X'
+/usr/share/v/file
+/usr/share/v/file
+V-1.0_1
+X
+# Installed, and no repository to find it in.
+t 0 "mkdir vroot && /ref/xbps-install -r $d/vroot -i -R $d/repo -yA V >/dev/null 2>&1 && slxbps -r $d/vroot --ignore-conf-repos files vp; slxbps -r $d/vroot why vp"
+is <<'X'
+/usr/share/v/file
+V-1.0_1 was installed as a dependency, and nothing installed on request needs it any more.
+"slxbps remove-orphans" removes such packages.
+X
 # A package of the index whose file is gone from the repository.
 mv repo/X-1.0_1.noarch.xbps X.away
 for c in "files X" "info -f X"; do

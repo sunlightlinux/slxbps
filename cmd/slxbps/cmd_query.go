@@ -303,6 +303,7 @@ func init() {
 					args := append([]string{"-R"}, mode...)
 					rv = run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
 				}
+				rv = e.askProvider(pkg, mode, rv, nil)
 				if rv == int(syscall.ENOENT) {
 					e.sayNoPackage(pkg, mode)
 				}

@@ -36,6 +36,7 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 		args := append([]string{"-R"}, mode...)
 		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), out)
 	}
+	rv = e.askProvider(pkg, mode, rv, out)
 	if rv == int(syscall.ENOENT) {
 		e.sayNoPackage(pkg, mode)
 	}
@@ -61,19 +62,47 @@ func readsFiles(mode []string) bool {
 }
 
 // packageOf is the package that pkg names, as queryPackage asks for
-// it: the installed one, or that of the repositories; nil for none.
-func (e *env) packageOf(pkg string) (d *plist.Dict, installed bool) {
+// it: the installed one, or that of the repositories, or else, with
+// virtual, one that provides pkg; nil for none.
+func (e *env) packageOf(pkg string) (d *plist.Dict, installed, virtual bool) {
 	h, err := e.handle()
 	if err != nil {
-		return nil, false
+		return nil, false, false
 	}
-	if !e.available(pkg) {
+	local := !e.available(pkg)
+	if local {
 		if d := h.PkgdbGetPkg(pkg); d != nil {
-			return d, true
+			return d, true, false
 		}
 	}
-	d, _ = h.RpoolGetPkg(pkg)
-	return d, false
+	if d, _ := h.RpoolGetPkg(pkg); d != nil {
+		return d, false, false
+	}
+	if local {
+		if d := h.PkgdbGetVirtualpkg(pkg); d != nil {
+			return d, true, true
+		}
+	}
+	d, _ = h.RpoolGetVirtualpkg(pkg)
+	return d, false, true
+}
+
+// askProvider asks xbps-query again when it ended with rv because no
+// package has the name pkg: of the package that provides it. The tool
+// finds that one itself in the modes that read no files.
+func (e *env) askProvider(pkg string, mode []string, rv int, out io.Writer) int {
+	if !readsFiles(mode) || (rv != int(syscall.ENOENT) && rv != int(syscall.ENOTSUP)) {
+		return rv
+	}
+	d, installed, virtual := e.packageOf(pkg)
+	if d == nil || !virtual {
+		return rv
+	}
+	args := append([]string{}, mode...)
+	if !installed {
+		args = append([]string{"-R"}, args...)
+	}
+	return e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", d.Str("pkgver"))...), out)
 }
 
 // sayNoPackage says why xbps-query, in a mode, ended with ENOENT for
@@ -82,7 +111,7 @@ func (e *env) packageOf(pkg string) (d *plist.Dict, installed bool) {
 // files from beside the package database.
 func (e *env) sayNoPackage(pkg string, mode []string) {
 	if readsFiles(mode) {
-		if d, _ := e.packageOf(pkg); d != nil {
+		if d, _, _ := e.packageOf(pkg); d != nil {
 			e.errorf("the files of %s cannot be read", pkg)
 			return
 		}

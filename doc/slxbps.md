@@ -101,7 +101,7 @@ $ slxbps --json status | jq .upgrades
 | `info` | `info` | `xbps-query`, of the repositories when not installed; `-p PROP,...` those properties only; `-s` one line a package, `pkgver - description` (eopkg: `--short`); `--from REPO` the package as that repository has it (eopkg: `--repo`) |
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`), or status 19 and which dependency nothing satisfies; `-t` that tree drawn, each package under what needs it, from the package database or the indexes (pactree); `--graph` that tree for Graphviz (`xbps-dgraph -f`) |
 | `rdepends` (`rdeps`) | — | `xbps-query -X`; `-t` the whole tree of what depends on it, and on those, drawn: what goes with it and through what; from the indexes with `-a` (an index of their dependencies made once: glibc, 74505 lines, in a second) |
-| `files` (`fl`) | — | `xbps-query -f`; `-s` the files with their sizes, the largest first, and the sum (eopkg: `info --files --sort-by size`) |
+| `files` (`fl`) | — | `xbps-query -f`; of a virtual package, of the one that provides it; `-s` the files with their sizes, the largest first, and the sum (eopkg: `info --files --sort-by size`) |
 | `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, source revisions, repository, when installed, changelog |
 | `versions` (`vs`) | — | the versions of a package that can be had, newest first: installed, in which repositories, in the cache (with a signature that stands or not), kept by slxbps (`dnf list --showduplicates`, `apt policy`) |

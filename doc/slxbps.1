@@ -724,6 +724,8 @@ the chain of dependencies that leads to it.
 A dependency that nothing needs is an orphan, which
 .Cm remove-orphans
 removes.
+The name of a virtual package stands for the package installed that
+provides it.
 Reads the package database; runs no tool.
 .It Cm info Ar PACKAGE...
 Show the properties of each package: of the installed one, or of the one in
@@ -855,6 +857,9 @@ List the files and links of the package: of the installed one, or of the one
 in the repositories when it is not installed or
 .Fl -available
 is given, which reads the package itself and downloads what it needs of it.
+The name of a virtual package stands for the package that provides it, here
+and to
+.Cm show-file .
 .Bl -tag -width Ds
 .It Fl a , Fl -available
 Ask the repositories, installed or not.
