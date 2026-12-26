@@ -472,6 +472,7 @@ func TestFetchHTTPAuth(t *testing.T) {
 		{"basic:*:user:s:ecret", withUser + "/private", FetchFailed,
 			[]string{"/private bytes=100- Basic bWU6bWluZQ=="}},
 		{"basic:*:user", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
+		{"ba\u017fic:*:user:s:ecret", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
 		{"digest:*:user:s:ecret", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
 		{"", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
 	} {

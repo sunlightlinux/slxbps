@@ -334,7 +334,7 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 // end; the realm is not looked at.
 func fetchAuthorize(p string) (user, pwd string, ok bool) {
 	scheme, p, _ := strings.Cut(p, ":")
-	if !strings.EqualFold(scheme, "basic") {
+	if !asciiEqualFold(scheme, "basic") {
 		return "", "", false
 	}
 	_, p, _ = strings.Cut(p, ":")
@@ -390,11 +390,31 @@ func fetchNoProxyMatch(host string) bool {
 		return true
 	}
 	for _, end := range strings.FieldsFunc(p, func(c rune) bool { return strings.ContainsRune(", \t\n\v\f\r", c) }) {
-		if n := len(host) - len(end); n > 0 && strings.EqualFold(host[n:], end) {
+		if n := len(host) - len(end); n > 0 && asciiEqualFold(host[n:], end) {
 			return true
 		}
 	}
 	return false
+}
+
+// asciiEqualFold is strcasecmp(3) == 0: only the letters of ASCII have
+// two cases.
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	lower := func(c byte) byte {
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		return c
+	}
+	for i := range len(a) {
+		if lower(a[i]) != lower(b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // fetchTLSConfig has the authorities and the client certificate the
