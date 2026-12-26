@@ -305,6 +305,10 @@ func loadRSAPrivkey(path string) (*rsa.PrivateKey, error) {
 		der := block.Bytes
 		switch block.Type {
 		case "RSA PRIVATE KEY", "PRIVATE KEY", "ENCRYPTED PRIVATE KEY":
+		case "EC PRIVATE KEY", "DSA PRIVATE KEY":
+			// A private key, but not one to sign with: the RSA key
+			// that may follow it is not looked for.
+			return nil, errPrivkey
 		default:
 			// Something else in front of the key, a certificate say.
 			continue

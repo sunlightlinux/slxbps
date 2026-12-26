@@ -379,6 +379,9 @@ All notable changes to slxbps are documented here. Format follows
 - A transaction that only removes packages fails, with the status of the
   script, when a REMOVE script fails in its `post` or `purge` action: it
   was reported and `xbps-remove` ended with "N removed" and status 0.
+- `xbps-rindex --sign` with a key file whose first private key is an EC or
+  DSA key says that it cannot read the RSA key; it went on to an RSA key
+  behind it.
 
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.
