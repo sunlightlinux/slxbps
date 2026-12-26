@@ -38,7 +38,8 @@ asks what the repositories have now, as any user; `update-repo` and
 `--sync` are refused with it and `upgrade` fetches no index, since the
 tools write what they are told to fetch), `-y` answers yes, `-n` shows what would be done (a command that
 changes something and cannot show it first refuses `-n`), `--no-history`
-keeps the operation out of the record, `--json` gives a list as JSON,
+keeps the operation out of the record, `--retry N` tries a run that a
+download stopped again, `--json` gives a list as JSON,
 `-v` and `-d` are the tools' verbose and debug.
 
 On a terminal, as eopkg does, slxbps colours what it prints: the
@@ -441,6 +442,7 @@ removed once released; new ones may be added.
 | `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched (0 from a local repository or when the cache has it) and what it takes installed; with `--long`, `short_desc`, `homepage` and `changelog` too, each left out when the package has none; with `--install-info`, `install_info`, the package installed as `list-installed --install-info` gives it, left out for one that is not installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
 | `history`, `history -l N` | list of operations |
+| `provides NAME...` | list of `{name, kind, pkgver, installed, repository}`; `kind` is `command`, `library` or `virtual`; `repository` is left out when there is none |
 | `check --cache` | list of `{file, pkgver, state, repository, size}`, `state` being `verified` (a signature made with an accepted key of a configured repository), `matches` (the SHA-256 an index has for that version), `unknown` (no signature, and no index names the version), `failed` (a signature that does not stand, whatever an index says) or `unreadable`; `repository` the one whose key or index vouched for the file |
 | `check --conf-files` | list of `{file, package, pkgver, state, new}`, `state` being `changed`, `missing`, `unreadable`, or `unchanged` for a file listed only for what waits beside it; `new` the `<file>.new-<version>` files XBPS left for merging |
 | `history --since N` | `{installed, upgraded, downgraded, rebuilt, removed, marked}`: what changed between the state after operation N and now |
