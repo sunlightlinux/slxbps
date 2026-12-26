@@ -115,12 +115,12 @@ func externalize(b *bytes.Buffer, o Object, depth int) {
 			return
 		}
 		b.WriteString("<dict>\n")
-		for _, k := range v.keys {
+		for _, e := range v.ents {
 			indent(b, depth+1)
 			b.WriteString("<key>")
-			writeEncoded(b, k)
+			writeEncoded(b, e.key)
 			b.WriteString("</key>\n")
-			externalize(b, v.m[k], depth+1)
+			externalize(b, e.val, depth+1)
 		}
 		indent(b, depth)
 		b.WriteString("</dict>\n")

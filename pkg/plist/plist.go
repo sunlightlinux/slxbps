@@ -20,7 +20,8 @@ package plist
 
 import (
 	"bytes"
-	"sort"
+	"slices"
+	"strings"
 )
 
 // Type identifies the kind of an Object, mirroring xbps_object_type().
@@ -199,21 +200,43 @@ func (a *Array) Strings() []string {
 // Dict is a string-keyed dictionary that iterates in byte order of its
 // keys, which is the order proplib keeps its entries in.
 type Dict struct {
-	keys []string // sorted
-	m    map[string]Object
+	ents []entry // sorted by key
+}
+
+type entry struct {
+	key string
+	val Object
+}
+
+// find returns the place of key, or the one it would have, and whether
+// it is there.
+func (d *Dict) find(key string) (int, bool) {
+	lo, hi := 0, len(d.ents)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		switch c := strings.Compare(d.ents[mid].key, key); {
+		case c == 0:
+			return mid, true
+		case c < 0:
+			lo = mid + 1
+		default:
+			hi = mid
+		}
+	}
+	return lo, false
 }
 
 func (*Dict) Type() Type { return TypeDict }
 
 // NewDict returns an empty dictionary.
-func NewDict() *Dict { return &Dict{m: map[string]Object{}} }
+func NewDict() *Dict { return &Dict{} }
 
 // Len returns the number of entries; a nil dictionary has none.
 func (d *Dict) Len() int {
 	if d == nil {
 		return 0
 	}
-	return len(d.keys)
+	return len(d.ents)
 }
 
 // Get returns the value for key, or nil.
@@ -221,7 +244,10 @@ func (d *Dict) Get(key string) Object {
 	if d == nil {
 		return nil
 	}
-	return d.m[key]
+	if i, ok := d.find(key); ok {
+		return d.ents[i].val
+	}
+	return nil
 }
 
 // Set stores o under key, replacing any previous value. A nil object or
@@ -230,16 +256,17 @@ func (d *Dict) Set(key string, o Object) bool {
 	if d == nil || o == nil || key == "" {
 		return false
 	}
-	if n := len(d.keys); n == 0 || d.keys[n-1] < key {
+	if n := len(d.ents); n == 0 || d.ents[n-1].key < key {
 		// What a file holds comes in this order.
-		d.keys = append(d.keys, key)
-	} else if _, ok := d.m[key]; !ok {
-		i := sort.SearchStrings(d.keys, key)
-		d.keys = append(d.keys, "")
-		copy(d.keys[i+1:], d.keys[i:])
-		d.keys[i] = key
+		d.ents = append(d.ents, entry{key, o})
+		return true
 	}
-	d.m[key] = o
+	i, ok := d.find(key)
+	if ok {
+		d.ents[i].val = o
+	} else {
+		d.ents = slices.Insert(d.ents, i, entry{key, o})
+	}
 	return true
 }
 
@@ -248,12 +275,9 @@ func (d *Dict) Remove(key string) {
 	if d == nil {
 		return
 	}
-	if _, ok := d.m[key]; !ok {
-		return
+	if i, ok := d.find(key); ok {
+		d.ents = slices.Delete(d.ents, i, i+1)
 	}
-	delete(d.m, key)
-	i := sort.SearchStrings(d.keys, key)
-	d.keys = append(d.keys[:i], d.keys[i+1:]...)
 }
 
 // Keys returns a copy of the keys in iteration order, like
@@ -263,8 +287,10 @@ func (d *Dict) Keys() []string {
 	if d == nil {
 		return nil
 	}
-	out := make([]string, len(d.keys))
-	copy(out, d.keys)
+	out := make([]string, len(d.ents))
+	for i, e := range d.ents {
+		out[i] = e.key
+	}
 	return out
 }
 
@@ -318,10 +344,7 @@ func (d *Dict) Copy() *Dict {
 	if d == nil {
 		return n
 	}
-	n.keys = append(n.keys, d.keys...)
-	for k, v := range d.m {
-		n.m[k] = v
-	}
+	n.ents = append(n.ents, d.ents...)
 	return n
 }
 
@@ -372,11 +395,11 @@ func Equal(a, b Object) bool {
 		if x == y {
 			return true
 		}
-		if len(x.keys) != len(y.keys) {
+		if len(x.ents) != len(y.ents) {
 			return false
 		}
-		for i, k := range x.keys {
-			if y.keys[i] != k || !Equal(x.m[k], y.m[k]) {
+		for i, e := range x.ents {
+			if y.ents[i].key != e.key || !Equal(e.val, y.ents[i].val) {
 				return false
 			}
 		}

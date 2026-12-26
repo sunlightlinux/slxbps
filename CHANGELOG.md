@@ -70,6 +70,13 @@ All notable changes to slxbps are documented here. Format follows
   `--files-path`, `--xml`, `--at`, `--ignore-comar`, and
   `--ignore-dependency` of the commands that remove.
 
+### Changed
+
+- The tools read package databases and repository indexes faster and in
+  less memory: with the index of Void Linux, `xbps-query -Rs` and
+  `xbps-install -un` take about a fifth to a third less time than
+  before. Their output is the same.
+
 ### Fixed
 
 - `--repository NAME`, with the name a repository has in `list-repo` as
