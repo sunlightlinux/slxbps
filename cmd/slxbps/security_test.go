@@ -355,3 +355,61 @@ func TestNoPasswordShown(t *testing.T) {
 		t.Errorf("provides: %+v", p)
 	}
 }
+
+// As root, a tool found beside slxbps or in PATH that another user may
+// replace is not run either: in /tmp anybody can put one beside a
+// slxbps of root's, and "su" and "sudo -E" keep a user's PATH.
+func TestFoundToolsForRoot(t *testing.T) {
+	oldRoot, oldNS, oldExe := asRoot, inUserNamespace, executable
+	inUserNamespace = func() bool { return false }
+	t.Cleanup(func() { asRoot, inUserNamespace, executable, rootUID = oldRoot, oldNS, oldExe, 0 })
+	rootUID = uint32(os.Getuid())
+	t.Setenv("SLXBPS_TOOLS", "")
+	base := t.TempDir()
+	dir := func(name string, mode os.FileMode, files ...string) string {
+		d := filepath.Join(base, name)
+		os.Mkdir(d, 0o755)
+		for _, f := range files {
+			os.WriteFile(filepath.Join(d, f), []byte("#!/bin/sh\n"), 0o755)
+			os.Chmod(filepath.Join(d, f), 0o755)
+		}
+		os.Chmod(d, mode)
+		return d
+	}
+	os.Chmod(base, 0o755)
+	if rootsAlone(base) != nil {
+		t.Skip("the test's directories are not the test's alone")
+	}
+	safe, open := dir("safe", 0o755, "xbps-query"), dir("open", 0o777, "xbps-query")
+	alone := dir("alone", 0o755, "slxbps")
+	sticky := dir("sticky", 0o777|os.ModeSticky, "slxbps", "xbps-query")
+	// The file of another user: here one that others may write.
+	os.Chmod(filepath.Join(sticky, "xbps-query"), 0o777)
+	mine := dir("mine", 0o777, "slxbps", "xbps-query")
+	for _, c := range []struct {
+		what, exe, path string
+		root            bool
+		want            string // "" when refused
+	}{
+		{"PATH, root's", alone, safe, true, safe},
+		{"PATH, others may write", alone, open, true, ""},
+		{"PATH, as a user", alone, open, false, open},
+		{"beside, planted", sticky, safe, true, ""},
+		{"beside, as a user", sticky, safe, false, sticky},
+		// Who runs a slxbps that another user may replace has chosen
+		// already: the one just built in a home directory.
+		{"beside one as open", mine, safe, true, mine},
+	} {
+		asRoot = func() bool { return c.root }
+		executable = func() (string, error) { return filepath.Join(c.exe, "slxbps"), nil }
+		t.Setenv("PATH", c.path)
+		p, err := toolPath("xbps-query")
+		if c.want == "" {
+			if err == nil || !strings.Contains(err.Error(), "may be changed by another user than root: not run as root") {
+				t.Errorf("%s: %q, %v", c.what, p, err)
+			}
+		} else if err != nil || p != filepath.Join(c.want, "xbps-query") {
+			t.Errorf("%s: %q, %v", c.what, p, err)
+		}
+	}
+}

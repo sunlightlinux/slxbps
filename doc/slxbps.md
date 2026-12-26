@@ -16,8 +16,8 @@ It does two kinds of things:
   with examples (the manual page has them all, under EXAMPLES).
   The tools are looked for in `$SLXBPS_TOOLS`, then beside the `slxbps`
   binary, then in `PATH`; the C ones serve as well as the Go ones, and
-  the suite runs over both. As root, a directory of `$SLXBPS_TOOLS`
-  that another user may change is refused.
+  the suite runs over both. As root, a tool that another user may
+  change is refused.
 - **It does what XBPS has no tool for**: a record of the operations
   with a way back to an earlier state, repositories managed by name,
   package files installed directly, the reason a package is there,
@@ -597,9 +597,11 @@ no way in:
   refused. `--purge` removes nothing out of the root directory,
   `merge-conf` merges nothing there, and a repository file that is a
   link out of it is not written through.
-- A tool in `SLXBPS_TOOLS` is run only when root alone may change it,
-  the directories above it and where the links on the way lead
-  (`sudo -E` keeps a user's environment).
+- A tool in `SLXBPS_TOOLS` or found in `PATH` is run only when root
+  alone may change it, the directories above it and where the links on
+  the way lead (`sudo -E` keeps a user's environment). So is one beside
+  `slxbps`, unless `slxbps` itself is where another user may change it
+  (the one just built, in a home directory).
 - A password in a repository URL is `***` in the history and in what
   slxbps itself prints (the tools print it as it is); a repository
   file made with one is `0600`.

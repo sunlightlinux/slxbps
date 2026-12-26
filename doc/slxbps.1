@@ -1804,8 +1804,15 @@ not written through.
 .It
 As root, a tool in
 .Ev SLXBPS_TOOLS
+or found in
+.Ev PATH
 is run only when root alone may change it, the directories above it and
 where the links on the way lead.
+So is one beside
+.Nm ,
+unless
+.Nm
+itself is where another user may change it.
 .It
 A password in the URL of a repository is shown as
 .Ql *** ,

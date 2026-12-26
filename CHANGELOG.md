@@ -88,6 +88,8 @@ All notable changes to slxbps are documented here. Format follows
   configuration file could have the mode of any file changed by root.
 - `-r DIR merge-conf` leaves alone, and says so, a configuration file
   whose directory is a link out of `DIR`: it merged the host's.
+- As root, `slxbps` runs no tool that another user may change wherever
+  it found it, in `PATH` or beside itself, not only in `SLXBPS_TOOLS`.
 
 ## [1.54.0] - 2026-12-10
 

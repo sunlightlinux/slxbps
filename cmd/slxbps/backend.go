@@ -16,6 +16,9 @@ import (
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
+// executable is the path of this command; the tests replace it.
+var executable = os.Executable
+
 // toolPath finds an xbps-* tool: in SLXBPS_TOOLS when that is set, else
 // beside this command, else in PATH. Beside this command comes before
 // PATH so that an installed slxbps runs the tools it was installed
@@ -34,16 +37,32 @@ func toolPath(tool string) (string, error) {
 		}
 		return p, nil
 	}
-	if exe, err := os.Executable(); err == nil {
+	if exe, err := executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
 		}
 		p := filepath.Join(filepath.Dir(exe), tool)
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			// In a directory all may write (/tmp), another user can
+			// put a tool beside a slxbps that is root's. Where slxbps
+			// itself is another user's to change, root runs what that
+			// user has already.
+			if asRoot() && rootsAlone(exe) == nil {
+				if err := rootsAlone(p); err != nil {
+					return "", fmt.Errorf("%v: not run as root", err)
+				}
+			}
 			return p, nil
 		}
 	}
-	return exec.LookPath(tool)
+	p, err := exec.LookPath(tool)
+	if err == nil && asRoot() {
+		// "su" and "sudo -E" keep a user's PATH.
+		if err := rootsAlone(p); err != nil {
+			return "", fmt.Errorf("PATH: %v: not run as root", err)
+		}
+	}
+	return p, err
 }
 
 // rootsAlone says whether path, and every directory on the way to it,
