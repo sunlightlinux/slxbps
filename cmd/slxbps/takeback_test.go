@@ -329,3 +329,36 @@ func TestTakebackLiftsMarksAfterRepacking(t *testing.T) {
 		t.Errorf("the hold was lifted at %d, the last package repacked at %d:\n%s", unhold, repacked, strings.Join(f.calls, "\n"))
 	}
 }
+
+// The state before an operation that could not be written down then
+// (a full disk, which the removal then relieves) is written before
+// the operation's own entry: without it the operation would stand for
+// every package that was there, and --revert of it remove them.
+func TestRecordedWritesTheStateBeforeFirst(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1")
+	dir := filepath.Join(r, "var/db/slxbps/history")
+	os.MkdirAll(filepath.Dir(dir), 0o755)
+	// A file where the directory goes: nothing can be recorded.
+	os.WriteFile(dir, nil, 0o644)
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+		os.Remove(dir)
+		setPkgdb(t, r, "a-1.0_1")
+		return 0
+	}}
+	if rv := dispatch(e, []string{"-r", r, "-y", "remove", "--ignore-safety", "b"}); rv != 0 {
+		t.Fatalf("status %d: %q", rv, errb.String())
+	}
+	if !strings.Contains(errb.String(), "history: ") {
+		t.Fatalf("the failure to record was not said: %q", errb.String())
+	}
+	hist, _, _ := slx(t, &fake{}, "-r", r, "history")
+	shown, _, _ := slx(t, &fake{}, "-r", r, "history", "2")
+	if !strings.Contains(hist, "snapshot") || !strings.Contains(shown, "removed    b-1.0_1") {
+		t.Errorf("history:\n%s\noperation 2:\n%s", hist, shown)
+	}
+	_, stderr, rv := slx(t, &fake{}, "-r", r, "-n", "history", "--revert", "1")
+	if rv == 0 || !strings.Contains(stderr, "starts the record") {
+		t.Errorf("revert 1: status %d, %q", rv, stderr)
+	}
+}

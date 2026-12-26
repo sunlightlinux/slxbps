@@ -106,6 +106,13 @@ All notable changes to slxbps are documented here. Format follows
   ended slxbps with the marks off and nothing to put them back, and the
   next upgrade took a package the user had on hold. The marks come off
   after the repacking, just before the tools run.
+- An operation whose state before could not be written to the history
+  (a full disk, say) and whose own entry then could (the removal freed
+  the room) was recorded against an older state, or as the first entry
+  against none: a `remove` showed as "+N" packages installed, and
+  `history --revert` of it offered to remove them. The state before is
+  written first, as a snapshot or as "external"; when that fails again
+  the operation is left for the next one to find.
 
 ## [1.54.0] - 2026-12-10
 

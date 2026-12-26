@@ -89,8 +89,9 @@ func (e *env) recorded(kind string, op func() int) int {
 		return exitFailure
 	}
 	st := history.Open(rootdir)
-	if err := catchUp(st, before); err != nil {
-		e.errorf("history: %v", err)
+	caught := catchUp(st, before)
+	if caught != nil {
+		e.errorf("history: %v", caught)
 	}
 	// What runs replaced files already is not this operation's doing:
 	// looked at before it, for the note after it.
@@ -106,6 +107,17 @@ func (e *env) recorded(kind string, op func() int) int {
 	}
 	if after.Equal(before) {
 		return rv
+	}
+	// The state before, which could not be written then (a full disk,
+	// that a removal has relieved), goes in first. Without it the
+	// entry of this operation would be compared with an older state,
+	// or with none: it would stand for changes it did not make, and
+	// --revert of it take those back.
+	if caught != nil {
+		if err := catchUp(st, before); err != nil {
+			e.errorf("history: %v", err)
+			return rv
+		}
 	}
 	entry := &history.Entry{Date: time.Now(), Type: kind, Command: redact(e.argv), Status: rv, State: after}
 	if err := st.Add(entry); err != nil {
