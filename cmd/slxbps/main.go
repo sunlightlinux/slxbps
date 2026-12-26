@@ -326,11 +326,16 @@ func dispatch(e *env, args []string) int {
 	}
 	// A command that fetched the indexes: what came new with them is
 	// written down, however it ended.
-	fetched := c.name == "update-repo" || (c.name == "upgrade" && !e.opts.has("no-sync")) || e.opts.has("sync")
-	if fetched && !e.opts.has("dry-run") {
+	if e.fetchesIndexes() && !e.opts.has("dry-run") {
 		noteRepoNews(e)
 	}
 	return rv
+}
+
+// fetchesIndexes says whether this command, with its options, fetches
+// the repository indexes, when it is no dry run.
+func (e *env) fetchesIndexes() bool {
+	return e.name == "update-repo" || (e.name == "upgrade" && !e.opts.has("no-sync")) || e.opts.has("sync")
 }
 
 // suggest returns the commands s may have been meant for: those whose

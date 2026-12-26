@@ -14,6 +14,10 @@ All notable changes to slxbps are documented here. Format follows
   another is to its system: Sunlight's `slinit-services` says that
   `runit-void` is an optional init and does not replace slinit.
 
+- `update-repo REPOSITORY...`, as eopkg's: the indexes of the
+  repositories named are fetched, by their names in `list-repo` or
+  their URLs, and no other; that of a disabled one too.
+
 ### Fixed
 
 - `status` counted the packages on hold that have a newer version among

@@ -142,6 +142,7 @@ var examples = map[string][]example{
 	},
 	"update-repo": {
 		{"slxbps update-repo", "fetch the indexes of the repositories"},
+		{"slxbps update-repo sunlight", "fetch the index of one repository"},
 		{"slxbps update-repo -f", "fetch them all whole again, to mend a damaged copy"},
 	},
 	"index": {

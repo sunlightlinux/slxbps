@@ -562,19 +562,27 @@ func init() {
 	})
 
 	register(&command{
-		name: "update-repo", alias: "ur", group: "Repositories",
+		name: "update-repo", alias: "ur", group: "Repositories", operand: "[REPOSITORY...]",
 		summary: "Fetch the indexes of the repositories",
 		long: "Fetches the index of every repository that changed. A repository whose key\n" +
 			"is not known yet shows its fingerprint and asks whether to trust it.\n" +
+			"With repositories named, by their names in \"list-repo\" or their URLs, only\n" +
+			"theirs are fetched, as eopkg's \"update-repo REPO\", a disabled one too.\n" +
 			"\n" +
 			"XBPS fetches an index only when the server has one newer than the copy\n" +
 			"here. With --force every index is fetched whole again, which mends a copy\n" +
 			"that was damaged; one that cannot be fetched keeps the copy it had.",
-		runs: "xbps-install -S",
+		runs: "xbps-install -S [-i --repository=URL...]",
 		flags: []flag{
 			{"force", 'f', "", "Fetch every index again, changed or not"},
 		},
-		run: func(e *env, _ []string) int {
+		max: -1,
+		run: func(e *env, repos []string) int {
+			if len(repos) > 0 {
+				if rv := e.onlyRepository(repos...); rv != exitOK {
+					return rv
+				}
+			}
 			if e.noRepositories() {
 				return exitFailure
 			}

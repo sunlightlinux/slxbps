@@ -2371,6 +2371,29 @@ is <<'X'
 [(True, True)]
 X
 
+# update-repo REPOSITORY: the index of the one named and no other, a
+# disabled one too, though it stays disabled.
+/ref/xbps-rindex --sign --signedby "Test <test@example.org>" --privkey key.pem "$d/repo2" >/dev/null 2>&1
+mkdir -p nroot/var/db/xbps
+N="slxbps -r $d/nroot"
+$N add-repo remote $U >/dev/null; $N add-repo later ${U}2 >/dev/null; $N disable-repo later >/dev/null
+t 0 "yes | $N update-repo later >ur.out 2>&1; grep -c 'is disabled' ur.out; ls nroot/var/db/xbps | grep ^http | sed 's/_[0-9]*_repo/_PORT_repo/'; $N list-repo | awk '{print \$2, \$3}'"
+is <<'X'
+0
+http___127_0_0_1_PORT_repo2
+NAME STATUS
+remote enabled
+later disabled
+X
+t 0 "yes | $N update-repo remote >/dev/null 2>&1; ls nroot/var/db/xbps | grep -c ^http"
+is <<'X'
+2
+X
+t 2 $N update-repo remote nosuch
+is <<'X'
+slxbps: no repository nosuch: "slxbps list-repo" lists them
+X
+
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link
 # that another user made, or one in a directory another user may

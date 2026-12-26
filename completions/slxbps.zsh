@@ -366,7 +366,8 @@ _slxbps() {
 				'1:operation:_slxbps_operations' ;;
 		update-repo|ur)
 			_arguments $global \
-				'(-f --force)'{-f,--force}'[fetch every index again, changed or not]' ;;
+				'(-f --force)'{-f,--force}'[fetch every index again, changed or not]' \
+				'*:repository:_slxbps_repos' ;;
 		merge-conf|mc)
 			_arguments $global \
 				'(-k --keep -u --use-new)'{-k,--keep}'[keep your files, remove their new versions]' \

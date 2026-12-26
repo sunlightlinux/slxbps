@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -39,23 +40,59 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 }
 
 // onlyRepository makes the rest of this command ask one repository
-// alone, by its name in list-repo or its URL: the tools are given it
-// with --repository and the configured ones are left out, as with
-// --ignore-conf-repos. A URL no file configures is taken when XBPS has
-// it all the same (an include=, a --repository).
-func (e *env) onlyRepository(nameOrURL string) int {
+// alone, or those named, by their names in list-repo or their URLs:
+// the tools are given them with --repository and the configured ones
+// are left out, as with --ignore-conf-repos.
+func (e *env) onlyRepository(namesOrURLs ...string) int {
+	var urls []string
+	for _, n := range namesOrURLs {
+		url, rv := e.repositoryURL(n)
+		if rv != exitOK {
+			return rv
+		}
+		if !slices.Contains(urls, url) {
+			urls = append(urls, url)
+		}
+	}
+	// One named among those given with --repository is the choice of
+	// one of them; another leaves those out, which is said.
+	var left []string
+	named := false
+	for _, u := range e.opts["repository"] {
+		if slices.Contains(urls, u) {
+			named = true
+		} else {
+			left = append(left, u)
+		}
+	}
+	if len(left) > 0 && !named {
+		is := "is"
+		if len(urls) > 1 {
+			is = "are"
+		}
+		e.errorf("only %s %s asked; not %s", strings.Join(urls, ", "), is, strings.Join(left, ", "))
+	}
+	e.opts["repository"] = urls
+	e.opts["ignore-conf-repos"] = []string{""}
+	return exitOK
+}
+
+// repositoryURL is the URL of a repository, by its name in list-repo
+// or that URL. One no file configures is taken when XBPS has it all
+// the same (an include=, a --repository).
+func (e *env) repositoryURL(nameOrURL string) (string, int) {
 	url := ""
 	if c, err := e.repoConf(); err == nil {
 		r, err := c.Find(nameOrURL)
 		switch {
 		case err == nil:
 			url = r.URL
-			if r.Disabled {
+			if r.Disabled && (!e.fetchesIndexes() || e.opts.has("dry-run")) {
 				e.errorf("%s is disabled: its packages are as its index was when last fetched", nameOrURL)
 			}
 		case !errors.Is(err, repoconf.ErrNotFound):
 			e.errorf("%v", err)
-			return exitUsage
+			return "", exitUsage
 		}
 	}
 	if url == "" {
@@ -69,24 +106,9 @@ func (e *env) onlyRepository(nameOrURL string) int {
 	}
 	if url == "" {
 		e.errorf("no repository %s: \"slxbps list-repo\" lists them", nameOrURL)
-		return int(syscall.ENOENT)
+		return "", int(syscall.ENOENT)
 	}
-	// One named among those given with --repository is the choice of
-	// one of them; another leaves those out, which is said.
-	var left []string
-	named := false
-	for _, u := range e.opts["repository"] {
-		if u != url {
-			left = append(left, u)
-		}
-		named = named || u == url
-	}
-	if len(left) > 0 && !named {
-		e.errorf("only %s is asked; not %s", url, strings.Join(left, ", "))
-	}
-	e.opts["repository"] = []string{url}
-	e.opts["ignore-conf-repos"] = []string{""}
-	return exitOK
+	return url, exitOK
 }
 
 func parsePriority(e *env, s string) (int, bool) {
