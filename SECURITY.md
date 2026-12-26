@@ -165,6 +165,12 @@ the tool is, in the root directory, as the C tool does.
 - INSTALL and REMOVE scripts run as described under Scripts, and are
   the ones inside the verified package: a script the unsigned index
   carries for a package is dropped, where the C library would run it.
+- Which installed package a package of the transaction stands for,
+  and which repository it comes from and so how it is verified, are
+  decided from its `pkgver` and from the repository whose index has
+  the entry: a `pkgname` or a `repository` that the index gives an
+  entry is not used, where the C library uses them
+  (`TestRepoGetPkgNameAndOriginAreNotTheIndexs`).
 - The alternatives registered, linked and stored in the package
   database are those of the verified package too, not the index's,
   which the C library takes

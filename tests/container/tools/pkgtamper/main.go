@@ -24,7 +24,9 @@
 // same with ARG as the install-script of every package in its index.
 // With index-short it is what short is for a package. With
 // index-alternatives every package of the index gets an alternatives
-// group "g" whose entries are the words of ARG.
+// group "g" whose entries are the words of ARG. With index-set every
+// package of the index gets the strings of ARG, words "key=value"; a
+// word "@NAME" before them makes it the package NAME alone.
 package main
 
 import (
@@ -105,6 +107,32 @@ func main() {
 			die(err)
 			continue
 		}
+		if variant == "index-set" && h.Name == "index.plist" {
+			buf, err := io.ReadAll(ar)
+			die(err)
+			idx, err := plist.InternalizeDict(buf)
+			die(err)
+			words := strings.Fields(arg)
+			only := ""
+			if len(words) > 0 && strings.HasPrefix(words[0], "@") {
+				only, words = words[0][1:], words[1:]
+			}
+			for _, k := range idx.Keys() {
+				if only != "" && k != only {
+					continue
+				}
+				for _, kv := range words {
+					key, value, _ := strings.Cut(kv, "=")
+					idx.GetDict(k).SetString(key, value)
+				}
+			}
+			buf = plist.Externalize(idx)
+			h.Size = int64(len(buf))
+			die(tw.WriteHeader(h))
+			_, err = tw.Write(buf)
+			die(err)
+			continue
+		}
 		if variant == "index-alternatives" && h.Name == "index.plist" {
 			buf, err := io.ReadAll(ar)
 			die(err)
@@ -131,7 +159,7 @@ func main() {
 		die(err)
 	}
 	switch variant {
-	case "index-script", "index-alternatives":
+	case "index-script", "index-alternatives", "index-set":
 	case "short", "index-short":
 		die(fmt.Errorf("no member %q", arg))
 	case "dotdot":

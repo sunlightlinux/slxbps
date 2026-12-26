@@ -16,6 +16,16 @@ All notable changes to slxbps are documented here. Format follows
   and again later from the package database, when the package was
   removed, updated or chosen with `xbps-alternatives -s`. See
   doc/divergences.md.
+- The name of a package a transaction acts on is the name of its
+  `pkgver`, and its origin the repository whose index has it, and not
+  a `pkgname` and a `repository` that the index gives the entry. The
+  index is not signed: as in xbps 0.60.7, an entry `T-1.0_1` with the
+  `pkgname` of an installed package V had `xbps-install T` remove V's
+  files and put T in its place in the package database, and an entry
+  of a signed remote repository that named a configured local
+  repository had the file of that name there installed on the word of
+  the hash in the same entry, with no signature checked. See
+  doc/divergences.md.
 - A link of an alternatives group that would be outside the root
   directory, by `..` or through a directory that is a symlink out of
   it, is refused before anything is made for that entry ("symlink LINK

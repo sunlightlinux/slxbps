@@ -270,11 +270,14 @@ func (h *Handle) RepoOpen(url string) (*Repo, syscall.Errno) {
 }
 
 // annotate adds the derived "repository" and "pkgname" properties to a
-// package dictionary handed out of a repository index.
+// package dictionary handed out of a repository index: the repository
+// that holds the entry, and the name of its pkgver. Upstream takes an
+// entry that has both for one it has been through already and leaves
+// them as they are; an index that is not signed can carry them, and
+// they decide which installed package a transaction replaces and
+// where the binary package is looked for and how it is verified. Here
+// they are left only when they are what would be set.
 func (r *Repo) annotate(pkgd *plist.Dict, fn string) *plist.Dict {
-	if pkgd.Get("repository") != nil && pkgd.Get("pkgname") != nil {
-		return pkgd
-	}
 	pkgver, ok := pkgd.GetString("pkgver")
 	if !ok {
 		return nil
@@ -282,6 +285,11 @@ func (r *Repo) annotate(pkgd *plist.Dict, fn string) *plist.Dict {
 	name, ok := PkgName(pkgver)
 	if !ok {
 		return nil
+	}
+	if repo, _ := pkgd.GetString("repository"); repo == r.URI {
+		if pkgname, _ := pkgd.GetString("pkgname"); pkgname == name {
+			return pkgd
+		}
 	}
 	pkgd.SetString("repository", r.URI)
 	pkgd.SetString("pkgname", name)

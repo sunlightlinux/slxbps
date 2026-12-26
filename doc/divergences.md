@@ -216,6 +216,28 @@ changes for it. This does not make the index harmless: `replaces`,
 are still the index's, in slxbps as in xbps. Two cases in
 `install.cases`, an installation and an update.
 
+## The name and the origin of a package are not the index's to give
+
+A package found in a repository gets two properties the index does
+not have: `pkgname`, the name of its `pkgver`, and `repository`, the
+repository it was found in. The C library sets them unless the entry
+has both already, which it takes to mean that it set them before; an
+index, which is not signed, can carry both. The transaction then
+acts on that name and that origin. With `pkgname` of another package
+(entry `T-1.0_1`, `pkgname` `V`), `xbps-install T` of xbps 0.60.7
+takes T for an update of the installed V: V's files are removed, V's
+entry in the package database is replaced, T is unpacked, and the
+transaction ends with status 2. With
+`repository` of a local repository that is configured before the
+remote one, the binary
+package is looked for in that directory and verified against the
+SHA-256 the same entry gives, not against the signature of the remote
+repository the index came from. slxbps sets both from the `pkgver`
+and from the repository that has the entry, whatever the entry says.
+No entry of Void's index (14815 packages and 55 staged, 2026-12-07)
+or of Sunlight's (14939, 2026-12-26) has either key. Two cases in
+`install.cases`.
+
 ## An alternative's link outside the root directory is refused
 
 The path of a link is the root directory, the directory of the target
