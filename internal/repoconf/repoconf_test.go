@@ -512,3 +512,17 @@ func TestTokenURLMode(t *testing.T) {
 		}
 	}
 }
+
+// The refusal to write out of the root directory comes before anything
+// is made there.
+func TestNoDirectoryOutOfRoot(t *testing.T) {
+	r, host := t.TempDir(), t.TempDir()
+	os.Symlink(host, filepath.Join(r, "etc"))
+	c := Conf{Rootdir: r, Confdir: filepath.Join(r, "etc/xbps.d")}
+	if err := c.Add("v", "https://v.example.org/", 20); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
+		t.Errorf("add: %v", err)
+	}
+	if ents, _ := os.ReadDir(host); len(ents) != 0 {
+		t.Errorf("made out of the root directory: %v", ents)
+	}
+}

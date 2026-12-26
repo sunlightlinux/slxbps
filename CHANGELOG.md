@@ -75,6 +75,8 @@ All notable changes to slxbps are documented here. Format follows
   made `0600` for a token in its URL became readable by everybody.
 - `add-repo` makes the file of a repository whose URL has a token as
   its user (`https://TOKEN@host/`) `0600`, as one with a password.
+- `-r DIR add-repo` with a link out of `DIR` on the way makes no
+  directory there before it refuses.
 
 ## [1.54.0] - 2026-12-10
 

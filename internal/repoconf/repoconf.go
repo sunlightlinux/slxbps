@@ -244,6 +244,19 @@ func (c Conf) fileFor(name string, prio int) string {
 // password or a token in a URL ("https://user:secret@host/",
 // "https://token@host/") is readable by its owner alone.
 func (c Conf) writeFile(path string, data []byte, like string) error {
+	// Nor is a directory made out of the root directory, before what
+	// is below finds that the file would be: the nearest one that is
+	// there says where it would be made.
+	for dir := filepath.Dir(path); c.underRoot(path); dir = filepath.Dir(dir) {
+		real, err := filepath.EvalSymlinks(dir)
+		if err != nil && dir != filepath.Dir(dir) {
+			continue
+		}
+		if err == nil && c.underRoot(dir) && !c.inRoot(real) {
+			return fmt.Errorf("%s is a link out of the root directory, to %s: not written through", dir, real)
+		}
+		break
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
