@@ -176,3 +176,5 @@ xbps-uhelper -v pkgmatch "a-1_1\\" "a-1_*\\"; echo $?; xbps-uhelper -v pkgmatch 
 for m in getpkgname getpkgversion getpkgrevision getpkgdepname getpkgdepversion getname getversion binpkgver binpkgarch; do xbps-uhelper $m "" a-1_1 "" 2>&1; echo "$m $?"; done
 xbps-uhelper version "" "*" "bash*" bash-0 "bash>=5<99" "$(xbps-query -p pkgver bash)" 2>&1; echo $?; xbps-uhelper real-version "" "bash>=5" "$(xbps-query -p pkgver bash)" "cmd:bash" 2>&1; echo $?
 d=$(mktemp -d) && cd $d && mkdir p && ( echo x > p/f; for u in "f>out" "f>a>b" "f>p"; do xbps-uhelper fetch "file://$d/p/$u" 2>&1 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A; done ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# fetch: of several files the last one decides, and one that is identical is not a failure
+d=$(mktemp -d) && cd $d && mkdir p && ( echo x > p/f; touch -d @1700000000 p/f; for u in "f" "nosuch f" "f nosuch" "f nosuch f"; do set --; for i in $u; do set -- "$@" "file://$d/p/$i"; done; xbps-uhelper fetch "$@" 2>&1 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; xbps-uhelper fetch "$@" >/dev/null 2>&1; echo $?; done; ls -A ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"

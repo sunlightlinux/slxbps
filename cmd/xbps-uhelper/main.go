@@ -235,6 +235,7 @@ func main() {
 				rv = 1
 			case xbps.FetchUnchanged:
 				cstdio.Printf("%s: file is identical with remote.\n", url)
+				rv = 0
 			default:
 				rv = 0
 			}

@@ -366,6 +366,9 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-uhelper`, `xbps-digest` and `xbps-fetch` buffer what they print
   on standard output as the C tools do, so that with `2>&1` in a pipe
   results and errors come in the same order.
+- `xbps-uhelper fetch` with several files ends with the status of the
+  last one also when that file is identical with the remote one: it was
+  1 after a failure before it.
 
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.
