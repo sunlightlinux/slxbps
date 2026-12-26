@@ -359,6 +359,11 @@ All notable changes to slxbps are documented here. Format follows
   password are read as libfetch reads them: all before the `@` that
   comes before the first `/`, the user up to a `:`; `%XX` that is not
   hexadecimal is taken as written, and an empty `@` sends nothing.
+- A pattern with an equivalence class or a collating symbol in brackets
+  (`foo[[.-.]]1*`), with a character class that does not exist
+  (`[[:alph:]]`) or that ends in a backslash matches what it does with
+  xbps, which has fnmatch(3) of glibc.
+
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.
 - `HTTP_AUTH` (`basic:REALM:USER:PASSWORD`) was ignored by the tools. As

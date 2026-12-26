@@ -40,6 +40,22 @@ func TestMatch(t *testing.T) {
 		{".*", ".foo", Period, true},
 		{"\\.foo", ".foo", Period, true},
 		{"a*", "a.foo", Period, true}, // only a leading period is special
+		// Equivalence classes and collating symbols: in the C locale
+		// each character is its own.
+		{"[[=a=]]", "a", 0, true},
+		{"[[=a=]]", "b", 0, false},
+		{"foo[[.-.]]1", "foo-1", 0, true},
+		{"foo[+-[.-.]]1", "foo-1", 0, true},
+		{"foo[![.-.]]1", "foo-1", 0, false},
+		{"foo-[[.ab.]1]", "foo-1", 0, false},
+		// A class nobody knows makes the expression fail, whatever
+		// else is in it.
+		{"foo-[[:alph:]1]", "foo-1", 0, false},
+		{"foo-[![:alph:]]", "foo-1", 0, false},
+		{"foo-[[:Digit:]]", "foo-t]", 0, true}, // not a class name at all
+		// Not closed after the character was found.
+		{"foo-[1[", "foo-[1[", 0, true},
+		{"foo-\\", "foo-\\", 0, false}, // a backslash with nothing to quote
 	} {
 		if got := Match(c.pat, c.s, c.flags); got != c.want {
 			t.Errorf("Match(%q, %q, %d) = %v, want %v", c.pat, c.s, c.flags, got, c.want)

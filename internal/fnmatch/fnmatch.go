@@ -53,29 +53,22 @@ func match(p, s string) bool {
 				}
 			case '[':
 				if si < len(s) {
-					ok, n, valid := bracket(p[pi:], s[si])
-					if !valid {
-						// Unterminated bracket: '[' is literal.
-						if s[si] == '[' {
-							pi++
-							si++
-							continue
-						}
-					} else if ok {
+					res, n := bracket(p[pi:], s[si])
+					switch {
+					case res == literal && s[si] == '[':
+						pi++
+						si++
+						continue
+					case res == matches:
 						pi += n
 						si++
 						continue
 					}
 				}
 			case '\\':
-				c := byte('\\')
-				n := 1
-				if pi+1 < len(p) {
-					c = p[pi+1]
-					n = 2
-				}
-				if si < len(s) && s[si] == c {
-					pi += n
+				// One that ends the pattern matches nothing.
+				if pi+1 < len(p) && si < len(s) && s[si] == p[pi+1] {
+					pi += 2
 					si++
 					continue
 				}
@@ -116,64 +109,208 @@ var classes = map[string]func(byte) bool{
 func isAlpha(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
-// bracket matches c against the bracket expression at the start of p.
-// It returns whether c matched, how many pattern bytes the expression
-// spans, and whether the expression was well formed (terminated).
-func bracket(p string, c byte) (matched bool, n int, valid bool) {
+type result int
+
+const (
+	fails   result = iota
+	matches        // the expression matches the character
+	literal        // no expression: the '[' stands for itself
+)
+
+// maxClass is glibc's CHAR_CLASS_MAX_LENGTH.
+const maxClass = 256
+
+// bracket matches c against the bracket expression at the start of p,
+// and returns how many pattern bytes the expression spans when it
+// matches. What is malformed ends as it does in glibc's fnmatch_loop.c:
+// an expression that is not closed is no expression, but one that ends
+// in a backslash or inside a "[=x=]" or "[.x.]" fails.
+func bracket(p string, c byte) (result, int) {
+	// The NUL that ends a C string.
+	at := func(i int) byte {
+		if i < len(p) {
+			return p[i]
+		}
+		return 0
+	}
 	i := 1
-	neg := false
-	if i < len(p) && (p[i] == '!' || p[i] == '^') {
-		neg = true
+	neg := at(i) == '!' || at(i) == '^'
+	if neg {
 		i++
 	}
-	first := true
+	ch := at(i)
+	i++
 	for {
-		if i >= len(p) {
-			return false, 0, false
-		}
-		if p[i] == ']' && !first {
-			i++
-			break
-		}
-		first = false
-		if p[i] == '[' && i+1 < len(p) && p[i+1] == ':' {
-			end := -1
-			for j := i + 2; j+1 < len(p); j++ {
-				if p[j] == ':' && p[j+1] == ']' {
-					end = j
-					break
-				}
+		var lo byte
+		ranged := false
+		switch {
+		case ch == '[' && at(i) == ':':
+			name, end := className(p, i)
+			if end < 0 {
+				return fails, 0
 			}
-			if end >= 0 {
-				if f, ok := classes[p[i+2:end]]; ok {
-					if f(c) {
-						matched = true
-					}
-					i = end + 2
-					continue
+			if end > 0 {
+				f, ok := classes[name]
+				if !ok {
+					return fails, 0
 				}
-				// Unknown class: the expression matches nothing
-				// useful; treat the '[' as an ordinary member.
+				if f(c) {
+					return bracketEnd(p, end, neg)
+				}
+				ch, i = at(end), end+1
+				goto next
 			}
-		}
-		lo := p[i]
-		if lo == '\\' && i+1 < len(p) {
+			lo = ch
+		case ch == '[' && at(i) == '=' && at(i+1) != 0 && at(i+2) == '=' && at(i+3) == ']':
+			if at(i+1) == c {
+				return bracketEnd(p, i+4, neg)
+			}
+			ch, i = at(i+4), i+5
+			goto next
+		case ch == 0:
+			return literal, 0
+		case ch == '[' && at(i) == '.':
+			end := symbolEnd(p, i)
+			if end != i+4 {
+				// Not closed, or a name of more than one character:
+				// the C locale has none.
+				return fails, 0
+			}
+			lo = at(i + 1)
+			i = end
+			ranged = at(i) == '-' && at(i+1) != 0
+			if !ranged && lo == c {
+				return bracketEnd(p, i, neg)
+			}
+			ch = at(i)
 			i++
-			lo = p[i]
+			goto rangeEnd
+		case ch == '\\':
+			if at(i) == 0 {
+				return fails, 0
+			}
+			lo = at(i)
+			i++
+		default:
+			lo = ch
 		}
+		ranged = at(i) == '-' && at(i+1) != 0 && at(i+1) != ']'
+		if !ranged && lo == c {
+			return bracketEnd(p, i, neg)
+		}
+		ch = at(i)
 		i++
-		hi := lo
-		if i+1 < len(p) && p[i] == '-' && p[i+1] != ']' {
-			hi = p[i+1]
-			i += 2
-			if hi == '\\' && i < len(p) {
-				hi = p[i]
+	rangeEnd:
+		if ch == '-' && at(i) != ']' {
+			hi := at(i)
+			i++
+			switch {
+			case hi == '[' && at(i) == '.':
+				end := symbolEnd(p, i)
+				if end != i+4 {
+					return fails, 0
+				}
+				hi = at(i + 1)
+				i = end
+			case hi == '\\':
+				hi = at(i)
 				i++
 			}
+			if hi == 0 {
+				return fails, 0
+			}
+			if lo <= c && c <= hi {
+				return bracketEnd(p, i, neg)
+			}
+			ch = at(i)
+			i++
 		}
-		if lo <= c && c <= hi {
-			matched = true
+	next:
+		if ch == ']' {
+			break
 		}
 	}
-	return matched != neg, i, true
+	if neg {
+		return matches, i
+	}
+	return fails, 0
+}
+
+// className reads the "[:name:]" whose first ':' is p[i]: the name, and
+// where the text goes on. That is 0 when it is no class, and -1 when it
+// is one that nothing matches.
+func className(p string, i int) (string, int) {
+	for j := i + 1; ; j++ {
+		if j-i-1 == maxClass {
+			return "", -1
+		}
+		if j+1 < len(p) && p[j] == ':' && p[j+1] == ']' {
+			return p[i+1 : j], j + 2
+		}
+		// As glibc has it: 'z' is not a letter of a name.
+		if j >= len(p) || p[j] < 'a' || p[j] >= 'z' {
+			return "", 0
+		}
+	}
+}
+
+// symbolEnd is where the text goes on after the "[.name.]" whose first
+// '.' is p[i], or -1.
+func symbolEnd(p string, i int) int {
+	for j := i + 1; j+1 < len(p); j++ {
+		if p[j] == '.' && p[j+1] == ']' {
+			return j + 2
+		}
+	}
+	return -1
+}
+
+// bracketEnd skips the rest, from p[i], of an expression whose
+// character is already found.
+func bracketEnd(p string, i int, neg bool) (result, int) {
+	for {
+		if i >= len(p) {
+			return literal, 0
+		}
+		ch := p[i]
+		i++
+		if ch == '\\' {
+			if i >= len(p) {
+				return fails, 0
+			}
+			i++
+			continue
+		}
+		if ch == '[' && i < len(p) {
+			switch p[i] {
+			case ':':
+				if _, end := className(p, i); end < 0 {
+					return fails, 0
+				} else if end > 0 {
+					i = end
+				}
+				continue
+			case '=':
+				if i+3 >= len(p) || p[i+2] != '=' || p[i+3] != ']' {
+					return fails, 0
+				}
+				i += 4
+				continue
+			case '.':
+				end := symbolEnd(p, i)
+				if end < 0 {
+					return fails, 0
+				}
+				i = end
+				continue
+			}
+		}
+		if ch == ']' {
+			break
+		}
+	}
+	if neg {
+		return fails, 0
+	}
+	return matches, i
 }

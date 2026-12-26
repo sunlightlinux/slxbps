@@ -169,3 +169,6 @@ cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib)/$(xbps-query -Rp pkgver z
 cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib) && xbps-uhelper fetch $u/nonexistent "$u/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2>renamed" 2>/dev/null | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; echo $?; ls -A
 cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib) && xbps-uhelper fetch $u/$(xbps-query -Rp pkgver zlib).x86_64.xbps.sig2 $u/nonexistent >/dev/null 2>&1; echo $?
 ! cd $(mktemp -d) && xbps-uhelper fetch $(xbps-query -Rp repository zlib)/nonexistent-file
+# pkgmatch: classes nobody knows, equivalence classes and collating symbols, what is not closed
+for p in "a-1_1 [[=a=]]-1_1" "a-1_1 [[=ab=]]-1_1" "a-1_1 a[[.-.]]1_1" "a-1_1 a[+-[.-.]]1_1" "a-1_1 a[[.hyphen.]]1_1" "a-1_1 [[:alph:]a]*" "a-1_1 [a[:alph:]]*" "a-1_1 [![:alph:]]*" "a-1_1 [[:Alpha:]]*" "a-1_1 [a[:digit:]]*" "a-1_1 *[" "a-1_1 [z-a]*" "a-1_1 [[a]*" "a[1_1 a[1*" "a[1_1 a[1[*"; do set -f; xbps-uhelper -v pkgmatch $p; echo $?; set +f; done 2>&1
+xbps-uhelper -v pkgmatch "a-1_1\\" "a-1_*\\"; echo $?; xbps-uhelper -v pkgmatch "a-1_1\\" "a-1_*\\\\"; echo $?; xbps-uhelper -v pkgmatch "a-1_1" "a-[\\1]_1"; echo $?; xbps-uhelper -v pkgmatch "a-1_1" "a-[1\\"; echo $?
