@@ -1484,6 +1484,15 @@ has "nothere is not installed; nothing was made"
 # An upgrade that keeps what it replaces; then the repository that
 # had the old version goes, and going back still can.
 t 0 $S add-repo -p 10 two $d/r2
+# On hold it stays as it is, and nothing of it is kept: the dry run
+# names it with the version it does not get.
+t 0 "$S hold P && $S -y upgrade --repack"
+hasnot "Kept P-1.0_1.noarch.xbps"
+t 0 "$S unhold P && $S list-installed && ls $d/root/var/db/slxbps/files | wc -l"
+is <<'X'
+ii P-1.0_1 to repack
+0
+X
 t 0 $S -y upgrade --repack
 has "Kept P-1.0_1.noarch.xbps"
 has "P-1.1_1: updated successfully."
@@ -1538,7 +1547,7 @@ t 0 $S -y history --undo
 t 0 "cat root/usr/bin/p && $S check P && $S status | grep Undo"
 is <<'X'
 four
-Undo:  back to operation 7; every version it needs is at hand
+Undo:  back to operation 9; every version it needs is at hand
 X
 # A repository that has the version, in the build that is installed
 # now, is not where the other build comes from. The cached file of the

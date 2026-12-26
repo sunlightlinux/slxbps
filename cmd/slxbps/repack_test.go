@@ -427,6 +427,9 @@ func TestRepackBeforeReadsVersions(t *testing.T) {
 		{"p-1.0_1 reinstall noarch /repo 1 1", true},
 		{"p-1.0_1 configure noarch /repo 1 1", false},
 		{"p-1.0_1 hold noarch /repo 1 1", false},
+		// A package on hold is named with the version it would get,
+		// and does not get it.
+		{"p-2.0_1 hold noarch /repo 1 1", false},
 		{"p-1.0_1 remove noarch /repo 1 1", true},
 		{"p-2.0_1 update noarch /repo 1 1", true},
 		{"other-2.0_1 update noarch /repo 1 1", false},

@@ -114,8 +114,11 @@ func repackBefore(e *env, tool string, args []string) int {
 		if !ok {
 			continue
 		}
+		// "hold" has the version of the repositories, as "update"
+		// has, of a package that stays as it is: xbps_transaction_
+		// store() is given the repository's dictionary for both.
 		d := h.PkgdbGetPkg(name)
-		if d == nil || (f[1] != "remove" && f[1] != "reinstall" && d.Str("pkgver") == f[0]) {
+		if d == nil || f[1] == "hold" || (f[1] != "remove" && f[1] != "reinstall" && d.Str("pkgver") == f[0]) {
 			continue
 		}
 		repackSaying(e, h, name)

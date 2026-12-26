@@ -269,6 +269,10 @@ All notable changes to slxbps are documented here. Format follows
   `var/db/slxbps` were looked for with the name as a pattern: those of
   that root were not removed, and those of a directory beside it that
   the pattern matches were, without its lock. The directory is read.
+- `upgrade --repack` (or `repack=true`) made a package file of every
+  installed package on hold that has a newer version, at each upgrade,
+  though such a package stays as it is: XBPS's dry run names it with the
+  version it would get and the action `hold`.
 
 ## [1.54.0] - 2026-12-10
 
