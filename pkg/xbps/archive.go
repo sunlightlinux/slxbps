@@ -155,7 +155,7 @@ func OpenArchive(url string) (*Archive, error) {
 	if strings.HasPrefix(url, "ftp://") {
 		return nil, syscall.EPROTONOSUPPORT
 	}
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := fetchRequest(url)
 	if err != nil {
 		return nil, syscall.EINVAL
 	}

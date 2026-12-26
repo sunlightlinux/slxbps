@@ -238,7 +238,7 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 // since when refetch is set. A nil body without an error means the
 // server has nothing newer. The caller closes resp.Body.
 func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time) (resp *http.Response, body io.Reader, bodyOffset, size int64, err error) {
-	req, err := http.NewRequest(http.MethodGet, uri, nil)
+	req, err := fetchRequest(uri)
 	if err != nil {
 		return nil, nil, 0, -1, fmt.Errorf("%w: %v", syscall.EINVAL, err)
 	}
@@ -280,6 +280,77 @@ func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time
 		return resp, nil, 0, -1, &FetchError{resp.StatusCode}
 	}
 	return resp, body, bodyOffset, size, nil
+}
+
+// fetchRequest makes the request for an http or https URL with its
+// user and password taken as fetchParseURL() of libfetch takes them:
+// when an "@" comes before the first "/", what is before it is the
+// user, up to a ":", and after that the password, whatever characters
+// they have ("?" and "#" too, which net/url would end the host at).
+// They are sent as libfetch sends them, as basic authentication, when
+// either is not empty.
+func fetchRequest(uri string) (*http.Request, error) {
+	user, pwd, rest := fetchUserinfo(uri)
+	req, err := http.NewRequest(http.MethodGet, rest, nil)
+	if err != nil {
+		return nil, err
+	}
+	if user != "" || pwd != "" {
+		req.SetBasicAuth(user, pwd)
+	}
+	return req, nil
+}
+
+// fetchUserinfo is the find_user part of fetchParseURL(): the user and
+// the password of uri, and uri without them.
+func fetchUserinfo(uri string) (user, pwd, rest string) {
+	i := strings.Index(uri, "://")
+	if i < 0 || (uri[:i] != "http" && uri[:i] != "https") {
+		return "", "", uri
+	}
+	body := uri[i+3:]
+	at := strings.IndexAny(body, "/@")
+	if at < 0 || body[at] != '@' {
+		return "", "", uri
+	}
+	user, n := fetchPctdecode(body)
+	if body[n] == ':' {
+		// The password ends at a second ":" as well; what follows it,
+		// up to the "@", is dropped, as libfetch drops it.
+		pwd, _ = fetchPctdecode(body[n+1:])
+	}
+	return user, pwd, uri[:i+3] + body[at+1:]
+}
+
+// fetchPctdecode is fetch_pctdecode(): s up to its end, an "@" or a
+// ":", with %XX decoded where XX are hexadecimal digits and not 00,
+// and how much of s that was. libfetch refuses more than 256 bytes;
+// here they are taken.
+func fetchPctdecode(s string) (string, int) {
+	hex := func(c byte) int {
+		switch {
+		case c >= '0' && c <= '9':
+			return int(c - '0')
+		case c >= 'a' && c <= 'f':
+			return int(c-'a') + 10
+		case c >= 'A' && c <= 'F':
+			return int(c-'A') + 10
+		}
+		return -1
+	}
+	var out []byte
+	i := 0
+	for ; i < len(s) && s[i] != '@' && s[i] != ':'; i++ {
+		c := s[i]
+		if c == '%' && i+2 < len(s) {
+			if d1, d2 := hex(s[i+1]), hex(s[i+2]); d1 >= 0 && d2 >= 0 && (d1 > 0 || d2 > 0) {
+				c = byte(d1<<4 | d2)
+				i += 2
+			}
+		}
+		out = append(out, c)
+	}
+	return string(out), i
 }
 
 // errMalformedURL is libfetch's URL_MALFORMED.

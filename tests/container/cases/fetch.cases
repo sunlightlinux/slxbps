@@ -45,3 +45,5 @@ d=$(sh /ct/fixtures/http-headers.sh) && cd $d && HTTP_REFERER=auto xbps-fetch -o
 d=$(sh /ct/fixtures/http-headers.sh) && cd $d && head -c 3 file > out.part && xbps-fetch -o out $(cat url)/file >/dev/null 2>&1; cat log
 d=$(sh /ct/fixtures/http-headers.sh) && cd $d && touch -d @1700000000 file && xbps-fetch $(cat url)/file >/dev/null 2>&1; mkdir w && cd w && cp -p ../file . && (xbps-fetch $(cat ../url)/file 2>&1; echo $?; cat ../log) | sed "s/127.0.0.1:[0-9]*/HOST/"
 d=$(sh /ct/fixtures/http-headers.sh) && cd $d && mkdir w && cd w && xbps-uhelper fetch $(cat ../url)/file >/dev/null 2>&1; echo $?; cat ../log
+# the user and the password of a URL: all before the "@" that comes before the first "/", sent as they are
+d=$(sh /ct/fixtures/http-headers.sh) && cd $d && u=$(cat url) && h=${u#http://} && for i in "user:secret" "user:se?cret" "us%65r:se#c%zzret" "to?ken" "user:a:b" ":only" ""; do xbps-fetch -o out "http://$i@$h/file" >/dev/null 2>&1; echo $?; rm -f out; done; grep -E "^GET|Authorization" log

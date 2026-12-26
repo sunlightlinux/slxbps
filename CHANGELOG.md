@@ -304,6 +304,12 @@ All notable changes to slxbps are documented here. Format follows
   yours on the new version before the list: for that moment, and for
   good when the list could not be set, the file's group had what the
   mask allows. The group's bits stay off until the list is set.
+- A repository or file URL whose password has a `?` or a `#`
+  (`http://user:se?cret@host/`) was refused by the tools with "invalid
+  port" where xbps takes it and sends the password. The user and the
+  password are read as libfetch reads them: all before the `@` that
+  comes before the first `/`, the user up to a `:`; `%XX` that is not
+  hexadecimal is taken as written, and an empty `@` sends nothing.
 
 ## [1.54.0] - 2026-12-10
 

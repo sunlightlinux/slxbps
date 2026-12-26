@@ -372,3 +372,57 @@ func TestFetchFileEpoch(t *testing.T) {
 		t.Errorf("same date: rv %d", rv)
 	}
 }
+
+// The user and the password of a URL are what libfetch's
+// fetchParseURL() takes them to be: all before an "@" that comes
+// before the first "/", a "?" or a "#" in it or not, and they are sent.
+func TestFetchUserinfo(t *testing.T) {
+	var seen http.Header
+	srv := fileServer(t, &seen)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	for userinfo, want := range map[string][2]string{
+		"user:secret":    {"user", "secret"},
+		"user:se?cret":   {"user", "se?cret"},
+		"user:se#cret":   {"user", "se#cret"},
+		"to?ken":         {"to?ken", ""},
+		"user:p%40ss":    {"user", "p@ss"},
+		"us%65r:p%zz%00": {"user", "p%zz%00"},
+		"user:a:b":       {"user", "a"},
+		":only":          {"", "only"},
+	} {
+		seen = nil
+		dest := filepath.Join(t.TempDir(), "f")
+		rv, err := (&Handle{}).FetchFileDest("http://"+userinfo+"@"+host+"/f", dest)
+		if rv != FetchDone || err != nil {
+			t.Errorf("%s: rv %d, err %v", userinfo, rv, err)
+			continue
+		}
+		req := &http.Request{Header: seen}
+		if user, pwd, ok := req.BasicAuth(); !ok || user != want[0] || pwd != want[1] {
+			t.Errorf("%s: sent %q, %q (%v), want %q, %q", userinfo, user, pwd, ok, want[0], want[1])
+		}
+	}
+	// None, or an empty one: no credentials are sent; an "@" after the
+	// first "/" is of the path.
+	for _, uri := range []string{srv.URL + "/f", "http://@" + host + "/f", srv.URL + "/a@b"} {
+		seen = nil
+		if rv, err := (&Handle{}).FetchFileDest(uri, filepath.Join(t.TempDir(), "f")); rv != FetchDone || err != nil {
+			t.Errorf("%s: rv %d, err %v", uri, rv, err)
+		}
+		if seen.Get("Authorization") != "" {
+			t.Errorf("%s: sent %q", uri, seen.Get("Authorization"))
+		}
+	}
+	for uri, want := range map[string][3]string{
+		"https://u:p@h/x":       {"u", "p", "https://h/x"},
+		"https://h/x@y":         {"", "", "https://h/x@y"},
+		"https://u:p@s@h/x":     {"u", "p", "https://s@h/x"},
+		"ftp://u:p@h/x":         {"", "", "ftp://u:p@h/x"},
+		"/srv/u:p@h":            {"", "", "/srv/u:p@h"},
+		"http://u@[::1]:8080/x": {"u", "", "http://[::1]:8080/x"},
+	} {
+		if user, pwd, rest := fetchUserinfo(uri); user != want[0] || pwd != want[1] || rest != want[2] {
+			t.Errorf("%s: %q, %q, %q", uri, user, pwd, rest)
+		}
+	}
+}
