@@ -155,3 +155,18 @@ func TestRepoReadShortMember(t *testing.T) {
 		})
 	}
 }
+
+// A member whose header gives more than maxPlistEntry is refused before
+// anything is allocated for it (doc/divergences.md).
+func TestRepoReadOversizedMember(t *testing.T) {
+	a := shortArchive(t, 3000000000, [2]string{"index.plist", "<plist>"})
+	r := &Repo{h: &Handle{}, URI: "/repo"}
+	var rv syscall.Errno
+	said := captureStderr(t, func() { rv = r.read(a) })
+	if rv != syscall.EOVERFLOW {
+		t.Errorf("read: %d, want EOVERFLOW", int(rv))
+	}
+	if want := "ERROR: failed to open repository: /repo: failed to read index: Value too large for defined data type\n"; said != want {
+		t.Errorf("printed %q\n   want %q", said, want)
+	}
+}

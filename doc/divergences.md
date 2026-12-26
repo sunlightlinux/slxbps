@@ -206,6 +206,20 @@ the first dot wherever that is. slxbps prints "invalid archive entry"
 and skips it, as upstream does after 0.60.7 (commit b8345365). One
 case in `install.cases`.
 
+## A property list of more than 1 GiB inside an archive is refused
+
+`index.plist`, `index-meta.plist` and `stage.plist` of a repository,
+`props.plist`, `files.plist` and the scripts of a package are read
+into memory whole. xbps 0.60.7 allocates what the member's header says
+its size is, whatever that is, and then reads; upstream after 0.60.7
+(commit d5dafd96) refuses only a size that does not fit the type.
+slxbps refuses a member whose header says more than 1 GiB before it
+allocates anything, with EOVERFLOW: the largest real ones are tens of
+megabytes. For a repository index the message is "failed to open
+repository: URI: failed to read index: Value too large for defined
+data type". One case in `install.cases`, an index whose header says
+3 GB: the C tool allocates that and then finds the archive truncated.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

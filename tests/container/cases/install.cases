@@ -139,5 +139,7 @@ d=$(sh /ct/fixtures/hostile-repo.sh global) && cd $d && (xbps-install -r root -R
 d=$(sh /ct/fixtures/hostile-repo.sh index-short index.plist:100000) && cd $d && (xbps-install -r root -R $d/repo -y T; echo $?; xbps-query -i --repository=$d/repo -s T; echo $?) 2>&1 | sed "s#$d#DIR#g"
 d=$(sh /ct/fixtures/hostile-repo.sh index-short index-meta.plist:100000) && cd $d && (xbps-install -r root -R $d/repo -y T; echo $?; xbps-query -i --repository=$d/repo -s T; echo $?) 2>&1 | sed "s#$d#DIR#g"
 d=$(sh /ct/fixtures/hostile-repo.sh index-short stage.plist:100000) && cd $d && (xbps-install -r root -R $d/repo -y T; echo $?; xbps-query -i --repository=$d/repo -s T; echo $?) 2>&1 | sed "s#$d#DIR#g"
+# a member that says it has 3 GB: refused before anything is allocated, see doc/divergences.md
+! d=$(sh /ct/fixtures/hostile-repo.sh index-short index.plist:3000000000) && cd $d && (xbps-install -r root -R $d/repo -y T; echo $?; xbps-query -i --repository=$d/repo -s T; echo $?) 2>&1 | sed "s#$d#DIR#g"
 # set-id bits for another owner, as root: kept, the owner having been set
 d=$(sh /ct/fixtures/txn-repo.sh) && chmod 755 $d && cd $d && ((cd repo && mkdir -p p/usr/bin && echo s > p/usr/bin/suid && echo g > p/usr/bin/sgid && chown nobody p/usr/bin/suid && chgrp nogroup p/usr/bin/sgid && chmod 4755 p/usr/bin/suid && chmod 2755 p/usr/bin/sgid && /ref/xbps-create -q -A noarch -s x -n SO-1.0_1 p && rm -r p && /ref/xbps-rindex -a $PWD/SO*.xbps >/dev/null 2>&1); xbps-install -r root -R $d/repo -y SO >/dev/null; echo $?; stat -c "%A %U:%G %n" root/usr/bin/*) 2>&1
