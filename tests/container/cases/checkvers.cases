@@ -198,7 +198,9 @@ d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\${$(printf %0102
 d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(printf %%08189d 0)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s | wc -c
 d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(printf %%08190d 0)\nrevision=1\n") && xbps-checkvers -D $d -i -R /repo -s; echo " $?"
 # commands: the first line of what they print; they run in srcpkgs
-d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\$(echo b; echo c)\nversion=\$(pwd | wc -c)\$()\nrevision=\$(echo 1 >&2)2\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1
+# (both lines in one write: the pipe is closed after the first, and a
+# second write could find it so and end the shell by SIGPIPE)
+d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\$(printf 'b\\\\nc\\\\n')\nversion=\$(pwd | wc -c)\$()\nrevision=\$(echo 1 >&2)2\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1
 d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(cat)\$(printf 'x\\\\000y')\nrevision=1\n") && echo input | xbps-checkvers -D $d -i -R /repo -s | od -c
 d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(echo 1; kill -9 \$\$)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
 d=$(sh /ct/fixtures/checkvers-tree.sh -e a "pkgname=a\nversion=\$(false)\nrevision=1\n") && (xbps-checkvers -D $d -i -R /repo -s; echo " $?") 2>&1 | sed "s/': [A-Za-z ]*\$/': ERRNO/"
