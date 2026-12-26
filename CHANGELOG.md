@@ -384,6 +384,8 @@ All notable changes to slxbps are documented here. Format follows
 - When a mirror refuses the connection, or cannot be reached,
   `xbps-install` ends with the status it has with xbps (3, or 12 when
   there is no way to it); it was 17.
+- `FETCH_BIND_ADDRESS`, `FORCE_IPV4` and `FORCE_IPV6`, which libfetch
+  reads, were ignored by the tools.
 
 ## [1.54.0] - 2026-12-10
 

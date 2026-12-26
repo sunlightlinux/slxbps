@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -96,5 +97,41 @@ func TestFetchConnectErrors(t *testing.T) {
 		if text, code := FetchErrorString(err), libfetchCode(err); text != want.text || code != want.code {
 			t.Errorf("%s: %q, %d; want %q, %d", uri, text, code, want.text, want.code)
 		}
+	}
+}
+
+// FETCH_BIND_ADDRESS is where a connection comes from, FORCE_IPV4 and
+// FORCE_IPV6 the family it is made with.
+func TestFetchBindForce(t *testing.T) {
+	var from string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		from, _, _ = net.SplitHostPort(r.RemoteAddr)
+	}))
+	defer srv.Close()
+	const none = "Non-recoverable resolver failure"
+	for _, tc := range []struct{ env, from, text string }{
+		{"FETCH_BIND_ADDRESS=127.0.0.5", "127.0.0.5", ""},
+		{"FETCH_BIND_ADDRESS=", "127.0.0.1", ""},
+		{"FETCH_BIND_ADDRESS=192.0.2.1", "", none},
+		{"FETCH_BIND_ADDRESS=::1", "", none},
+		{"FORCE_IPV4=", "127.0.0.1", ""},
+		{"FORCE_IPV6=1", "", none},
+		{"FORCE_IPV4=1 FORCE_IPV6=1", "", none},
+	} {
+		t.Run(tc.env, func(t *testing.T) {
+			for _, kv := range strings.Fields(tc.env) {
+				name, value, _ := strings.Cut(kv, "=")
+				t.Setenv(name, value)
+			}
+			from = ""
+			// A client of its own: no connection is used again.
+			resp, err := newHTTPClient().Get(srv.URL)
+			if err == nil {
+				resp.Body.Close()
+			}
+			if text := FetchErrorString(err); from != tc.from || (err != nil || tc.text != "") && text != tc.text {
+				t.Errorf("from %q, %q; want %q, %q", from, text, tc.from, tc.text)
+			}
+		})
 	}
 }

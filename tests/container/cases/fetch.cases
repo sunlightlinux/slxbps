@@ -71,3 +71,6 @@ d=$(sh /ct/fixtures/http-headers.sh socks) && cd $d && u=$(cat url) && deaf=$(ca
 d=$(sh /ct/fixtures/http-headers.sh socks) && cd $d && u=$(cat url) && deaf=$(cat deaf) && for t in 0 -1 -2 x ""; do CONNECTION_TIMEOUT=$t timeout 1 xbps-fetch -o out http://127.0.0.1:$deaf/file; echo $?; done 2>&1 | sed -E "s#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g; s#127.0.0.1:[0-9]*#HOST#g"
 # where no connection can be tried at all
 cd $(mktemp -d) && xbps-fetch -o out http://255.255.255.255/f; echo $?
+# FETCH_BIND_ADDRESS, FORCE_IPV4 and FORCE_IPV6
+d=$(sh /ct/fixtures/http-headers.sh socks) && cd $d && u=$(cat url) && for a in 127.0.0.5 "" 192.0.2.1 ::1 nonexistent.invalid; do echo "[$a]"; FETCH_BIND_ADDRESS=$a xbps-fetch -o out $u/file; echo $?; rm -f out; done 2>&1 | sed -E "s#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g; s#127.0.0.1:[0-9]*#HOST#g"
+d=$(sh /ct/fixtures/http-headers.sh socks) && cd $d && u=$(cat url) && for e in FORCE_IPV4= FORCE_IPV4=1 FORCE_IPV6= FORCE_IPV6=1 "FORCE_IPV4=1 FORCE_IPV6=1"; do echo "[$e]"; env $e xbps-fetch -o out $u/file; echo $?; rm -f out; done 2>&1 | sed -E "s#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g; s#127.0.0.1:[0-9]*#HOST#g"
