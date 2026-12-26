@@ -74,6 +74,13 @@ var cellColors = map[string]map[string]string{
 // always has, or, coloured, with the same widths counted on the text
 // alone, the header bold and the states and actions in colour.
 func (e *env) table(header []string, rows [][]string) {
+	if isTerminal(e.stdout) {
+		for _, r := range rows {
+			for i := range r {
+				r[i] = visible(r[i])
+			}
+		}
+	}
 	if !e.colored(e.stdout) {
 		w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(w, strings.Join(header, "\t"))
@@ -146,6 +153,7 @@ func matcher(patterns []string, regex bool) *regexp.Regexp {
 // coloured, the installed mark green and what the patterns found
 // marked.
 func (e *env) foundLine(l string, re *regexp.Regexp) string {
+	l = e.shown(l)
 	// snprintf() into a buffer of cols bytes, then "..." over the end
 	// when there is room for it; but in letters, where the tool counts
 	// bytes and may cut one in two.

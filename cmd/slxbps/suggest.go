@@ -125,7 +125,7 @@ func (e *env) didYouMean(names []string, installedOnly bool) {
 			}
 		}
 		if near := similarNames(name, candidates, suggestMost); len(near) > 0 {
-			e.errorf("%s: did you mean %s?", name, orList(near))
+			e.errorf("%s: did you mean %s?", name, visible(orList(near)))
 		}
 	}
 }

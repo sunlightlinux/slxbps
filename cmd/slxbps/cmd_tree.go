@@ -150,7 +150,9 @@ func dependencyTree(e *env, pkg string, reverse bool) int {
 		e.didYouMean([]string{pkg}, false)
 		return int(syscall.ENOENT)
 	}
-	e.printf("%s\n", strings.Join(renderTree(t), "\n"))
+	for _, l := range renderTree(t) {
+		e.printf("%s\n", e.shown(l))
+	}
 	return exitOK
 }
 

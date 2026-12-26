@@ -251,7 +251,7 @@ func init() {
 						if out == nil {
 							out = e.stdout
 						}
-						io.WriteString(out, line+"\n")
+						io.WriteString(out, e.shown(line)+"\n")
 					}
 					return rv
 				}
@@ -331,7 +331,11 @@ func init() {
 				}
 				for _, p := range props {
 					if v, _ := query(repo, p[0]); v != "" {
-						e.printf("%-11s %s\n", p[1]+":", strings.ReplaceAll(v, "\n", "\n            "))
+						lines := strings.Split(v, "\n")
+						for i := range lines {
+							lines[i] = e.shown(lines[i])
+						}
+						e.printf("%-11s %s\n", p[1]+":", strings.Join(lines, "\n            "))
 					}
 				}
 			}
@@ -440,7 +444,11 @@ func init() {
 			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", ""))
 			for _, l := range strings.SplitAfter(out, "\n") {
 				if !strings.HasPrefix(l, "[*]") {
-					e.printf("%s", l)
+					text, end := strings.CutSuffix(l, "\n")
+					e.printf("%s", e.shown(text))
+					if end {
+						e.printf("\n")
+					}
 				}
 			}
 			return rv
@@ -509,12 +517,12 @@ func init() {
 					if u.ShortDesc == "" && u.Homepage == "" && u.Changelog == "" {
 						continue
 					}
-					e.printf("\n%s\n", e.paint(e.stdout, sgrBold, u.Name+" "+u.New+": "+u.ShortDesc))
+					e.printf("\n%s\n", e.paint(e.stdout, sgrBold, e.shown(u.Name+" "+u.New+": "+u.ShortDesc)))
 					if u.Homepage != "" {
-						e.printf("  Homepage:  %s\n", u.Homepage)
+						e.printf("  Homepage:  %s\n", e.shown(u.Homepage))
 					}
 					if u.Changelog != "" {
-						e.printf("  Changes:   %s\n", u.Changelog)
+						e.printf("  Changes:   %s\n", e.shown(u.Changelog))
 					}
 				}
 			}

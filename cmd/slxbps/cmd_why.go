@@ -55,6 +55,7 @@ func runWhy(e *env, args []string) int {
 			list = append(list, jsonWhy{pkgver, !auto, chains})
 			continue
 		}
+		pkgver = e.shown(pkgver)
 		if i > 0 {
 			e.printf("\n")
 		}
@@ -70,7 +71,7 @@ func runWhy(e *env, args []string) int {
 			e.printf("%s was installed as a dependency. It is needed by:\n", pkgver)
 		}
 		for _, c := range chains {
-			e.printf("  %s\n", strings.Join(c, " -> "))
+			e.printf("  %s\n", e.shown(strings.Join(c, " -> ")))
 		}
 	}
 	if e.opts.has("json") {

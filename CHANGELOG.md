@@ -34,6 +34,13 @@ All notable changes to slxbps are documented here. Format follows
   be read, and could end with "Every configuration file is as its
   package has it"; when the package has configuration files that is
   said on standard error, and the status is 1.
+- What packages and repository indexes say of themselves (names,
+  descriptions, home pages) is printed on a terminal with its control
+  characters made `?`, in the tables, `search`, `blame`, `why`,
+  `info --short`, `depends --tree`, `list-available --uninstalled`,
+  `list-upgrades --long`, `provides --hint` and "did you mean". An index
+  is not signed, and could rewrite the screen. In a pipe the text is as
+  it was; what `xbps-query` writes itself is as XBPS writes it.
 
 ## [1.54.0] - 2026-12-10
 

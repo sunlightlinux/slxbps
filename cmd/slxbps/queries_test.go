@@ -114,3 +114,48 @@ func TestCheckConfFilesListGone(t *testing.T) {
 		t.Errorf("q: status %d, %q", rv, stderr)
 	}
 }
+
+// What a package or an index says of itself reaches a terminal with
+// no control character of its own: an index is not signed, and one
+// could move the cursor or rewrite what is on the screen. In a pipe
+// the text is as it is.
+func TestNoControlCharactersOnTerminal(t *testing.T) {
+	const evil = "nice\x1b]0;pwned\x07\x1b[2J\u009b1m"
+	r := root(t, "a-1.0_1 b\x1bc", "b\x1bc-1_1 +auto")
+	repo := filepath.Join(t.TempDir(), "r\x1bc")
+	tool := "xbps-query -r " + r + " "
+	f := &fake{answers: answers{
+		"xbps-query -Rs -- nice":      {out: "[-] a-1.1_1 " + evil + "\n"},
+		"xbps-query -Rs -- a":         {out: "[-] a-1.1_1 " + evil + "\n"},
+		"xbps-query -Rs ":             {out: "[-] a-1.1_1 " + evil + "\n"},
+		tool + "-p pkgver -- a":       {out: "a-1.0_1\n"},
+		tool + "-p homepage -- a":     {out: evil + "\n"},
+		tool + "-p pkgver -- a-1.0_1": {out: "a-1.0_1\n"},
+		"xbps-install -r " + r + " --repository=" + repo + " -u -n":   {out: "a-1.1_1 update noarch " + repo + " 1 2\n"},
+		"xbps-query -Rs --regex --property=provides -- ^cmd:x-[^-]+$": {out: "p\x1bc-1_1: cmd:x-1_1 (/r)\n"},
+		tool + "-p pkgver,short_desc -- a":                            {out: "a-1.0_1\n" + evil + "\n"},
+	}}
+	lines := [][]string{
+		{"search", "nice"},
+		{"search", "nice", "a"},
+		{"list-available", "--uninstalled"},
+		{"-r", r, "blame", "a"},
+		{"-r", r, "info", "--short", "a"},
+		{"-r", r, "-R", repo, "list-upgrades"},
+		{"-r", r, "depends", "--tree", "a"},
+		{"-r", r, "why", "b\x1bc"},
+		{"provides", "--hint", "x"},
+	}
+	for _, l := range lines {
+		if out, _, rv := slx(t, f, l...); rv != 0 || !strings.Contains(out, "\x1b") {
+			t.Errorf("%q in a pipe: status %d, not the text as it is: %q", l, rv, out)
+		}
+	}
+	onTerminal(t, 0)
+	for _, l := range lines {
+		out, _, rv := slx(t, f, append([]string{"--no-color"}, l...)...)
+		if rv != 0 || strings.ContainsAny(out, "\x1b\x07\u009b") || !strings.Contains(out, "?") {
+			t.Errorf("%q on a terminal: status %d, %q", l, rv, out)
+		}
+	}
+}

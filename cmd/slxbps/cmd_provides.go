@@ -258,6 +258,7 @@ func commandHint(e *env, name string) int {
 		}
 		seen[n] = true
 		d := h.PkgdbGetPkg(n)
+		n = e.shown(n)
 		if d == nil {
 			pkgs = append(pkgs, n)
 			continue

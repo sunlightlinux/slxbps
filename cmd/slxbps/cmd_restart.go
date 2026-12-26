@@ -103,6 +103,15 @@ func visible(s string) string {
 	}, s)
 }
 
+// shown is s, which a package or an index brought, for standard output:
+// as visible has it on a terminal, as it is in a pipe or a file.
+func (e *env) shown(s string) string {
+	if !isTerminal(e.stdout) {
+		return s
+	}
+	return visible(s)
+}
+
 // jsonRestart is needs-restart --json.
 type jsonRestart struct {
 	Processes []staleProc `json:"processes"`
