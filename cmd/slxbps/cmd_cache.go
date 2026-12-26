@@ -62,7 +62,11 @@ func runDeleteCache(e *env, _ []string) int {
 		}
 		// Before the record is read: an installation waited for
 		// here has by then recorded what it kept.
-		defer e.lock(h.Rootdir)()
+		unlock, rv := e.lock(h.Rootdir)
+		if rv != exitOK {
+			return rv
+		}
+		defer unlock()
 	}
 	if e.opts.has("all") {
 		rv := e.run("xbps-remove", e.toolArgs("xbps-remove", "-O"), nil)
@@ -202,7 +206,11 @@ func cleanKept(e *env, h *xbps.Handle, recorded map[string]bool) int {
 	if !e.opts.has("dry-run") {
 		// With the lock no installation is under way, and a copy
 		// under a temporary name is one that was left behind.
-		defer e.lock(h.Rootdir)()
+		unlock, rv := e.lock(h.Rootdir)
+		if rv != exitOK {
+			return rv
+		}
+		defer unlock()
 		clearStaleCopies(dir)
 	}
 	ents, err := os.ReadDir(dir)

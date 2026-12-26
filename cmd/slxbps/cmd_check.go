@@ -226,7 +226,11 @@ func checkReinstall(e *env, pkgs []string) int {
 	// read after it: both under the lock, so that no operation that
 	// was under way puts another version there in between.
 	if !e.opts.has("dry-run") {
-		defer e.lockForChange()()
+		unlock, rv := e.lockForChange()
+		if rv != exitOK {
+			return rv
+		}
+		defer unlock()
 	}
 	out, rv := check(pkgs)
 	failed := failedCheck(out)

@@ -37,7 +37,11 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 	// same meanwhile would undo this change, or have its own undone.
 	// Its files are not written through a link out of the root
 	// directory, and neither is the lock made through one.
-	defer e.lockInRoot(c.Rootdir)()
+	unlock, rv := e.lockInRoot(c.Rootdir)
+	if rv != exitOK {
+		return rv
+	}
+	defer unlock()
 	r, err := change(c)
 	if err != nil {
 		// Which may name a URL.

@@ -1356,6 +1356,16 @@ t 0 "flock root/var/db/slxbps/lock sleep 2 & sleep 0.5; $S -y install C 2>&1 | g
 is <<'X'
 2
 X
+# The lock file as a symbolic link, of root's own: the lock is not
+# taken through it, and nothing is run without the lock. A query is.
+t 1 "mv root/var/db/slxbps/lock root/var/db/slxbps/lock.is && ln -s lock.is root/var/db/slxbps/lock && $S -y remove C"
+is <<'X'
+slxbps: DIR/root/var/db/slxbps/lock is a symbolic link, and slxbps takes its lock through none: remove it. Without its lock slxbps does not go on
+X
+t 0 "$S list-installed | grep -c '^ii C-'; rm root/var/db/slxbps/lock && mv root/var/db/slxbps/lock.is root/var/db/slxbps/lock"
+is <<'X'
+1
+X
 # Another build of a version that is installed is not installed, and
 # so not kept under that version's name.
 mkdir other otherpkg && echo other > otherpkg/f

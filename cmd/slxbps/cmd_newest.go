@@ -82,7 +82,11 @@ func noteRepoNews(e *env) {
 	if err != nil {
 		return
 	}
-	defer e.lock(h.Rootdir)()
+	unlock, rv := e.lock(h.Rootdir)
+	if rv != exitOK {
+		return
+	}
+	defer unlock()
 	lookAtRepos(e, h, time.Now(), true)
 }
 
@@ -159,7 +163,11 @@ func init() {
 				e.errorf("%v", err)
 				return exitFailure
 			}
-			defer e.lock(h.Rootdir)()
+			unlock, rv := e.lock(h.Rootdir)
+			if rv != exitOK {
+				return rv
+			}
+			defer unlock()
 			news, err := reponews.News(h.Rootdir)
 			if err != nil {
 				e.errorf("list-newest: %v\nRemoving %s starts the list anew.", err, filepath.Join(h.Rootdir, reponews.NewsPath))

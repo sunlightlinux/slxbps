@@ -74,7 +74,11 @@ func (e *env) recorded(kind string, op func() int) int {
 			return rv
 		}
 	}
-	defer e.lockForChange()()
+	unlock, rv := e.lockForChange()
+	if rv != exitOK {
+		return rv
+	}
+	defer unlock()
 	// The settings say how the operation is recorded. A file that
 	// cannot be understood stops it here, before anything changes.
 	set, rv := e.settings()

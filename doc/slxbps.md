@@ -678,6 +678,16 @@ or the files. Queries and dry runs take no lock. With `-r DIR` where
 repositories, which write under `DIR/etc` alone, make no lock where the
 link leads and go on without one.
 
+Where the lock file cannot be opened, slxbps does not go on as if
+there were no lock: it says why and ends with 1, before anything is
+run. The file as a symbolic link is such a case (it is not followed,
+whoever made the link), and so is, for root, any other failure to make
+or open it. Two cases go on without the lock: somebody who is not root
+and may not write there, whom the tools refuse what would change the
+packages (a download into a cache of their own with `-c` is theirs to
+do), and a root directory on a read-only file system, where nobody
+changes them.
+
 The lock is slxbps's own and ends with it: if slxbps is killed with a
 signal it cannot catch while a tool runs, that tool goes on without
 the lock. It is not handed down to the tools on purpose, since a

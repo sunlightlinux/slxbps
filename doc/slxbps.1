@@ -2099,6 +2099,10 @@ The record of operations, under the root directory.
 Locked by
 .Nm
 while it changes the packages; a second one waits.
+Where it cannot be opened, as a symbolic link or by root for any other
+reason than a read-only file system,
+.Nm
+does not go on without it.
 .It Pa /var/db/slxbps/files
 Copies of the package files that
 .Cm install

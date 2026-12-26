@@ -51,7 +51,11 @@ func runRepack(e *env, names []string) int {
 	}
 	// Before the database is read: what is repacked is what is
 	// installed once no other slxbps is at work.
-	defer e.lock(h.Rootdir)()
+	unlock, lrv := e.lock(h.Rootdir)
+	if lrv != exitOK {
+		return lrv
+	}
+	defer unlock()
 	if rv := h.PkgdbInit(); rv != 0 {
 		e.errorf("cannot read the package database: %s", xbps.Strerror(rv))
 		return exitFailure

@@ -106,7 +106,11 @@ func runHistory(e *env, args []string) int {
 	// read under the lock.
 	for _, o := range []string{"snapshot", "takeback", "undo", "revert", "keep"} {
 		if e.opts.has(o) && !e.opts.has("dry-run") {
-			defer e.lockForChange()()
+			unlock, rv := e.lockForChange()
+			if rv != exitOK {
+				return rv
+			}
+			defer unlock()
 			break
 		}
 	}

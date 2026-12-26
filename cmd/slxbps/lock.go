@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -22,23 +23,24 @@ import (
 const lockPath = "var/db/slxbps/lock"
 
 // lock takes the lock for rootdir, waiting when another slxbps has
-// it, and returns what releases it. Where the file cannot be made,
-// by somebody who is not root say, there is no lock: the tools refuse
-// what such a user may not do.
-func (e *env) lock(rootdir string) func() {
+// it, and returns what releases it, and the status to end with when
+// the command is not to go on. Where the file cannot be made by
+// somebody who is not root, or on a read-only file system, there is
+// no lock and the command goes on: see noLock.
+func (e *env) lock(rootdir string) (unlock func(), rv int) {
 	// A command that took it and then runs a recorded operation has
 	// it already; asked for again through another descriptor, flock
 	// would have it wait for itself.
 	if e.locked {
-		return func() {}
+		return func() {}, exitOK
 	}
 	path := filepath.Join(rootdir, lockPath)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return func() {}
+		return func() {}, e.noLock(path, err)
 	}
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o644)
 	if err != nil {
-		return func() {}
+		return func() {}, e.noLock(path, err)
 	}
 	fd := int(f.Fd())
 	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err == syscall.EWOULDBLOCK {
@@ -52,7 +54,32 @@ func (e *env) lock(rootdir string) func() {
 	// With any other error the operation goes on unlocked, as it
 	// would where the file system has no locks.
 	e.locked, e.lockHeld = true, err == nil
-	return func() { e.locked, e.lockHeld = false, false; f.Close() }
+	return func() { e.locked, e.lockHeld = false, false; f.Close() }, exitOK
+}
+
+// noLock decides what a command does whose lock file, path, could not
+// be made or opened. Somebody who is not root and may not write there
+// goes on without: the tools refuse what such a user may not do, and
+// what they may (a download into a cache of their own, a package made
+// of an installed one) changes nothing the lock is for. So does
+// anybody under a read-only file system, where nobody changes the
+// packages. Otherwise the command stops and says why: it would run
+// beside another slxbps as if there were no lock, each recording the
+// other's change as its own. The file as a symbolic link is such a
+// case; it is opened with O_NOFOLLOW, whoever made the link.
+func (e *env) noLock(path string, err error) int {
+	switch {
+	case errors.Is(err, syscall.EROFS):
+		return exitOK
+	case !asRoot() && (errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM)):
+		return exitOK
+	}
+	if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		e.errorf("%s is a symbolic link, and slxbps takes its lock through none: remove it. Without its lock slxbps does not go on", path)
+		return exitFailure
+	}
+	e.errorf("cannot take the lock of the root directory: %v. Without its lock slxbps does not go on", err)
+	return exitFailure
 }
 
 // lockInRoot is lock for a command that writes none of slxbps's state,
@@ -61,7 +88,7 @@ func (e *env) lock(rootdir string) func() {
 // it makes no directory and no file there, and goes on without the
 // lock. What changes the packages writes its record there, by root's
 // choice of that link, and takes the lock that is with it.
-func (e *env) lockInRoot(rootdir string) func() {
+func (e *env) lockInRoot(rootdir string) (unlock func(), rv int) {
 	dir := filepath.Join(rootdir, filepath.Dir(lockPath))
 	for {
 		if _, err := os.Lstat(dir); err == nil || dir == filepath.Dir(dir) {
@@ -71,10 +98,10 @@ func (e *env) lockInRoot(rootdir string) func() {
 	}
 	root, err := filepath.EvalSymlinks(rootdir)
 	if err != nil {
-		return func() {}
+		return func() {}, exitOK
 	}
 	if real, err := filepath.EvalSymlinks(dir); err != nil || !(root == "/" || real == root || strings.HasPrefix(real, root+"/")) {
-		return func() {}
+		return func() {}, exitOK
 	}
 	return e.lock(rootdir)
 }
@@ -160,13 +187,16 @@ func (e *env) stateIsSafe() int {
 // another slxbps, waited for, has since replaced. With the lock newly
 // taken, what an interrupted "upgrade --exclude" left on hold is
 // released.
-func (e *env) lockForChange() func() {
+func (e *env) lockForChange() (unlock func(), rv int) {
 	h, err := e.handle()
 	if err != nil {
-		return func() {}
+		return func() {}, exitOK
 	}
 	had := e.locked
-	unlock := e.lock(h.Rootdir)
+	unlock, rv = e.lock(h.Rootdir)
+	if rv != exitOK {
+		return unlock, rv
+	}
 	if !had {
 		e.releaseLeftHeld(h.Rootdir)
 		// Only under the lock: a root directory shared with another
@@ -175,7 +205,7 @@ func (e *env) lockForChange() func() {
 			removeLeftRepos(h.Rootdir)
 		}
 	}
-	return unlock
+	return unlock, exitOK
 }
 
 // removeLeftRepos removes the repositories of cached files that a

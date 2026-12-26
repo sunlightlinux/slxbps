@@ -146,7 +146,7 @@ func TestRepoChangeWaits(t *testing.T) {
 	os.MkdirAll(filepath.Dir(file), 0o755)
 	os.WriteFile(file, []byte("repository=/srv/a\nrepository=/srv/b\n"), 0o644)
 	first := &env{stdout: io.Discard, stderr: io.Discard}
-	unlock := first.lock(r)
+	unlock, _ := first.lock(r)
 	if !first.lockHeld {
 		t.Skip("no locks here")
 	}
@@ -210,5 +210,64 @@ func TestRepoChangeLockStaysInRoot(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r, "var.real", "db/slxbps/lock")); err != nil {
 		t.Errorf("no lock through a link within the root directory: %v", err)
+	}
+}
+
+// Where the lock cannot be taken and the operation could still change
+// the packages, it is not run as if there were no lock: it stops and
+// says why. Somebody who is not root and may not write the file goes
+// on, as do the commands that take no lock.
+func TestLockThatCannotBeTaken(t *testing.T) {
+	oldRoot := asRoot
+	t.Cleanup(func() { asRoot = oldRoot })
+	change := [][]string{
+		{"-y", "install", "foo"}, {"--no-history", "-y", "remove", "a"}, {"hold", "a"},
+		{"history", "--snapshot"}, {"-y", "delete-cache"}, {"repack", "a"}, {"disable-repo", "x"},
+	}
+
+	// The file is a symbolic link: it is not followed. (Root is told
+	// of a link another user made before any command runs, see
+	// TestStateLinks; a link of root's own is met in the front-end
+	// suite, which runs as root.)
+	asRoot = func() bool { return false }
+	for _, line := range change {
+		r := root(t, "a-1.0_1")
+		lock, aim := filepath.Join(r, lockPath), filepath.Join(r, "elsewhere")
+		os.MkdirAll(filepath.Dir(lock), 0o755)
+		if err := os.Symlink(aim, lock); err != nil {
+			t.Fatal(err)
+		}
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r}, line...)...)
+		if rv != exitFailure || len(f.calls) != 0 || !strings.Contains(stderr, lock+" is a symbolic link") || exists(aim) {
+			t.Errorf("%q through a link: status %d, ran %q, stderr %q, made the file: %v", line, rv, f.calls, stderr, exists(aim))
+		}
+		// What takes no lock is not stopped by it.
+		for _, read := range []string{"-n install foo", "list-installed", "history"} {
+			if _, stderr, rv := slx(t, &fake{}, append([]string{"-r", r}, strings.Fields(read)...)...); rv != 0 {
+				t.Errorf("%s: status %d: %s", read, rv, stderr)
+			}
+		}
+	}
+	if os.Geteuid() == 0 {
+		return
+	}
+
+	// A directory the file cannot be made in.
+	for _, isRoot := range []bool{false, true} {
+		asRoot = func() bool { return isRoot }
+		r := root(t, "a-1.0_1")
+		dir := filepath.Dir(filepath.Join(r, lockPath))
+		os.MkdirAll(dir, 0o755)
+		os.Chmod(dir, 0o555)
+		t.Cleanup(func() { os.Chmod(dir, 0o755) })
+		f := &fake{}
+		_, stderr, rv := slx(t, f, "-r", r, "--no-history", "-y", "install", "foo")
+		if isRoot && (rv != exitFailure || len(f.calls) != 0 || !strings.Contains(stderr, "cannot take the lock of the root directory") || !strings.Contains(stderr, "permission denied")) {
+			t.Errorf("as root: status %d, ran %q, stderr %q", rv, f.calls, stderr)
+		}
+		if !isRoot && (rv != 0 || len(f.calls) != 1 || stderr != "") {
+			t.Errorf("as a user: status %d, ran %q, stderr %q", rv, f.calls, stderr)
+		}
 	}
 }

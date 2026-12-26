@@ -278,6 +278,13 @@ All notable changes to slxbps are documented here. Format follows
   package file the system keeps for going back under `var/db/slxbps`;
   its dry run said it would remove them. Those files are said once to be
   left, for root to remove, and the command ends with 0.
+- An operation whose lock file could not be opened ran without the lock
+  and without a word: with `var/db/slxbps/lock` as a symbolic link
+  (never followed), or where root could not make or open the file. Two
+  slxbps could then change the packages at once, each recording the
+  other's change as its own. It now says why and ends with 1 before
+  anything runs. Somebody who is not root and may not write there, and
+  anybody under a read-only root, goes on without the lock as before.
 
 ## [1.54.0] - 2026-12-10
 

@@ -252,12 +252,15 @@ func TestLeftReposRemoved(t *testing.T) {
 		}
 	}
 	// Without the lock held, nothing is removed: another host sharing
-	// the root may have its repository in use. The lock file is a
-	// directory here, which cannot be opened to be locked.
+	// the root may have its repository in use. The lock file is one
+	// this user may not open here, and somebody who is not root goes
+	// on without the lock.
+	if os.Geteuid() == 0 {
+		return
+	}
 	os.MkdirAll(dead, 0o755)
 	lock := filepath.Join(r, lockPath)
-	os.Remove(lock)
-	if err := os.Mkdir(lock, 0o755); err != nil {
+	if err := os.Chmod(lock, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, stderr, rv := slx(t, &fake{}, "-r", r, "unhold", "foo"); rv != 0 {

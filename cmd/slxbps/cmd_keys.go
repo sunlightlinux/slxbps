@@ -212,7 +212,11 @@ func init() {
 				if rv := e.writable(h.Metadir); rv != exitOK {
 					return rv
 				}
-				defer e.lockForChange()()
+				unlock, rv := e.lockForChange()
+				if rv != exitOK {
+					return rv
+				}
+				defer unlock()
 			}
 			keys, err := acceptedKeys(h)
 			if err != nil {

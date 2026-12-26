@@ -390,7 +390,11 @@ func init() {
 				// clears.
 				if !e.opts.has("dry-run") && !e.opts.has("download-only") {
 					if h, err := e.handle(); err == nil {
-						defer e.lock(h.Rootdir)()
+						unlock, rv := e.lock(h.Rootdir)
+						if rv != exitOK {
+							return rv
+						}
+						defer unlock()
 					}
 					var ok bool
 					kept, ok = keepFiles(e, files)

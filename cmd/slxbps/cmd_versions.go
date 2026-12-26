@@ -234,7 +234,11 @@ func runDowngrade(e *env, a []string) int {
 	// The version to leave is the one installed once no other slxbps
 	// is at work: read under the lock, as a takeback reads its state.
 	if !e.opts.has("dry-run") {
-		defer e.lockForChange()()
+		unlock, rv := e.lockForChange()
+		if rv != exitOK {
+			return rv
+		}
+		defer unlock()
 	}
 	h, cur, rv := downgradeTarget(e, name)
 	if rv != exitOK {

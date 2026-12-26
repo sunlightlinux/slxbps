@@ -322,7 +322,11 @@ func runMergeConf(e *env, files []string) int {
 	}
 	// What changes files takes the lock before it looks at them.
 	if (keep || use || stdinTerminal(e.stdin)) && !e.opts.has("dry-run") && !e.opts.has("json") {
-		defer e.lock(h.Rootdir)()
+		unlock, rv := e.lock(h.Rootdir)
+		if rv != exitOK {
+			return rv
+		}
+		defer unlock()
 	}
 	cur, _, err := e.snapshot()
 	if err != nil {
