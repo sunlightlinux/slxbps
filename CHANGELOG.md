@@ -361,6 +361,9 @@ All notable changes to slxbps are documented here. Format follows
   hexadecimal is taken as written, and an empty `@` sends nothing.
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.
+- `HTTP_AUTH` (`basic:REALM:USER:PASSWORD`) was ignored by the tools. As
+  with xbps it is sent to a server that asks for credentials, when the
+  URL has no user and password.
 
 ## [1.54.0] - 2026-12-10
 

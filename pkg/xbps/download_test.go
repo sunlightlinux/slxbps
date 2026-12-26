@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -425,6 +426,68 @@ func TestFetchUserinfo(t *testing.T) {
 		if user, pwd, rest, _ := fetchUserinfo(uri); user != want[0] || pwd != want[1] || rest != want[2] {
 			t.Errorf("%s: %q, %q, %q", uri, user, pwd, rest)
 		}
+	}
+}
+
+// HTTP_AUTH is sent to a server that asks for credentials with 401,
+// when the URL has none, and only then.
+func TestFetchHTTPAuth(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		sent = append(sent, r.URL.Path+" "+r.Header.Get("Range")+" "+auth)
+		switch {
+		case r.URL.Path == "/moved":
+			http.Redirect(w, r, "/private", http.StatusFound)
+		case r.URL.Path == "/private" && auth != "Basic dXNlcjpzOmVjcmV0": // user:s:ecret
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			http.ServeContent(w, r, "", fetchMtime, bytes.NewReader(fetchContent))
+		}
+	}))
+	defer srv.Close()
+	withUser := strings.Replace(srv.URL, "http://", "http://me:mine@", 1)
+	for _, tc := range []struct {
+		auth, url string
+		want      int
+		sent      []string
+	}{
+		{"basic:*:user:s:ecret", srv.URL + "/private", FetchDone,
+			[]string{"/private bytes=100- ", "/private bytes=100- Basic dXNlcjpzOmVjcmV0"}},
+		{"BASIC::user:s:ecret", srv.URL + "/moved", FetchDone,
+			[]string{"/moved bytes=100- ", "/private bytes=100- ", "/private bytes=100- Basic dXNlcjpzOmVjcmV0"}},
+		{"basic:*:user:s:ecret", srv.URL + "/open", FetchDone, []string{"/open bytes=100- "}},
+		{"basic:*:user:other", srv.URL + "/private", FetchFailed,
+			[]string{"/private bytes=100- ", "/private bytes=100- Basic dXNlcjpvdGhlcg=="}},
+		{"basic:*:user:s:ecret", withUser + "/private", FetchFailed,
+			[]string{"/private bytes=100- Basic bWU6bWluZQ=="}},
+		{"basic:*:user", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
+		{"digest:*:user:s:ecret", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
+		{"", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
+	} {
+		t.Setenv("HTTP_AUTH", tc.auth)
+		sent = nil
+		dest := filepath.Join(t.TempDir(), "f")
+		os.WriteFile(dest+".part", fetchContent[:100], 0o644)
+		rv, err := (&Handle{}).FetchFileDest(tc.url, dest)
+		if rv != tc.want {
+			t.Errorf("%q, %s: rv %d, err %v, want %d", tc.auth, tc.url, rv, err, tc.want)
+		}
+		if rv == FetchFailed && FetchErrorString(err) != "Unauthorized" {
+			t.Errorf("%q, %s: %q", tc.auth, tc.url, FetchErrorString(err))
+		}
+		if !slices.Equal(sent, tc.sent) {
+			t.Errorf("%q, %s: the server got %q, want %q", tc.auth, tc.url, sent, tc.sent)
+		}
+	}
+	// A package or an index read without a file too.
+	t.Setenv("HTTP_AUTH", "basic:*:user:s:ecret")
+	sent = nil
+	if a, err := OpenArchive(srv.URL + "/private"); err == nil {
+		a.Close()
+	}
+	if len(sent) != 2 || !strings.HasSuffix(sent[1], "Basic dXNlcjpzOmVjcmV0") {
+		t.Errorf("OpenArchive: the server got %q", sent)
 	}
 }
 

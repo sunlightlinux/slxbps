@@ -160,7 +160,7 @@ func OpenArchive(url string) (*Archive, error) {
 		return nil, syscall.EINVAL
 	}
 	setRequestHeaders(req)
-	resp, err := httpClient.Do(req)
+	resp, err := fetchDo(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", syscall.EIO, err)
 	}

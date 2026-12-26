@@ -251,7 +251,7 @@ func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time
 	if refetch && since.Unix() > 0 {
 		req.Header.Set("If-Modified-Since", since.UTC().Format(http.TimeFormat))
 	}
-	resp, err = httpClient.Do(req)
+	resp, err = fetchDo(req)
 	if err != nil {
 		return nil, nil, 0, -1, fmt.Errorf("%w: %w", syscall.EIO, err)
 	}
@@ -302,6 +302,37 @@ func fetchRequest(uri string) (*http.Request, error) {
 		req.SetBasicAuth(user, pwd)
 	}
 	return req, nil
+}
+
+// fetchDo sends req, and once more with the credentials of HTTP_AUTH
+// when the answer is 401 and the URL had none, as http_request() does:
+// they go to whoever asks for them, and to nobody who does not.
+func fetchDo(req *http.Request) (*http.Response, error) {
+	resp, err := httpClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || req.Header.Get("Authorization") != "" {
+		return resp, err
+	}
+	user, pwd, ok := fetchAuthorize(os.Getenv("HTTP_AUTH"))
+	// resp.Request is the last one of a redirection.
+	if !ok || resp.Request.URL.User != nil {
+		return resp, nil
+	}
+	resp.Body.Close()
+	again := resp.Request.Clone(req.Context())
+	again.SetBasicAuth(user, pwd)
+	return httpClient.Do(again)
+}
+
+// fetchAuthorize is http_authorize(): the user and the password of
+// "basic:REALM:USER:PASSWORD", the form of HTTP_AUTH. They are taken
+// as written, the password up to the end; the realm is not looked at.
+func fetchAuthorize(p string) (user, pwd string, ok bool) {
+	scheme, p, _ := strings.Cut(p, ":")
+	if !strings.EqualFold(scheme, "basic") {
+		return "", "", false
+	}
+	_, p, _ = strings.Cut(p, ":")
+	return strings.Cut(p, ":")
 }
 
 // fetchUserinfo is the find_user part of fetchParseURL(): the user and
