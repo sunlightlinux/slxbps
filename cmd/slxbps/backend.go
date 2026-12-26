@@ -32,7 +32,7 @@ func toolPath(tool string) (string, error) {
 		// another user of it is as much another user.
 		if asRoot() {
 			if err := rootsAlone(p); err != nil {
-				return "", fmt.Errorf("SLXBPS_TOOLS: %v: not run as root", err)
+				return "", notRoots{fmt.Errorf("SLXBPS_TOOLS: %v: not run as root", err)}
 			}
 		}
 		return p, nil
@@ -49,13 +49,26 @@ func toolPath(tool string) (string, error) {
 			// user has already.
 			if asRoot() && rootsAlone(exe) == nil {
 				if err := rootsAlone(p); err != nil {
-					return "", fmt.Errorf("%v: not run as root", err)
+					return "", notRoots{fmt.Errorf("%v: not run as root", err)}
 				}
 			}
 			return p, nil
 		}
 	}
 	return lookPath(tool)
+}
+
+// notRoots is why root does not run a program that was found: another
+// user may change it.
+type notRoots struct{ error }
+
+// toolFault says why a tool is not run: it was not found, or it was and
+// is refused, which is another thing to put right.
+func toolFault(tool string, err error) string {
+	if errors.As(err, &notRoots{}) {
+		return fmt.Sprintf("%s was found and is refused: %v. SLXBPS_TOOLS=/usr/bin, or the directory of root's the tools are in, says which to run", tool, err)
+	}
+	return fmt.Sprintf("cannot find %s: %v", tool, err)
 }
 
 // lookPath finds a program in PATH, and as root only one that root
@@ -65,7 +78,7 @@ func lookPath(name string) (string, error) {
 	p, err := exec.LookPath(name)
 	if err == nil && asRoot() {
 		if err := rootsAlone(p); err != nil {
-			return "", fmt.Errorf("PATH: %v: not run as root", err)
+			return "", notRoots{fmt.Errorf("PATH: %v: not run as root", err)}
 		}
 	}
 	return p, err
@@ -216,7 +229,7 @@ type teeErr struct{ bytes.Buffer }
 func runTool(tool string, args []string, out io.Writer) int {
 	path, err := toolPath(tool)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "slxbps: cannot find %s: %v\n", tool, err)
+		fmt.Fprintf(os.Stderr, "slxbps: %s\n", toolFault(tool, err))
 		return 127
 	}
 	cmd := exec.Command(path, args...)

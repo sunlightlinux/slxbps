@@ -396,6 +396,10 @@ func TestFoundToolsForRoot(t *testing.T) {
 	// The file of another user: here one that others may write.
 	os.Chmod(filepath.Join(sticky, "xbps-query"), 0o777)
 	mine := dir("mine", 0o777, "slxbps", "xbps-query")
+	t.Setenv("PATH", "")
+	if _, err := toolPath("xbps-none"); err == nil || !strings.HasPrefix(toolFault("xbps-none", err), "cannot find xbps-none: ") {
+		t.Errorf("a tool that is nowhere: %v", err)
+	}
 	for _, c := range []struct {
 		what, exe, path string
 		root            bool
@@ -417,6 +421,11 @@ func TestFoundToolsForRoot(t *testing.T) {
 		if c.want == "" {
 			if err == nil || !strings.Contains(err.Error(), "may be changed by another user than root: not run as root") {
 				t.Errorf("%s: %q, %v", c.what, p, err)
+			}
+			// A tool that is there and refused is not one that "cannot
+			// be found", and the message names the way out.
+			if got := toolFault("xbps-query", err); strings.Contains(got, "cannot find") || !strings.HasPrefix(got, "xbps-query was found and is refused: ") || !strings.Contains(got, "SLXBPS_TOOLS=/usr/bin") {
+				t.Errorf("%s: %s", c.what, got)
 			}
 		} else if err != nil || p != filepath.Join(c.want, "xbps-query") {
 			t.Errorf("%s: %q, %v", c.what, p, err)

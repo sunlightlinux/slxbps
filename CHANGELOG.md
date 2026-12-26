@@ -226,6 +226,9 @@ All notable changes to slxbps are documented here. Format follows
   that names two repositories showed that of the second. And an `@`
   after the host, or further on in a sentence, was taken for the end of
   a password and the host before it hidden.
+- A tool that root does not run because another user may change it was
+  reported as "cannot find": the message says it was found and is
+  refused, why, and that `SLXBPS_TOOLS=/usr/bin` says which to run.
 
 ## [1.54.0] - 2026-12-10
 
