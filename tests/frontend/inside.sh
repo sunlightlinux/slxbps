@@ -731,6 +731,14 @@ is <<'X'
 X
 t 2 $S files nothing
 has "no package nothing, installed or in the repositories"
+# A package of the index whose file is gone from the repository.
+mv repo/X-1.0_1.noarch.xbps X.away
+for c in "files X" "info -f X"; do
+    t 2 $S $c
+    has "the files of X cannot be read"
+    hasnot "no package X"
+done
+mv X.away repo/X-1.0_1.noarch.xbps
 
 # The file as the package has it, not the one on the disk.
 echo changed >root/etc/a.conf

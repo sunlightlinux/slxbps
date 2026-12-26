@@ -116,6 +116,10 @@ All notable changes to slxbps are documented here. Format follows
 - `depends --full` of a package with a dependency that nothing in the
   repositories satisfies ended with status 19 and not a word; it says
   which dependency, and of which package.
+- `files` and `info --files` of a package whose file is gone from a local
+  repository, or whose list of files is gone from beside the package
+  database, said "no package foo, installed or in the repositories";
+  they say that its files cannot be read. The status is 2 as before.
 
 - bash completion of `slxbps`: after `-s` (of `info`, say) and after
   `merge-conf -k` nothing was completed.

@@ -37,8 +37,7 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), out)
 	}
 	if rv == int(syscall.ENOENT) {
-		e.errorf("no package %s, installed or in the repositories", pkg)
-		e.didYouMean([]string{pkg}, false)
+		e.sayNoPackage(pkg, mode)
 	}
 	if rv == int(syscall.ENODEV) && e.opts.has("full") {
 		e.sayUnsatisfied(pkg)
@@ -53,6 +52,43 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 		}
 	}
 	return e.jsonOut(list)
+}
+
+// readsFiles says whether a mode of xbps-query reads the files of a
+// package, and not only what the database or an index has of it.
+func readsFiles(mode []string) bool {
+	return len(mode) > 0 && (mode[0] == "-f" || strings.HasPrefix(mode[0], "--cat="))
+}
+
+// packageOf is the package that pkg names, as queryPackage asks for
+// it: the installed one, or that of the repositories; nil for none.
+func (e *env) packageOf(pkg string) (d *plist.Dict, installed bool) {
+	h, err := e.handle()
+	if err != nil {
+		return nil, false
+	}
+	if !e.available(pkg) {
+		if d := h.PkgdbGetPkg(pkg); d != nil {
+			return d, true
+		}
+	}
+	d, _ = h.RpoolGetPkg(pkg)
+	return d, false
+}
+
+// sayNoPackage says why xbps-query, in a mode, ended with ENOENT for
+// pkg: there is no such package, or there is and its files are not to
+// be had, the package file gone from the repository or the list of
+// files from beside the package database.
+func (e *env) sayNoPackage(pkg string, mode []string) {
+	if readsFiles(mode) {
+		if d, _ := e.packageOf(pkg); d != nil {
+			e.errorf("the files of %s cannot be read", pkg)
+			return
+		}
+	}
+	e.noPackage(pkg)
+	e.didYouMean([]string{pkg}, false)
 }
 
 // dependencyGraph writes the full dependency tree of pkg as a graph

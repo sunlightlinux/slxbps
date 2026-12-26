@@ -207,3 +207,35 @@ func TestDependsFullSaysWhatIsMissing(t *testing.T) {
 		}
 	}
 }
+
+// A package that is known, and whose files cannot be read, is not one
+// that does not exist: its file is gone from the repository, which the
+// tool says, or its list of files from beside the package database,
+// which it does not.
+func TestFilesUnreadableIsNotNoPackage(t *testing.T) {
+	r, repo := root(t, "inst-1_1"), filepath.Join(t.TempDir(), "r")
+	writeRepo(t, repo, "foo-1_1")
+	f := &fake{answers: answers{}}
+	for _, p := range []string{"foo", "inst", "nope"} {
+		f.answers["xbps-query -r "+r+" -f -- "+p] = struct {
+			out string
+			rv  int
+		}{rv: 2}
+		f.answers["xbps-query -r "+r+" --repository="+repo+" -R -f -- "+p] = struct {
+			out string
+			rv  int
+		}{rv: 2}
+	}
+	for _, c := range [][]string{{"files"}, {"info", "-f"}, {"--json", "files"}} {
+		for p, want := range map[string]string{
+			"foo":  "slxbps: the files of foo cannot be read\n",
+			"inst": "slxbps: the files of inst cannot be read\n",
+			"nope": "slxbps: no package nope, installed or in the repositories\n",
+		} {
+			out, stderr, rv := slx(t, f, append(append([]string{"-r", r, "-R", repo}, c...), p)...)
+			if rv != 2 || out != "" || stderr != want {
+				t.Errorf("%q %s: status %d, %q, %q", c, p, rv, out, stderr)
+			}
+		}
+	}
+}

@@ -304,8 +304,7 @@ func init() {
 					rv = run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
 				}
 				if rv == int(syscall.ENOENT) {
-					e.noPackage(pkg)
-					e.didYouMean([]string{pkg}, false)
+					e.sayNoPackage(pkg, mode)
 				}
 				if rv != 0 {
 					status = rv
