@@ -245,6 +245,9 @@ All notable changes to slxbps are documented here. Format follows
   control characters, but the tab, as `?` on a terminal: a file could
   rewrite the screen its changes are judged on. In a pipe it is as it
   was.
+- `index` shows the names of the files of the directory, and what a
+  package or the index says it holds, with control characters as `?`
+  on a terminal, in its lists and in its complaints.
 
 ## [1.54.0] - 2026-12-10
 

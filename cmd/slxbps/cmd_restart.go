@@ -113,6 +113,14 @@ func (e *env) shown(s string) string {
 	return visible(s)
 }
 
+// shownErr is shown for standard error: for a name in a complaint.
+func (e *env) shownErr(s string) string {
+	if !isTerminal(e.stderr) {
+		return s
+	}
+	return visible(s)
+}
+
 // jsonRestart is needs-restart --json.
 type jsonRestart struct {
 	Processes []staleProc `json:"processes"`

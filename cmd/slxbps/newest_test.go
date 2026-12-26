@@ -740,3 +740,36 @@ func TestCheckCache(t *testing.T) {
 		t.Errorf("no cache: status %d\n%s", rv, out)
 	}
 }
+
+// The names of the files of a directory, and what a package in it says
+// it holds, are whoever put them there's: on a terminal index shows
+// their control characters as "?".
+func TestIndexNamesOnTerminal(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t)
+	dir := filepath.Join(t.TempDir(), "repo")
+	os.MkdirAll(dir, 0o755)
+	indexDir(t, dir, "gone\x1b[2J-1_1")
+	os.WriteFile(filepath.Join(dir, "junk\x1b[2J-1_1.noarch.xbps"), []byte("junk"), 0o644)
+	binpkg(t, filepath.Join(dir, "wrong-1_1.noarch.xbps"), "right\x1b[2J-2_1", "noarch")
+	binpkg(t, filepath.Join(dir, "new\a-1_1.noarch.xbps"), "new\a-1_1", "noarch")
+	args := []string{"-r", r, "--no-color", "-n", "index", "--remove-obsolete", dir}
+	if out, stderr, _ := slx(t, &fake{}, args...); !strings.Contains(out+stderr, "junk\x1b[2J-1_1.noarch.xbps is not a package") {
+		t.Errorf("in a pipe:\n%q\n%q", out, stderr)
+	}
+	onTerminal(t, 0)
+	out, stderr, _ := slx(t, &fake{}, args...)
+	if strings.ContainsAny(out+stderr, "\x1b\a") {
+		t.Errorf("control characters on a terminal:\n%q\n%q", out, stderr)
+	}
+	for _, want := range []string{"to add:    new?-1_1.noarch.xbps\n", "gone:      gone?[2J-1_1\n", "obsolete:  junk?[2J-1_1.noarch.xbps\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in %q", want, out)
+		}
+	}
+	for _, want := range []string{"junk?[2J-1_1.noarch.xbps is not a package", "wrong-1_1.noarch.xbps holds right?[2J-2_1 (noarch)"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("no %q in %q", want, stderr)
+		}
+	}
+}

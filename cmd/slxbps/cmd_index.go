@@ -380,13 +380,13 @@ func init() {
 				return exitFailure
 			}
 			for _, f := range before.add {
-				e.printf("to add:    %s\n", filepath.Base(f))
+				e.printf("to add:    %s\n", e.shown(filepath.Base(f)))
 			}
 			for _, p := range before.gone {
-				e.printf("gone:      %s\n", p)
+				e.printf("gone:      %s\n", e.shown(p))
 			}
 			for _, p := range before.changed {
-				e.printf("changed:   %s\n", p)
+				e.printf("changed:   %s\n", e.shown(p))
 			}
 			if was := indexCompression(h, dir); format != "" && was != "" && was != format {
 				e.printf("compress:  the index, with %s (now %s)\n", format, was)
@@ -394,7 +394,7 @@ func init() {
 			if e.opts.has("dry-run") {
 				if e.opts.has("remove-obsolete") {
 					for _, f := range before.obsolete {
-						e.printf("obsolete:  %s\n", f)
+						e.printf("obsolete:  %s\n", e.shown(f))
 					}
 				}
 				rv := indexFaults(e, before, key != "")
@@ -429,7 +429,7 @@ func init() {
 					return exitFailure
 				}
 				for _, f := range now.obsolete {
-					e.printf("obsolete:  %s\n", f)
+					e.printf("obsolete:  %s\n", e.shown(f))
 				}
 				if len(now.add) > 0 || len(now.gone) > 0 || len(now.changed) > 0 {
 					e.errorf("index: the index is not as it was to be after that; nothing is removed")
@@ -543,11 +543,11 @@ func init() {
 func indexFaults(e *env, d *repoDir, signing bool) int {
 	rv := exitOK
 	for _, f := range d.broken {
-		e.errorf("index: %s is not a package of this architecture that can be read", f)
+		e.errorf("index: %s is not a package of this architecture that can be read", e.shownErr(f))
 		rv = exitFailure
 	}
 	for _, f := range d.misnamed {
-		e.errorf("index: %s: xbps-rindex looks for a package under the name of what it holds, so this one cannot stay in an index", f)
+		e.errorf("index: %s: xbps-rindex looks for a package under the name of what it holds, so this one cannot stay in an index", e.shownErr(f))
 		rv = exitFailure
 	}
 	if e.opts.has("dry-run") {
