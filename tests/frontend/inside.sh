@@ -1598,6 +1598,9 @@ Every version is available: 0 from the cache, 0 from the repositories, 1 from th
 Nothing was changed.
 X
 t 1 "$S check P 2>&1 | grep -c FAILED; test -e root/usr/bin/p"
+is <<'X'
+1
+X
 t 0 "$S -y check --reinstall P >/dev/null 2>&1; echo status \$?; cat root/usr/bin/p root/usr/bin/p2; $S li -H; ls root/var/db/slxbps/history | wc -l"
 is <<'X'
 status 0

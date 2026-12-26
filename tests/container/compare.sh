@@ -16,6 +16,8 @@ cd /tmp/w
 : >a; printf 'abc\nbca' >b
 total=0 failed=0 diverged=0
 for cases; do
+# A file that cannot be read is no case that passed.
+[ -r "$cases" ] || { echo "no cases file: $cases"; exit 2; }
 while IFS= read -r line; do
 	case $line in ''|'#'*) continue ;; esac
 	total=$((total + 1))
@@ -45,4 +47,4 @@ while IFS= read -r line; do
 done <"$cases"
 done
 echo "compat: $total cases, $failed unexpected, $diverged documented divergences"
-[ "$failed" = 0 ]
+[ "$failed" = 0 ] && [ "$total" -gt 0 ]

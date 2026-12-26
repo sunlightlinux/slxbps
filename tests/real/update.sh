@@ -37,6 +37,9 @@ for t in ref slx; do
 done
 
 fail=0
+# Two runs that failed alike (no mirror, say) leave two equal systems.
+grep -q '^all: status 0' "$out/ref.steps" ||
+    { echo "update: the C tools did not update the system"; cat "$out/ref.steps"; fail=1; }
 for what in steps tree sums pkgdb; do
     if ! [ -s "$out/ref.$what" ] || ! diff "$out/ref.$what" "$out/slx.$what" >"$out/diff"; then
         echo "DIFF [$what]"; head -n "${VERBOSE:-10}" "$out/diff"; fail=1

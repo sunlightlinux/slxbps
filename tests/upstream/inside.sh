@@ -42,7 +42,9 @@ total=$(wc -l < /work/slx.results)
 refpass=$(grep -c ' passed$' /work/ref.results)
 slxpass=$(grep -c ' passed$' /work/slx.results)
 diff /work/ref.results /work/slx.results > /work/diff
-differ=$(grep -c '^>' /work/diff)
+# By name, on either side: a test that the run with the Go tools lost
+# differs too, and has a "<" line only.
+differ=$(sed -n 's/^[<>] \([^ ]*\) .*/\1/p' /work/diff | sort -u | grep -c .)
 if [ "$differ" -ne 0 ]; then
     echo "results that differ (< C tools, > Go tools):"
     cat /work/diff | grep '^[<>]'
