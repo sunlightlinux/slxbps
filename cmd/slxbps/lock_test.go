@@ -171,3 +171,18 @@ func TestRepoChangeWaits(t *testing.T) {
 		t.Errorf("a change was lost: %q", b)
 	}
 }
+
+// A downgrade too: the other slxbps removed the package meanwhile, and
+// what is not installed is not put back at an older version.
+func TestDowngradeReadsTheStateUnderTheLock(t *testing.T) {
+	r := versionsRoot(t)
+	wait := whileLocked(t, r, func() { setPkgdb(t, r, "c-1_1") })
+	f := &tools{}
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: noRepos(f)}
+	rv := dispatch(e, []string{"-r", r, "-y", "downgrade", "a"})
+	wait()
+	if rv != int(syscall.ENOENT) || len(f.calls) != 0 || !strings.Contains(errb.String(), "a is not installed") {
+		t.Errorf("status %d, ran %q, stderr %q", rv, f.calls, errb.String())
+	}
+}

@@ -94,6 +94,11 @@ All notable changes to slxbps are documented here. Format follows
   repository chose, as `?`: they could hide or forge lines of the table.
 - A notice is shown as text: control characters as `?`, and no more than
   16 KiB of it, where a file of any size was read whole and printed.
+- `downgrade` read the installed packages before it had the lock: when
+  it waited for another slxbps, it went on from the state that one had
+  found, and put back at an older version a package that one had just
+  removed, or left a version that was no longer there. The state is
+  read under the lock, as `history --takeback` reads it.
 
 ## [1.54.0] - 2026-12-10
 

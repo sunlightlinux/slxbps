@@ -231,6 +231,11 @@ func runDowngrade(e *env, a []string) int {
 		e.errorf("downgrade: %q is not a package name", name)
 		return exitUsage
 	}
+	// The version to leave is the one installed once no other slxbps
+	// is at work: read under the lock, as a takeback reads its state.
+	if !e.opts.has("dry-run") {
+		defer e.lockForChange()()
+	}
 	h, cur, rv := downgradeTarget(e, name)
 	if rv != exitOK {
 		return rv
