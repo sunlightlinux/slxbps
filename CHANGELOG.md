@@ -264,6 +264,11 @@ All notable changes to slxbps are documented here. Format follows
   directory is synced too. A half-written entry that a killed slxbps
   left under a temporary name (`.new-*`) stayed for good; one older
   than an hour is removed when the next entry is written.
+- With a root directory whose name has `*`, `?` or `[` in it (`-r
+  'ro[o]t'`), the repositories that a killed takeback left under
+  `var/db/slxbps` were looked for with the name as a pattern: those of
+  that root were not removed, and those of a directory beside it that
+  the pattern matches were, without its lock. The directory is read.
 
 ## [1.54.0] - 2026-12-10
 

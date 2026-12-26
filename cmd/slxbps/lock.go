@@ -183,9 +183,18 @@ func (e *env) lockForChange() func() {
 // of a process that is no longer there. A copy of a package can be
 // large.
 func removeLeftRepos(rootdir string) {
-	dirs, _ := filepath.Glob(filepath.Join(rootdir, "var/db/slxbps/tmp-repo-*-*"))
-	for _, d := range dirs {
-		pid, err := strconv.Atoi(strings.SplitN(strings.TrimPrefix(filepath.Base(d), "tmp-repo-"), "-", 2)[0])
+	// The directory is read, not matched as a pattern: a root
+	// directory with "*", "?" or "[" in its name is a pattern of
+	// other directories, or of none.
+	state := filepath.Join(rootdir, "var/db/slxbps")
+	ents, _ := os.ReadDir(state)
+	for _, de := range ents {
+		rest, ok := strings.CutPrefix(de.Name(), "tmp-repo-")
+		if !ok || !strings.Contains(rest, "-") {
+			continue
+		}
+		d := filepath.Join(state, de.Name())
+		pid, err := strconv.Atoi(strings.SplitN(rest, "-", 2)[0])
 		if err != nil || pid <= 0 {
 			continue
 		}

@@ -518,3 +518,34 @@ func TestRootsAloneDotDotAfterLink(t *testing.T) {
 		t.Errorf("../xbps-query from %s is taken as root's alone", filepath.Join(base, "open/deep"))
 	}
 }
+
+// A root directory whose name is a pattern is a name all the same:
+// what was left in it is removed, and nothing of the directory beside
+// it that the pattern matches.
+func TestLeftReposOfARootNamedAsAPattern(t *testing.T) {
+	cmd := exec.Command("true")
+	if err := cmd.Run(); err != nil {
+		t.Skip(err)
+	}
+	left := fmt.Sprintf("var/db/slxbps/tmp-repo-%d-1", cmd.Process.Pid)
+	top := t.TempDir()
+	for _, name := range []string{"ro[o]t", "ro?t"} {
+		r := filepath.Join(top, name)
+		if err := os.Rename(root(t, "foo-1.0_1"), r); err != nil {
+			t.Fatal(err)
+		}
+		beside := filepath.Join(top, "root")
+		for _, d := range []string{r, beside} {
+			os.MkdirAll(filepath.Join(d, left), 0o755)
+		}
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "hold", "foo"); rv != 0 {
+			t.Fatal(stderr)
+		}
+		if exists(filepath.Join(r, left)) {
+			t.Errorf("%s: what was left in it is still there", name)
+		}
+		if !exists(filepath.Join(beside, left)) {
+			t.Errorf("%s: removed from the directory beside it", name)
+		}
+	}
+}
