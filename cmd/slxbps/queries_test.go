@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // A package on hold with a newer version is in the dry run of the
@@ -31,5 +32,19 @@ func TestSearchEachDescribesFromTheFirst(t *testing.T) {
 	f := &fake{answers: answers{"xbps-query -Rs -- font": {out: found}, "xbps-query -Rs -- mono": {out: found}}}
 	if out, _, rv := slx(t, f, "search", "font", "mono"); rv != 0 || out != "[-] font-mono-1_1 a mono font\n" {
 		t.Errorf("status %d: %q", rv, out)
+	}
+}
+
+// The width of a terminal is in letters, not bytes: a line is cut
+// between two of them, and one that fits is not cut.
+func TestSearchCutBetweenLetters(t *testing.T) {
+	onTerminal(t, 20)
+	f := &fake{answers: answers{"xbps-query -Rs -- zz": {out: "[-] a-1_1 01234éééééééé\n[-] b-1_1 ééééééééé\n"}}}
+	out, _, _ := slx(t, f, "--no-color", "search", "zz")
+	if !utf8.ValidString(out) {
+		t.Errorf("a letter was cut in two: %q", out)
+	}
+	if want := "[-] a-1_1 01234é...\n[-] b-1_1 ééééééééé\n"; out != want {
+		t.Errorf("got %q, want %q", out, want)
 	}
 }

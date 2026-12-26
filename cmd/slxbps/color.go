@@ -147,12 +147,13 @@ func matcher(patterns []string, regex bool) *regexp.Regexp {
 // marked.
 func (e *env) foundLine(l string, re *regexp.Regexp) string {
 	// snprintf() into a buffer of cols bytes, then "..." over the end
-	// when there is room for it.
-	if cols := terminalCols(); cols > 0 && len(l) >= cols {
-		if cols > 4 {
-			l = l[:cols-4] + "..."
+	// when there is room for it; but in letters, where the tool counts
+	// bytes and may cut one in two.
+	if cols := terminalCols(); cols > 0 && utf8.RuneCountInString(l) >= cols {
+		if r := []rune(l); cols > 4 {
+			l = string(r[:cols-4]) + "..."
 		} else {
-			l = l[:cols-1]
+			l = string(r[:cols-1])
 		}
 	}
 	if !e.colored(e.stdout) {

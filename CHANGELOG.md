@@ -22,6 +22,9 @@ All notable changes to slxbps are documented here. Format follows
 - `search` with several patterns gave a version that two repositories
   have the description of the last one; it is the first's, as with one
   pattern and with `--json`.
+- `search` on a terminal cut a long line by bytes, as the tool does,
+  which could leave half a letter ("é") before the dots, and cut lines
+  that fit; it counts letters.
 
 ## [1.54.0] - 2026-12-10
 
