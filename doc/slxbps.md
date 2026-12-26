@@ -171,7 +171,12 @@ name it has here (`--reinstall` is `--force`, `--bypass-update-repo`
 `--no-sync`, `--fetch-only` `--download-only`, `--destdir` `--rootdir`,
 `--yes-all` `--yes`, `--repo` `--from`, `--output-dir` `--output`,
 `--explicit` `--manual`, `--retry-attempts` `--retry`, `search
---summary` `--property short_desc`). A command that changes the
+--summary` `--property short_desc`, `--installdb` `--installed`,
+`remove --ignore-dependency` `--force-revdeps`, `--ignore-comar`
+`--unpack-only`, `--xml` `--json`). One that XBPS has nothing under
+(`--component`, `--security-only`, `--bandwidth-limit`,
+`--download-workers`, `--ignore-package-conflicts`, ...) is answered
+with why. A command that changes the
 system, run by a user who may not write where it changes, says so before it asks or does anything.
 
 ## Coming from apt, dnf or pacman

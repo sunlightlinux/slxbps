@@ -67,6 +67,9 @@ func parse(args []string, flags []flag, opts options, stopAtOperand bool) (opera
 				if ours, ok := eopkgOptions[name]; ok && findLong(flags, strings.Fields(ours)[0]) != nil {
 					return nil, nil, fmt.Errorf("unknown option --%s\n--%s is eopkg's; here it is \"--%s\"", name, name, ours)
 				}
+				if why, ok := eopkgOnlyOptions[name]; ok {
+					return nil, nil, fmt.Errorf("unknown option --%s\n--%s is eopkg's: %s", name, name, why)
+				}
 				if near := nearestLong(flags, name); near != "" {
 					return nil, nil, fmt.Errorf("unknown option --%s\nDid you mean \"--%s\"?", name, near)
 				}
@@ -188,7 +191,40 @@ var eopkgOptions = map[string]string{
 	"explicit":       "manual",
 	"retry-attempts": "retry",
 	// search --summary: the short description is what the indexes have.
-	"summary": "property short_desc",
+	"summary":      "property short_desc",
+	"installdb":    "installed",
+	"files-path":   "files",
+	"xml":          "json",
+	"at":           "priority",
+	"ignore-comar": "unpack-only",
+	// Of the commands that remove; install has no such thing.
+	"ignore-dependency": "force-revdeps",
+}
+
+// eopkgOnlyOptions are long options of eopkg that slxbps has not, with
+// why and what comes nearest, as eopkgOnly has the commands. The
+// options of the commands it has not are not here: build's, delta's.
+var eopkgOnlyOptions = map[string]string{
+	"component":                    "XBPS has no components; the meta packages (base-system, ...) group packages, and \"slxbps depends\" lists what one brings",
+	"security-only":                "the repositories of XBPS do not say which versions mend a fault of security; \"list-upgrades --long\" shows where the changes of each are told",
+	"bandwidth-limit":              "XBPS has no limit for its downloads",
+	"download-workers":             "XBPS downloads one package after another",
+	"username":                     "a repository that asks for a user has it in its URL, https://USER:PASSWORD@HOST/...",
+	"password":                     "a repository that asks for a password has it in its URL, https://USER:PASSWORD@HOST/...",
+	"ignore-dependency":            "XBPS installs a package with what it depends on, or not at all",
+	"ignore-package-conflicts":     "XBPS does not install packages that conflict: remove the other one first",
+	"ignore-check":                 "XBPS has no release of the distribution to check, and takes only packages of the architecture it works for",
+	"ignore-revdeps-of-deps-check": "XBPS always checks that what depends on an updated package can stay",
+	"with-build-host":              "the packages of XBPS do not say where they were built",
+	"language":                     "the packages of XBPS have their descriptions in one language",
+	"description":                  "\"search\" looks in the names and the short descriptions unless told otherwise",
+	"release":                      "a package of XBPS has no list of its releases; \"blame\" shows where its changes are told",
+	"sort-by":                      "\"slxbps files --size PACKAGE\" lists the files of a package by size",
+	"long":                         "\"slxbps info PACKAGE...\" shows all that is known of packages",
+	"no-fetch":                     "the index is not fetched, unless --sync is given",
+	"skip-signing":                 "nothing is signed, unless --sign-key is given",
+	"absolute-urls":                "an index of XBPS has no links",
+	"compression-types":            "\"xbps-rindex --compression\" writes an index with another compression than zstd",
 }
 
 // nearestLong is the long option of flags nearest to name, a word

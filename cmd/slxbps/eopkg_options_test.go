@@ -1,0 +1,37 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// An option of eopkg that slxbps has not is answered with why, and one
+// it has under another name with that name, where the command has it.
+func TestEopkgOptions(t *testing.T) {
+	for line, says := range map[string]string{
+		"install -y --component system.base":  "--component is eopkg's: XBPS has no components",
+		"--bandwidth-limit 100 upgrade":       "--bandwidth-limit is eopkg's: XBPS has no limit",
+		"upgrade --security-only":             "do not say which versions mend a fault of security",
+		"--username me list-repo":             "https://USER:PASSWORD@HOST/...",
+		"list-installed --with-build-host=x":  "do not say where they were built",
+		"list-installed --long":               "\"slxbps info PACKAGE...\" shows",
+		"info --files --sort-by size foo":     "slxbps files --size PACKAGE",
+		"add-repo --no-fetch x https://e.org": "unless --sync is given",
+		// Of the commands that remove it is another option here.
+		"remove --ignore-dependency foo":  "here it is \"--force-revdeps\"",
+		"install --ignore-dependency foo": "or not at all",
+		"add-repo --at 0 x https://e.org": "here it is \"--priority\"",
+		"search --installdb foo":          "here it is \"--installed\"",
+		"info --xml foo":                  "here it is \"--json\"",
+	} {
+		f := &fake{}
+		out, stderr, rv := slx(t, f, append([]string{"-r", t.TempDir()}, strings.Fields(line)...)...)
+		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, says) || strings.Contains(stderr, "Did you mean") {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	// What slxbps has under the same name is its own option.
+	if _, stderr, rv := slx(t, &fake{}, "-r", root(t), "-R", "/r", "list-upgrades", "--long"); rv != 0 {
+		t.Errorf("list-upgrades --long: status %d, %q", rv, stderr)
+	}
+}

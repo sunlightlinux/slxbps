@@ -29,6 +29,12 @@ All notable changes to slxbps are documented here. Format follows
   files of a package with the size each has in it, the largest first,
   and the sum; of the installed package, one of the repositories or a
   package file, and with `--json`.
+- An option of eopkg that slxbps has not, as `--component`,
+  `--security-only`, `--bandwidth-limit` or `--username`, is answered
+  with why and what comes nearest, as its commands are; more of those it
+  has under another name are answered with that name: `--installdb`,
+  `--files-path`, `--xml`, `--at`, `--ignore-comar`, and
+  `--ignore-dependency` of the commands that remove.
 
 ### Fixed
 

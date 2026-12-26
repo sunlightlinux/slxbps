@@ -2469,6 +2469,16 @@ X
 t 2 $F files --size nothing
 has "no package nothing, installed or in the repositories"
 
+# An option of eopkg that XBPS has nothing under is told why.
+t 64 $F upgrade --security-only
+is <<'X'
+slxbps: upgrade: unknown option --security-only
+--security-only is eopkg's: the repositories of XBPS do not say which versions mend a fault of security; "list-upgrades --long" shows where the changes of each are told
+Try "slxbps help upgrade".
+X
+t 64 $F remove --ignore-dependency SZ
+has "--ignore-dependency is eopkg's; here it is \"--force-revdeps\""
+
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link
 # that another user made, or one in a directory another user may
