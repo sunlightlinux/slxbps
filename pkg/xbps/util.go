@@ -7,7 +7,10 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -128,9 +131,19 @@ func PkgReverts(pkg *plist.Dict, pkgver string) bool {
 
 // Strerror is strerror(3) as glibc words it. Go's errno strings are the
 // glibc ones with the first letter lowered, and these messages are part
-// of the tools' output.
+// of the tools' output. Go has no text for some, and a script can exit
+// with a status that is no errno at all.
 func Strerror(e syscall.Errno) string {
+	switch e {
+	case 0:
+		return "Success"
+	case unix.EHWPOISON:
+		return "Memory page has hardware error"
+	}
 	s := e.Error()
+	if strings.HasPrefix(s, "errno ") {
+		return "Unknown error " + strconv.Itoa(int(e))
+	}
 	if s != "" && s[0] >= 'a' && s[0] <= 'z' {
 		return string(s[0]-0x20) + s[1:]
 	}

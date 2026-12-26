@@ -371,6 +371,8 @@ All notable changes to slxbps are documented here. Format follows
   1 after a failure before it.
 - `xbps-digest -m ""` is "unsupported digest mode", as any mode other
   than `sha256`; it was taken as not given.
+- The text for a status that is no errno, as of a script that exits with
+  255, is glibc's "Unknown error 255", not "Errno 255".
 
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.

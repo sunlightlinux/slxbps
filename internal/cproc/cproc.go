@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -23,16 +22,7 @@ import (
 
 // Strerror is strerror(3) of glibc, including errno 0 ("Success") and
 // numbers it has no text for.
-func Strerror(e syscall.Errno) string {
-	if e == 0 {
-		return "Success"
-	}
-	s := xbps.Strerror(e)
-	if strings.HasPrefix(s, "Errno ") {
-		return "Unknown error " + strconv.Itoa(int(e))
-	}
-	return s
-}
+func Strerror(e syscall.Errno) string { return xbps.Strerror(e) }
 
 // Errno is the errno an error from the syscall or os packages carries,
 // or EINVAL for one that carries none.
