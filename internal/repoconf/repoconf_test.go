@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -524,5 +525,37 @@ func TestNoDirectoryOutOfRoot(t *testing.T) {
 	}
 	if ents, _ := os.ReadDir(host); len(ents) != 0 {
 		t.Errorf("made out of the root directory: %v", ents)
+	}
+}
+
+// A rewritten file keeps its group, as its mode: 0640 for a group is
+// nothing without it.
+func TestRewriteKeepsTheGroup(t *testing.T) {
+	groups, _ := os.Getgroups()
+	gid := -1
+	for _, g := range groups {
+		if g != os.Getegid() {
+			gid = g
+		}
+	}
+	if gid < 0 {
+		t.Skip("this user has one group")
+	}
+	c := conf(t)
+	os.MkdirAll(c.Confdir, 0o755)
+	file := filepath.Join(c.Confdir, "50-repository-g.conf")
+	os.WriteFile(file, []byte("repository=https://user:secret@example.org/a\n"), 0o640)
+	if err := os.Chown(file, -1, gid); err != nil {
+		t.Skip(err)
+	}
+	if _, err := c.SetEnabled("g", false); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := int(fi.Sys().(*syscall.Stat_t).Gid); got != gid || fi.Mode().Perm() != 0o640 {
+		t.Errorf("group %d mode %v, want %d and 0640", got, fi.Mode().Perm(), gid)
 	}
 }

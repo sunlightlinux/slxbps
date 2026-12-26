@@ -506,7 +506,7 @@ repository is not enabled beside another that has its URL.
   included.
 - `repo-priority NAME NN` moves the line to a file of that priority.
 - `add-repo` and `repo-priority` do not replace a file that exists, and
-  a rewritten file keeps its mode.
+  a rewritten file keeps its mode, owner and group.
 - What a repository line is, is asked of XBPS's own parser, so an
   abbreviated key (`repo=`) is seen too.
 - Two repositories may have the same version of a package in builds of

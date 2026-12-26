@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -238,8 +239,8 @@ func (c Conf) fileFor(name string, prio int) string {
 // writeFile replaces path with data, through a temporary file beside
 // it, so that a reader sees the old file or the new one. A file that
 // exists keeps its mode, which may be there to hide a password in a
-// URL; one that is a symbolic link is replaced where it points, when
-// that is in the root directory. A new file takes the mode of like,
+// URL, and its owner and group; one that is a symbolic link is replaced where it points, when
+// that is in the root directory. A new file takes those of like,
 // the file its lines come from, when there is one; and one that has a
 // password or a token in a URL ("https://user:secret@host/",
 // "https://token@host/") is readable by its owner alone.
@@ -289,6 +290,12 @@ func (c Conf) writeFile(path string, data []byte, like string) error {
 	if isNew && credentialsRE.Match(data) {
 		mode &= 0o600
 	}
+	uid, gid := -1, -1
+	if err == nil {
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			uid, gid = int(sys.Uid), int(sys.Gid)
+		}
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".slxbps-*")
 	if err != nil {
 		return err
@@ -296,6 +303,9 @@ func (c Conf) writeFile(path string, data []byte, like string) error {
 	defer os.Remove(tmp.Name())
 	_, err = tmp.Write(data)
 	if err == nil {
+		// Before the mode opens it to a group. Only root can give a
+		// file away: for another user it stays that user's.
+		tmp.Chown(uid, gid)
 		err = tmp.Chmod(mode)
 	}
 	if err == nil {

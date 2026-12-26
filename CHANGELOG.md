@@ -77,6 +77,8 @@ All notable changes to slxbps are documented here. Format follows
   its user (`https://TOKEN@host/`) `0600`, as one with a password.
 - `-r DIR add-repo` with a link out of `DIR` on the way makes no
   directory there before it refuses.
+- A repository file that is rewritten keeps its owner and group, not
+  only its mode.
 
 ## [1.54.0] - 2026-12-10
 
