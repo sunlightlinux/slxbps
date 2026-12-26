@@ -646,6 +646,11 @@ no way in:
   it to every user while the tool runs, when it was given with `-R` or
   a repository was named to `--from`, `update-repo` or
   `list-available`. Nothing after a `?` in a URL is hidden.
+- `HTTP_AUTH`, the user and password for a repository whose URL has
+  none (`basic:REALM:USER:PASSWORD`), is sent by the tools to whichever
+  host answers 401, the target of a redirect included, and the realm is
+  not looked at. It is xbps's behaviour: with several repositories, any
+  of them can ask for it.
 - `XBPS_PASSPHRASE`, the passphrase of a signing key, reaches
   `xbps-rindex` when `index --sign-key` has it sign, and no other tool
   slxbps runs: it is taken out of their environment, which the scripts
