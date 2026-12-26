@@ -197,6 +197,8 @@ var eopkgOptions = map[string]string{
 	"xml":          "json",
 	"at":           "priority",
 	"ignore-comar": "unpack-only",
+	// index's, which takes one, and other names of the formats.
+	"compression-types": "compression",
 	// Of the commands that remove; install has no such thing.
 	"ignore-dependency": "force-revdeps",
 }
@@ -226,7 +228,6 @@ var eopkgOnlyOptions = map[string]string{
 	"no-fetch":                     "the index is not fetched, unless --sync is given",
 	"skip-signing":                 "nothing is signed, unless --sign-key is given",
 	"absolute-urls":                "an index of XBPS has no links",
-	"compression-types":            "\"xbps-rindex --compression\" writes an index with another compression than zstd",
 }
 
 // eopkgCheckConfig looks at the arguments of check for the --config of

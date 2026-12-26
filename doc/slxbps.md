@@ -125,7 +125,7 @@ $ slxbps --json status | jq .upgrades
 | `repo-priority` (`rp`) | `repo-priority` (`rp`) | writes `xbps.d` |
 | `list-keys` (`lk`) | — | reads `/var/db/xbps/keys`: the repository keys that were accepted, and which repositories each signs |
 | `remove-key` (`rk`) | — | removes a file of `/var/db/xbps/keys` |
-| `index` (`ix`) | `index` (`ix`) | `xbps-rindex -c`, `-a`, and with `--remove-obsolete` `-r`, with `--sign-key` `-s` and `-S`: one command for a directory of packages |
+| `index` (`ix`) | `index` (`ix`) | `xbps-rindex -c`, `-a`, and with `--remove-obsolete` `-r`, with `--sign-key` `-s` and `-S`: one command for a directory of packages; `--compression FORMAT` is that tool's, for each run that writes the index (eopkg: `--compression-types`) |
 | `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m`; `-p NAME` the operations that changed one package (`dnf history list NAME`) |
 | `config` (`cfg`) | — | reads `xbps.d` as XBPS does, and shows what it comes to: directories, architecture, `syslog`, `bestmatching`, `keepconf`, the repositories in order, `ignorepkg`, `noextract`, `preserve` |
 | `status` (`st`) | — | reads the package database, the indexes, the cache and the record; `xbps-install -un` for the upgrades |
@@ -343,6 +343,13 @@ With `--sign-key` the key is read before anything is changed, the
 repository is signed, and so is every package the index names that
 has no signature made with that key: one with none, one signed with
 an earlier key, one whose file was replaced since.
+
+`--compression FORMAT` writes the index compressed with `none`, `gzip`,
+`bzip2`, `lz4`, `xz` or `zstd`, the format `xbps-rindex` uses when not
+told. That tool writes the index only when it has something to add,
+drop or sign; where the format alone is to change, slxbps has it add a
+package the index has once more (`-f -a`). Give the option each time: a
+later run without it that changes the index writes `zstd`.
 
 The index is that of the architecture `xbps-rindex` works for, this
 machine's or `XBPS_TARGET_ARCH`: one run for each architecture the

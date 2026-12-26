@@ -154,6 +154,7 @@ var examples = map[string][]example{
 	},
 	"index": {
 		{"slxbps index /srv/xbps", "make the index of a directory of packages, for add-repo"},
+		{"slxbps index --compression gzip /srv/xbps", "write that index in gzip, for a reader that has no zstd"},
 	},
 	"list-keys": {
 		{"slxbps list-keys", "the keys accepted, and the repositories that use them"},

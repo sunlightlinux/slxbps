@@ -1366,6 +1366,22 @@ Needs
 .It Fl -signed-by Ar NAME
 Who signs, as the repository is to say it:
 .Ql name <address> .
+.It Fl -compression Ar FORMAT
+Compress the index with
+.Ql none ,
+.Ql gzip ,
+.Ql bzip2 ,
+.Ql lz4 ,
+.Ql xz
+or
+.Ql zstd ,
+which it is without this option.
+An index in another format is written again though nothing else changes:
+.Xr xbps-rindex 1
+writes only when it has something to do, and is given a package the index
+has, to add once more.
+A later run without the option that changes the index writes zstd.
+The packages stay as they are.
 .El
 .It Cm remove-key , Cm rk Ar FINGERPRINT
 Remove an accepted key.
@@ -2271,6 +2287,9 @@ The keys accepted, and the repositories that use them:
 .Pp
 Make the index of a directory of packages, for add-repo:
 .Dl $ slxbps index /srv/xbps
+.Pp
+Write that index in gzip, for a reader that has no zstd:
+.Dl $ slxbps index --compression gzip /srv/xbps
 .Pp
 Stop trusting a key, by its fingerprint:
 .Dl $ slxbps remove-key 60:ae:0c:d6:f0:95:17:80:bc:93:46:7a:89:af:a3:2d

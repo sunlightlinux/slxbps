@@ -353,6 +353,7 @@ _slxbps() {
 				'--remove-obsolete[remove the files of versions the index does not name]' \
 				'--sign-key[sign with this private RSA key]:key:_files' \
 				'--signed-by[who signs, as the repository is to say]:name:' \
+				'--compression[compress the index with this format]:format:(none gzip bzip2 lz4 xz zstd)' \
 				'1:directory:_files -/' ;;
 		repo-priority|rp)
 			_arguments $global '1:repository:_slxbps_repos' '2:priority:' ;;

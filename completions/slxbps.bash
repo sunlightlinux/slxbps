@@ -217,9 +217,10 @@ _slxbps() {
 		case $prev in
 		--sign-key) _filedir; return ;;
 		--signed-by) return ;;
+		--compression) COMPREPLY=($(compgen -W 'none gzip bzip2 lz4 xz zstd' -- "$cur")); return ;;
 		esac
 		if [[ $cur == -* ]]; then
-			COMPREPLY=($(compgen -W '--remove-obsolete --sign-key --signed-by' -- "$cur"))
+			COMPREPLY=($(compgen -W '--remove-obsolete --sign-key --signed-by --compression' -- "$cur"))
 		else
 			_filedir -d
 		fi ;;

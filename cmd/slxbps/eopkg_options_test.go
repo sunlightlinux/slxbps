@@ -24,6 +24,7 @@ func TestEopkgOptions(t *testing.T) {
 		"install --ignore-dependency foo": "or not at all",
 		"add-repo --at 0 x https://e.org": "here it is \"--priority\"",
 		"search --installdb foo":          "here it is \"--installed\"",
+		"index --compression-types xz .":  "here it is \"--compression\"",
 		"info --xml foo":                  "here it is \"--json\"",
 	} {
 		f := &fake{}

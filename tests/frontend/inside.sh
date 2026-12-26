@@ -1917,6 +1917,53 @@ changed:  L-1_1
 DIR/ix: 3 packages in the index of ARCH; 1 package added; 1 package dropped; signed by Other <o@example.org>, 1 package signature made
 1
 X
+# --compression: each run that writes the index has it, and one that
+# has nothing to write is made to; the packages in it, its key and
+# their signatures stay.
+fmt() { python3 -c "import glob; b = open(glob.glob('ix/*-repodata')[0], 'rb').read(6); print({b'\\x1f\\x8b': 'gzip', b'BZ': 'bzip2', b'\\x04\\x22': 'lz4', b'\\xfd7': 'xz', b'\\x28\\xb5': 'zstd'}.get(b[:2], 'none'))"; }
+t 0 "for f in gzip bzip2 lz4 xz none; do $(ixq --compression \$f ix); fmt; slxbps -r $d/root --ignore-conf-repos -R $d/ix list-available | wc -l; /ref/xbps-query -i -R --repository=$d/ix -p pkgver L; done"
+is <<'X'
+compress:  the index, with gzip (now zstd)
+DIR/ix: 3 packages in the index of ARCH
+gzip
+3
+L-1_1
+compress:  the index, with bzip2 (now gzip)
+DIR/ix: 3 packages in the index of ARCH
+bzip2
+3
+L-1_1
+compress:  the index, with lz4 (now bzip2)
+DIR/ix: 3 packages in the index of ARCH
+lz4
+3
+L-1_1
+compress:  the index, with xz (now lz4)
+DIR/ix: 3 packages in the index of ARCH
+xz
+3
+L-1_1
+compress:  the index, with none (now xz)
+DIR/ix: 3 packages in the index of ARCH
+none
+3
+L-1_1
+X
+t 0 "slxbps -n index --compression zstd ix; fmt; $(ixq --compression none ix)"
+is <<'X'
+compress:  the index, with zstd (now none)
+Nothing was changed: this was a dry run.
+none
+DIR/ix: 3 packages in the index of ARCH
+X
+t 0 "$(ixq --compression zstd --sign-key $d/ixkey2.pem --signed-by "'Other <o@example.org>'" ix); fmt"
+is <<'X'
+compress:  the index, with zstd (now none)
+DIR/ix: 3 packages in the index of ARCH; signed by Other <o@example.org>
+zstd
+X
+t 64 slxbps index --compression brotli ix
+has "xbps-rindex writes none, gzip, bzip2, lz4, xz and zstd"
 # A directory named as a package file is no package; -r removes it
 # when it is empty, so it is named among the obsolete ones.
 mkdir ix/M-1_1.noarch.xbps

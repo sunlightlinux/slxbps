@@ -32,6 +32,9 @@ All notable changes to slxbps are documented here. Format follows
   package described as `list-upgrades --long` does, what it is, its
   homepage and where its changes are told, from the package database or
   the indexes; with `--json` too.
+- `index --compression FORMAT`, as `xbps-rindex` has it: the index is
+  written with `none`, `gzip`, `bzip2`, `lz4`, `xz` or `zstd`, also when
+  its format is all that changes.
 - `info --from REPOSITORY`, as eopkg's `info --repo`: the package as
   that repository has it, installed or not and whichever repository it
   would be installed from; with `--files`, `--property`, `--short` and

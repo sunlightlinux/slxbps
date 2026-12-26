@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -269,6 +270,35 @@ func signatureStands(file string, pubkey []byte, digest [sha256.Size]byte) bool 
 	return rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], sig) == nil
 }
 
+// compressions are the formats xbps-rindex writes an index in, by the
+// names its --compression takes, and how a file of each begins.
+var compressions = []struct{ name, magic string }{
+	{"none", ""},
+	{"gzip", "\x1f\x8b"},
+	{"bzip2", "BZh"},
+	{"lz4", "\x04\x22\x4d\x18"},
+	{"xz", "\xfd7zXZ\x00"},
+	{"zstd", "\x28\xb5\x2f\xfd"},
+}
+
+// indexCompression names the format the index of dir is compressed
+// with, "" when there is no index.
+func indexCompression(h *xbps.Handle, dir string) string {
+	f, err := os.Open(filepath.Join(dir, h.Arch()+"-repodata"))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	begin := make([]byte, 6)
+	n, _ := io.ReadFull(f, begin)
+	for _, c := range compressions[1:] {
+		if strings.HasPrefix(string(begin[:n]), c.magic) {
+			return c.name
+		}
+	}
+	return "none"
+}
+
 func init() {
 	register(&command{
 		dry:  true,
@@ -281,6 +311,8 @@ func init() {
 			"the index does not name are removed, each named first and after a\n" +
 			"question. With --sign-key and --signed-by the repository is signed, and\n" +
 			"every package of it that has no signature made with that key.\n" +
+			"With --compression the index is written in that format, also when\n" +
+			"nothing else changes; a later run without it writes zstd again.\n" +
 			"\n" +
 			"The index is that of the architecture xbps-rindex works for, this\n" +
 			"machine's or XBPS_TARGET_ARCH, and has the packages of it and those of\n" +
@@ -289,11 +321,12 @@ func init() {
 			"something in the directory is still not as it should be: a file that is\n" +
 			"no package or not named as what it holds, a package of a signed\n" +
 			"repository without a signature.",
-		runs: "xbps-rindex -c DIR, -a DIR/FILE..., -r DIR, -s DIR, -S DIR/FILE...",
+		runs: "xbps-rindex [--compression FORMAT] -c DIR, -a DIR/FILE..., -r DIR, -s DIR, -S DIR/FILE...",
 		flags: []flag{
 			{"remove-obsolete", 0, "", "Remove the files the index does not name"},
 			{"sign-key", 0, "FILE", "Sign with this private RSA key, in PEM; needs --signed-by"},
 			{"signed-by", 0, "NAME", "Who signs, as the repository is to say: \"name <address>\""},
+			{"compression", 0, "FORMAT", "Compress the index with none, gzip, bzip2, lz4, xz or zstd (default: zstd)"},
 		},
 		max: 1,
 		run: func(e *env, a []string) int {
@@ -310,6 +343,21 @@ func init() {
 			if (key == "") != (by == "") {
 				e.errorf("index: --sign-key and --signed-by go together: the key, and who the repository says signed it")
 				return exitUsage
+			}
+			// xbps-rindex looks at the name when it writes, after it
+			// has read every package.
+			format := e.opts.last("compression", "")
+			if e.opts.has("compression") && !slices.ContainsFunc(compressions, func(c struct{ name, magic string }) bool { return c.name == format }) {
+				e.errorf("index: --compression %s: xbps-rindex writes none, gzip, bzip2, lz4, xz and zstd", format)
+				return exitUsage
+			}
+			// writing starts the arguments of a run that writes the index.
+			writing := func() []string {
+				args := e.toolArgs("xbps-rindex")
+				if format != "" {
+					args = append(args, "--compression", format)
+				}
+				return args
 			}
 			// Before anything is changed, not after.
 			if key != "" {
@@ -340,6 +388,9 @@ func init() {
 			for _, p := range before.changed {
 				e.printf("changed:   %s\n", p)
 			}
+			if was := indexCompression(h, dir); format != "" && was != "" && was != format {
+				e.printf("compress:  the index, with %s (now %s)\n", format, was)
+			}
 			if e.opts.has("dry-run") {
 				if e.opts.has("remove-obsolete") {
 					for _, f := range before.obsolete {
@@ -359,12 +410,12 @@ func init() {
 				if len(before.changed) > 0 {
 					clean = []string{"-C", "-c", dir}
 				}
-				if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", clean...), nil); rv != 0 {
+				if rv := e.run("xbps-rindex", append(writing(), clean...), nil); rv != 0 {
 					return rv
 				}
 			}
 			if len(before.add) > 0 {
-				if rv := e.run("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), before.take...), nil); rv != 0 {
+				if rv := e.run("xbps-rindex", append(append(writing(), "-a", "--"), before.take...), nil); rv != 0 {
 					return rv
 				}
 			}
@@ -395,7 +446,7 @@ func init() {
 			}
 			signed := 0
 			if key != "" {
-				if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", "--privkey", key, "--signedby", by, "-s", dir), nil); rv != 0 {
+				if rv := e.run("xbps-rindex", append(writing(), "--privkey", key, "--signedby", by, "-s", dir), nil); rv != 0 {
 					return rv
 				}
 				now, err := lookAtDir(h, dir)
@@ -426,6 +477,18 @@ func init() {
 			if err != nil {
 				e.errorf("index: %v", err)
 				return exitFailure
+			}
+			// xbps-rindex writes an index that has something to add, drop
+			// or sign. With nothing of that, a package the index has is
+			// added to it again, which changes nothing in it.
+			if is := indexCompression(h, dir); format != "" && is != "" && is != format && len(after.named) > 0 {
+				if rv := e.run("xbps-rindex", append(writing(), "-f", "-a", "--", after.named[0]), nil); rv != 0 {
+					return rv
+				}
+				if after, err = lookAtDir(h, dir); err != nil {
+					e.errorf("index: %v", err)
+					return exitFailure
+				}
 			}
 			// What was done is what is different, not what was meant.
 			added, dropped := 0, 0
@@ -465,7 +528,12 @@ func init() {
 			if n := len(after.stage); n > 0 {
 				e.printf("%s in the stage, not in the index yet: xbps-rindex holds back a package that changes a shared library until what needs the old one is there rebuilt.\n", plural(n, "package"))
 			}
-			return indexFaults(e, after, key != "")
+			rv := indexFaults(e, after, key != "")
+			if is := indexCompression(h, dir); format != "" && is != "" && is != format {
+				e.errorf("index: the index is still compressed with %s", is)
+				rv = exitFailure
+			}
+			return rv
 		},
 	})
 }

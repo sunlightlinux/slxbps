@@ -562,6 +562,29 @@ func TestIndex(t *testing.T) {
 		t.Fatalf("yes: ran %q", f.calls)
 	}
 
+	// The format of the index is given to each run that writes it, and
+	// one that is in another is written again, by adding what it has.
+	f = &fake{}
+	out, stderr, rv = slx(t, f, "-r", r, "index", "--compression", "gzip", up)
+	if rv != exitFailure || !reflect.DeepEqual(f.calls, []string{"xbps-rindex --compression gzip -f -a -- " + up + "/a-1.0_1.noarch.xbps"}) ||
+		!strings.HasPrefix(out, "compress:  the index, with gzip (now none)\n") || !strings.Contains(stderr, "still compressed with none") {
+		t.Fatalf("--compression: status %d, ran %q\n%s%s", rv, f.calls, out, stderr)
+	}
+	f = &fake{}
+	if out, _, rv := slx(t, f, "-r", r, "index", "--compression=none", up); rv != 0 || len(f.calls) != 0 || out != up+": 1 package in the index of x86_64\n" {
+		t.Fatalf("--compression, the one it has: status %d, ran %q\n%s", rv, f.calls, out)
+	}
+	f = &fake{}
+	slx(t, f, "-r", r, "index", "--compression", "xz", "--sign-key", key, "--signed-by", "Me <m@e>", dir)
+	if want := []string{"xbps-rindex --compression xz -c " + dir, "xbps-rindex --compression xz -a -- " + add,
+		"xbps-rindex --compression xz --privkey " + key + " --signedby Me <m@e> -s " + dir}; len(f.calls) < 3 || !reflect.DeepEqual(f.calls[:3], want) {
+		t.Fatalf("--compression, each run: ran %q", f.calls)
+	}
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "index", "--compression", "gz", dir); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "none, gzip, bzip2") {
+		t.Fatalf("--compression gz: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+
 	// Versions are compared as versions, 1.10 after 1.9; when the
 	// file the index names is gone, the newest that is left is the
 	// one to name, an older one too; and a version that reverts a
