@@ -230,7 +230,10 @@ func (d *Dict) Set(key string, o Object) bool {
 	if d == nil || o == nil || key == "" {
 		return false
 	}
-	if _, ok := d.m[key]; !ok {
+	if n := len(d.keys); n == 0 || d.keys[n-1] < key {
+		// What a file holds comes in this order.
+		d.keys = append(d.keys, key)
+	} else if _, ok := d.m[key]; !ok {
 		i := sort.SearchStrings(d.keys, key)
 		d.keys = append(d.keys, "")
 		copy(d.keys[i+1:], d.keys[i:])

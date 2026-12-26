@@ -278,42 +278,51 @@ func (p *parser) findTag(name string, want int) bool {
 
 // decodeString is _prop_object_internalize_decode_string: read
 // character data up to the next '<', decoding the five XML entities.
-func (p *parser) decodeString(limit int) ([]byte, bool) {
-	var out []byte
-	i := p.pos
-	for {
-		c := p.at(i)
-		if c == 0 {
-			return nil, false
+func (p *parser) decodeString(limit int) (string, bool) {
+	end := bytes.IndexByte(p.s[p.pos:], '<')
+	if end < 0 {
+		return "", false
+	}
+	raw := p.s[p.pos : p.pos+end]
+	if bytes.IndexByte(raw, '&') >= 0 {
+		var ok bool
+		if raw, ok = decodeEntities(raw); !ok {
+			return "", false
 		}
-		if c == '<' {
-			break
-		}
-		if c == '&' {
-			rest := p.s[i:]
-			switch {
-			case bytes.HasPrefix(rest, []byte("&amp;")):
-				c, i = '&', i+5
-			case bytes.HasPrefix(rest, []byte("&lt;")):
-				c, i = '<', i+4
-			case bytes.HasPrefix(rest, []byte("&gt;")):
-				c, i = '>', i+4
-			case bytes.HasPrefix(rest, []byte("&apos;")):
-				c, i = '\'', i+6
-			case bytes.HasPrefix(rest, []byte("&quot;")):
-				c, i = '"', i+6
-			default:
-				return nil, false
-			}
-		} else {
+	}
+	if limit >= 0 && len(raw) > limit {
+		return "", false
+	}
+	p.pos += end
+	return string(raw), true
+}
+
+func decodeEntities(raw []byte) ([]byte, bool) {
+	out := make([]byte, 0, len(raw))
+	for i := 0; i < len(raw); {
+		c := raw[i]
+		if c != '&' {
+			out = append(out, c)
 			i++
+			continue
 		}
-		if limit >= 0 && len(out) >= limit {
+		rest := raw[i:]
+		switch {
+		case bytes.HasPrefix(rest, []byte("&amp;")):
+			c, i = '&', i+5
+		case bytes.HasPrefix(rest, []byte("&lt;")):
+			c, i = '<', i+4
+		case bytes.HasPrefix(rest, []byte("&gt;")):
+			c, i = '>', i+4
+		case bytes.HasPrefix(rest, []byte("&apos;")):
+			c, i = '\'', i+6
+		case bytes.HasPrefix(rest, []byte("&quot;")):
+			c, i = '"', i+6
+		default:
 			return nil, false
 		}
 		out = append(out, c)
 	}
-	p.pos = i
 	return out, true
 }
 
@@ -377,7 +386,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 				return nil, false
 			}
 			o, ok := p.parseObject(depth + 1)
-			if !ok || !d.Set(string(key), o) {
+			if !ok || !d.Set(key, o) {
 				return nil, false
 			}
 		}
