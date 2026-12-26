@@ -69,6 +69,15 @@ These options are accepted with every command.
 .It Fl r , Fl -rootdir Ar DIR
 Work on the system under
 .Ar DIR .
+In eopkg
+.Fl r
+is the repository: the name of one in
+.Cm list-repo
+that is no directory here is refused with status 64 and the way to ask that
+repository, as
+.Cm upgrade Fl -from .
+A new root directory of that name is given as a path,
+.Pa ./NAME .
 .It Fl C , Fl -config Ar DIR
 Configuration directory instead of
 .Pa <rootdir>/etc/xbps.d .

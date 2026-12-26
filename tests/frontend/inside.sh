@@ -2606,6 +2606,19 @@ is <<'X'
 slxbps: upgrade: --repository up2: that is the name of a repository, and the option takes a URL or a directory, to be asked before the configured ones
 "slxbps upgrade --from up2" asks that repository alone
 X
+# Nor is -r, eopkg's --repository: no root directory of that name is made.
+t 64 "(mkdir -p nodir && cd nodir && $F -y upgrade -r up2)"
+is <<'X'
+slxbps: upgrade: --rootdir up2: that is the name of a repository, and the option, -r for short, takes the root directory of a system
+"slxbps upgrade --from up2" asks that repository alone; a new root directory of that name is --rootdir ./up2
+X
+t 0 "(cd nodir && $F -r newroot add-repo up2 $d/up2 && $F -r ./up3 add-repo up2 $d/up2 && ls)"
+is <<'X'
+added: up2 (DIR/up2)
+added: up2 (DIR/up2)
+newroot
+up3
+X
 t 0 "$F -y upgrade >/dev/null 2>&1; $F li | awk '{print \$2}'"
 is <<'X'
 ONE-1.1_1

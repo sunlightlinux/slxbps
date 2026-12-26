@@ -210,6 +210,11 @@ All notable changes to slxbps are documented here. Format follows
 - `search --property` given twice searched the last property only and
   dropped the others without a word: it is refused, as several patterns
   with it are, since XBPS searches one property a run.
+- `upgrade -r NAME`, with the name of a repository as eopkg's `-r`
+  takes it, worked on a root directory of that name, which was not
+  there. It is refused with status 64 and the command that asks that
+  repository (`upgrade --from NAME`). A directory that is there, a new
+  one whose name no repository has, and `./NAME` are taken as before.
 - `check --conf-files foo foo` listed the files of foo twice.
 - A password in a repository URL is `***` too in the errors about an
   index that cannot be read, of the commands that read the indexes

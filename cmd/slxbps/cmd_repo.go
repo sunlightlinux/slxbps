@@ -136,24 +136,61 @@ func (e *env) repositoryIsNoName(c *command) int {
 		if _, err := os.Lstat(repo); err == nil {
 			continue
 		}
-		conf, err := e.repoConf()
-		if err != nil {
+		if !e.namesRepository(repo) {
 			continue
 		}
-		if r, err := conf.Find(repo); err != nil || r.Name != repo {
-			continue
-		}
-		how := "\"slxbps list-repo\" has its URL, for --repository=URL"
-		switch {
-		case findLong(c.flags, "from") != nil:
-			how = fmt.Sprintf("\"slxbps %s --from %s\" asks that repository alone", c.name, repo)
-		case strings.HasPrefix(c.operand, "[REPOSITORY"):
-			how = fmt.Sprintf("\"slxbps %s %s\" is for that repository alone", c.name, repo)
-		}
-		e.errorf("%s: --repository %s: that is the name of a repository, and the option takes a URL or a directory, to be asked before the configured ones\n%s", c.name, repo, how)
+		e.errorf("%s: --repository %s: that is the name of a repository, and the option takes a URL or a directory, to be asked before the configured ones\n%s", c.name, repo, thatRepository(c, repo))
 		return exitUsage
 	}
 	return exitOK
+}
+
+// rootdirIsNoName refuses a --rootdir that is the name of a repository
+// and no directory that is there: eopkg's -r is --repository, and the
+// command would work on a new, empty root directory of that name in
+// place of the system. The repositories are those of the command line
+// without that option.
+func (e *env) rootdirIsNoName(c *command) int {
+	dirs := e.opts["rootdir"]
+	if len(dirs) == 0 {
+		return exitOK
+	}
+	dir := dirs[len(dirs)-1]
+	if dir == "" || strings.Contains(dir, "/") {
+		return exitOK
+	}
+	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+		return exitOK
+	}
+	e.opts["rootdir"] = dirs[:len(dirs)-1]
+	named := e.namesRepository(dir)
+	e.opts["rootdir"] = dirs
+	if !named {
+		return exitOK
+	}
+	e.errorf("%s: --rootdir %s: that is the name of a repository, and the option, -r for short, takes the root directory of a system\n%s; a new root directory of that name is --rootdir ./%s", c.name, dir, thatRepository(c, dir), dir)
+	return exitUsage
+}
+
+// namesRepository says whether a repository of list-repo has this name.
+func (e *env) namesRepository(name string) bool {
+	conf, err := e.repoConf()
+	if err != nil {
+		return false
+	}
+	r, err := conf.Find(name)
+	return err == nil && r.Name == name
+}
+
+// thatRepository says how a command is given the repository of a name.
+func thatRepository(c *command, name string) string {
+	switch {
+	case findLong(c.flags, "from") != nil:
+		return fmt.Sprintf("\"slxbps %s --from %s\" asks that repository alone", c.name, name)
+	case strings.HasPrefix(c.operand, "[REPOSITORY"):
+		return fmt.Sprintf("\"slxbps %s %s\" is for that repository alone", c.name, name)
+	}
+	return "\"slxbps list-repo\" has its URL, for --repository=URL"
 }
 
 func parsePriority(e *env, s string) (int, bool) {

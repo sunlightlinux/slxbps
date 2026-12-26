@@ -181,7 +181,10 @@ name it has here (`--reinstall` is `--force`, `--bypass-update-repo`
 --exclude`, ...) is answered
 with why. The name of a repository given to `--repository`, which takes
 a URL or a directory here, is refused with the command that asks that
-one alone (`upgrade --from NAME`, `list-available NAME`). A command that changes the
+one alone (`upgrade --from NAME`, `list-available NAME`). So is one given
+to `-r`, which is `--repository` in eopkg and `--rootdir` here, unless a
+directory of that name is there; a new root directory named as a
+repository is written as a path (`-r ./NAME`). A command that changes the
 system, run by a user who may not write where it changes, says so before it asks or does anything.
 
 ## Coming from apt, dnf or pacman

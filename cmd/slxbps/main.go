@@ -323,6 +323,9 @@ func dispatch(e *env, args []string) int {
 		return exitUsage
 	}
 	if c.name != "help" {
+		if rv := e.rootdirIsNoName(c); rv != exitOK {
+			return rv
+		}
 		if rv := e.repositoryIsNoName(c); rv != exitOK {
 			return rv
 		}

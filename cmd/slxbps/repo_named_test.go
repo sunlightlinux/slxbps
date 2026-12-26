@@ -144,3 +144,46 @@ func TestRepositoryIsNoName(t *testing.T) {
 		}
 	}
 }
+
+// -r is eopkg's --repository, and the root directory here: the name of
+// a repository after it, and no directory of that name, is refused, as
+// --repository refuses it. The repositories are those of the command
+// line without it.
+func TestRootdirIsNoRepositoryName(t *testing.T) {
+	r := root(t)
+	slx(t, &fake{}, "-r", r, "add-repo", "extra", "https://example.org/extra")
+	wd := t.TempDir()
+	t.Chdir(wd)
+	for line, says := range map[string]string{
+		"upgrade -r extra":              `"slxbps upgrade --from extra"`,
+		"-r extra -y upgrade":           `"slxbps upgrade --from extra"`,
+		"search --rootdir extra foo":    `"slxbps search --from extra"`,
+		"list-available -r extra":       `"slxbps list-available extra"`,
+		"update-repo -r extra":          `"slxbps update-repo extra"`,
+		"install -r extra foo":          `--repository=URL`,
+		"add-repo -r extra x /srv/repo": `--rootdir ./extra`,
+	} {
+		f := &fake{}
+		out, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...)
+		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "--rootdir extra: that is the name of a repository") || !strings.Contains(stderr, says) {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	if ents, _ := os.ReadDir(wd); len(ents) != 0 {
+		t.Errorf("made %v", ents)
+	}
+	// A root directory that is not there yet is made; one written as a
+	// path is that one, and so is one that is there under the name of
+	// a repository.
+	for name, dir := range map[string]string{"x": "new", "y": "./extra"} {
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "-r", dir, "add-repo", name, "/srv/x"); rv != 0 {
+			t.Errorf("-r %s: status %d, %q", dir, rv, stderr)
+		}
+		if _, err := os.Stat(filepath.Join(wd, dir, "etc/xbps.d/50-repository-"+name+".conf")); err != nil {
+			t.Error(err)
+		}
+	}
+	if out, stderr, rv := slx(t, &fake{}, "-r", r, "-r", "extra", "list-repo"); rv != 0 || !strings.Contains(out, "/srv/x") {
+		t.Errorf("-r extra, a directory: status %d, %q, %q", rv, out, stderr)
+	}
+}
