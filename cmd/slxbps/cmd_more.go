@@ -40,6 +40,9 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 		e.errorf("no package %s, installed or in the repositories", pkg)
 		e.didYouMean([]string{pkg}, false)
 	}
+	if rv == int(syscall.ENODEV) && e.opts.has("full") {
+		e.sayUnsatisfied(pkg)
+	}
 	if out == nil || rv != 0 {
 		return rv
 	}
@@ -192,7 +195,7 @@ func init() {
 			"of the installed one, or of the one in the repositories when it is not\n" +
 			"installed or --available is given. With --full, lists the packages that\n" +
 			"satisfy them, and the dependencies of those in turn, by name and version;\n" +
-			"that fails when one of them is nowhere to be found.\n" +
+			"that fails when one of them is nowhere to be found, and says which.\n" +
 			"\n" +
 			"With --tree, draws that tree, a package a line under what needs it, as\n" +
 			"pactree does: a package that comes again is marked \"(above)\", where its\n" +

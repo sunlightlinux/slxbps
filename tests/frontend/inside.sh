@@ -673,9 +673,10 @@ t 0 $S depends E
 is <<'X'
 X
 # ENODEV, with nothing said, is how xbps-query ends a tree with a
-# dependency that no package satisfies.
+# dependency that no package satisfies; slxbps says which.
 t 19 $S depends --full M
 is <<'X'
+slxbps: M-1.0_1 needs missing>=1, which nothing in the repositories satisfies
 X
 t 2 $S depends nothing
 is <<'X'

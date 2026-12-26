@@ -185,3 +185,25 @@ func TestWriteErrorFails(t *testing.T) {
 		}
 	}
 }
+
+// depends --full of a package with a dependency that no repository can
+// satisfy fails, as the tool does, and says which: --tree draws it.
+func TestDependsFullSaysWhatIsMissing(t *testing.T) {
+	fixtureDepends = map[string][]string{"app-1_1": {"mid>=0", "gone>=1"}, "mid-1_1": {"lib>=2", "lib>=1"}}
+	defer func() { fixtureDepends = nil }()
+	r, repo := root(t), filepath.Join(t.TempDir(), "r")
+	writeRepo(t, repo, "app-1_1", "mid-1_1", "lib-1_1")
+	tool := "xbps-query -r " + r + " "
+	f := &fake{answers: answers{
+		tool + "--fulldeptree -x -- app":                              {rv: 2},
+		tool + "--repository=" + repo + " -R --fulldeptree -x -- app": {rv: 19},
+	}}
+	want := "slxbps: mid-1_1 needs lib>=2, which nothing in the repositories satisfies\n" +
+		"slxbps: app-1_1 needs gone>=1, which nothing in the repositories satisfies\n"
+	for _, l := range [][]string{{"depends", "--full", "app"}, {"--json", "depends", "--full", "app"}} {
+		out, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", repo}, l...)...)
+		if rv != 19 || out != "" || stderr != want {
+			t.Errorf("%q: status %d, %q, %q", l, rv, out, stderr)
+		}
+	}
+}

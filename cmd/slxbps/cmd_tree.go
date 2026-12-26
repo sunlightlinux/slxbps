@@ -86,6 +86,42 @@ func treeMark(n *depNode) string {
 	return ""
 }
 
+// availablePkg is the package of the repositories that p, a name, a
+// pkgver or a pattern, stands for, a virtual one last; nil for none.
+func availablePkg(h *xbps.Handle, p string) *plist.Dict {
+	if d, _ := h.RpoolGetPkg(p); d != nil {
+		return d
+	}
+	d, _ := h.RpoolGetVirtualpkg(p)
+	return d
+}
+
+// sayUnsatisfied says which dependencies, of pkg and of what it needs
+// in turn, no package of the repositories satisfies: xbps-query ends
+// the full list of such a package with ENODEV and no word.
+func (e *env) sayUnsatisfied(pkg string) {
+	h, err := e.handle()
+	if err != nil {
+		return
+	}
+	var say func(n *depNode)
+	say = func(n *depNode) {
+		for _, d := range n.Deps {
+			if d.Missing {
+				e.errorf("%s needs %s, which nothing in the repositories satisfies", visible(n.Pkgver), visible(d.Pkgver))
+			}
+			say(d)
+		}
+	}
+	say(depTree(pkg, func(p string) (string, []string) {
+		d := availablePkg(h, p)
+		if d == nil {
+			return "", nil
+		}
+		return d.Str("pkgver"), d.GetArray("run_depends").Strings()
+	}))
+}
+
 // dependencyTree is depends --tree: the dependencies of the installed
 // package, or of the one in the repositories when it is not installed
 // or --available is given, each resolved where the package is. With
@@ -109,13 +145,7 @@ func dependencyTree(e *env, pkg string, reverse bool) int {
 		}
 		return h.PkgdbGetVirtualpkg(p)
 	}
-	available := func(p string) *plist.Dict {
-		if d, _ := h.RpoolGetPkg(p); d != nil {
-			return d
-		}
-		d, _ := h.RpoolGetVirtualpkg(p)
-		return d
-	}
+	available := func(p string) *plist.Dict { return availablePkg(h, p) }
 	get := installed
 	fromRepos := e.opts.has("available") || installed(pkg) == nil
 	if fromRepos {
