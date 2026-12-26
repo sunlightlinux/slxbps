@@ -1364,6 +1364,14 @@ t 0 "flock root/var/db/slxbps/lock sleep 2 & sleep 0.5; $S -y install C 2>&1 | g
 is <<'X'
 2
 X
+# Another user cannot lock it, and have root wait: flock needs only to
+# read the file. One readable by all, as it was made, is closed.
+t 0 "chmod 755 $d; nb='setpriv --reuid=65534 --regid=65534 --clear-groups'; chmod 644 root/var/db/slxbps/lock; \$nb flock -n root/var/db/slxbps/lock echo locked; $S -y install --force C >/dev/null 2>&1; stat -c %a root/var/db/slxbps/lock; \$nb flock -n root/var/db/slxbps/lock echo locked 2>&1 | grep -c 'Permission denied'"
+is <<'X'
+locked
+600
+1
+X
 # The lock file as a symbolic link, of root's own: the lock is not
 # taken through it, and nothing is run without the lock. A query is.
 t 1 "mv root/var/db/slxbps/lock root/var/db/slxbps/lock.is && ln -s lock.is root/var/db/slxbps/lock && $S -y remove C"

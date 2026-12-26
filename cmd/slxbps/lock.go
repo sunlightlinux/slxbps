@@ -38,10 +38,11 @@ func (e *env) lock(rootdir string) (unlock func(), rv int) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return func() {}, e.noLock(path, err)
 	}
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o644)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return func() {}, e.noLock(path, err)
 	}
+	closeToOthers(f)
 	fd := int(f.Fd())
 	if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); err == syscall.EWOULDBLOCK {
 		e.errorf("another slxbps is changing the packages; waiting for it (%s)", path)
@@ -55,6 +56,23 @@ func (e *env) lock(rootdir string) (unlock func(), rv int) {
 	// would where the file system has no locks.
 	e.locked, e.lockHeld = true, err == nil
 	return func() { e.locked, e.lockHeld = false, false; f.Close() }, exitOK
+}
+
+// closeToOthers leaves the lock file to its owner alone. flock asks for
+// no more than a descriptor: any user who may read the file could take
+// the lock and have root's slxbps wait for as long as they like, and
+// it was made readable by all once. Only its owner and root can, and
+// they are who opens it for writing; another name of the file (a hard
+// link) says that it is not slxbps's own, and its mode is left. Whoever
+// has it open already keeps what they have.
+func closeToOthers(f *os.File) {
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o077 == 0 {
+		return
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Nlink == 1 {
+		f.Chmod(fi.Mode().Perm() & 0o700)
+	}
 }
 
 // noLock decides what a command does whose lock file, path, could not

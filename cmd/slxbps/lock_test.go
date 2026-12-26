@@ -289,3 +289,65 @@ func TestRepoChangeLocksInNewRoot(t *testing.T) {
 		}
 	}
 }
+
+// Whoever may read the lock file may lock it: flock asks for no more
+// than a descriptor, read-only too. Readable by all, any user could
+// have root's slxbps wait for ever; so it is its owner's alone, and one
+// made readable by a version before is closed by the next operation.
+func TestLockIsNotForOtherUsers(t *testing.T) {
+	defer syscall.Umask(syscall.Umask(0o022))
+	r := root(t, "a-1.0_1")
+	path := filepath.Join(r, lockPath)
+	for _, before := range []string{"", "made by a version before"} {
+		if before != "" {
+			os.Chmod(path, 0o644)
+		}
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "install", "foo"); rv != 0 {
+			t.Fatalf("status %d: %s", rv, stderr)
+		}
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Another user, not in the group either, opens it when the
+		// mode lets others read; this test, the owner, does it then in
+		// that user's place.
+		if fi.Mode().Perm()&0o044 == 0 {
+			continue
+		}
+		held, err := os.OpenFile(path, os.O_RDONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX); err != nil {
+			t.Fatal(err)
+		}
+		waits, done := make(chan bool, 1), make(chan int, 1)
+		go func() {
+			e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: saysWaiting{waits}, run: (&fake{}).run}
+			done <- dispatch(e, []string{"-r", r, "-y", "install", "foo"})
+		}()
+		select {
+		case <-waits:
+			t.Errorf("lock file %v %s: a user who can only read it has slxbps wait", fi.Mode(), before)
+			held.Close()
+			<-done
+		case <-done:
+			held.Close()
+		}
+	}
+	// A second name of the file is another file's name: its mode is not
+	// slxbps's to change.
+	other := filepath.Join(r, "other")
+	os.Remove(path)
+	os.WriteFile(other, nil, 0o644)
+	if err := os.Link(other, path); err != nil {
+		t.Skip(err)
+	}
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-y", "install", "foo"); rv != 0 {
+		t.Fatalf("status %d: %s", rv, stderr)
+	}
+	if fi, _ := os.Stat(other); fi.Mode().Perm() != 0o644 {
+		t.Errorf("a file linked to as the lock is now %v", fi.Mode())
+	}
+}

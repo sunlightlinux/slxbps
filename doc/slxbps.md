@@ -688,6 +688,12 @@ packages (a download into a cache of their own with `-c` is theirs to
 do), and a root directory on a read-only file system, where nobody
 changes them.
 
+The lock file is its owner's alone (`0600`), root's on a system: a lock
+can be taken on a file that can only be read, and any user could
+otherwise have root's slxbps wait for ever. One that an earlier version
+made readable by all is closed by the next operation; a program that has
+it open by then keeps it until it ends (`fuser` names it).
+
 The lock is slxbps's own and ends with it: if slxbps is killed with a
 signal it cannot catch while a tool runs, that tool goes on without
 the lock. It is not handed down to the tools on purpose, since a

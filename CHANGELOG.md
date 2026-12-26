@@ -37,6 +37,10 @@ All notable changes to slxbps are documented here. Format follows
   0.60.7 replaces a file outside `DIR` by the symlink and makes
   directories there. This holds for a package that says so itself and
   for a package database written before. See doc/divergences.md.
+- The lock file of `slxbps`, `var/db/slxbps/lock`, was readable by all,
+  and who can read a file can lock it: any user could have root's
+  `install`, `upgrade` and `remove` wait for ever. It is made `0600`,
+  and one that is there is made so by the next operation.
 
 ### Added
 

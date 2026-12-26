@@ -2099,6 +2099,7 @@ The record of operations, under the root directory.
 Locked by
 .Nm
 while it changes the packages; a second one waits.
+Only its owner may open it, since whoever can read it can lock it.
 Where it cannot be opened, as a symbolic link or by root for any other
 reason than a read-only file system,
 .Nm
