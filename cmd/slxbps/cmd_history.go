@@ -308,8 +308,20 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 			ops = append(ops, jsonOperation{ID: ids[i], Type: "unreadable", Command: []string{}})
 			continue
 		}
-		prev, known := previousState(st, ids, i, en)
-		ops = append(ops, jsonOp(en, prev, known))
+		// The entry read before this one is the nearest before it that
+		// can be read; only the first of the list is looked for.
+		var prev history.State
+		known := true
+		if last != nil {
+			prev = last.State
+		} else {
+			prev, known = previousState(st, ids, i, en)
+		}
+		if e.opts.has("json") {
+			ops = append(ops, jsonOp(en, prev, known))
+			last = en
+			continue
+		}
 		c := history.Diff(prev, en.State)
 		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded)+len(c.Rebuilt), len(c.Removed))
 		if len(c.Marked) > 0 {

@@ -1,13 +1,18 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
 )
 
 // setPkgdb replaces the package database of r with one of pkgs.
@@ -189,6 +194,41 @@ func TestUnreadableEntry(t *testing.T) {
 	e := &env{stdin: strings.NewReader(""), stdout: &out2, stderr: &errb, run: (&tools{}).run}
 	if rv := dispatch(e, []string{"-r", r, "-y", "history", "-t", "3"}); rv != exitFailure {
 		t.Fatalf("takeback to the unreadable entry: status %d", rv)
+	}
+}
+
+// The list says of each operation what "history N" says of it, though
+// it reads every entry once: an entry that cannot be read is passed
+// over, and the next one compared with the last that can.
+func TestListAgreesWithOperations(t *testing.T) {
+	r := t.TempDir()
+	st := history.Open(r)
+	pkg := func(v string) history.Pkg { return history.Pkg{Pkgver: "a-" + v, State: "installed"} }
+	for i, s := range []history.State{
+		{"a": pkg("1_1")},
+		{"a": pkg("2_1")},
+		{"a": pkg("3_1")}, // unreadable below
+		{"a": pkg("4_1"), "b": {Pkgver: "b-1_1", State: "installed"}},
+		{"b": {Pkgver: "b-1_1", State: "installed"}},
+	} {
+		if err := st.Add(&history.Entry{Date: time.Unix(int64(i), 0), Type: "install", State: s}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, broken := range []int{3, 1} {
+		os.WriteFile(filepath.Join(st.Dir, fmt.Sprintf("%08d.plist", broken)), []byte("<plist"), 0o644)
+		list := jsonOf(t, &fake{}, 0, "-r", r, "history").([]any)
+		if len(list) != 5 {
+			t.Fatalf("json: %s", compact(list))
+		}
+		for i, op := range list {
+			if op.(map[string]any)["type"] == "unreadable" {
+				continue
+			}
+			if one := jsonOf(t, &fake{}, 0, "-r", r, "history", strconv.Itoa(i+1)); !reflect.DeepEqual(op, one) {
+				t.Errorf("entry %d broken: the list has %s\nhistory %d has %s", broken, compact(op), i+1, compact(one))
+			}
+		}
 	}
 }
 

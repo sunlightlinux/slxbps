@@ -76,6 +76,9 @@ All notable changes to slxbps are documented here. Format follows
   less memory: with the index of Void Linux, `xbps-query -Rs` and
   `xbps-install -un` take about a fifth to a third less time than
   before. Their output is the same.
+- `history` reads each entry of the record once to list them, not twice:
+  with the faster parsing, a list of 500 operations takes about a third
+  of the time.
 
 ### Fixed
 
