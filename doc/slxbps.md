@@ -154,8 +154,9 @@ package. `install` and `upgrade` print it before XBPS asks, when a dry
 run of `xbps-install` says the package is installed anew (an update
 says nothing); a dry run prints it after the plan. Sunlight's
 `slinit-services` has one for `runit-void`: slinit is the init, and
-installing runit-void does not change that. A root without the
-directory is not asked.
+installing runit-void does not change that. A notice is plain text of
+at most 16 KiB: control characters are shown as `?`, and a longer one is
+cut. A root without the directory is not asked.
 
 What eopkg has and this command does not, because XBPS has nothing
 under it: components (`list-components`, `-c`), delta packages

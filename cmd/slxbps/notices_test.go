@@ -74,3 +74,24 @@ func TestNotices(t *testing.T) {
 		t.Errorf("no notices: status %d, ran %q", rv, f.calls)
 	}
 }
+
+// A notice is text: what would drive the terminal is not passed on, and
+// a file that is no notice for its size is cut.
+func TestNoticeIsText(t *testing.T) {
+	r := root(t)
+	dir := filepath.Join(r, noticeDir)
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "a"), []byte("one\x1b]0;title\x07\ttwo\r\nthree é\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "b"), []byte(strings.Repeat("line\n", 1<<20)), 0o644)
+	e := &env{stdout: &strings.Builder{}, stderr: &strings.Builder{}}
+	got := notices(e, r, [][]string{{"a-1.0_1", "install"}, {"b-1.0_1", "install"}})
+	if len(got) != 2 {
+		t.Fatalf("%d notices", len(got))
+	}
+	if got[0] != "Notice for a:\n  one?]0;title?\ttwo\n  three é" {
+		t.Errorf("a: %q", got[0])
+	}
+	if len(got[1]) > 128<<10 || !strings.HasSuffix(got[1], "\n  (cut here: the rest is in "+filepath.Join(dir, "b")+")") {
+		t.Errorf("b: %d bytes, ends %q", len(got[1]), got[1][len(got[1])-80:])
+	}
+}

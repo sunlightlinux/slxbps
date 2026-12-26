@@ -92,6 +92,8 @@ All notable changes to slxbps are documented here. Format follows
   it found it, in `PATH` or beside itself, not only in `SLXBPS_TOOLS`.
 - `list-keys` shows the control characters of a signer's name, which the
   repository chose, as `?`: they could hide or forge lines of the table.
+- A notice is shown as text: control characters as `?`, and no more than
+  16 KiB of it, where a file of any size was read whole and printed.
 
 ## [1.54.0] - 2026-12-10
 

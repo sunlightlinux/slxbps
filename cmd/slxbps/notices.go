@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,10 @@ import (
 // system; Sunlight's slinit-services says so of runit-void, an init
 // that Sunlight does not boot with.
 const noticeDir = "usr/share/slxbps/notices"
+
+// maxNotice is how much of a notice is read and shown: it is a few
+// lines, and what is larger is something else.
+const maxNotice = 16 << 10
 
 // noticesUnder lists the packages with a notice in the system at root.
 func noticesUnder(root string) map[string]bool {
@@ -44,23 +50,41 @@ func notices(e *env, root string, lines [][]string) []string {
 		if !ok || !have[name] {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(root, noticeDir, name))
+		path := filepath.Join(root, noticeDir, name)
+		b, err := readStart(path, maxNotice+1)
 		if err != nil {
 			e.errorf("%v", err)
 			continue
+		}
+		cut := len(b) > maxNotice
+		if cut {
+			b = b[:bytes.LastIndexByte(b[:maxNotice], '\n')+1]
 		}
 		// Indented, but for the empty lines: no space ends a line.
 		var text strings.Builder
 		text.WriteString("Notice for " + name + ":")
 		for _, l := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
 			text.WriteString("\n")
-			if l != "" {
+			if l = plain(strings.TrimSuffix(l, "\r")); l != "" {
 				text.WriteString("  " + l)
 			}
+		}
+		if cut {
+			text.WriteString("\n  (cut here: the rest is in " + path + ")")
 		}
 		said = append(said, text.String())
 	}
 	return said
+}
+
+// readStart reads a file, but no more than its first n bytes.
+func readStart(path string, n int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, n))
 }
 
 // showNotices says the notices of what a run of xbps-install with args
