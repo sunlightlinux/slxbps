@@ -769,10 +769,18 @@ func TestFetchClientCert(t *testing.T) {
 	if err := get(); err != nil {
 		t.Errorf("certificate and key in one file: %v", err)
 	}
-	t.Setenv("SSL_CLIENT_CERT_FILE", cert)
-	if err := get(); err == nil || !strings.Contains(err.Error(), "could not load client certificate") {
-		t.Errorf("a certificate without its key: %v", err)
+	refused := func(what, want string) {
+		t.Helper()
+		if err := get(); err == nil || !strings.Contains(err.Error(), want+": ") {
+			t.Errorf("%s: %v, want %q", what, err, want)
+		}
 	}
+	t.Setenv("SSL_CLIENT_CERT_FILE", dir+"/none")
+	refused("no such certificate", "could not load client certificate "+dir+"/none")
+	t.Setenv("SSL_CLIENT_CERT_FILE", cert)
+	refused("a certificate without its key", "could not load client key "+cert)
+	t.Setenv("SSL_CLIENT_KEY_FILE", dir+"/none")
+	refused("no such key", "could not load client key "+dir+"/none")
 	t.Setenv("SSL_CLIENT_KEY_FILE", keyFile)
 	if err := get(); err != nil {
 		t.Errorf("certificate and key: %v", err)

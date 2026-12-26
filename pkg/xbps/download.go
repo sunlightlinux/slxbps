@@ -437,12 +437,10 @@ func fetchTLSConfig() *tls.Config {
 	if !ok {
 		keyFile = certFile
 	}
-	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	cert, err := loadClientCert(certFile, keyFile)
 	if err != nil {
 		// No connection is made without it, asked for or not.
-		cfg.VerifyConnection = func(tls.ConnectionState) error {
-			return fmt.Errorf("could not load client certificate %s: %w", certFile, err)
-		}
+		cfg.VerifyConnection = func(tls.ConnectionState) error { return err }
 		return cfg
 	}
 	// Sent to any server that asks for one, as OpenSSL does; with
@@ -451,6 +449,27 @@ func fetchTLSConfig() *tls.Config {
 		return &cert, nil
 	}
 	return cfg
+}
+
+// loadClientCert is tls.LoadX509KeyPair() with an error that names the
+// file to look at. A key that is not the certificate's is the key's
+// fault, as there.
+func loadClientCert(certFile, keyFile string) (cert tls.Certificate, err error) {
+	certPEM, err := os.ReadFile(certFile)
+	if err == nil && !x509.NewCertPool().AppendCertsFromPEM(certPEM) {
+		err = errors.New("no certificate in it")
+	}
+	if err != nil {
+		return cert, fmt.Errorf("could not load client certificate %s: %w", certFile, err)
+	}
+	keyPEM, err := os.ReadFile(keyFile)
+	if err == nil {
+		cert, err = tls.X509KeyPair(certPEM, keyPEM)
+	}
+	if err != nil {
+		return cert, fmt.Errorf("could not load client key %s: %w", keyFile, err)
+	}
+	return cert, nil
 }
 
 var caHashName = regexp.MustCompile(`^[0-9a-f]{8}\.[0-9]+$`)
