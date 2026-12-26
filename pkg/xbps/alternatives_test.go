@@ -230,13 +230,14 @@ func TestAlternativesSetErrors(t *testing.T) {
 			t.Errorf("AlternativesSet(%q, %v) = %d, want %d", c.pkg, c.group, rv, c.want)
 		}
 	}
-	// An entry without a target is refused, where it is first applied.
+	// An entry without a target is refused, where it is first applied:
+	// with -1, which is what 0.60.7 returns (an errno only later).
 	bad := altPkg("bad", "1_1", map[string][]string{"x": {"onlylink"}})
-	if rv := f.h.AlternativesRegister(bad); rv != int(syscall.EINVAL) {
-		t.Errorf("malformed entry registered: %d", rv)
+	if rv := f.h.AlternativesRegister(bad); rv != -1 {
+		t.Errorf("malformed entry registered: %d, want -1", rv)
 	}
 	f.h.pkgdb.Set("bad", bad)
-	if rv := f.h.AlternativesSet("bad", nil); rv != int(syscall.EINVAL) {
-		t.Errorf("malformed entry set: %d", rv)
+	if rv := f.h.AlternativesSet("bad", nil); rv != -1 {
+		t.Errorf("malformed entry set: %d, want -1", rv)
 	}
 }

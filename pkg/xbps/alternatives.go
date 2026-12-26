@@ -43,7 +43,9 @@ func (h *Handle) removeAltSymlinks(a *plist.Array, grname string) {
 // Each entry is "link:target"; a relative link lives in the directory
 // of its target, and an absolute target is written relative to the
 // link, so the links hold under any root directory. It returns 0, an
-// errno, or -1 when the symlink itself cannot be made, as upstream.
+// errno, or -1 when an entry is not "link:target" or the symlink itself
+// cannot be made, as upstream 0.60.7 (which returns EINVAL for the
+// first only since commit 7553cb70).
 func (h *Handle) createAltSymlinks(a *plist.Array, grname string) int {
 	for _, alternative := range a.Strings() {
 		// strtok(): empty fields do not count.
@@ -54,7 +56,7 @@ func (h *Handle) createAltSymlinks(a *plist.Array, grname string) int {
 			}
 		}
 		if len(toks) < 2 {
-			return int(syscall.EINVAL)
+			return -1
 		}
 		tok1, target := toks[0], toks[1]
 		dir := cpath.Dirname(target)

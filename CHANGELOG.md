@@ -160,6 +160,10 @@ All notable changes to slxbps are documented here. Format follows
 
 - bash completion of `slxbps`: after `-s` (of `info`, say) and after
   `merge-conf -k` nothing was completed.
+- `xbps-install` and `xbps-alternatives -s` with an alternative that is
+  not `link:target` end as xbps 0.60.7 does: "Unknown error -1", and
+  status 255 from `xbps-install`. They said "Invalid argument" and 22,
+  which is what upstream returns only after 0.60.7.
 
 ## [1.54.0] - 2026-12-10
 
