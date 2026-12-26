@@ -866,6 +866,13 @@ is given, which reads the package itself and downloads what it needs of it.
 The name of a virtual package stands for the package that provides it, here
 and to
 .Cm show-file .
+So it does to
+.Cm info ,
+.Cm depends
+and
+.Cm rdepends :
+an installed package that provides it is found though no repository is
+configured.
 .Bl -tag -width Ds
 .It Fl a , Fl -available
 Ask the repositories, installed or not.

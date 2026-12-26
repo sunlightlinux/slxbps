@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"unicode/utf8"
@@ -427,5 +428,68 @@ func TestListsLong(t *testing.T) {
 	}
 	if got := compact(jsonOf(t, f, 0, repos...)); strings.Contains(got, `"homepage"`) {
 		t.Errorf("list-available without it, json: %s", got)
+	}
+}
+
+// Without a repository the tool ends with ENOTSUP and says nothing,
+// for a name that is not installed: that there is no such package is
+// said, as with a repository that has none. And a virtual package that
+// an installed one provides is that one, in every mode, though no
+// repository has it.
+func TestQueryWithoutRepository(t *testing.T) {
+	r := root(t, "gawk-1_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := strings.Replace(string(data), "<key>state</key>", "<key>provides</key><array><string>awk-1_1</string></array><key>state</key>", 1)
+	os.WriteFile(db, []byte(s), 0o644)
+	x := "xbps-query -r " + r + " "
+	ask := func(noRepo int, line string) (string, string, int) {
+		var out, errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+			if w == nil {
+				w = &out
+			}
+			call := tool + " " + strings.Join(args, " ")
+			switch {
+			case strings.HasPrefix(call, x+"-R "):
+				return noRepo
+			case strings.HasSuffix(call, " gawk-1_1"):
+				io.WriteString(w, strings.TrimPrefix(call, x)+"\nrepository: https://u:secret@h/r\n")
+				return 0
+			}
+			return int(syscall.ENOENT)
+		}}
+		rv := dispatch(e, append([]string{"-r", r, "--ignore-conf-repos"}, strings.Fields(line)...))
+		return out.String(), errb.String(), rv
+	}
+	x += "-i "
+	// ENOENT is what the tool ends with where a repository has none.
+	for _, noRepo := range []int{int(syscall.ENOTSUP), int(syscall.ENOENT)} {
+		for _, line := range []string{
+			"files nope", "files --size nope", "info nope", "info -a nope", "info -s nope", "info -p pkgver nope",
+			"depends nope", "rdepends nope", "show-file nope /x", "--json depends nope", "info -a awk", "depends -a awk",
+		} {
+			f := strings.Fields(line)
+			name := f[len(f)-1]
+			if name == "/x" {
+				name = "nope"
+			}
+			out, stderr, rv := ask(noRepo, line)
+			if rv != int(syscall.ENOENT) || out != "" || !strings.HasPrefix(stderr, "slxbps: no package "+name+", installed or in the repositories\n") {
+				t.Errorf("%s, the tool ending with %d: status %d, %q, %q", line, noRepo, rv, out, stderr)
+			}
+		}
+		for line, want := range map[string]string{
+			"info awk":            "-- gawk-1_1\nrepository: https://***@h/r\n",
+			"info -s awk":         "-p pkgver,short_desc -- gawk-1_1 - ",
+			"info -x awk":         "-x -- gawk-1_1\n",
+			"depends awk":         "-x -- gawk-1_1\n",
+			"rdepends awk":        "-X -- gawk-1_1\n",
+			"--json rdepends awk": "-X -- gawk-1_1",
+		} {
+			if out, stderr, rv := ask(noRepo, line); rv != 0 || !strings.Contains(out, want) || stderr != "" {
+				t.Errorf("%s, the tool ending with %d: status %d, %q, %q", line, noRepo, rv, out, stderr)
+			}
+		}
 	}
 }

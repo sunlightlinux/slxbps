@@ -201,6 +201,12 @@ All notable changes to slxbps are documented here. Format follows
   and `rdepends` do; they said there was no such package.
 - `info --property` given twice showed the properties of the last one
   only; it shows those of each, as `check --only` runs the checks of each.
+- With no repository configured, `files`, `info`, `depends`, `rdepends`
+  and `show-file` of a name that is not installed printed nothing and
+  ended with 95: they say that there is no such package, and end with 2.
+- `info`, `depends` and `rdepends` of a virtual package that an installed
+  package provides, and no repository has, said that there is no such
+  package: they show the installed one, as `files` does.
 - `check --conf-files foo foo` listed the files of foo twice.
 - A password in a repository URL is `***` too in the errors about an
   index that cannot be read, of the commands that read the indexes

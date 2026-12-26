@@ -2281,6 +2281,18 @@ is <<'X'
 PACKAGE          PROVIDES
 [*] myawk-1.0_1  virtual awk
 X
+# With no repository, a name that is not installed is said to be
+# nowhere, and a virtual package is the installed one that provides it.
+P0="slxbps -r $d/root --ignore-conf-repos"
+for q in "files tool" "files --size tool" "info tool" "depends tool" "rdepends tool" "info -a tool"; do
+    t 2 $P0 $q
+    has "slxbps: no package tool, installed or in the repositories"
+done
+t 0 "$P0 info -p pkgver awk; $P0 info -s awk; $P0 depends awk; $P0 rdepends awk"
+is <<'X'
+myawk-1.0_1
+myawk-1.0_1 - awk
+X
 
 # The hook of a shell for a command it does not find: what has it, as
 # the indexes say; the shell's own message when nothing does, or the

@@ -36,7 +36,7 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 		args := append([]string{"-R"}, mode...)
 		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), out)
 	}
-	rv = e.askProvider(pkg, mode, rv, out)
+	rv = e.askProvider(e.run, pkg, mode, rv, out)
 	if rv == int(syscall.ENOENT) {
 		e.sayNoPackage(pkg, mode)
 	}
@@ -87,22 +87,28 @@ func (e *env) packageOf(pkg string) (d *plist.Dict, installed, virtual bool) {
 	return d, false, true
 }
 
-// askProvider asks xbps-query again when it ended with rv because no
-// package has the name pkg: of the package that provides it. The tool
-// finds that one itself in the modes that read no files.
-func (e *env) askProvider(pkg string, mode []string, rv int, out io.Writer) int {
-	if !readsFiles(mode) || (rv != int(syscall.ENOENT) && rv != int(syscall.ENOTSUP)) {
+// askProvider asks xbps-query again, with run, when it ended with rv
+// because no package has the name pkg: of the package that provides it.
+// The tool finds one of the repositories itself in the modes that read
+// no files, and in none one that is installed. ENOTSUP is how it ends,
+// saying nothing, when there is no repository to ask: that no package
+// was found is ENOENT here, with one or without.
+func (e *env) askProvider(run func(string, []string, io.Writer) int, pkg string, mode []string, rv int, out io.Writer) int {
+	if rv == int(syscall.ENOTSUP) {
+		rv = int(syscall.ENOENT)
+	}
+	if rv != int(syscall.ENOENT) {
 		return rv
 	}
 	d, installed, virtual := e.packageOf(pkg)
-	if d == nil || !virtual {
+	if d == nil || !virtual || (!installed && !readsFiles(mode)) {
 		return rv
 	}
 	args := append([]string{}, mode...)
 	if !installed {
 		args = append([]string{"-R"}, args...)
 	}
-	return e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", d.Str("pkgver"))...), out)
+	return run("xbps-query", e.toolArgs("xbps-query", append(args, "--", d.Str("pkgver"))...), out)
 }
 
 // sayNoPackage says why xbps-query, in a mode, ended with ENOENT for
@@ -208,7 +214,8 @@ func filesBySize(e *env, pkg string) int {
 			}
 		}
 		if files == nil {
-			if rv == int(syscall.ENOENT) {
+			if rv == int(syscall.ENOENT) || rv == int(syscall.ENOTSUP) {
+				rv = int(syscall.ENOENT)
 				e.sayNoPackage(pkg, []string{mode})
 			}
 			if rv != 0 {
