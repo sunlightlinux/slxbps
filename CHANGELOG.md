@@ -19,6 +19,9 @@ All notable changes to slxbps are documented here. Format follows
 - `status` counted the packages on hold that have a newer version among
   those an upgrade would change: "2 packages would change", and
   `upgrades: 2` in the JSON, of which one stays as it is.
+- `search` with several patterns gave a version that two repositories
+  have the description of the last one; it is the first's, as with one
+  pattern and with `--json`.
 
 ## [1.54.0] - 2026-12-10
 

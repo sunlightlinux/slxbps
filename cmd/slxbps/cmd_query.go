@@ -1138,8 +1138,12 @@ func searchEach(e *env, mode, patterns []string) int {
 			for _, l := range strings.Split(out, "\n") {
 				if len(l) > 4 && (l[:4] == "[*] " || l[:4] == "[-] ") {
 					pkgver, _, _ := strings.Cut(l[4:], " ")
-					if len(l) > 4+pad+1 {
-						desc[pkgver] = l[4+pad+1:]
+					// Of the first repository that has it, as parseFound.
+					if _, ok := desc[pkgver]; !ok {
+						desc[pkgver] = ""
+						if len(l) > 4+pad+1 {
+							desc[pkgver] = l[4+pad+1:]
+						}
 					}
 				}
 			}

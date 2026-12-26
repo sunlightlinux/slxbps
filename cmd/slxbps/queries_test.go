@@ -23,3 +23,13 @@ func TestStatusDoesNotCountHeld(t *testing.T) {
 		t.Errorf("only one on hold:\n%s", out)
 	}
 }
+
+// A version two repositories have is listed as the first describes
+// it, with several patterns as with one, and as --json has it.
+func TestSearchEachDescribesFromTheFirst(t *testing.T) {
+	found := "[-] font-mono-1_1 a mono font\n[-] font-mono-1_1 rebuilt elsewhere, mono font\n"
+	f := &fake{answers: answers{"xbps-query -Rs -- font": {out: found}, "xbps-query -Rs -- mono": {out: found}}}
+	if out, _, rv := slx(t, f, "search", "font", "mono"); rv != 0 || out != "[-] font-mono-1_1 a mono font\n" {
+		t.Errorf("status %d: %q", rv, out)
+	}
+}
