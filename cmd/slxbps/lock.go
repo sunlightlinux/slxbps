@@ -89,21 +89,36 @@ func (e *env) noLock(path string, err error) int {
 // lock. What changes the packages writes its record there, by root's
 // choice of that link, and takes the lock that is with it.
 func (e *env) lockInRoot(rootdir string) (unlock func(), rv int) {
-	dir := filepath.Join(rootdir, filepath.Dir(lockPath))
-	for {
-		if _, err := os.Lstat(dir); err == nil || dir == filepath.Dir(dir) {
-			break
-		}
-		dir = filepath.Dir(dir)
-	}
-	root, err := filepath.EvalSymlinks(rootdir)
+	// A root directory that is not there yet is made by the command,
+	// and the lock in it as in any other.
+	root, err := realWay(rootdir)
 	if err != nil {
 		return func() {}, exitOK
 	}
-	if real, err := filepath.EvalSymlinks(dir); err != nil || !(root == "/" || real == root || strings.HasPrefix(real, root+"/")) {
+	if real, err := realWay(filepath.Join(rootdir, filepath.Dir(lockPath))); err != nil || !(root == "/" || real == root || strings.HasPrefix(real, root+"/")) {
 		return func() {}, exitOK
 	}
 	return e.lock(rootdir)
+}
+
+// realWay is where path leads, its links followed as far as it exists:
+// what of it is not there yet has no links, and is put after the rest
+// as it is written.
+func realWay(path string) (string, error) {
+	path = filepath.Clean(path)
+	rest := ""
+	for {
+		if _, err := os.Lstat(path); err == nil || path == filepath.Dir(path) {
+			break
+		}
+		rest = filepath.Join(filepath.Base(path), rest)
+		path = filepath.Dir(path)
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(real, rest), nil
 }
 
 // mayWrite is access(2) for writing. The tests of commands that run

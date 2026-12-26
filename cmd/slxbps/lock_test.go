@@ -271,3 +271,21 @@ func TestLockThatCannotBeTaken(t *testing.T) {
 		}
 	}
 }
+
+// A root directory that does not exist yet is made by add-repo: the
+// lock is taken in it as in one that is there, so that the first two
+// runs at once do not both write the file.
+func TestRepoChangeLocksInNewRoot(t *testing.T) {
+	r := filepath.Join(t.TempDir(), "new/root")
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "add-repo", "x", "/srv/x"); rv != exitOK {
+		t.Fatalf("status %d, %q", rv, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(r, lockPath)); err != nil {
+		t.Errorf("add-repo in a new root directory took no lock: %v", err)
+	}
+	for path, want := range map[string]string{"/": "/", "/nowhere-e2/b": "/nowhere-e2/b"} {
+		if got, err := realWay(path); err != nil || got != want {
+			t.Errorf("realWay(%q) = %q, %v", path, got, err)
+		}
+	}
+}
