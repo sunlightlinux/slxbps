@@ -218,6 +218,8 @@ XBPS_ARCH=armv7l xbps-query -i --repository=/repo -L
 XBPS_ARCH=armv7l xbps-query -i --repository=/repo -R zlib
 # a package whose files.plist ends before the size its header gives (fixtures/hostile-repo.sh)
 d=$(sh /ct/fixtures/hostile-repo.sh short ./files.plist:100000) && cd $d && (xbps-query --repository=$d/repo -f T; echo $?) 2>&1 | sed "s#$d#DIR#g"
+# a repository index cut short, as a copy that stopped half way: the first 500000 bytes of the synced one
+d=$(mktemp -d) && head -c 500000 /var/db/xbps/https___repo-default_voidlinux_org_current/x86_64-repodata > $d/x86_64-repodata && (xbps-query -i --repository=$d -s zlib-devel; echo $?) 2>&1 | sed "s#$d#DIR#g"
 # remote: binary package not in the cache, and in-memory repodata
 xbps-query -Rf which
 xbps-query -R --cat=/files.plist which
