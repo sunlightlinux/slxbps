@@ -99,6 +99,13 @@ All notable changes to slxbps are documented here. Format follows
   found, and put back at an older version a package that one had just
   removed, or left a version that was no longer there. The state is
   read under the lock, as `history --takeback` reads it.
+- `history --takeback`, `--undo`, `--revert` and `downgrade` with
+  `--repack` (or `repack=true`) took the hold and the repository lock
+  off the packages whose version changes before they repacked the
+  versions that go. Repacking is done by slxbps itself: Ctrl-C during it
+  ended slxbps with the marks off and nothing to put them back, and the
+  next upgrade took a package the user had on hold. The marks come off
+  after the repacking, just before the tools run.
 
 ## [1.54.0] - 2026-12-10
 

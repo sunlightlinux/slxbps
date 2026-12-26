@@ -652,6 +652,20 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			}
 		}
 
+		// Before a mark is taken off: this is done here and not by a
+		// tool, a large package takes its time, and a signal then ends
+		// slxbps where it is, with nothing to put a mark back.
+		if repacking {
+			for _, name := range plan.Remove {
+				repackSaying(e, h, name)
+			}
+			for _, pkgver := range plan.Install {
+				if name, _ := xbps.PkgName(pkgver); cur[name].Pkgver != "" {
+					repackSaying(e, h, name)
+				}
+			}
+		}
+
 		// A package on hold or locked to its repository is not put at
 		// another version by XBPS. Those marks are taken off the ones
 		// whose version changes; the marks of the target are set at the
@@ -678,17 +692,6 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		if rv := setMode("repounlock", locked); rv != 0 {
 			setMode("hold", held)
 			return rv
-		}
-
-		if repacking {
-			for _, name := range plan.Remove {
-				repackSaying(e, h, name)
-			}
-			for _, pkgver := range plan.Install {
-				if name, _ := xbps.PkgName(pkgver); cur[name].Pkgver != "" {
-					repackSaying(e, h, name)
-				}
-			}
 		}
 		for i, tool := range steps {
 			args, n := install, len(plan.Install)

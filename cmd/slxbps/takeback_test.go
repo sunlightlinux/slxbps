@@ -290,3 +290,42 @@ func TestUndoPassesStatesItCannotRestore(t *testing.T) {
 		t.Fatalf("status %d, ran %q\n%s%s", rv, f.calls, out.String(), errb.String())
 	}
 }
+
+// logTo writes what is said into the list the tools' calls go to.
+type logTo struct{ calls *[]string }
+
+func (l logTo) Write(p []byte) (int, error) {
+	*l.calls = append(*l.calls, "said: "+string(p))
+	return len(p), nil
+}
+
+// The hold of a package whose version changes is lifted only for the
+// tools' runs, which pass a signal on and come back: not before the
+// packages are repacked, which is done here, takes its time, and which
+// an interrupt ends with the hold off and nothing to put it back.
+func TestTakebackLiftsMarksAfterRepacking(t *testing.T) {
+	r := takebackRoot(t, "a-1.1_1", "b-1.1_1 a")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	os.WriteFile(db, []byte(strings.Replace(string(data), "<key>pkgver</key><string>a-1.1_1",
+		"<key>hold</key><true/><key>pkgver</key><string>a-1.1_1", 1)), 0o644)
+	f := &tools{}
+	var out strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: logTo{&f.calls}, run: f.run}
+	if rv := dispatch(e, []string{"-r", r, "-y", "--no-history", "history", "-t", "1", "--repack"}); rv != 0 {
+		t.Fatalf("status %d: %q", rv, f.calls)
+	}
+	unhold, repacked := -1, -1
+	for i, c := range f.calls {
+		switch {
+		case strings.Contains(c, "-m unhold -- a") && unhold < 0:
+			unhold = i
+		case strings.HasPrefix(c, "said: ") && strings.Contains(c, "not repacked"):
+			// The packages of the fake root have no architecture.
+			repacked = i
+		}
+	}
+	if unhold < 0 || repacked < 0 || unhold < repacked {
+		t.Errorf("the hold was lifted at %d, the last package repacked at %d:\n%s", unhold, repacked, strings.Join(f.calls, "\n"))
+	}
+}
