@@ -9,5 +9,6 @@ exec sed -e 's#/tmp/tmp\.[A-Za-z0-9]*#DIR#g' \
 	-e 's/[0-9]\{4\}-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9] [A-Z+0-9-]*/DATE/' \
 	-e 's/\(Space available on disk: *\).*/\1FREE/' \
 	-e 's/[0-9.]*[KMG]*B\/s/RATE/' \
+	-e 's/-- stalled --/RATE/' \
 	-e 's/ [0-9]*%\]/ PCT%]/' \
 	-e 's/\(repodata: \[*\)[0-9]*B/\1SIZE/'
