@@ -201,6 +201,9 @@ func (h *Handle) Init() syscall.Errno {
 	h.TargetArch = os.Getenv("XBPS_TARGET_ARCH")
 	// XBPS_ARCH overrides both uname(2) and the configuration.
 	if a := os.Getenv("XBPS_ARCH"); a != "" {
+		if len(a) >= maxArch {
+			return syscall.ENOBUFS
+		}
 		h.NativeArch = a
 	}
 	if h.NativeArch == "" {

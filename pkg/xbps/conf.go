@@ -225,6 +225,13 @@ func ConfRepository(line string) (string, bool) {
 	return val, true
 }
 
+// The sizes of the strings in struct xbps_handle, with the NUL: what is
+// longer in a configuration file, or in XBPS_ARCH, is an error.
+const (
+	maxPath = 512
+	maxArch = 64
+)
+
 func (h *Handle) parseFile(path string, nested bool) syscall.Errno {
 	f, err := os.Open(path)
 	if err != nil {
@@ -258,12 +265,24 @@ func (h *Handle) parseFile(path string, nested bool) syscall.Errno {
 		case keyError:
 			Dbgf("%s: ignoring invalid option at line %d\n", path, nlines)
 		case keyRootdir:
+			if len(val) >= maxPath {
+				rv = syscall.ENOMEM
+				break
+			}
 			h.Rootdir = val
 			Dbgf("%s: rootdir set to %s\n", path, val)
 		case keyCachedir:
+			if len(val) >= maxPath {
+				rv = syscall.ENOMEM
+				break
+			}
 			h.Cachedir = val
 			Dbgf("%s: cachedir set to %s\n", path, val)
 		case keyArchitecture:
+			if len(val) >= maxArch {
+				rv = syscall.ENOMEM
+				break
+			}
 			h.NativeArch = val
 			Dbgf("%s: native architecture set to %s\n", path, val)
 		case keyStaging:

@@ -373,6 +373,9 @@ All notable changes to slxbps are documented here. Format follows
   than `sha256`; it was taken as not given.
 - The text for a status that is no errno, as of a script that exits with
   255, is glibc's "Unknown error 255", not "Errno 255".
+- An architecture of 64 characters or more, in `XBPS_ARCH` or a
+  configuration file, and a `rootdir` or `cachedir` of 512 or more in a
+  configuration file are errors, as in xbps.
 
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.

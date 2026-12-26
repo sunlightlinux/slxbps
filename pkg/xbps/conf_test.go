@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -171,6 +172,35 @@ func TestHumanizeNumber(t *testing.T) {
 	} {
 		if got := HumanizeNumber(n); got != want {
 			t.Errorf("HumanizeNumber(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
+// struct xbps_handle has 64 bytes for the architecture and 512 for a
+// directory.
+func TestInitValueTooLong(t *testing.T) {
+	t.Setenv("XBPS_TARGET_ARCH", "")
+	long := func(n int) string { return "/" + strings.Repeat("a", n-1) }
+	for _, c := range []struct {
+		env, conf string
+		want      syscall.Errno
+	}{
+		{long(63), "", 0},
+		{long(64), "", syscall.ENOBUFS},
+		{"", "architecture=" + long(63), 0},
+		{"", "architecture=" + long(64), syscall.ENOMEM},
+		{"", "cachedir=" + long(511), 0},
+		{"", "cachedir=" + long(512), syscall.ENOMEM},
+		{"", "rootdir=" + long(512), syscall.ENOMEM},
+		// The rest of the file is read all the same.
+		{"", "architecture=" + long(64) + "\nstaging=true", syscall.ENOMEM},
+	} {
+		t.Setenv("XBPS_ARCH", c.env)
+		conf := t.TempDir()
+		write(t, conf+"/a.conf", c.conf+"\n")
+		h := &Handle{Rootdir: t.TempDir(), Confdir: conf}
+		if rv := h.Init(); rv != c.want {
+			t.Errorf("Init with XBPS_ARCH=%q and %q = %v, want %v", c.env, c.conf, rv, c.want)
 		}
 	}
 }

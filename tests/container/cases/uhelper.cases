@@ -181,3 +181,6 @@ d=$(mktemp -d) && cd $d && mkdir p && ( echo x > p/f; touch -d @1700000000 p/f; 
 # a package database that cannot be read: said for every look at it
 xbps-uhelper -r /etc/passwd version bash; echo $?; xbps-uhelper -r /etc/passwd arch; echo $?; xbps-uhelper -C /etc/passwd arch; echo $?; xbps-uhelper -r "" arch; echo $?; xbps-uhelper -C "" arch; echo $?
 d=$(mktemp -d) && cd $d && mkdir p && ( mkdir -p p/var/db; : > p/var/db/xbps; xbps-uhelper -r p version a b; echo $?; xbps-query -r p -l; echo $?; xbps-query -r p a; echo $? ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# an architecture or a directory longer than the library has room for
+XBPS_ARCH=$(printf "%0100d" 1) xbps-uhelper arch; XBPS_ARCH="a b" xbps-uhelper arch; XBPS_TARGET_ARCH=$(xbps-uhelper arch) xbps-uhelper arch
+d=$(mktemp -d) && cd $d && mkdir p && ( for l in "architecture=$(printf "%064d" 1)" "architecture=$(printf "%063d" 1)" "cachedir=/$(printf "%0511d" 1)" "cachedir=/$(printf "%0510d" 1)" "rootdir=/$(printf "%0511d" 1)"; do echo "$l" > p/a.conf; xbps-uhelper -C $d/p arch; echo $?; done; XBPS_ARCH=$(printf "%063d" 1) xbps-uhelper arch ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
