@@ -16,6 +16,14 @@ All notable changes to slxbps are documented here. Format follows
   and again later from the package database, when the package was
   removed, updated or chosen with `xbps-alternatives -s`. See
   doc/divergences.md.
+- A link of an alternatives group that would be outside the root
+  directory, by `..` or through a directory that is a symlink out of
+  it, is refused before anything is made ("symlink LINK -> TARGET would
+  be made outside the root directory", the transaction fails), and is
+  left alone when the group's links are removed. With `-r DIR`, xbps
+  0.60.7 replaces a file outside `DIR` by the symlink and makes
+  directories there. This holds for a package that says so itself and
+  for a package database written before. See doc/divergences.md.
 
 ### Added
 

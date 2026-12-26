@@ -169,6 +169,13 @@ the tool is, in the root directory, as the C tool does.
   database are those of the verified package too, not the index's,
   which the C library takes
   (`TestInternalizeBinpkgTakesAlternativesOfThePackage`).
+- A link of an alternatives group is made, and removed, inside the
+  root directory only: an entry that leads out of it by `..` or
+  through a symlink is refused, whether it comes from a package or
+  from a package database written before
+  (`TestAlternativesLinkOutsideRootRefused`). Under the root directory
+  `/` there is no outside: what a package signed with an accepted key
+  says its alternatives are is made, as its files are.
 - A downloaded package is written under the cache directory by the
   last component of its name, whatever the index calls it.
 

@@ -14,9 +14,58 @@ import (
 // the group's current provider.
 const alternativesKey = "_XBPS_ALTERNATIVES_"
 
+// underRoot says whether path, which the kernel resolves from the root
+// directory, stays inside it: no ".." above it, no symlink on the way
+// that leads out of it. The last component is looked at as a symlink
+// only with follow. What is not there yet counts as a directory, which
+// is what gets made. Nothing is outside the root directory "/".
+func (h *Handle) underRoot(path string, follow bool) bool {
+	if h.Rootdir == "/" {
+		return true
+	}
+	var at []string // where the walk is, below the root directory
+	todo := strings.Split(path, "/")
+	for links := 0; len(todo) > 0; {
+		c := todo[0]
+		todo = todo[1:]
+		switch c {
+		case "", ".":
+			continue
+		case "..":
+			if len(at) == 0 {
+				return false
+			}
+			at = at[:len(at)-1]
+			continue
+		}
+		at = append(at, c)
+		if len(todo) == 0 && !follow {
+			break
+		}
+		tgt, err := os.Readlink(h.Rootdir + "/" + strings.Join(at, "/"))
+		if err != nil {
+			continue
+		}
+		if links++; links > 40 {
+			return false
+		}
+		at = at[:len(at)-1]
+		if strings.HasPrefix(tgt, "/") {
+			// The kernel starts again at its own root.
+			if tgt != h.Rootdir && !strings.HasPrefix(tgt, h.Rootdir+"/") {
+				return false
+			}
+			at, tgt = at[:0], tgt[len(h.Rootdir):]
+		}
+		todo = append(strings.Split(tgt, "/"), todo...)
+	}
+	return true
+}
+
 // removeAltSymlinks is remove_symlinks(): remove the links of one
 // group. Only symlinks are removed; anything else found in their place
-// is left alone.
+// is left alone, and so is a link that would be outside the root
+// directory, which upstream removes.
 func (h *Handle) removeAltSymlinks(a *plist.Array, grname string) {
 	for _, alt := range a.Strings() {
 		l, tgt, ok := strings.Cut(alt, ":")
@@ -28,6 +77,10 @@ func (h *Handle) removeAltSymlinks(a *plist.Array, grname string) {
 			lnk = h.Rootdir + cpath.Dirname(tgt) + "/" + l
 		} else {
 			lnk = h.Rootdir + l
+		}
+		if !h.underRoot(lnk[len(h.Rootdir):], false) {
+			Dbgf("alternatives group '%s': symlink %s is outside the root directory, not removed\n", grname, l)
+			continue
 		}
 		st, err := os.Lstat(lnk)
 		if err != nil || st.Mode()&os.ModeSymlink == 0 {
@@ -45,7 +98,10 @@ func (h *Handle) removeAltSymlinks(a *plist.Array, grname string) {
 // link, so the links hold under any root directory. It returns 0, an
 // errno, or -1 when an entry is not "link:target" or the symlink itself
 // cannot be made, as upstream 0.60.7 (which returns EINVAL for the
-// first only since commit 7553cb70).
+// first only since commit 7553cb70). An entry whose link, or whose
+// target's directory, would be outside the root directory is refused
+// with EPERM before anything is made; upstream makes them where the
+// path leads.
 func (h *Handle) createAltSymlinks(a *plist.Array, grname string) int {
 	for _, alternative := range a.Strings() {
 		// strtok(): empty fields do not count.
@@ -65,6 +121,17 @@ func (h *Handle) createAltSymlinks(a *plist.Array, grname string) int {
 			linkpath = h.Rootdir + "/" + dir + "/" + tok1
 		} else {
 			linkpath = h.Rootdir + "/" + tok1
+		}
+		// The path the link is made at is the normalized one when
+		// the target is absolute.
+		made := linkpath[len(h.Rootdir):]
+		if strings.HasPrefix(target, "/") {
+			made = cpath.Norm(made)
+		}
+		if !h.underRoot(dir, true) || !h.underRoot(linkpath[len(h.Rootdir):], false) || !h.underRoot(made, false) {
+			Errorf("alternatives group '%s': symlink %s -> %s would be made outside the root directory\n",
+				grname, tok1, target)
+			return int(syscall.EPERM)
 		}
 		// Both directories are created: the links may dangle.
 		dir = h.Rootdir + "/" + dir

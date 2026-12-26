@@ -213,6 +213,27 @@ once it is verified, and drops the key when the package has none. An
 index made by xbps-rindex says what the package says, so nothing
 changes for it. One case in `install.cases`.
 
+## An alternative's link outside the root directory is refused
+
+The path of a link is the root directory, the directory of the target
+when the link is relative, and the link, put together as text. With
+`..` in an entry (`../outside/victim:x`, `l:/../outside/dir/x`), or
+through a directory that is a symlink out of the root directory,
+xbps 0.60.7 removes what is at that path outside the root directory,
+makes the symlink and the directories on the way to it there, and
+removes a symlink there when the package goes. slxbps follows the path
+the way the kernel will, before it makes anything: an entry whose
+link, or whose target's directory, would be outside the root directory
+is refused with "ERROR: alternatives group 'g': symlink LINK -> TARGET
+would be made outside the root directory" and `EPERM` (the transaction
+fails as it does for an alternative that is not `link:target`;
+`xbps-alternatives -s` says "failed to update alternatives group:
+Operation not permitted"), and such a link is left alone on removal.
+Symlinks that stay inside (`/bin` to `usr/bin`) are followed as
+before. Under the root directory `/` nothing is outside, and nothing
+is refused. None of the 1496 alternatives of Void's index (2026-12-07,
+223 packages) is refused. Two cases in `install.cases`.
+
 ## A member whose name does not start with `./` is refused
 
 xbps-install 0.60.7 extracts it, finding the name for its checks after

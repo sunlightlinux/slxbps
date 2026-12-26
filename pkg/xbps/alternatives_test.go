@@ -4,8 +4,10 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"io"
 	"os"
 	"reflect"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -343,5 +345,188 @@ func TestInternalizeBinpkgTakesAlternativesOfThePackage(t *testing.T) {
 					plist.Externalize(got), plist.Externalize(want))
 			}
 		})
+	}
+}
+
+// outsideFixture is a fixture whose root directory has a sibling
+// "outside" with a file "victim" and a symlink "lnk".
+func outsideFixture(t *testing.T) (f *altFixture, outside string) {
+	t.Helper()
+	top := t.TempDir()
+	outside = top + "/outside"
+	f = newAltFixture(t)
+	f.h.Rootdir = top + "/root"
+	for _, d := range []string{outside, f.h.Rootdir + "/usr/bin"} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(outside+"/victim", []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("victim", outside+"/lnk"); err != nil {
+		t.Fatal(err)
+	}
+	return f, outside
+}
+
+// untouched fails the test when something outside the root directory
+// is not as outsideFixture made it.
+func untouched(t *testing.T, outside string) {
+	t.Helper()
+	names, err := os.ReadDir(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, n := range names {
+		got = append(got, n.Name())
+	}
+	if want := []string{"lnk", "victim"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("outside the root directory there is %q, want %q", got, want)
+	}
+	if st, err := os.Lstat(outside + "/victim"); err != nil {
+		t.Errorf("the file outside the root directory is gone: %v", err)
+	} else if !st.Mode().IsRegular() {
+		t.Errorf("the file outside the root directory was replaced: %v", st.Mode())
+	}
+	if l, _ := os.Readlink(outside + "/lnk"); l != "victim" {
+		t.Errorf("the symlink outside the root directory is %q, want it left as it was", l)
+	}
+}
+
+// A link of an alternatives group is made inside the root directory or
+// not at all, whoever wrote the entry: a package, or a package
+// database from before.
+func TestAlternativesLinkOutsideRootRefused(t *testing.T) {
+	for _, c := range []struct {
+		name, entry string
+		setup       func(root, outside string)
+	}{
+		{name: "relative link with ..", entry: "../outside/victim:x"},
+		{name: "relative link into a new directory", entry: "../outside/newdir/l:y"},
+		{name: "absolute link with ..", entry: "/../outside/victim:/usr/bin/x"},
+		{name: "absolute link with .. after a directory", entry: "/usr/../../outside/victim:/usr/bin/x"},
+		{name: "directory of a relative target", entry: "/usr/bin/l:../outside/newdir/t"},
+		{name: "directory of an absolute target", entry: "/usr/bin/l:/../outside/newdir/t"},
+		{name: "relative link in the directory of the target", entry: "victim:/../outside/x"},
+		{name: "parent is a relative symlink out", entry: "/usr/esc/victim:/usr/bin/x",
+			setup: func(root, outside string) { os.Symlink("../../outside", root+"/usr/esc") }},
+		{name: "parent is an absolute symlink out", entry: "/usr/esc/victim:/usr/bin/x",
+			setup: func(root, outside string) { os.Symlink(outside, root+"/usr/esc") }},
+		{name: "new directory under a symlink out", entry: "/usr/esc/newdir/l:/usr/bin/x",
+			setup: func(root, outside string) { os.Symlink("../../outside", root+"/usr/esc") }},
+		{name: "target directory is a symlink out", entry: "l:/usr/esc/newdir/t",
+			setup: func(root, outside string) { os.Symlink("../../outside", root+"/usr/esc") }},
+		{name: ".. after a symlink that goes up", entry: "/a/b/up/../outside/victim:/usr/bin/x",
+			setup: func(root, outside string) {
+				os.MkdirAll(root+"/a/b", 0o755)
+				os.Symlink("../..", root+"/a/b/up")
+			}},
+		{name: "symlinks in a circle", entry: "/usr/loop/l:/usr/bin/x",
+			setup: func(root, outside string) { os.Symlink("loop", root+"/usr/loop") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, outside := outsideFixture(t)
+			if c.setup != nil {
+				c.setup(f.h.Rootdir, outside)
+			}
+			var said bytes.Buffer
+			defer func(w io.Writer) { Stderr = w }(Stderr)
+			Stderr = &said
+			d := altPkg("a", "1_1", map[string][]string{"g": {c.entry}})
+			if rv := f.h.AlternativesRegister(d); rv != int(syscall.EPERM) {
+				t.Errorf("AlternativesRegister = %d, want EPERM", rv)
+			}
+			link, target, _ := strings.Cut(c.entry, ":")
+			if want := "ERROR: alternatives group 'g': symlink " + link + " -> " + target +
+				" would be made outside the root directory\n"; said.String() != want {
+				t.Errorf("said %q, want %q", said.String(), want)
+			}
+			untouched(t, outside)
+
+			// The same entry in a package database written before:
+			// the group is set, then the package is removed.
+			f.h.pkgdb.Set("a", d)
+			if rv := f.h.AlternativesSet("a", nil); rv != int(syscall.EPERM) {
+				t.Errorf("AlternativesSet = %d, want EPERM", rv)
+			}
+			untouched(t, outside)
+			if rv := f.h.AlternativesUnregister(d); rv != 0 {
+				t.Errorf("AlternativesUnregister = %d", rv)
+			}
+			untouched(t, outside)
+		})
+	}
+}
+
+// Removing the links of a group takes no symlink away outside the root
+// directory.
+func TestAlternativesRemoveLeavesLinksOutsideRoot(t *testing.T) {
+	for _, entry := range []string{"../outside/lnk:x", "/../outside/lnk:/usr/bin/x", "lnk:/../outside/x"} {
+		f, outside := outsideFixture(t)
+		d := altPkg("a", "1_1", map[string][]string{"g": {entry}})
+		f.h.pkgdb.Set("a", d)
+		groups := plist.NewDict()
+		providers := plist.NewArray()
+		providers.AddString("a")
+		groups.Set("g", providers)
+		f.h.pkgdb.Set(alternativesKey, groups)
+		if rv := f.h.AlternativesUnregister(d); rv != 0 {
+			t.Errorf("%s: AlternativesUnregister = %d", entry, rv)
+		}
+		untouched(t, outside)
+		for _, s := range f.takeSaid() {
+			if strings.HasPrefix(s, "Removing ") {
+				t.Errorf("%s: said %q of a link it must leave", entry, s)
+			}
+		}
+	}
+}
+
+// What stays inside the root directory is made as before, through
+// symlinks and ".." included.
+func TestAlternativesLinkInsideRootAllowed(t *testing.T) {
+	for _, c := range []struct {
+		name, entry, at, want string
+		setup                 func(root string)
+	}{
+		{name: "plain", entry: "/usr/bin/sh:/usr/bin/dash", at: "/usr/bin/sh", want: "dash"},
+		{name: "relative link", entry: "sh.1:/usr/share/man/man1/dash.1", at: "/usr/share/man/man1/sh.1", want: "dash.1"},
+		{name: "relative target", entry: "polly.1:usr/share/man/man1/polly-23.1", at: "/usr/share/man/man1/polly.1",
+			want: "usr/share/man/man1/polly-23.1"},
+		{name: "parent is a symlink that stays", entry: "/bin/sh:/usr/bin/dash", at: "/usr/bin/sh", want: "../usr/bin/dash",
+			setup: func(root string) { os.Symlink("usr/bin", root+"/bin") }},
+		{name: "parent is a symlink up that stays", entry: "/var/run/l:/usr/bin/x", at: "/run/l", want: "../../usr/bin/x",
+			setup: func(root string) {
+				os.MkdirAll(root+"/var", 0o755)
+				os.MkdirAll(root+"/run", 0o755)
+				os.Symlink("../run", root+"/var/run")
+			}},
+		{name: "parent is an absolute symlink into the root", entry: "/bin/sh:/usr/bin/dash", at: "/usr/bin/sh", want: "../usr/bin/dash",
+			setup: func(root string) { os.Symlink(root+"/usr/bin", root+"/bin") }},
+		{name: ".. that stays", entry: "/usr/bin/../lib/l:/usr/bin/x", at: "/usr/lib/l", want: "../bin/x"},
+		{name: ".. after a symlink that goes down", entry: "/usr/deep/../../../x/l:t", at: "/x/l", want: "t",
+			setup: func(root string) {
+				os.MkdirAll(root+"/a/b/c", 0o755)
+				os.Symlink("../a/b/c", root+"/usr/deep")
+			}},
+		{name: "the link's place is a symlink out", entry: "/usr/bin/l:/usr/bin/x", at: "/usr/bin/l", want: "x",
+			setup: func(root string) { os.Symlink("../../../outside/victim", root+"/usr/bin/l") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, outside := outsideFixture(t)
+			if c.setup != nil {
+				c.setup(f.h.Rootdir)
+			}
+			f.install(altPkg("a", "1_1", map[string][]string{"g": {c.entry}}))
+			f.expect("link", f.link(c.at), c.want)
+			untouched(t, outside)
+		})
+	}
+	// Nothing is outside "/".
+	h := &Handle{Rootdir: "/"}
+	if !h.underRoot("/../../etc/x", false) || !h.underRoot("..", true) {
+		t.Error("a path was found to be outside the root directory /")
 	}
 }
