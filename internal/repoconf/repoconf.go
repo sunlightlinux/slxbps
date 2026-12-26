@@ -241,8 +241,8 @@ func (c Conf) fileFor(name string, prio int) string {
 // URL; one that is a symbolic link is replaced where it points, when
 // that is in the root directory. A new file takes the mode of like,
 // the file its lines come from, when there is one; and one that has a
-// password in a URL ("https://user:secret@host/") is readable by its
-// owner alone.
+// password or a token in a URL ("https://user:secret@host/",
+// "https://token@host/") is readable by its owner alone.
 func (c Conf) writeFile(path string, data []byte, like string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -522,8 +522,9 @@ func (c Conf) SetPriority(nameOrURL string, prio int) (Repo, error) {
 	return r, nil
 }
 
-// credentialsRE finds a URL with a user and password in it.
-var credentialsRE = regexp.MustCompile(`://[^/@\s]*:[^/@\s]*@`)
+// credentialsRE finds a URL with a user in it, with a password or
+// without one: a token is given as the user alone too.
+var credentialsRE = regexp.MustCompile(`://[^/\s]+@`)
 
 // inRoot says whether path, links resolved, is in the root directory
 // of the configuration.

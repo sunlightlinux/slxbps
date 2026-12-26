@@ -73,6 +73,8 @@ All notable changes to slxbps are documented here. Format follows
 - `repo-priority`, and `disable-repo` of a repository of a system file,
   write a new file with the mode of the one the line comes from: a file
   made `0600` for a token in its URL became readable by everybody.
+- `add-repo` makes the file of a repository whose URL has a token as
+  its user (`https://TOKEN@host/`) `0600`, as one with a password.
 
 ## [1.54.0] - 2026-12-10
 

@@ -492,3 +492,23 @@ func TestNewFileKeepsTheMode(t *testing.T) {
 		}
 	}
 }
+
+// A token is given as the user alone too ("https://TOKEN@host/").
+func TestTokenURLMode(t *testing.T) {
+	c := conf(t)
+	if err := c.Add("tok", "https://s3cret@example.org/r", 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Add("at", "https://example.org/r@2", 40); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]os.FileMode{"30-repository-tok.conf": 0o600, "40-repository-at.conf": 0o644} {
+		fi, err := os.Stat(filepath.Join(c.Confdir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != want {
+			t.Errorf("%s: mode %v, want %v", name, fi.Mode().Perm(), want)
+		}
+	}
+}
