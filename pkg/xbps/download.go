@@ -325,8 +325,9 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 }
 
 // fetchAuthorize is http_authorize(): the user and the password of
-// "basic:REALM:USER:PASSWORD", the form of HTTP_AUTH. They are taken
-// as written, the password up to the end; the realm is not looked at.
+// "basic:REALM:USER:PASSWORD", the form of HTTP_AUTH and of
+// HTTP_PROXY_AUTH. They are taken as written, the password up to the
+// end; the realm is not looked at.
 func fetchAuthorize(p string) (user, pwd string, ok bool) {
 	scheme, p, _ := strings.Cut(p, ":")
 	if !strings.EqualFold(scheme, "basic") {
@@ -341,7 +342,8 @@ func fetchAuthorize(p string) (user, pwd string, ok bool) {
 // has to be an "http://" URL, its port 3128 when it names none;
 // anything else is no proxy. HTTPS_PROXY is not looked at, and a URL of
 // the loopback goes through the proxy like any other: this is not what
-// net/http's ProxyFromEnvironment does.
+// net/http's ProxyFromEnvironment does. A proxy whose URL has no user
+// and no password gets those of HTTP_PROXY_AUTH.
 func fetchProxy(req *http.Request) (*url.URL, error) {
 	// The URL asked for decides, not the ones it is redirected to.
 	for req.Response != nil {
@@ -364,6 +366,8 @@ func fetchProxy(req *http.Request) (*url.URL, error) {
 		proxy.Host = net.JoinHostPort(u.Hostname(), "3128")
 	}
 	if user != "" || pwd != "" {
+		proxy.User = url.UserPassword(user, pwd)
+	} else if user, pwd, ok := fetchAuthorize(os.Getenv("HTTP_PROXY_AUTH")); ok {
 		proxy.User = url.UserPassword(user, pwd)
 	}
 	return proxy, nil

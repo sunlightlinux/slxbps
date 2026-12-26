@@ -371,6 +371,8 @@ All notable changes to slxbps are documented here. Format follows
   mirror with only `HTTP_PROXY` set was asked past the proxy. **Who has
   only `HTTPS_PROXY` set, or a proxy without `http://`, has to set
   `HTTP_PROXY=http://HOST:PORT`.**
+- `HTTP_PROXY_AUTH` was ignored by the tools. As with xbps it goes to a
+  proxy whose URL has no user and password.
 
 ## [1.54.0] - 2026-12-10
 

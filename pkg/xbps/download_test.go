@@ -608,3 +608,35 @@ func TestFetchUserinfoLength(t *testing.T) {
 		}
 	}
 }
+
+// HTTP_PROXY_AUTH is for a proxy whose URL has no user and password,
+// and for the proxy only: of an https URL it is in the CONNECT.
+func TestFetchProxyAuth(t *testing.T) {
+	var sent []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.Method+" "+r.Header.Get("Proxy-Authorization")+r.Header.Get("Authorization"))
+		if r.Method == http.MethodConnect {
+			w.WriteHeader(http.StatusProxyAuthRequired)
+		}
+	}))
+	defer proxy.Close()
+	with := strings.Replace(proxy.URL, "http://", "http://me:mine@", 1)
+	for _, tc := range []struct{ proxy, auth, uri, want string }{
+		{proxy.URL, "basic:*:user:s:ecret", "http://h.invalid/f", "GET Basic dXNlcjpzOmVjcmV0"},
+		{proxy.URL, "basic:*:user:s:ecret", "https://h.invalid/f", "CONNECT Basic dXNlcjpzOmVjcmV0"},
+		{with, "basic:*:user:s:ecret", "http://h.invalid/f", "GET Basic bWU6bWluZQ=="},
+		{proxy.URL, "basic:*:user", "http://h.invalid/f", "GET "},
+		{"", "basic:*:user:s:ecret", proxy.URL + "/f", "GET "},
+	} {
+		t.Setenv("HTTP_PROXY", tc.proxy)
+		t.Setenv("HTTP_PROXY_AUTH", tc.auth)
+		sent = nil
+		_, err := (&Handle{}).FetchFileDest(tc.uri, filepath.Join(t.TempDir(), "f"))
+		if strings.HasPrefix(tc.want, "CONNECT") && FetchErrorString(err) != "Proxy Authentication Required" {
+			t.Errorf("a refused CONNECT: %q", FetchErrorString(err))
+		}
+		if !slices.Equal(sent, []string{tc.want}) {
+			t.Errorf("%q of %q for %s: the proxy got %q, want %q", tc.auth, tc.proxy, tc.uri, sent, tc.want)
+		}
+	}
+}
