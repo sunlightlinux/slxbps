@@ -416,8 +416,8 @@ func asciiEqualFold(a, b string) bool {
 	return true
 }
 
-// fetchTLSConfig has the authorities and the client certificate the
-// environment names, as fetch_ssl_setup_peer_verification() and
+// fetchTLSConfig has the authorities, the revocation lists and the
+// client certificate the environment names, as fetch_ssl_setup_peer_verification() and
 // fetch_ssl_setup_client_certificate() take them. The variables that
 // turn verification off are not taken: with them set a connection is
 // verified as without.
@@ -427,6 +427,15 @@ func fetchTLSConfig() *tls.Config {
 	caPath, hasPath := os.LookupEnv("SSL_CA_CERT_PATH")
 	if hasFile || hasPath {
 		cfg.RootCAs = fetchRootCAs(caFile, hasFile, caPath, hasPath)
+	}
+	if file, ok := os.LookupEnv("SSL_CRL_FILE"); ok {
+		crls, err := loadCRLs(file)
+		cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+			if err != nil {
+				return err
+			}
+			return checkRevocation(cs.VerifiedChains, crls, time.Now())
+		}
 	}
 	certFile, ok := os.LookupEnv("SSL_CLIENT_CERT_FILE")
 	if !ok {

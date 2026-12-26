@@ -392,6 +392,9 @@ All notable changes to slxbps are documented here. Format follows
 - Of a directory of `SSL_CA_CERT_PATH` only the files OpenSSL looks for
   are trusted: `HASH.0`, `HASH.1` and so on without a gap, with the hash
   of the subject of the certificate in them.
+- `SSL_CRL_FILE` was ignored by the tools, without a word. As with xbps
+  every certificate of the server's chain, the authority's own too, has
+  to have a list in force there that does not name it.
 
 ## [1.54.0] - 2026-12-10
 

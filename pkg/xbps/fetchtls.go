@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"crypto/sha1"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/binary"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"time"
 	"unicode/utf16"
 )
 
@@ -144,4 +147,126 @@ func canonText(b []byte) []byte {
 		}
 	}
 	return b
+}
+
+// loadCRLs is X509_load_crl_file(): the lists of a PEM file, which has
+// to have one, and none that cannot be read.
+func loadCRLs(file string) ([]*crlFile, error) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("could not load CRL file %s: %w", file, err)
+	}
+	var crls []*crlFile
+	for {
+		var block *pem.Block
+		if block, b = pem.Decode(b); block == nil {
+			break
+		}
+		if block.Type != "X509 CRL" {
+			continue
+		}
+		crl, err := parseCRL(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("could not load CRL file %s: %w", file, err)
+		}
+		crls = append(crls, crl)
+	}
+	if crls == nil {
+		return nil, fmt.Errorf("could not load CRL file %s: no list in it", file)
+	}
+	return crls, nil
+}
+
+// crlFile is a revocation list. x509.RevocationList is of version 2
+// only, and "openssl ca -gencrl" makes one of version 1 unless its
+// configuration says otherwise.
+type crlFile struct {
+	*pkix.CertificateList
+	rawIssuer []byte
+}
+
+func parseCRL(der []byte) (*crlFile, error) {
+	list, err := x509.ParseDERCRL(der) //nolint:staticcheck // takes version 1
+	if err != nil {
+		return nil, err
+	}
+	var tbs struct {
+		Version   int `asn1:"optional,default:0"`
+		Signature asn1.RawValue
+		Issuer    asn1.RawValue
+	}
+	if _, err := asn1.Unmarshal(list.TBSCertList.Raw, &tbs); err != nil {
+		return nil, err
+	}
+	return &crlFile{list, tbs.Issuer.FullBytes}, nil
+}
+
+// signedBy says that issuer, an authority that may, signed the list.
+func (l *crlFile) signedBy(issuer *x509.Certificate) bool {
+	if !issuer.BasicConstraintsValid || !issuer.IsCA ||
+		issuer.KeyUsage != 0 && issuer.KeyUsage&x509.KeyUsageCRLSign == 0 {
+		return false
+	}
+	return issuer.CheckCRLSignature(l.CertificateList) == nil //nolint:staticcheck // takes version 1
+}
+
+func (l *crlFile) inForce(now time.Time) bool {
+	t := l.TBSCertList
+	return !now.Before(t.ThisUpdate) && (t.NextUpdate.IsZero() || !now.After(t.NextUpdate))
+}
+
+// checkRevocation is X509_V_FLAG_CRL_CHECK with
+// X509_V_FLAG_CRL_CHECK_ALL: every certificate of the chain, the
+// authority at its end too, has a list of its issuer that is in force
+// and does not name it. One chain of those that were verified has to
+// pass.
+func checkRevocation(chains [][]*x509.Certificate, crls []*crlFile, now time.Time) error {
+	err := errors.New("no verified chain to check for revocation")
+	for _, chain := range chains {
+		if err = checkChainRevocation(chain, crls, now); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func checkChainRevocation(chain []*x509.Certificate, crls []*crlFile, now time.Time) error {
+	for i, c := range chain {
+		issuer := chain[min(i+1, len(chain)-1)]
+		var crl *crlFile
+		for _, l := range crls {
+			if !bytes.Equal(l.rawIssuer, c.RawIssuer) || l.hasCriticalExt() || !l.signedBy(issuer) {
+				continue
+			}
+			// One in force goes before one that is not, then the newest.
+			if crl == nil || l.inForce(now) && !crl.inForce(now) ||
+				l.inForce(now) == crl.inForce(now) && l.TBSCertList.ThisUpdate.After(crl.TBSCertList.ThisUpdate) {
+				crl = l
+			}
+		}
+		switch {
+		case crl == nil:
+			return fmt.Errorf("no revocation list for the certificate of %q", c.Subject)
+		case !crl.inForce(now):
+			return fmt.Errorf("the revocation list of %q is not in force: from %s to %s", c.Issuer,
+				crl.TBSCertList.ThisUpdate.Format(time.DateTime), crl.TBSCertList.NextUpdate.Format(time.DateTime))
+		}
+		for _, r := range crl.TBSCertList.RevokedCertificates {
+			if r.SerialNumber.Cmp(c.SerialNumber) == 0 {
+				return fmt.Errorf("the certificate of %q is revoked", c.Subject)
+			}
+		}
+	}
+	return nil
+}
+
+// hasCriticalExt says of a list that it means something other than
+// what it seems to: that it is of some certificates only, or of the
+// changes since another one. Such a list is not used.
+func (l *crlFile) hasCriticalExt() bool {
+	critical := func(e pkix.Extension) bool { return e.Critical }
+	return slices.ContainsFunc(l.TBSCertList.Extensions, critical) ||
+		slices.ContainsFunc(l.TBSCertList.RevokedCertificates, func(r pkix.RevokedCertificate) bool {
+			return slices.ContainsFunc(r.Extensions, critical)
+		})
 }
