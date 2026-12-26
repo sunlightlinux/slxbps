@@ -174,6 +174,11 @@ func staleProcs(proc fs.FS) (list []staleProc, partial bool, elsewhere int) {
 	if err != nil {
 		return nil, true, 0
 	}
+	// A directory with nothing mounted on it, in a chroot say, has no
+	// process to show, this one neither.
+	if _, err := fs.Stat(proc, "self"); err != nil {
+		return nil, true, 0
+	}
 	ourNS, _ := fs.ReadLink(proc, "self/ns/mnt")
 	for _, ent := range ents {
 		pid, err := strconv.Atoi(ent.Name())
@@ -265,6 +270,10 @@ func runNeedsRestart(e *env, _ []string) int {
 		// Not a usage error: what it is asked is there, and cannot be
 		// said of another root.
 		e.errorf("needs-restart: it looks at the processes of this system, whose root is /, not %s", h.Rootdir)
+		return exitFailure
+	}
+	if _, err := os.Stat("/proc/self"); err != nil {
+		e.errorf("needs-restart: the processes cannot be looked at, /proc is not mounted: %v", err)
 		return exitFailure
 	}
 	procs, partial, elsewhere := staleProcs(os.DirFS("/proc"))

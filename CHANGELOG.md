@@ -27,6 +27,9 @@ All notable changes to slxbps are documented here. Format follows
   that fit; it counts letters.
 - `needs-restart` listed a process that ended while it was looked at,
   without a name and as of user -1.
+- `needs-restart` where `/proc` is not mounted, in a chroot say, said
+  "No running program uses a file that was replaced" with status 0; it
+  is an error, status 1. `status` gives `restart.processes` as null.
 
 ## [1.54.0] - 2026-12-10
 

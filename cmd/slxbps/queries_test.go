@@ -82,3 +82,11 @@ func TestStaleProcsEnded(t *testing.T) {
 		t.Errorf("%+v, partial %v, elsewhere %d", list, partial, elsewhere)
 	}
 }
+
+// Without a proc file system, in a chroot say, no process was looked
+// at: that is not "nothing to restart".
+func TestStaleProcsWithoutProc(t *testing.T) {
+	if list, partial, _ := staleProcs(fstest.MapFS{}); !partial || len(list) != 0 {
+		t.Errorf("partial %v, %v", partial, list)
+	}
+}
