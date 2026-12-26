@@ -180,7 +180,15 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 				return "", fmt.Errorf("the access list (ACL) of %s cannot be removed: %w", c.Newest, err)
 			}
 		}
-		if err := nf.Chmod(os.FileMode(st.Mode & 0o777)); err != nil {
+		// With a list to come, the group's bits of yours are its mask and
+		// not the group's: the new version is not opened to the group in
+		// the meantime, or for good when the list cannot be set. Setting
+		// the list sets those bits.
+		mode := os.FileMode(st.Mode & 0o777)
+		if acl != nil {
+			mode &^= 0o070
+		}
+		if err := nf.Chmod(mode); err != nil {
 			return "", err
 		}
 		if err := nf.Chown(int(st.Uid), int(st.Gid)); err != nil {
@@ -191,7 +199,7 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 		// file's group has: the mode alone would open the new version to
 		// a group that yours was closed to. The list goes with it.
 		if acl != nil {
-			if err := unix.Fsetxattr(fd, aclAccess, acl, 0); err != nil {
+			if err := setACL(fd, acl); err != nil {
 				return "", fmt.Errorf("its access list (ACL) cannot be given to %s: %w", c.Newest, err)
 			}
 		}
@@ -207,6 +215,9 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 // aclAccess is the extended attribute that holds the access list of a
 // file.
 const aclAccess = "system.posix_acl_access"
+
+// setACL gives the open file fd an access list; the tests replace it.
+var setACL = func(fd int, acl []byte) error { return unix.Fsetxattr(fd, aclAccess, acl, 0) }
 
 // accessACL returns the access list (ACL) of the file name in the
 // directory d, as the kernel keeps it, or nil when it has none. The

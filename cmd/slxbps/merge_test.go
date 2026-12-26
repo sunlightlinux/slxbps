@@ -445,3 +445,38 @@ func TestMergeConfDiffOnTerminal(t *testing.T) {
 		t.Errorf("on a terminal: %q", out)
 	}
 }
+
+// aclRoot is confRoot with an access list on /etc/ssh/moduli that keeps
+// its group out and lets a named user in: its mode reads 0660.
+func aclRoot(t *testing.T) string {
+	t.Helper()
+	r := confRoot(t)
+	yours := filepath.Join(r, "etc/ssh/moduli")
+	os.Chmod(yours, 0o600)
+	acl := posixACL([3]uint32{0x01, 6, 0xffffffff}, [3]uint32{0x02, 6, 12345}, [3]uint32{0x04, 0, 0xffffffff}, [3]uint32{0x10, 6, 0xffffffff}, [3]uint32{0x20, 0, 0xffffffff})
+	if err := unix.Setxattr(yours, "system.posix_acl_access", acl, 0); err != nil {
+		t.Skipf("no access lists on this file system: %v", err)
+	}
+	return r
+}
+
+// When the access list of yours cannot be given to the new version, the
+// new version is not left with the mode of yours, whose group bits are
+// the mask of the list: open to a group that yours keeps out.
+func TestMergeConfACLFailsClosed(t *testing.T) {
+	defer func(f func(int, []byte) error) { setACL = f }(setACL)
+	setACL = func(int, []byte) error { return unix.EPERM }
+	r := aclRoot(t)
+	_, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-u", "/etc/ssh/moduli")
+	if rv != exitFailure || !strings.Contains(stderr, "its access list (ACL) cannot be given to /etc/ssh/moduli.new-9.10_1") {
+		t.Errorf("status %d, %q", rv, stderr)
+	}
+	if fi, err := os.Stat(filepath.Join(r, "etc/ssh/moduli.new-9.10_1")); err != nil {
+		t.Errorf("the new version is gone: %v", err)
+	} else if fi.Mode().Perm()&0o070 != 0 {
+		t.Errorf("the new version is left with mode %v: its group may read and write it", fi.Mode().Perm())
+	}
+	if readConf(t, r, "etc/ssh/moduli") != "old moduli\n" {
+		t.Errorf("yours was replaced")
+	}
+}

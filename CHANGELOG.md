@@ -299,6 +299,10 @@ All notable changes to slxbps are documented here. Format follows
   yours `0640`, a user named in that list read the merged file and
   could not read yours. Without a list on yours, the new version has
   none.
+- `merge-conf --use-new` of a file with an access list set the mode of
+  yours on the new version before the list: for that moment, and for
+  good when the list could not be set, the file's group had what the
+  mask allows. The group's bits stay off until the list is set.
 
 ## [1.54.0] - 2026-12-10
 
