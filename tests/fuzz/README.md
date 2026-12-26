@@ -9,6 +9,13 @@ go test ./tests/fuzz/                                   # seed corpus only
 go test ./tests/fuzz/ -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```
 
+`./tests/fuzz/run.sh` runs every target for 20 s (`FUZZTIME=60s` for
+longer), as the GitHub workflow does. A run that Go's engine ends with
+"context deadline exceeded", with no failing input and nothing else
+said, is made again, twice at most, and then warned about; any other
+failure is one. `./tests/fuzz/selftest.sh` proves the script tells them
+apart.
+
 `FuzzArchive` gives arbitrary bytes to the archive reader, as a package
 or an index would arrive. `FuzzExtractEntry` is beside the code it
 tests, in `pkg/xbps`, because it calls the unexported extractor: for
