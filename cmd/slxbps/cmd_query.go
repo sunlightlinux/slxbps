@@ -209,7 +209,7 @@ func init() {
 		runs: "xbps-query [-R [-i --repository=URL]] [-f|-x|-X|-p PROPERTIES] PACKAGE",
 		flags: []flag{
 			{"available", 'a', "", "Show the package of the repositories, installed or not"},
-			{"property", 'p', "PROP[,PROP...]", "Show these properties only (pkgver, short_desc, installed_size, ...)"},
+			{"property", 'p', "PROP[,PROP...]", "Show these properties only (pkgver, short_desc, installed_size, ...); may be repeated"},
 			{"files", 'f', "", "List its files instead"},
 			{"deps", 'x', "", "List what it depends on instead"},
 			{"revdeps", 'X', "", "List what depends on it instead"},
@@ -250,7 +250,7 @@ func init() {
 				mode = []string{"-p", "pkgver,short_desc"}
 			}
 			if e.opts.has("property") && !e.opts.has("json") {
-				mode = []string{"-p", e.opts.last("property", "")}
+				mode = []string{"-p", strings.Join(e.opts["property"], ",")}
 			}
 			if e.opts.has("json") {
 				if len(mode) > 0 {

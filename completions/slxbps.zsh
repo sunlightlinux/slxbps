@@ -284,7 +284,7 @@ _slxbps() {
 		info)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[show the package of the repositories]' \
-				'(-p --property)'{-p,--property}'[show these properties only]:properties:' \
+				'*'{-p,--property}'[show these properties only]:properties:' \
 				'(-f --files)'{-f,--files}'[list its files instead]' \
 				'(-x --deps)'{-x,--deps}'[list what it depends on instead]' \
 				'(-X --revdeps)'{-X,--revdeps}'[list what depends on it instead]' \

@@ -123,6 +123,8 @@ All notable changes to slxbps are documented here. Format follows
 - `files`, `show-file`, `info --files` and `why` take the name of a
   virtual package for the package that provides it, as `info`, `depends`
   and `rdepends` do; they said there was no such package.
+- `info --property` given twice showed the properties of the last one
+  only; it shows those of each, as `check --only` runs the checks of each.
 
 - bash completion of `slxbps`: after `-s` (of `info`, say) and after
   `merge-conf -k` nothing was completed.

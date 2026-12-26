@@ -314,3 +314,18 @@ func TestWhyVirtualPackage(t *testing.T) {
 		t.Errorf("status %d, %q, %q", rv, out, stderr)
 	}
 }
+
+// -p may be repeated, as check --only may: each is one more list of
+// properties, and none is dropped.
+func TestInfoPropertyRepeated(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	f := &fake{}
+	slx(t, f, "-r", r, "info", "-p", "pkgver", "-p", "state,license", "a")
+	if want := "xbps-query -r " + r + " -p pkgver,state,license -- a"; len(f.calls) != 1 || f.calls[0] != want {
+		t.Errorf("ran %q, want %q", f.calls, want)
+	}
+	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "info", "-p", "pkgver", "-p", "state", "a"))
+	if !strings.Contains(got, `"properties":{"pkgver":"a-1.0_1","state":"installed"}`) {
+		t.Errorf("json: %s", got)
+	}
+}

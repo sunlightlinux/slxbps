@@ -1106,6 +1106,10 @@ t 0 "$S search -i -p run_depends 'A>' | sed 's/  */ /g'"
 is <<'X'
 B-1.0_1: A>=1.0
 X
+t 0 "$S info -p pkgver -p architecture A | wc -l"
+is <<'X'
+2
+X
 t 0 $S info -p pkgver,architecture,automatic-install A
 is <<'X'
 A-1.0_1

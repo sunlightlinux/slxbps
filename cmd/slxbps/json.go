@@ -264,7 +264,7 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 			source = "file"
 			props["repository"] = file
 		}
-		if want := e.opts.last("property", ""); e.opts.has("property") {
+		if want := strings.Join(e.opts["property"], ","); e.opts.has("property") {
 			// Those named, where the package has them.
 			only := map[string]any{}
 			for _, k := range strings.Split(want, ",") {
