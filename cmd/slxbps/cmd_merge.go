@@ -249,14 +249,42 @@ var stdinTerminal = func(r io.Reader) bool {
 }
 
 // showConfDiff prints what the new version changes, as diff -u does,
-// its labels the paths on the system.
-func (e *env) showConfDiff(root string, c confMerge) {
+// its labels the paths on the system. The two files are opened here,
+// in their directory dir, as the regular files they were listed as,
+// and diff reads those: a pipe put in the place of one since would
+// have it wait for a writer that never comes.
+func (e *env) showConfDiff(root string, dir *os.File, c confMerge) {
+	cannot := func(why any) {
+		e.printf("%s: cannot be compared with %s here (%v): \"diff -u\" them by hand.\n", c.File, c.Newest, why)
+	}
 	diff, err := lookPath("diff")
 	if err != nil {
-		e.printf("%s: cannot be compared with %s here (%v): \"diff -u\" them by hand.\n", c.File, c.Newest, err)
+		cannot(err)
 		return
 	}
-	cmd := exec.Command(diff, "-u", "--label", c.File, "--label", c.Newest, filepath.Join(root, c.File), filepath.Join(root, c.Newest))
+	var files []*os.File
+	for _, name := range []string{c.File, c.Newest} {
+		fd, err := unix.Openat(int(dir.Fd()), filepath.Base(name), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+		if err != nil {
+			cannot(&os.PathError{Op: "open", Path: name, Err: err})
+			return
+		}
+		f := os.NewFile(uintptr(fd), name)
+		defer f.Close()
+		if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+			cannot(name + " is not a regular file")
+			return
+		}
+		files = append(files, f)
+	}
+	// The descriptors by their names in /dev/fd; where that is not
+	// there (no /proc), the paths, as diff would be given them by hand.
+	yours, newer := "/dev/fd/3", "/dev/fd/4"
+	if _, err := os.Stat("/dev/fd/" + strconv.Itoa(int(files[0].Fd()))); err != nil {
+		yours, newer = filepath.Join(root, c.File), filepath.Join(root, c.Newest)
+	}
+	cmd := exec.Command(diff, "-u", "--label", c.File, "--label", c.Newest, yours, newer)
+	cmd.ExtraFiles = files
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err = cmd.Run()
@@ -267,7 +295,7 @@ func (e *env) showConfDiff(root string, c confMerge) {
 	case errors.As(err, &exit) && exit.ExitCode() == 1:
 		e.printf("%s", out.String())
 	default:
-		e.printf("%s: cannot be compared with %s here (%v): \"diff -u\" them by hand.\n", c.File, c.Newest, err)
+		cannot(err)
 	}
 }
 
@@ -352,7 +380,7 @@ func runMergeConf(e *env, files []string) int {
 			continue
 		}
 		if !keep && !use {
-			e.showConfDiff(h.Rootdir, c)
+			e.showConfDiff(h.Rootdir, dir, c)
 		}
 		what := ""
 		switch {

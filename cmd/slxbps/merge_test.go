@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -351,5 +352,40 @@ func TestMergeConfKeepsACL(t *testing.T) {
 	}
 	if n, err := unix.Getxattr(yours+".old", "system.posix_acl_access", got); err != nil || !bytes.Equal(got[:n], acl) {
 		t.Errorf("yours lost its list: %v", err)
+	}
+}
+
+// The new version is a regular file when it is listed; a pipe put in
+// its place before it is compared, while an earlier question waits,
+// does not have diff wait for somebody to write into it.
+func TestMergeConfPipeNotCompared(t *testing.T) {
+	defer func(f func(io.Reader) bool) { stdinTerminal = f }(stdinTerminal)
+	stdinTerminal = func(io.Reader) bool { return true }
+	r := confRoot(t)
+	newer := filepath.Join(r, "etc/ssh/moduli.new-9.10_1")
+	in := &lateAnswer{text: "l\n", do: func() {
+		os.Remove(newer)
+		if err := unix.Mkfifo(newer, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	var out, errb strings.Builder
+	done := make(chan int, 1)
+	go func() {
+		done <- dispatch(&env{stdin: in, stdout: &out, stderr: &errb, run: (&fake{}).run}, []string{"-r", r, "merge-conf"})
+	}()
+	select {
+	case rv := <-done:
+		if rv != exitOK || !strings.Contains(out.String(), "/etc/ssh/moduli: cannot be compared with /etc/ssh/moduli.new-9.10_1 here (/etc/ssh/moduli.new-9.10_1 is not a regular file)") ||
+			!strings.Contains(out.String(), "/etc/ssh/moduli: both are left.\n") {
+			t.Errorf("status %d\n%s%s", rv, out.String(), errb.String())
+		}
+	case <-time.After(5 * time.Second):
+		// Let the diff that waits go, and the test end.
+		if f, err := os.OpenFile(newer, os.O_WRONLY|unix.O_NONBLOCK, 0); err == nil {
+			f.Close()
+		}
+		<-done
+		t.Errorf("merge-conf waited for a pipe in the place of the new version")
 	}
 }

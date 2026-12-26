@@ -237,6 +237,10 @@ All notable changes to slxbps are documented here. Format follows
 - With one URL on two lines of a repository file, `disable-repo NAME#2`,
   `enable-repo`, `remove-repo` and `repo-priority` changed the first
   line that has the URL, not the one named.
+- `merge-conf` gave `diff` the paths of the two files: a named pipe put
+  in the place of one, after they were listed and while an earlier
+  question waited, had `diff` and with it `merge-conf` wait for ever.
+  The files are opened as regular files and `diff` reads those.
 
 ## [1.54.0] - 2026-12-10
 
