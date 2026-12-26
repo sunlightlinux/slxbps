@@ -65,8 +65,8 @@ the change of key.
 
 ### The slxbps command
 
-`slxbps` verifies nothing and unpacks nothing itself: it runs the
-tools. Four things are its own.
+`slxbps` installs and unpacks nothing itself: it runs the tools.
+Four things are its own.
 
 - **The history** (`<rootdir>/var/db/slxbps/history`) is written by
   root and trusted as the package database is. An entry is still

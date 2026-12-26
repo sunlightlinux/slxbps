@@ -29,8 +29,15 @@ system directory is never written; a repository disabled and enabled
 again leaves the repositories as they were; an entry that can be read
 can be written and read back the same.
 
+`FuzzRepoNews` is for the two files `list-newest` keeps: whatever they
+hold, a look ends without a panic, and damaged news are said and not
+written over. `FuzzPkgStrings` gives the functions for package names,
+versions and patterns any pair of strings.
+
 ```bash
 go test ./tests/fuzz/ -run '^$' -fuzz FuzzRepoConf -fuzztime 60s
 go test ./tests/fuzz/ -run '^$' -fuzz FuzzHistoryEntry -fuzztime 60s
 go test ./tests/fuzz/ -run '^$' -fuzz FuzzSettings -fuzztime 60s
+go test ./tests/fuzz/ -run '^$' -fuzz FuzzRepoNews -fuzztime 60s
+go test ./tests/fuzz/ -run '^$' -fuzz FuzzPkgStrings -fuzztime 60s
 ```
