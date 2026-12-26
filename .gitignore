@@ -1,6 +1,7 @@
 # Build binaries — `go build ./cmd/...` writes to the repo root. Globs
 # rather than names, so a new cmd/ subdirectory needs no edit here.
 /xbps-*
+/slxbps
 /cmd/*/xbps-*
 !/cmd/*/xbps-*.*
 
