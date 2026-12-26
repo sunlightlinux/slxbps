@@ -258,6 +258,12 @@ All notable changes to slxbps are documented here. Format follows
   listed again: the operation was recorded and lost. Only eight digits
   name an entry, and past the last number the record says that none is
   left.
+- A new entry of the history was not on the disk when the operation
+  ended: the file was synced and the directory that names it was not,
+  so a power loss could take the record of an operation just made. The
+  directory is synced too. A half-written entry that a killed slxbps
+  left under a temporary name (`.new-*`) stayed for good; one older
+  than an hour is removed when the next entry is written.
 
 ## [1.54.0] - 2026-12-10
 

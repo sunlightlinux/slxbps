@@ -323,6 +323,7 @@ func (s *Store) Add(e *Entry) error {
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		return err
 	}
+	s.clearLeft()
 	for try := 0; try < 100; try++ {
 		ids, err := s.IDs()
 		if err != nil {
@@ -360,6 +361,10 @@ func (s *Store) Add(e *Entry) error {
 		err = os.Link(tmp.Name(), s.file(e.ID))
 		os.Remove(tmp.Name())
 		if err == nil {
+			// The name is in the directory, which is not on the disk
+			// until it is synced: without this a power loss takes an
+			// entry the caller was told is written.
+			syncDir(s.Dir)
 			return nil
 		}
 		if !errors.Is(err, os.ErrExist) {
@@ -367,6 +372,38 @@ func (s *Store) Add(e *Entry) error {
 		}
 	}
 	return errors.New("history: cannot take a number for the entry")
+}
+
+// syncDir has the directory's entries written to the disk. That it
+// cannot be done, on a file system that syncs no directory, fails
+// nothing, as in Prune. The tests replace it.
+var syncDir = func(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		d.Sync()
+		d.Close()
+	}
+}
+
+// leftAfter is the age from which a file under a temporary name is
+// one that a writer left behind: writing an entry takes no hour.
+const leftAfter = time.Hour
+
+// clearLeft removes the files that an Add which was killed between
+// making its file and naming it left under their temporary names. One
+// that is not old may be another writer's, at work now.
+func (s *Store) clearLeft() {
+	ents, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return
+	}
+	for _, de := range ents {
+		if !strings.HasPrefix(de.Name(), ".new-") {
+			continue
+		}
+		if fi, err := de.Info(); err == nil && fi.Mode().IsRegular() && time.Since(fi.ModTime()) > leftAfter {
+			os.Remove(filepath.Join(s.Dir, de.Name()))
+		}
+	}
 }
 
 // Change is what happened to one package between two states.

@@ -429,3 +429,55 @@ func TestAddAfterTheLastNumber(t *testing.T) {
 		t.Errorf("left in the directory: %v", ents)
 	}
 }
+
+// An entry is on the disk when Add returns: the directory is synced
+// once the entry has its name in it, and not for a number that was
+// taken by another writer.
+func TestAddSyncsTheDirectory(t *testing.T) {
+	st := Open(t.TempDir())
+	old := syncDir
+	t.Cleanup(func() { syncDir = old })
+	var saw []string
+	syncDir = func(dir string) {
+		if dir != st.Dir {
+			t.Errorf("synced %s", dir)
+		}
+		ents, _ := os.ReadDir(dir)
+		var names []string
+		for _, de := range ents {
+			names = append(names, de.Name())
+		}
+		saw = append(saw, strings.Join(names, " "))
+	}
+	for i := 0; i < 2; i++ {
+		if err := st.Add(&Entry{Date: time.Now(), Type: "snapshot", State: State{}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"00000001.plist", "00000001.plist 00000002.plist"}; !reflect.DeepEqual(saw, want) {
+		t.Errorf("the directory, when it was synced: %q, want %q", saw, want)
+	}
+}
+
+// A file that an Add which was killed left under its temporary name is
+// removed by the next one; one that is new, of a writer at work, stays.
+func TestAddClearsWhatWasLeft(t *testing.T) {
+	st := Open(t.TempDir())
+	os.MkdirAll(st.Dir, 0o755)
+	left, fresh := filepath.Join(st.Dir, ".new-123"), filepath.Join(st.Dir, ".new-456")
+	os.WriteFile(left, []byte("half"), 0o600)
+	os.WriteFile(fresh, []byte("half"), 0o600)
+	long := time.Now().Add(-2 * time.Hour)
+	os.Chtimes(left, long, long)
+	if err := st.Add(&Entry{Date: time.Now(), Type: "snapshot", State: State{}}); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	ents, _ := os.ReadDir(st.Dir)
+	for _, de := range ents {
+		names = append(names, de.Name())
+	}
+	if got := strings.Join(names, " "); got != ".new-456 00000001.plist" {
+		t.Errorf("in the directory: %s", got)
+	}
+}
