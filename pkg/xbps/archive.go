@@ -107,7 +107,7 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 }
 
 // httpClient is used for every remote read. The timeout matches
-// XBPS_FETCH_TIMEOUT as a bound on connecting and on waiting for
+// XBPS_FETCH_TIMEOUT as a bound on the TLS handshake and on waiting for
 // response headers; body transfer is not bounded, packages are large.
 var httpClient = sync.OnceValue(newHTTPClient)
 
@@ -123,6 +123,7 @@ func newHTTPClient() *http.Client {
 				}
 				return nil
 			},
+			DialContext:           fetchConnect,
 			TLSClientConfig:       fetchTLSConfig(),
 			ResponseHeaderTimeout: 30 * time.Second,
 			TLSHandshakeTimeout:   30 * time.Second,

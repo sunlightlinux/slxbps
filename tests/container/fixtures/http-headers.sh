@@ -1,17 +1,23 @@
 #!/bin/sh
-# http-headers.sh [tls]: start fixtures/http-headers.py in a new directory
-# that has a file named "file", and print the directory. The URL of the
-# directory is in its file "url", the requests go to its file "log".
+# http-headers.sh [tls|chain|socks]: start fixtures/http-headers.py in
+# a new directory that has a file named "file", and print the directory.
+# Its URL is in its file "url", the requests go to its file "log".
 # With "tls" it is an https one, and there are self-signed certificates
 # with their keys: server.pem, of 127.0.0.1, also as hashed/HASH.0, and
-# client.pem, also apart in client.crt and client.key.
+# client.pem, also apart in client.crt and client.key. With "chain" the
+# server's is of an intermediate authority of root.crt instead, and
+# there are revocation lists: root.crl and inter.crl of the two, inter-
+# revoked.crl with the server's certificate, root-revoked.crl with the
+# intermediate's, inter-expired.crl and inter-future.crl. With "socks"
+# it is http, and there is fixtures/socks5.py for it, with its port in
+# the file "socks".
 set -e
 d=$(mktemp -d)
 cd "$d"
 echo data > file
-scheme=http
-if [ "$1" = tls ]; then
-	scheme=https
+scheme=http tls=
+if [ "$1" = tls ] || [ "$1" = chain ]; then
+	scheme=https tls=1
 	for n in server client; do
 		openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
 			-subj "/CN=$n" -addext subjectAltName=IP:127.0.0.1 -keyout $n.key -out $n.crt 2>/dev/null
@@ -21,10 +27,34 @@ if [ "$1" = tls ]; then
 	cp server.crt "hashed/$(openssl x509 -noout -hash -in server.crt).0"
 	export SSL_CA_CERT_FILE="$d/server.crt"
 fi
+if [ "$1" = chain ]; then
+	key="-newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes"
+	openssl req -x509 $key -days 30 -subj /CN=root -keyout root.key -out root.crt
+	issue() { # NAME SERIAL ISSUER EXTENSION
+		openssl req $key -subj "/CN=$1" -keyout "$1.key" -out "$1.csr"
+		echo "$4" > ext
+		openssl x509 -req -in "$1.csr" -days 30 -set_serial "$2" -CA "$3.crt" -CAkey "$3.key" -extfile ext -out "$1.crt"
+	}
+	issue inter 2 root basicConstraints=critical,CA:TRUE
+	issue server 3 inter subjectAltName=IP:127.0.0.1
+	cat server.crt inter.crt server.key > server.pem
+	printf '[ca]\ndefault_ca=c\n[c]\ndatabase=index\ndefault_md=sha256\n' > ca.cnf
+	crl() { # NAME ISSUER REVOKED FROM TO
+		if [ -n "$3" ]; then printf 'R\t400101000000Z\t260101000000Z\t%s\tunknown\t/CN=x\n' "$3"; fi > index
+		openssl ca -gencrl -config ca.cnf -cert "$2.crt" -keyfile "$2.key" -crl_lastupdate "$4" -crl_nextupdate "$5" -out "$1.crl"
+	}
+	crl root root "" 20260101000000Z 20400101000000Z
+	crl root-revoked root 02 20260101000000Z 20400101000000Z
+	crl inter inter "" 20260101000000Z 20400101000000Z
+	crl inter-revoked inter 03 20260101000000Z 20400101000000Z
+	crl inter-expired inter "" 20250101000000Z 20260101000000Z
+	crl inter-future inter "" 20390101000000Z 20400101000000Z
+	export SSL_CA_CERT_FILE="$d/root.crt"
+fi 2>/dev/null
 # A port of its own for every call: the servers are left running.
 port=$(($(cat /tmp/txn-port 2>/dev/null || echo 18000) + 1))
 echo $port > /tmp/txn-port
-python3 /ct/fixtures/http-headers.py "$port" "$d/log" $1 >/dev/null 2>&1 &
+python3 /ct/fixtures/http-headers.py "$port" "$d/log" ${tls:+tls} >/dev/null 2>&1 &
 n=0
 while ! /ref/xbps-fetch -o /dev/null "$scheme://127.0.0.1:$port/file" >/dev/null 2>&1; do
     n=$((n + 1)); [ $n -lt 100 ] || exit 1
@@ -32,4 +62,8 @@ while ! /ref/xbps-fetch -o /dev/null "$scheme://127.0.0.1:$port/file" >/dev/null
 done
 : > log
 echo "$scheme://127.0.0.1:$port" > url
+if [ "$1" = socks ]; then
+    python3 /ct/fixtures/socks5.py "$d" >/dev/null 2>&1 &
+    while ! [ -s socks ]; do sleep 0.1; done
+fi
 echo "$d"

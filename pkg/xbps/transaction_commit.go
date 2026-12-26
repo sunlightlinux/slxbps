@@ -39,8 +39,13 @@ const (
 // category lib/fetch/http.errors and fetch_syserr() give it.
 func libfetchCode(err error) int {
 	var fe *FetchError
+	var ce *connectError
 	var dns *net.DNSError
 	var e syscall.Errno
+	if errors.As(err, &ce) {
+		// Not the errno it is wrapped in.
+		err = ce
+	}
 	switch {
 	case errors.As(err, &fe):
 		switch s := fe.Status; {
@@ -62,7 +67,7 @@ func libfetchCode(err error) int {
 		return fetchErrProto
 	case errors.Is(err, errMalformedURL), errors.Is(err, syscall.EPROTONOSUPPORT):
 		return fetchErrURL
-	case errors.As(err, &dns):
+	case errors.As(err, &dns), errors.Is(err, errNoAddress):
 		return fetchErrResolv
 	case errors.As(err, &e):
 		switch e {

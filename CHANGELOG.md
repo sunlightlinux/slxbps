@@ -379,6 +379,11 @@ All notable changes to slxbps are documented here. Format follows
   `SSL_NO_VERIFY_HOSTNAME` still have no effect.
 - `SSL_CLIENT_CERT_FILE` and `SSL_CLIENT_KEY_FILE` were ignored by the
   tools; as with xbps the certificate is shown to a server that asks.
+- `CONNECTION_TIMEOUT` was ignored by the tools. As with xbps it is for
+  how long a connection is waited for, in milliseconds.
+- When a mirror refuses the connection, or cannot be reached,
+  `xbps-install` ends with the status it has with xbps (3, or 12 when
+  there is no way to it); it was 17.
 
 ## [1.54.0] - 2026-12-10
 

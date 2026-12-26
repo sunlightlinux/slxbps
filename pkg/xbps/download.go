@@ -635,6 +635,7 @@ func parseContentRange(v string) (first, total int64, ok bool) {
 // FetchFileDest: the text libfetch has for it.
 func FetchErrorString(err error) string {
 	var fe *FetchError
+	var ce *connectError
 	var dns *net.DNSError
 	var errno syscall.Errno
 	switch {
@@ -642,6 +643,10 @@ func FetchErrorString(err error) string {
 		return "(null)"
 	case errors.Is(err, errMalformedURL):
 		return errMalformedURL.Error()
+	case errors.Is(err, errNoAddress):
+		return errNoAddress.Error()
+	case errors.As(err, &ce):
+		return ce.Error()
 	case errors.As(err, &fe):
 		return fe.Error()
 	case errors.As(err, &dns):
