@@ -508,6 +508,49 @@ func TestAlternativesRemoveLeavesSiblingOfRoot(t *testing.T) {
 	}
 }
 
+// A path that cannot be looked at is not inside. The kernel follows a
+// chain of symlinks whose expansion is longer than a path may be;
+// reading the expanded path fails with ENAMETOOLONG, which says
+// nothing about where it leads.
+func TestAlternativesLinkThroughUnreadablePathRefused(t *testing.T) {
+	f, outside := outsideFixture(t)
+	keepCwd(t)
+	if err := os.Chdir(f.h.Rootdir); err != nil {
+		t.Fatal(err)
+	}
+	// s -> a directory 1000 bytes down, six times over, then a
+	// symlink out: /s/s/s/s/s/s/esc is short, what it stands for
+	// is over 6000 bytes.
+	deep := strings.TrimSuffix(strings.Repeat(strings.Repeat("d", 199)+"/", 5), "/")
+	for i := 0; i < 6; i++ {
+		if err := os.MkdirAll(deep, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(deep, "s"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chdir("s"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, "esc"); err != nil {
+		t.Fatal(err)
+	}
+	var said bytes.Buffer
+	defer func(w io.Writer) { Stderr = w }(Stderr)
+	Stderr = &said
+	a := plist.NewArray()
+	a.AddString("/s/s/s/s/s/s/esc/victim:usr/x")
+	if rv := f.h.createAltSymlinks(a, "g"); rv != int(syscall.EPERM) {
+		t.Errorf("createAltSymlinks = %d, want EPERM", rv)
+	}
+	untouched(t, outside)
+	a = plist.NewArray()
+	a.AddString("/s/s/s/s/s/s/esc/lnk:usr/x")
+	f.h.removeAltSymlinks(a, "g")
+	untouched(t, outside)
+}
+
 // What stays inside the root directory is made as before, through
 // symlinks and ".." included.
 func TestAlternativesLinkInsideRootAllowed(t *testing.T) {

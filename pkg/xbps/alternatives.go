@@ -18,7 +18,7 @@ const alternativesKey = "_XBPS_ALTERNATIVES_"
 // directory, stays inside it: no ".." above it, no symlink on the way
 // that leads out of it. The last component is looked at as a symlink
 // only with follow. What is not there yet counts as a directory, which
-// is what gets made. Nothing is outside the root directory "/".
+// is what gets made; what cannot be read is outside. Nothing is outside the root directory "/".
 func (h *Handle) underRoot(path string, follow bool) bool {
 	if h.Rootdir == "/" {
 		return true
@@ -44,7 +44,15 @@ func (h *Handle) underRoot(path string, follow bool) bool {
 		}
 		tgt, err := os.Readlink(h.Rootdir + "/" + strings.Join(at, "/"))
 		if err != nil {
-			continue
+			switch errno(err) {
+			case syscall.EINVAL, syscall.ENOENT, syscall.ENOTDIR:
+				// Not a symlink, or not there.
+				continue
+			}
+			// It cannot be told where this leads: the path as
+			// followed here may be longer than a path can be
+			// while the kernel follows the short one.
+			return false
 		}
 		if links++; links > 40 {
 			return false
