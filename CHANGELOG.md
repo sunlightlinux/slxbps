@@ -25,6 +25,10 @@ All notable changes to slxbps are documented here. Format follows
   that repository has it, installed or not and whichever repository it
   would be installed from; with `--files`, `--property`, `--short` and
   `--json` too.
+- `files --size` (`-s`), as eopkg's `info --files --sort-by size`: the
+  files of a package with the size each has in it, the largest first,
+  and the sum; of the installed package, one of the repositories or a
+  package file, and with `--json`.
 
 ### Fixed
 

@@ -843,10 +843,20 @@ is given, which reads the package itself and downloads what it needs of it.
 .Bl -tag -width Ds
 .It Fl a , Fl -available
 Ask the repositories, installed or not.
+.It Fl s , Fl -size
+List its files with the size each has in the package, the largest first,
+and the sum, as eopkg's
+.Cm info Fl -files -sort-by Cm size .
+Links take no room and are left out.
+A file changed since it was installed may have another size on the disk.
 .El
 .Pp
 Runs
-.Ql xbps-query [-R] -f PACKAGE .
+.Ql xbps-query [-R] -f PACKAGE ;
+.Fl -size
+reads the list of files XBPS keeps of an installed package, or that of the
+one in the repositories with
+.Ql xbps-query -R --cat=/files.plist PACKAGE .
 .It Cm show-file , Cm cat Ar PACKAGE FILE
 Print a file as the package has it, named by its full path.
 It is read from the package in the repository, not from the disk: for an
@@ -2058,6 +2068,9 @@ The files of the installed vim:
 .Pp
 The files of htop in the repositories:
 .Dl $ slxbps files -a htop
+.Pp
+Its files with their sizes, the largest first, and the sum:
+.Dl $ slxbps files --size linux-firmware
 .Pp
 The sudoers file as the package brought it:
 .Dl $ slxbps show-file sudo /etc/sudoers

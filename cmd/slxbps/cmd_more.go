@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"io"
+	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
 
 // queryPackage runs xbps-query in a mode for one package: the installed
@@ -92,6 +95,83 @@ func fileLine(l string) any {
 	return jsonFile{path, target}
 }
 
+// jsonSizedFile is a file of a package with its size, for files
+// --size.
+type jsonSizedFile struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+// filesBySize lists the files of a package with the size each has in
+// it, the largest first: of the installed one, from the list of files
+// XBPS keeps beside the package database, or, as queryPackage has it,
+// of the one in the repositories, from the list in the package.
+func filesBySize(e *env, pkg string) int {
+	pkgs, done, rv := e.queryFiles([]string{pkg})
+	defer done()
+	if rv != exitOK {
+		return rv
+	}
+	pkg = pkgs[0]
+	var files *plist.Dict
+	if !e.available(pkg) {
+		h, err := e.handle()
+		if err != nil {
+			e.errorf("%v", err)
+			return exitFailure
+		}
+		files = h.PkgdbGetPkgFiles(pkg)
+	}
+	if files == nil {
+		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "--cat=/files.plist", "--", pkg))
+		if rv == int(syscall.ENOENT) {
+			e.errorf("no package %s, installed or in the repositories", pkg)
+			e.didYouMean([]string{pkg}, false)
+		}
+		if rv != 0 {
+			return rv
+		}
+		var err error
+		if files, err = plist.InternalizeDict([]byte(out)); err != nil {
+			e.errorf("%s: its list of files cannot be read: %v", pkg, err)
+			return exitFailure
+		}
+	}
+	list := []jsonSizedFile{}
+	var total int64
+	for _, key := range []string{"conf_files", "files"} {
+		for _, o := range files.GetArray(key).Items() {
+			f, _ := o.(*plist.Dict)
+			if f == nil {
+				continue
+			}
+			// An empty file has no size there.
+			var n int64
+			if num, ok := f.GetNumber("size"); ok {
+				n = num.Int64()
+			}
+			list = append(list, jsonSizedFile{f.Str("file"), n})
+			total += n
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Size != list[j].Size {
+			return list[i].Size > list[j].Size
+		}
+		return list[i].Path < list[j].Path
+	})
+	if e.opts.has("json") {
+		return e.jsonOut(list)
+	}
+	rows := make([][]string, 0, len(list))
+	for _, f := range list {
+		rows = append(rows, []string{size(f.Size), f.Path})
+	}
+	e.table([]string{"SIZE", "FILE"}, rows)
+	e.printf("\n%s, %s\n", plural(len(list), "file"), size(total))
+	return exitOK
+}
+
 // noDryRun refuses --dry-run for a command whose tool has no such
 // option and would make the change.
 func noDryRun(e *env, what string) bool {
@@ -170,12 +250,25 @@ func init() {
 		summary: "List the files of a package",
 		long: "Lists the files and links of the package: of the installed one, or of the\n" +
 			"one in the repositories when it is not installed or --available is given,\n" +
-			"which reads the package itself and downloads what it needs of it.",
-		runs:  "xbps-query [-R] -f PACKAGE",
-		flags: []flag{available},
-		json:  true,
-		min:   1, max: 1,
-		run: func(e *env, a []string) int { return queryPackage(e, a[0], fileLine, "-f") },
+			"which reads the package itself and downloads what it needs of it.\n" +
+			"\n" +
+			"With --size, its files with the size each has in the package, the\n" +
+			"largest first, and the sum, as eopkg's \"info --files --sort-by size\";\n" +
+			"links take no room and are left out. A file changed since it was\n" +
+			"installed may have another size on the disk.",
+		runs: "xbps-query [-R] -f PACKAGE; --size reads the list of files XBPS keeps of an installed package, or xbps-query -R --cat=/files.plist PACKAGE",
+		flags: []flag{
+			available,
+			{"size", 's', "", "The files with their sizes, the largest first"},
+		},
+		json: true,
+		min:  1, max: 1,
+		run: func(e *env, a []string) int {
+			if e.opts.has("size") {
+				return filesBySize(e, a[0])
+			}
+			return queryPackage(e, a[0], fileLine, "-f")
+		},
 	}, &command{
 		name: "show-file", alias: "cat", group: "Queries", operand: "PACKAGE FILE",
 		summary: "Print a file of a package",

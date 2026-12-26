@@ -400,6 +400,7 @@ _slxbps() {
 		files|fl)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
+				'(-s --size)'{-s,--size}'[the files with their sizes, the largest first]' \
 				'1:package:_slxbps_installed' ;;
 		show-file|cat)
 			_arguments $global \

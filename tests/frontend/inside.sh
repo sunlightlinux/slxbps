@@ -2448,6 +2448,27 @@ X
 t 2 $F info --from up3 ONE
 has "no package ONE in the repository up3"
 
+# files --size: of the installed package, of one of the repositories
+# and of a package file, the largest first; a link is left out, an
+# empty file has no bytes.
+rm -rf pk && mkdir -p pk/usr/share/sz pk/etc && printf 0123456789 >pk/usr/share/sz/ten && printf 012 >pk/etc/sz.conf && : >pk/usr/share/sz/empty && ln -s ten pk/usr/share/sz/link
+(cd up2 && /ref/xbps-create -q -A noarch -n SZ-1.0_1 -s sizes -F /etc/sz.conf ../pk >/dev/null && /ref/xbps-rindex -a "$d/up2/SZ-1.0_1.noarch.xbps" >/dev/null 2>&1)
+$F files -s SZ >sz.repo 2>&1
+$F files -s $d/up2/SZ-1.0_1.noarch.xbps >sz.file 2>&1
+$F -y install SZ >/dev/null 2>&1
+t 0 "$F files -s SZ | tee sz.inst; cmp sz.inst sz.repo && cmp sz.inst sz.file && echo same"
+is <<'X'
+SIZE  FILE
+10 B  /usr/share/sz/ten
+3 B   /etc/sz.conf
+0 B   /usr/share/sz/empty
+
+3 files, 13 B
+same
+X
+t 2 $F files --size nothing
+has "no package nothing, installed or in the repositories"
+
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link
 # that another user made, or one in a directory another user may

@@ -153,7 +153,8 @@ _slxbps() {
 		check) opts='--conf-files --reinstall --unverified --cache --only' ;;
 		depends|deps) opts='-a --available --full -t --tree --graph' ;;
 		rdepends|rdeps) opts='-a --available -t --tree' ;;
-		files|fl|show-file|cat) opts='-a --available' ;;
+		files|fl) opts='-a --available -s --size' ;;
+		show-file|cat) opts='-a --available' ;;
 		alternatives|alt) opts='-s --set -g --group --package' ;;
 		esac
 		COMPREPLY=($(compgen -W "$opts $global_opts" -- "$cur"))
