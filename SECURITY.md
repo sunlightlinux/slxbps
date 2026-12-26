@@ -192,7 +192,11 @@ the tool is, in the root directory, as the C tool does.
 The files lists of installed packages, under the metadata directory,
 say what removing or updating a package deletes. They are the system's
 own state, writable by root only, and are trusted as such, as by the C
-tools.
+tools, for what is inside the root directory. A path of such a list
+that leads out of the root directory given with `-r`, by `..` or
+through a directory that has become a symlink to a place outside it,
+is not removed, where the C library removes what it finds there
+(`TestObsoletesStayInTheRoot`, [doc/divergences.md](doc/divergences.md)).
 
 A local repository (a directory) is trusted as the file system is:
 whoever can write the directory can write its index and so the hashes.

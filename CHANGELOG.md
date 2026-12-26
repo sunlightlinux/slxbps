@@ -43,6 +43,18 @@ All notable changes to slxbps are documented here. Format follows
   0.60.7 replaces a file outside `DIR` by the symlink and makes
   directories there. This holds for a package that says so itself and
   for a package database written before. See doc/divergences.md.
+- Removing or updating a package under `-r DIR` removes nothing
+  outside `DIR`. The paths removed are those of the package's files
+  list in the package database of that root, followed from `DIR` as
+  the kernel follows them: as in xbps 0.60.7, a path with `..` in a
+  list that somebody else prepared, or a directory of the root that is
+  now a symlink to a place outside it, had `xbps-remove -r DIR` and
+  `xbps-install -r DIR -u` as root delete the file found there, on the
+  system the tool runs on, when it had the recorded contents, and a
+  symlink or an empty directory whatever it was. Such a path is left
+  alone (`-d` says so); the package is removed as before. A symlink
+  that stays inside the root directory is followed as before. See
+  doc/divergences.md.
 - The lock file of `slxbps`, `var/db/slxbps/lock`, was readable by all,
   and who can read a file can lock it: any user could have root's
   `install`, `upgrade` and `remove` wait for ever. It is made `0600`,

@@ -189,6 +189,25 @@ that reaches its place through no symlink. Such a member goes to the
 extraction alone, which ends as upstream's does; the file outside
 stays. Two cases in `install.cases`.
 
+## Nothing outside the root directory is removed with a package
+
+The files a package removes, when it goes and when another version
+replaces it, are the paths of its files list in the package database
+of the root directory, taken from the root directory as the kernel
+follows them. Under `-r DIR` such a path can lead out of `DIR`: with
+`..` in it (`/../outside/victim`, which no xbps-create writes but a
+files list of a root that somebody else prepared can hold), or through
+a directory of the root that is now a symlink to a place outside it
+(`DIR/usr/share/t` to `/srv/t`, or to `../../../srv/t`). xbps 0.60.7
+removes the file it finds there when its hash is the recorded one, and
+a symlink or an empty directory whatever it is: `xbps-remove -r DIR`
+as root deletes files of the system it runs on. slxbps removes no such
+path, and says so with `-d` only; the rest of the package is removed
+and the package leaves the database, as before. A symlink that stays
+inside the root directory is followed as before, and under the root
+directory `/` nothing is outside. Two cases in `remove.cases`, one in
+`install.cases` for an update.
+
 ## The scripts of a package are those inside it
 
 The repository index is not signed; packages are. The C library takes

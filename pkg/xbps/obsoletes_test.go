@@ -1,0 +1,93 @@
+package xbps
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+)
+
+// The files of an installed package are named by its files list, which
+// is whatever the root directory holds, and are reached through the
+// directories of that root. What such a name reaches outside the root
+// directory is not the package's to remove.
+func TestObsoletesStayInTheRoot(t *testing.T) {
+	outside := inRoot(t)
+	root, _ := os.Getwd()
+	sum := func(s string) string {
+		b := sha256.Sum256([]byte(s))
+		return hex.EncodeToString(b[:])
+	}
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(outside, "victim"), "v")
+	write(filepath.Join(outside, "dir/file"), "f")
+	os.Symlink("x", filepath.Join(outside, "dir/lnk"))
+	os.Mkdir(filepath.Join(outside, "dir/empty"), 0o755)
+	write("usr/share/t/own", "o")
+	write("usr/real/file", "f")
+	// A directory of the root that is a symlink out of it, one that
+	// stays in it, and one that says so with the root's own name.
+	os.Symlink(filepath.Join(outside, "dir"), "usr/out")
+	os.Symlink("../../outside/dir", "usr/outrel")
+	os.Symlink("real", "usr/in")
+	os.Symlink(filepath.Join(root, "usr/real"), "usr/inabs")
+
+	file := func(name, data string) *plist.Dict {
+		d := plist.NewDict()
+		d.SetString("file", name)
+		if data != "" {
+			d.SetString("sha256", sum(data))
+		}
+		return d
+	}
+	tf := &transFiles{tab: map[string]*fileItem{}}
+	add := func(typ fileType, d *plist.Dict, target string) {
+		name := d.Str("file")
+		sha, has := d.GetString("sha256")
+		it := &fileItem{file: "." + name, old: fileSide{pkgname: "T", pkgver: "T-1.0_1", typ: typ,
+			sha256: sha, hasSHA256: has, target: target, index: 1, removepkg: true}}
+		tf.tab[name] = it
+		tf.items = append(tf.items, it)
+	}
+	add(typeFile, file("/usr/share/t/own", "o"), "")
+	add(typeFile, file("/usr/in/file", "f"), "")
+	add(typeFile, file("/../outside/victim", "v"), "")
+	add(typeFile, file("/usr/share/../../../outside/victim", "v"), "")
+	add(typeFile, file("/usr/out/file", "f"), "")
+	add(typeFile, file("/usr/outrel/file", "f"), "")
+	add(typeLink, file("/usr/out/lnk", ""), "x")
+	add(typeDir, file("/usr/out/empty", ""), "")
+	add(typeDir, file("/../outside/dir/empty", ""), "")
+
+	h := &Handle{Rootdir: root, transd: plist.NewDict()}
+	h.transd.Set("obsolete_files", plist.NewDict())
+	if rv := h.collectObsoletes(tf); rv != 0 {
+		t.Fatalf("collectObsoletes: %d", rv)
+	}
+	got := h.transd.GetDict("obsolete_files").GetArray("T").Strings()
+	want := []string{"./usr/share/t/own", "./usr/in/file"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("the package removes %q, want %q", got, want)
+	}
+
+	// The same file through a symlink that names the root directory
+	// in full is inside it.
+	tf = &transFiles{tab: map[string]*fileItem{}}
+	add(typeFile, file("/usr/inabs/file", "f"), "")
+	h.transd.Set("obsolete_files", plist.NewDict())
+	h.collectObsoletes(tf)
+	if got := h.transd.GetDict("obsolete_files").GetArray("T").Strings(); len(got) != 1 {
+		t.Errorf("a file through a symlink to the root directory itself: removes %q", got)
+	}
+}

@@ -136,6 +136,15 @@ func (h *Handle) collectObsoletes(tf *transFiles) int {
 		if baseSymlinks[item.file[1:]] {
 			continue
 		}
+		// The path is the one the files list of the root directory
+		// gives, reached through the directories of that root: what
+		// it names outside the root directory, by ".." or through a
+		// symlink that leads out, is not this package's. Upstream
+		// removes it; see doc/divergences.md.
+		if !h.underRoot(item.file[1:], false) {
+			Dbgf("[obsoletes] %s: outside the root directory, not removed: %s\n", cNull(item.old.pkgname), item.file[1:])
+			continue
+		}
 		// Files that are gone are skipped, modified ones are kept.
 		if item.old.hasSHA256 {
 			switch FileSHA256Check(item.file, item.old.sha256) {
