@@ -377,3 +377,55 @@ func TestNoPasswordInMessages(t *testing.T) {
 		t.Errorf("import: %q", stderr)
 	}
 }
+
+// --long of the lists describes each package: from the package
+// database, and from the index of the first repository that has it.
+func TestListsLong(t *testing.T) {
+	r := root(t, "foo-1.0_1", "lib-1_1 +auto")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	b, err := os.ReadFile(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = bytes.Replace(b, []byte("<key>pkgver</key><string>foo-1.0_1</string>"),
+		[]byte("<key>changelog</key><string>https://e.org/news</string><key>homepage</key><string>https://e.org</string>"+
+			"<key>pkgver</key><string>foo-1.0_1</string><key>short_desc</key><string>a foo</string>"), 1)
+	if err := os.WriteFile(db, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := &fake{}
+	if out, stderr, rv := slx(t, f, "-r", r, "list-installed", "--long"); rv != 0 || stderr != "" || len(f.calls) != 0 ||
+		out != "foo-1.0_1: a foo\n  Homepage:  https://e.org\n  Changes:   https://e.org/news\n\nlib-1_1\n" {
+		t.Errorf("list-installed: status %d, ran %q, %q\n%s", rv, f.calls, stderr, out)
+	}
+	if out, _, _ := slx(t, f, "-r", r, "li", "-a", "-l"); out != "lib-1_1\n" {
+		t.Errorf("list-installed -a:\n%s", out)
+	}
+	if got := compact(jsonOf(t, f, 0, "-r", r, "li", "-l")); !strings.Contains(got, `"changelog":"https://e.org/news","hold":false,"homepage":"https://e.org"`) || strings.Count(got, "short_desc") != 1 {
+		t.Errorf("list-installed, json: %s", got)
+	}
+
+	first, second := filepath.Join(t.TempDir(), "first"), filepath.Join(t.TempDir(), "second")
+	fixtureHomepages = map[string]string{"foo-1.0_1": "https://first.org"}
+	defer func() { fixtureHomepages = nil }()
+	writeRepo(t, first, "foo-1.0_1")
+	fixtureHomepages = map[string]string{"foo-1.0_1": "https://second.org", "bar-2_1": "https://bar.org"}
+	writeRepo(t, second, "foo-1.0_1", "bar-2_1")
+	f = &fake{answers: answers{
+		"xbps-query -r " + r + " --repository=" + first + " --repository=" + second + " -Rs ": {out: "[*] foo-1.0_1 a package\n[-] bar-2_1   a package\n[*] foo-1.0_1 a package\n"},
+	}}
+	repos := []string{"-r", r, "-R", first, "-R", second, "list-available"}
+	if out, stderr, rv := slx(t, f, append(repos, "--long")...); rv != 0 || stderr != "" ||
+		out != "[*] foo-1.0_1: a package\n  Homepage:  https://first.org\n\n[-] bar-2_1: a package\n  Homepage:  https://bar.org\n" {
+		t.Errorf("list-available: status %d, %q\n%s", rv, stderr, out)
+	}
+	if out, _, _ := slx(t, f, append(repos, "-l", "-U")...); out != "[-] bar-2_1: a package\n  Homepage:  https://bar.org\n" {
+		t.Errorf("list-available -U:\n%s", out)
+	}
+	if got := compact(jsonOf(t, f, 0, append(repos, "--long")...)); strings.Count(got, `"homepage"`) != 2 {
+		t.Errorf("list-available, json: %s", got)
+	}
+	if got := compact(jsonOf(t, f, 0, repos...)); strings.Contains(got, `"homepage"`) {
+		t.Errorf("list-available without it, json: %s", got)
+	}
+}

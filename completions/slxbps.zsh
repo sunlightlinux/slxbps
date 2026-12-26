@@ -262,6 +262,7 @@ _slxbps() {
 		list-available|la)
 			_arguments $global \
 				'(-U --uninstalled)'{-U,--uninstalled}'[only the packages that are not installed at that version]' \
+				'(-l --long)'{-l,--long}'[describe each package: what it is, its homepage, its changes]' \
 				'1:repository:_slxbps_repos' ;;
 		blame|bl)
 			_arguments $global \
@@ -301,6 +302,7 @@ _slxbps() {
 				'(-s --size)'{-s,--size}'[with the space each takes, the largest first]' \
 				'--date[with when each was installed or last updated, the latest first]' \
 				'--needed-by[with a package installed on request that needs each]' \
+				'(-l --long)'{-l,--long}'[describe each package: what it is, its homepage, its changes]' \
 				'(-i --install-info)'{-i,--install-info}'[version, why installed, hold and lock, date, repository]' ;;
 		list-newest|ln)
 			_arguments $global \

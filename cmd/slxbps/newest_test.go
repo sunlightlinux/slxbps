@@ -57,6 +57,9 @@ var fixtureSums map[string]string
 // fixtureDepends their run_depends.
 var fixtureProvides, fixtureDepends map[string][]string
 
+// fixtureHomepages are the homepages writeRepo gives packages.
+var fixtureHomepages map[string]string
+
 // writeRepoSums is writeRepo of these packages, pkgver to the SHA-256
 // the index has for their file.
 func writeRepoSums(t *testing.T, dir string, sums map[string]string) {
@@ -91,6 +94,9 @@ func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
 		d.SetString("pkgver", p)
 		d.SetString("architecture", "noarch")
 		d.SetString("short_desc", "a package")
+		if url := fixtureHomepages[p]; url != "" {
+			d.SetString("homepage", url)
+		}
 		if sum := fixtureSums[p]; sum != "" {
 			d.SetString("filename-sha256", sum)
 		}

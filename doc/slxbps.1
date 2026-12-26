@@ -909,6 +909,12 @@ the other repositories are left out as with
 .Bl -tag -width Ds
 .It Fl U , Fl -uninstalled
 Only the packages that are not installed at that version.
+.It Fl l , Fl -long
+Describe each package from the index, as
+.Cm list-upgrades Fl -long
+does: what it is, its homepage, and where its changes are told.
+A version that several repositories have is shown once, as the first of
+them has it.
 .El
 .Pp
 Runs
@@ -957,6 +963,14 @@ Not with
 .Fl -size
 or
 .Fl -date .
+.It Fl l , Fl -long
+The packages, or the subset, each described from the package database: what
+it is, its homepage, and where its changes are told.
+Not with
+.Fl -size ,
+.Fl -date
+or
+.Fl -needed-by .
 .It Fl i , Fl -install-info
 The packages, or the subset, by name, as a table: version, why it is
 there
@@ -967,9 +981,10 @@ has them; eopkg's
 .Fl -install-info .
 Not with
 .Fl -size ,
-.Fl -date
+.Fl -date ,
+.Fl -needed-by
 or
-.Fl -needed-by .
+.Fl -long .
 .El
 .Pp
 Runs
@@ -2164,6 +2179,9 @@ The packages of the repositories that are not installed:
 The packages of one repository:
 .Dl $ slxbps list-available sunlight
 .Pp
+Describe the packages of one repository:
+.Dl $ slxbps list-available --long sunlight
+.Pp
 The packages asked for, not the dependencies:
 .Dl $ slxbps list-installed -m
 .Pp
@@ -2175,6 +2193,9 @@ The dependencies, each with a package asked for that needs it:
 .Pp
 With the room each takes, the largest first, and the sum:
 .Dl $ slxbps list-installed --size
+.Pp
+Describe the packages asked for: what each is, its homepage, its changes:
+.Dl $ slxbps list-installed -m --long
 .Pp
 What the indexes had new or at a new version, when they were last found changed:
 .Dl $ slxbps list-newest

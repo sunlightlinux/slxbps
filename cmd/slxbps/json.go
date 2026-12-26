@@ -53,6 +53,9 @@ type jsonFound struct {
 	Pkgver      string `json:"pkgver"`
 	Installed   bool   `json:"installed"` // at this version
 	Description string `json:"description"`
+	// With list-available --long, what the index says besides.
+	Homepage  string `json:"homepage,omitempty"`
+	Changelog string `json:"changelog,omitempty"`
 }
 
 // parseFound reads the lines xbps-query -s prints, "[*] pkgver

@@ -139,10 +139,10 @@ _slxbps() {
 		downgrade) opts='--hold --unverified --repack --no-repack --ignore-safety' ;;
 		install|it) opts='-S --sync -f --force -A --automatic --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack --ignore-safety' ;;
 		upgrade|up) opts='--no-sync --from -x --exclude --exclude-from --download-only --ignore-file-conflicts --unpack-only --staging --reproducible --repack --no-repack --ignore-safety' ;;
-		list-available|la) opts='-U --uninstalled' ;;
+		list-available|la) opts='-U --uninstalled -l --long' ;;
 		blame|bl) opts='-a --available' ;;
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps -s --short --from' ;;
-		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date --needed-by -i --install-info' ;;
+		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date --needed-by -l --long -i --install-info' ;;
 		list-upgrades|lu) opts='-S --sync -l --long -i --install-info --from' ;;
 		list-newest|ln) opts='-l --last --since --new' ;;
 		search|sr) opts='--name -i --installed -e --regex -p --property --from' ;;

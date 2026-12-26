@@ -382,7 +382,8 @@ func init() {
 			"each was installed or last updated, the latest first. With --needed-by,\n" +
 			"as eopkg's \"list-installed --automatic\" names the parent of each: a\n" +
 			"package installed on request that needs it, the nearest one, and the\n" +
-			"dependencies between them; \"why\" shows them all.",
+			"dependencies between them; \"why\" shows them all. With --long, each is\n" +
+			"described: what it is, its homepage, and where its changes are told.",
 		runs: "xbps-query -l",
 		flags: []flag{
 			{"manual", 'm', "", "Packages installed on request, not as dependencies"},
@@ -393,6 +394,7 @@ func init() {
 			{"size", 's', "", "With the space each takes when installed, the largest first"},
 			{"date", 0, "", "With when each was installed or last updated, the latest first"},
 			{"needed-by", 0, "", "With a package installed on request that needs each, and through what"},
+			{"long", 'l', "", "Describe each package: what it is, its homepage, its changes"},
 			{"install-info", 'i', "", "A table of version, why installed, hold and lock, date and repository, as eopkg's --install-info"},
 		},
 		json: true,
@@ -409,13 +411,13 @@ func init() {
 				return exitUsage
 			}
 			n := 0
-			for _, o := range []string{"size", "date", "needed-by", "install-info"} {
+			for _, o := range []string{"size", "date", "needed-by", "long", "install-info"} {
 				if e.opts.has(o) {
 					n++
 				}
 			}
 			if n > 1 {
-				e.errorf("list-installed: only one of --size, --date and --install-info, or --needed-by")
+				e.errorf("list-installed: only one of --size, --date and --install-info, or --needed-by, or --long")
 				return exitUsage
 			}
 			if e.opts.has("install-info") {
@@ -426,6 +428,9 @@ func init() {
 			}
 			if e.opts.has("needed-by") {
 				return installedNeededBy(e, mode[0])
+			}
+			if e.opts.has("long") {
+				return installedLong(e, mode[0])
 			}
 			if e.opts.has("date") {
 				return installedByDate(e, mode[0])
@@ -448,10 +453,12 @@ func init() {
 		long: "Lists every package of the repositories; \"[*]\" marks the ones installed\n" +
 			"at that version. With --uninstalled, only the others. With a repository,\n" +
 			"by its name in \"list-repo\" or its URL, only its packages, as eopkg's\n" +
-			"\"list-available REPO\".",
+			"\"list-available REPO\". With --long, each is described from the index:\n" +
+			"what it is, its homepage, and where its changes are told.",
 		runs: "xbps-query -Rs \"\" [-i --repository=URL]",
 		flags: []flag{
 			{"uninstalled", 'U', "", "Only the packages that are not installed at that version"},
+			{"long", 'l', "", "Describe each package: what it is, its homepage, its changes"},
 		},
 		json: true,
 		max:  1,
@@ -460,6 +467,9 @@ func init() {
 				if rv := e.onlyRepository(a[0]); rv != exitOK {
 					return rv
 				}
+			}
+			if e.opts.has("long") {
+				return availableLong(e)
 			}
 			if e.opts.has("json") {
 				out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", ""))
@@ -560,13 +570,8 @@ func init() {
 					if u.ShortDesc == "" && u.Homepage == "" && u.Changelog == "" {
 						continue
 					}
-					e.printf("\n%s\n", e.paint(e.stdout, sgrBold, e.shown(u.Name+" "+u.New+": "+u.ShortDesc)))
-					if u.Homepage != "" {
-						e.printf("  Homepage:  %s\n", e.shown(u.Homepage))
-					}
-					if u.Changelog != "" {
-						e.printf("  Changes:   %s\n", e.shown(u.Changelog))
-					}
+					e.printf("\n")
+					e.printDescribed(u.Name+" "+u.New, u.ShortDesc, u.Homepage, u.Changelog)
 				}
 			}
 			return exitOK
@@ -884,6 +889,104 @@ func installedNeededBy(e *env, mode string) int {
 		return e.jsonOut(list)
 	}
 	e.table([]string{"PACKAGE", "NEEDED BY"}, rows)
+	return exitOK
+}
+
+// printDescribed is a package as the --long lists show it: what it is,
+// and where its homepage and its changes are, when it says.
+func (e *env) printDescribed(name, desc, homepage, changelog string) {
+	if desc != "" {
+		name += ": " + desc
+	}
+	e.printf("%s\n", e.paint(e.stdout, sgrBold, e.shown(name)))
+	if homepage != "" {
+		e.printf("  Homepage:  %s\n", e.shown(homepage))
+	}
+	if changelog != "" {
+		e.printf("  Changes:   %s\n", e.shown(changelog))
+	}
+}
+
+// jsonDescribed is a package of list-installed --long.
+type jsonDescribed struct {
+	jsonPkg
+	ShortDesc string `json:"short_desc,omitempty"`
+	Homepage  string `json:"homepage,omitempty"`
+	Changelog string `json:"changelog,omitempty"`
+}
+
+// installedLong is list-installed --long: the subset, each described
+// from the package database.
+func installedLong(e *env, mode string) int {
+	pkgs, rv := installedSubset(e, mode)
+	if rv != exitOK {
+		return rv
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	list := []jsonDescribed{}
+	for _, p := range pkgs {
+		d := h.PkgdbGetPkg(p.Name)
+		list = append(list, jsonDescribed{p, d.Str("short_desc"), d.Str("homepage"), d.Str("changelog")})
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(list)
+	}
+	for i, p := range list {
+		if i > 0 {
+			e.printf("\n")
+		}
+		e.printDescribed(p.Pkgver, p.ShortDesc, p.Homepage, p.Changelog)
+	}
+	return exitOK
+}
+
+// availableLong is list-available --long: the packages the tool lists,
+// each described from the index of the first repository that has it.
+func availableLong(e *env) int {
+	out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", ""))
+	if rv != 0 {
+		return rv
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	var repos []*xbps.Repo
+	h.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
+		repos = append(repos, r)
+		return 0
+	})
+	list := []jsonFound{}
+	for _, p := range parseFound(out) {
+		if e.opts.has("uninstalled") && p.Installed {
+			continue
+		}
+		for _, r := range repos {
+			if d, _ := r.GetPkg(p.Pkgver); d != nil {
+				p.Homepage, p.Changelog = d.Str("homepage"), d.Str("changelog")
+				break
+			}
+		}
+		list = append(list, p)
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(list)
+	}
+	for i, p := range list {
+		if i > 0 {
+			e.printf("\n")
+		}
+		mark := "[-] "
+		if p.Installed {
+			mark = "[*] "
+		}
+		e.printDescribed(mark+p.Pkgver, p.Description, p.Homepage, p.Changelog)
+	}
 	return exitOK
 }
 

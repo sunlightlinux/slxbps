@@ -2526,6 +2526,35 @@ X
 t 2 $F info --from up3 ONE
 has "no package ONE in the repository up3"
 
+# --long of the lists: from the package database, and from the index of
+# the repository asked.
+(cd up2 && /ref/xbps-create -q -A noarch -n LG-1.0_1 -s "described" -H https://example.org/lg --changelog https://example.org/lg/news ../pk >/dev/null && /ref/xbps-rindex -a "$d/up2/LG-1.0_1.noarch.xbps" >/dev/null 2>&1)
+$F -y install LG >/dev/null 2>&1
+t 0 "$F li --long; echo; $F la -U -l up3; echo; $F la --long up2"
+is <<'X'
+LG-1.0_1: described
+  Homepage:  https://example.org/lg
+  Changes:   https://example.org/lg/news
+
+ONE-1.1_1: an upgrade
+
+TWO-1.1_1: an upgrade
+
+[-] TWO-1.2_1: an upgrade
+
+[*] LG-1.0_1: described
+  Homepage:  https://example.org/lg
+  Changes:   https://example.org/lg/news
+
+[*] ONE-1.1_1: an upgrade
+X
+t 0 "$F --json li -l | grep -c '\"homepage\"'; $F --json la -l up2 | grep '\"changelog\"'; $F -y remove LG >/dev/null; rm up2/LG-*"
+is <<'X'
+1
+    "changelog": "https://example.org/lg/news"
+X
+/ref/xbps-rindex -c $d/up2 >/dev/null 2>&1
+
 # files --size: of the installed package, of one of the repositories
 # and of a package file, the largest first; a link is left out, an
 # empty file has no bytes.

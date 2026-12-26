@@ -109,10 +109,12 @@ var examples = map[string][]example{
 		{"slxbps list-installed -i", "with why each is there, hold and lock, date and repository"},
 		{"slxbps list-installed -a --needed-by", "the dependencies, each with a package asked for that needs it"},
 		{"slxbps list-installed --size", "with the room each takes, the largest first, and the sum"},
+		{"slxbps list-installed -m --long", "describe the packages asked for: what each is, its homepage, its changes"},
 	},
 	"list-available": {
 		{"slxbps list-available -U", "the packages of the repositories that are not installed"},
 		{"slxbps list-available sunlight", "the packages of one repository"},
+		{"slxbps list-available --long sunlight", "describe the packages of one repository"},
 	},
 	"list-upgrades": {
 		{"slxbps list-upgrades -S", "fetch the indexes, then list what an upgrade would change"},

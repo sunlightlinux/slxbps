@@ -28,6 +28,10 @@ All notable changes to slxbps are documented here. Format follows
   request that needs it, the nearest, and the dependencies between them;
   with `-a` it is the parent that eopkg's `list-installed --automatic`
   names. `why` shows them all, for one package.
+- `list-installed --long` and `list-available --long`, as eopkg's: each
+  package described as `list-upgrades --long` does, what it is, its
+  homepage and where its changes are told, from the package database or
+  the indexes; with `--json` too.
 - `info --from REPOSITORY`, as eopkg's `info --repo`: the package as
   that repository has it, installed or not and whichever repository it
   would be installed from; with `--files`, `--property`, `--short` and
