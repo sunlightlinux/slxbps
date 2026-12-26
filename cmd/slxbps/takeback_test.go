@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -360,5 +361,80 @@ func TestRecordedWritesTheStateBeforeFirst(t *testing.T) {
 	_, stderr, rv := slx(t, &fake{}, "-r", r, "-n", "history", "--revert", "1")
 	if rv == 0 || !strings.Contains(stderr, "starts the record") {
 		t.Errorf("revert 1: status %d, %q", rv, stderr)
+	}
+}
+
+// While the tools of a way back run, the marks it took off are written
+// down: a slxbps that is killed then (a signal it cannot catch, no
+// memory, no power) puts nothing back itself, and the next operation
+// does, from the notes. When the way back ends, by itself or by a tool
+// that failed, the notes are gone.
+func TestTakebackNotesTheMarksItLifts(t *testing.T) {
+	marked := func(t *testing.T) string {
+		r := takebackRoot(t, "a-1.1_1", "b-1.1_1 a")
+		db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+		data, _ := os.ReadFile(db)
+		s := strings.Replace(string(data), "<key>pkgver</key><string>a-1.1_1", "<key>hold</key><true/><key>pkgver</key><string>a-1.1_1", 1)
+		s = strings.Replace(s, "<key>pkgver</key><string>b-1.1_1", "<key>repolock</key><true/><key>pkgver</key><string>b-1.1_1", 1)
+		os.WriteFile(db, []byte(s), 0o644)
+		return r
+	}
+	notes := func(r string) string {
+		h, _ := os.ReadFile(filepath.Join(r, "var/db/slxbps/hold-lifted"))
+		l, _ := os.ReadFile(filepath.Join(r, "var/db/slxbps/repolock-lifted"))
+		return "hold: " + string(h) + "repolock: " + string(l)
+	}
+	for _, fail := range [][]string{nil, {"xbps-install -r"}} {
+		r := marked(t)
+		f := &tools{fail: fail}
+		during := "the tool was not run"
+		var errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+			if tool == "xbps-install" && !slices.Contains(args, "-n") {
+				during = notes(r)
+			}
+			return f.run(tool, args, w)
+		}}
+		dispatch(e, []string{"-r", r, "-y", "--no-history", "history", "-t", "1"})
+		if during != "hold: a\nrepolock: b\n" {
+			t.Errorf("fail %q: while xbps-install ran, the notes had %q\nran %q", fail, during, f.calls)
+		}
+		if got := notes(r); got != "hold: repolock: " {
+			t.Errorf("fail %q: afterwards the notes had %q; stderr %q", fail, got, errb.String())
+		}
+	}
+
+	// Killed: the notes are there, and one names a package that was
+	// removed since. The next operation that takes the lock puts the
+	// marks back before anything else, and says so; a query and a dry
+	// run do not.
+	r := marked(t)
+	p := "xbps-pkgdb -r " + r
+	os.MkdirAll(filepath.Join(r, "var/db/slxbps"), 0o755)
+	os.WriteFile(filepath.Join(r, "var/db/slxbps/hold-lifted"), []byte("a\ngone\n--rootdir=/\n"), 0o644)
+	os.WriteFile(filepath.Join(r, "var/db/slxbps/repolock-lifted"), []byte("b\n"), 0o644)
+	for _, line := range []string{"list-installed", "-n remove b"} {
+		f := &fake{}
+		slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...)
+		if strings.Contains(strings.Join(f.calls, "|"), "xbps-pkgdb") || notes(r) != "hold: a\ngone\n--rootdir=/\nrepolock: b\n" {
+			t.Errorf("%s: ran %q, notes %q", line, f.calls, notes(r))
+		}
+	}
+	f := &fake{}
+	_, stderr, rv := slx(t, f, "-r", r, "--no-history", "unhold", "b")
+	want := []string{p + " -m hold -- a", p + " -m repolock -- b", p + " -m unhold -- b"}
+	if rv != 0 || !reflect.DeepEqual(f.calls, want) || notes(r) != "hold: repolock: " ||
+		!strings.Contains(stderr, "putting back the hold that an interrupted slxbps had taken off for its run: a\n") ||
+		!strings.Contains(stderr, "putting back the repository lock that an interrupted slxbps had taken off for its run: b\n") {
+		t.Errorf("status %d, notes %q, stderr %q\n ran %q\nwant %q", rv, notes(r), stderr, f.calls, want)
+	}
+	// A mark that cannot be put back stays noted, and is said.
+	os.WriteFile(filepath.Join(r, "var/db/slxbps/hold-lifted"), []byte("a\n"), 0o644)
+	f = &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{p + " -m hold -- a": {rv: 2}}}
+	if _, stderr, _ := slx(t, f, "-r", r, "--no-history", "unhold", "b"); notes(r) != "hold: a\nrepolock: " || !strings.Contains(stderr, "still without their hold: a") {
+		t.Errorf("a hold that cannot be set: notes %q, stderr %q", notes(r), stderr)
 	}
 }

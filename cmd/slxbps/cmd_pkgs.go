@@ -943,6 +943,116 @@ func (e *env) releaseLeftHeld(rootdir string) {
 	writeNote(note, left)
 }
 
+// liftedNotes are, under the root directory, the lists of the packages
+// whose hold and whose repository lock a command has taken off for its
+// run and not yet put back: a way back of the history, a downgrade, a
+// check that installs again. mode is the xbps-pkgdb mode that puts the
+// mark back.
+var liftedNotes = [2]struct{ mode, path, what string }{
+	{"hold", "var/db/slxbps/hold-lifted", "hold"},
+	{"repolock", "var/db/slxbps/repolock-lifted", "repository lock"},
+}
+
+// liftMarks takes the hold off the packages held and the repository
+// lock off those locked, for the runs of the tools that XBPS would
+// refuse otherwise. The names are written down first, as holdFor
+// writes its own: a slxbps that is killed before it puts the marks
+// back (a signal it cannot catch, no memory, no power) leaves the
+// notes, and the next operation puts them back. putBack sets the marks
+// again; done says they need not be, the command having set those it
+// was going to.
+func liftMarks(e *env, rootdir string, held, locked []string) (putBack func() (hrv, lrv int), done func(), rv int) {
+	names := [2][]string{held, locked}
+	var notes [2]string
+	var left [2][]string
+	setMode := func(mode string, names []string) int {
+		if len(names) == 0 {
+			return 0
+		}
+		return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
+	}
+	clear := func(i int) {
+		if len(names[i]) > 0 {
+			writeNote(notes[i], left[i])
+		}
+	}
+	done = func() { clear(0); clear(1) }
+	putBack = func() (int, int) {
+		var rvs [2]int
+		for i, m := range liftedNotes {
+			if rvs[i] = setMode(m.mode, names[i]); rvs[i] == 0 {
+				clear(i)
+			}
+		}
+		return rvs[0], rvs[1]
+	}
+	for i, m := range liftedNotes {
+		notes[i] = filepath.Join(rootdir, m.path)
+		if len(names[i]) == 0 {
+			continue
+		}
+		// A note that is there has names an earlier run could not
+		// mark again: they stay in it.
+		left[i] = notedNames(notes[i])
+		if err := writeNote(notes[i], append(append([]string{}, left[i]...), names[i]...)); err != nil {
+			e.errorf("%v; nothing was changed", err)
+			if i > 0 {
+				clear(0)
+			}
+			return putBack, done, exitFailure
+		}
+	}
+	if rv := setMode("unhold", held); rv != 0 {
+		// Some may be off now; no lock was touched.
+		if setMode("hold", held) == 0 {
+			clear(0)
+		}
+		clear(1)
+		return putBack, done, rv
+	}
+	if rv := setMode("repounlock", locked); rv != 0 {
+		putBack()
+		return putBack, done, rv
+	}
+	return putBack, done, exitOK
+}
+
+// putBackLifted sets the marks again that a command took off for its
+// run and, having been killed, never put back: see liftMarks. The
+// caller holds the lock, so no such command is running.
+func (e *env) putBackLifted(rootdir string) {
+	for _, m := range liftedNotes {
+		note := filepath.Join(rootdir, m.path)
+		if _, err := os.Lstat(note); err != nil {
+			continue
+		}
+		cur, _, err := e.snapshot()
+		if err != nil {
+			return
+		}
+		// A package removed since has no mark to get back.
+		var names, left []string
+		for _, n := range notedNames(note) {
+			if _, ok := cur[n]; ok {
+				names = append(names, n)
+			}
+		}
+		if len(names) > 0 {
+			e.errorf("putting back the %s that an interrupted slxbps had taken off for its run: %s", m.what, strings.Join(names, " "))
+		}
+		// One at a time, as the held are released.
+		for _, n := range names {
+			if rv := e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", "-m", m.mode, "--", n), nil); rv != 0 {
+				left = append(left, n)
+			}
+		}
+		if len(left) > 0 {
+			e.errorf("these packages are still without their %s: %s\n\"xbps-pkgdb -m %s\" sets it.", m.what, strings.Join(left, " "), m.mode)
+		}
+		writeNote(note, left)
+	}
+}
+
 // notedNames reads the note of held packages: the names in it that
 // are package names. The file is slxbps's own; all the same, what
 // goes from it to a tool is a name.

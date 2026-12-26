@@ -2103,6 +2103,15 @@ Where it cannot be opened, as a symbolic link or by root for any other
 reason than a read-only file system,
 .Nm
 does not go on without it.
+.It Pa /var/db/slxbps/hold-lifted , /var/db/slxbps/repolock-lifted
+The packages whose hold or repository lock
+.Cm history Fl -takeback , -undo , -revert ,
+.Cm downgrade
+or
+.Cm check Fl -reinstall
+has taken off for its run, until it has put them back: when it is killed
+before that, the next operation that changes packages puts them back and
+says so.
 .It Pa /var/db/slxbps/files
 Copies of the package files that
 .Cm install

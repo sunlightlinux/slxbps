@@ -285,6 +285,15 @@ All notable changes to slxbps are documented here. Format follows
   other's change as its own. It now says why and ends with 1 before
   anything runs. Somebody who is not root and may not write there, and
   anybody under a read-only root, goes on without the lock as before.
+- `history --takeback`, `--undo`, `--revert`, `downgrade` and
+  `check --reinstall` take the hold and the repository lock off the
+  packages they install over, and put them back at the end. A slxbps
+  killed in between (SIGKILL, out of memory, power) left the marks off
+  for good, and the next upgrade took a package the user had on hold.
+  The names are now written to `var/db/slxbps/hold-lifted` and
+  `repolock-lifted` while the marks are off, and the next operation
+  that changes packages puts them back on those still installed and
+  says so, as for `upgrade --exclude`.
 
 ## [1.54.0] - 2026-12-10
 

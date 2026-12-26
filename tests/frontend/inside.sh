@@ -1217,6 +1217,14 @@ is <<'X'
 slxbps: releasing the packages an interrupted "upgrade --exclude" left on hold: A
 0
 X
+# And one that was killed on a way back, with A's hold taken off for
+# it: the next operation puts it back.
+t 0 "echo A > $d/root/var/db/slxbps/hold-lifted && $S unhold E 2>&1 && $S list-installed --hold | grep -c '^A-'; ls $d/root/var/db/slxbps | grep -c lifted; $S unhold A"
+is <<'X'
+slxbps: putting back the hold that an interrupted slxbps had taken off for its run: A
+1
+0
+X
 t 2 $S -y upgrade -x nothere
 has "--exclude nothere: no such installed package"
 t 64 $S -n upgrade -x A

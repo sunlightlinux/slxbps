@@ -315,21 +315,12 @@ func checkReinstall(e *env, pkgs []string) int {
 		// As for going back: XBPS does not install over a package
 		// on hold or locked to its repository. The marks come off
 		// for the run and are put back whatever comes of it.
-		setMode := func(mode string, names []string) int {
-			if len(names) == 0 {
-				return 0
-			}
-			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
-		}
-		if rv := setMode("unhold", held); rv != 0 {
-			return rv
-		}
-		if rv := setMode("repounlock", locked); rv != 0 {
-			setMode("hold", held)
-			return rv
+		putBack, _, mrv := liftMarks(e, h.Rootdir, held, locked)
+		if mrv != 0 {
+			return mrv
 		}
 		irv := runTransaction(e, "xbps-install", install)
-		hrv, lrv := setMode("hold", held), setMode("repolock", locked)
+		hrv, lrv := putBack()
 		switch {
 		case irv != 0:
 			return irv

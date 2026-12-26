@@ -690,11 +690,10 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			}
 			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
 		}
-		if rv := setMode("unhold", held); rv != 0 {
-			return rv
-		}
-		if rv := setMode("repounlock", locked); rv != 0 {
-			setMode("hold", held)
+		// Noted first: killed from here on, slxbps leaves the names
+		// for the next operation to put the marks back.
+		putBack, marksSet, rv := liftMarks(e, h.Rootdir, held, locked)
+		if rv != 0 {
 			return rv
 		}
 		for i, tool := range steps {
@@ -706,8 +705,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 				continue
 			}
 			if rv := runTransaction(e, tool, args); rv != 0 {
-				setMode("hold", held)
-				setMode("repolock", locked)
+				putBack()
 				if i > 0 {
 					e.errorf("%s failed with %d after %s had been run: the packages are part of the way back.\n"+
 						"The state as it is now is recorded; \"slxbps history\" shows it.", tool, rv, steps[0])
@@ -738,6 +736,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 				return rv
 			}
 		}
+		marksSet()
 		if len(other) > 0 {
 			hint := "Going back to a build needs a file of it, in the cache or kept by --repack."
 			for _, pkgver := range other {

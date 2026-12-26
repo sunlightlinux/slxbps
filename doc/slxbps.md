@@ -903,7 +903,13 @@ back; the record has the state as it is.
 A package on hold or locked to its repository would be left at its
 version by XBPS. For the packages whose version changes those marks
 are taken off first; at the end every package has the marks it had
-after operation N.
+after operation N. While they are off, the names are in
+`/var/db/slxbps/hold-lifted` and `/var/db/slxbps/repolock-lifted`: if
+slxbps is killed then (a signal it cannot catch, no memory left, no
+power), the next operation that changes packages puts the marks back
+on those still installed and says so, as it releases what an
+interrupted `upgrade --exclude` left on hold. `downgrade` and
+`check --reinstall` take the marks off the same way.
 
 An operation whose entry cannot be read is listed as `unreadable`, and
 cannot be gone back to; the others are not affected.
