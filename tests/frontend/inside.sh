@@ -2520,6 +2520,15 @@ Try "slxbps help upgrade".
 X
 t 64 $F remove --ignore-dependency SZ
 has "--ignore-dependency is eopkg's; here it is \"--force-revdeps\""
+# check --config is eopkg's name of --conf-files, and the global option
+# here: the package after it is not taken for a directory.
+t 64 $F check --config SZ
+is <<'X'
+slxbps: check: --config is the configuration directory here, and is given no path
+eopkg's "check --config" is "slxbps check --conf-files"; a directory is --config=DIR
+Try "slxbps help check".
+X
+t 0 $F check --config $d/froot/etc/xbps.d SZ
 
 # ---------------------------------------------------------------- links in the state, as root
 # A /var of root's on another disk is root's choice and taken; a link

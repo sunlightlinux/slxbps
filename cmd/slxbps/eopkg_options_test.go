@@ -35,3 +35,33 @@ func TestEopkgOptions(t *testing.T) {
 		t.Errorf("list-upgrades --long: status %d, %q", rv, stderr)
 	}
 }
+
+// "check --config PACKAGE" is eopkg's check of the configuration files.
+// The global option takes a directory, and the package was taken for
+// it: the check ran on the configuration of a directory that is not
+// there, and on every package. A path is still a directory.
+func TestCheckConfigIsEopkgs(t *testing.T) {
+	r := t.TempDir()
+	for _, line := range []string{"check --config", "check --config foo", "check foo --config bar", "check --config --json"} {
+		f := &fake{}
+		out, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...)
+		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "\"slxbps check --conf-files\"") {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	x := "xbps-pkgdb -r " + r + " -C "
+	for line, want := range map[string]string{
+		"check --config /etc/xbps.d":    x + "/etc/xbps.d -a",
+		"check --config ./conf foo":     x + "./conf -- foo",
+		"check --config . foo":          x + ". -- foo",
+		"check --config=conf foo":       x + "conf -- foo",
+		"--config conf check foo":       x + "conf -- foo",
+		"check -C conf foo":             x + "conf -- foo",
+		"check -C conf -- foo --config": x + "conf -- foo --config",
+	} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...); rv != 0 || len(f.calls) != 1 || f.calls[0] != want {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+}

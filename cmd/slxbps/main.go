@@ -242,6 +242,13 @@ func dispatch(e *env, args []string) int {
 		fmt.Fprint(e.stderr, "Try \"slxbps help\".\n")
 		return exitUsage
 	}
+	if c.name == "check" {
+		if err := eopkgCheckConfig(rest[1:]); err != nil {
+			e.errorf("check: %v", err)
+			fmt.Fprint(e.stderr, "Try \"slxbps help check\".\n")
+			return exitUsage
+		}
+	}
 	flags := append(append([]flag{}, globalFlags...), c.flags...)
 	operands, _, err := parse(rest[1:], flags, e.opts, false)
 	if err != nil {

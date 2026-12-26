@@ -227,6 +227,29 @@ var eopkgOnlyOptions = map[string]string{
 	"compression-types":            "\"xbps-rindex --compression\" writes an index with another compression than zstd",
 }
 
+// eopkgCheckConfig looks at the arguments of check for the --config of
+// eopkg's, a switch for the configuration files. Here it is the global
+// option, whose directory would be the word after it: a package, and
+// the check would then be of every package, or of the wrong
+// configuration, without a word. A word that is no path is refused; a
+// directory can be written as one (./DIR), or --config=DIR.
+func eopkgCheckConfig(args []string) error {
+	for i, a := range args {
+		if a == "--" {
+			return nil
+		}
+		if a != "--config" {
+			continue
+		}
+		if i+1 < len(args) && (strings.Contains(args[i+1], "/") || args[i+1] == "." || args[i+1] == "..") {
+			continue
+		}
+		return fmt.Errorf("--config is the configuration directory here, and is given no path\n" +
+			"eopkg's \"check --config\" is \"slxbps check --conf-files\"; a directory is --config=DIR")
+	}
+	return nil
+}
+
 // nearestLong is the long option of flags nearest to name, a word
 // mistyped: within two edits, and no more than half the word away, so
 // that a short one is not "corrected" into anything. "" when none is.

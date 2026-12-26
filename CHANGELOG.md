@@ -38,6 +38,12 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `check --config PACKAGE`, eopkg's name of `check --conf-files`, took
+  the package for the configuration directory, since `--config DIR` is
+  a global option, and checked every package against it with status 0.
+  After `check`, `--config` with a word that is no path is refused with
+  the name of `--conf-files`; `--config=DIR` and `--config ./DIR` are a
+  directory as before.
 - `status` counted the packages on hold that have a newer version among
   those an upgrade would change: "2 packages would change", and
   `upgrades: 2` in the JSON, of which one stays as it is.

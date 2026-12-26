@@ -1535,6 +1535,17 @@ refuses.
 A package that has configuration files and whose list of files cannot be
 read is said on standard error, and the status is then 1; the others are
 listed all the same.
+It is eopkg's
+.Cm check Fl -config ;
+here
+.Fl -config
+is the configuration directory, and after
+.Cm check
+it is refused with a word that is no path, a package say:
+.Fl -config Ns = Ns Ar DIR
+or
+.Fl -config Pa ./DIR
+is a directory.
 .It Fl -reinstall
 After the check, install again the packages whose files are missing or are
 not what the package had: at the version and in the build they have, from
