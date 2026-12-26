@@ -260,8 +260,8 @@ func (h *Handle) FindVirtualpkgInDict(d *plist.Dict, pkg string) *plist.Dict {
 			return pkgd
 		}
 	}
-	for _, k := range d.Keys() {
-		pkgd := d.GetDict(k)
+	for _, o := range d.All() {
+		pkgd, _ := o.(*plist.Dict)
 		if pkgd != nil && MatchVirtualPkgInDict(pkgd, pkg) {
 			return pkgd
 		}

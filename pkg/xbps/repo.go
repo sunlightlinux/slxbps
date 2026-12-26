@@ -342,8 +342,8 @@ func (r *Repo) revdepsMatch(tpkgd *plist.Dict, str string) *plist.Array {
 		}
 		addUnique(revdeps, pkgd.Str("pkgver"))
 	}
-	for _, k := range r.Idx.Keys() {
-		pkgd := r.Idx.GetDict(k)
+	for _, o := range r.Idx.All() {
+		pkgd, _ := o.(*plist.Dict)
 		if pkgd == nil || plist.Equal(pkgd, tpkgd) {
 			continue
 		}

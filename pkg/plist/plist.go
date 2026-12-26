@@ -20,6 +20,7 @@ package plist
 
 import (
 	"bytes"
+	"iter"
 	"slices"
 	"strings"
 )
@@ -292,6 +293,22 @@ func (d *Dict) Keys() []string {
 		out[i] = e.key
 	}
 	return out
+}
+
+// All ranges over the entries in iteration order, without the copy of
+// Keys and the lookup of each: the dictionary must not be changed
+// meanwhile.
+func (d *Dict) All() iter.Seq2[string, Object] {
+	return func(yield func(string, Object) bool) {
+		if d == nil {
+			return
+		}
+		for _, e := range d.ents {
+			if !yield(e.key, e.val) {
+				return
+			}
+		}
+	}
 }
 
 // GetString returns the string stored under key.

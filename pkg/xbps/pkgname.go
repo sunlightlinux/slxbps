@@ -83,12 +83,23 @@ func PkgName(pkg string) (string, bool) {
 	return pkg[:dash], true
 }
 
-const patternChars = "><*?[]"
+// indexPatternChar returns the place of the first character of a
+// pattern, ">", "<" or a glob's, or -1. A search asks it of every
+// package of an index: strings.IndexAny would make its table each time.
+func indexPatternChar(s string) int {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '>', '<', '*', '?', '[', ']':
+			return i
+		}
+	}
+	return -1
+}
 
 // PkgPatternName returns the name part of a package pattern
 // ("foo>=1.0", "foo-[0-9]*"), like xbps_pkgpattern_name().
 func PkgPatternName(pattern string) (string, bool) {
-	i := strings.IndexAny(pattern, patternChars)
+	i := indexPatternChar(pattern)
 	if i <= 0 {
 		// No operator, or nothing before it.
 		return "", false
@@ -106,7 +117,7 @@ func PkgPatternName(pattern string) (string, bool) {
 // PkgPatternVersion returns the pattern from its first operator or glob
 // character on, like xbps_pkgpattern_version().
 func PkgPatternVersion(pattern string) (string, bool) {
-	i := strings.IndexAny(pattern, patternChars)
+	i := indexPatternChar(pattern)
 	if i < 0 {
 		return "", false
 	}
@@ -115,7 +126,7 @@ func PkgPatternVersion(pattern string) (string, bool) {
 
 // IsPattern reports whether s contains a pattern character, i.e.
 // xbps_pkgpattern_version(s) != NULL.
-func IsPattern(s string) bool { return strings.ContainsAny(s, patternChars) }
+func IsPattern(s string) bool { return indexPatternChar(s) >= 0 }
 
 // IsPkgver reports whether s is a valid pkgver, i.e.
 // xbps_pkg_version(s) != NULL.
@@ -181,10 +192,11 @@ func PkgPatternMatch(pkg, pattern string) int {
 	if pattern == pkg {
 		return 1
 	}
-	if strings.ContainsAny(pattern, "<>") {
+	if strings.IndexByte(pattern, '<') >= 0 || strings.IndexByte(pattern, '>') >= 0 {
 		return deweyMatch(pattern, pkg)
 	}
-	if strings.ContainsAny(pattern, "*?[]") {
+	// What is left of the characters of a pattern are a glob's.
+	if indexPatternChar(pattern) >= 0 {
 		if fnmatch.Match(pattern, pkg, fnmatch.Period) {
 			return 1
 		}
