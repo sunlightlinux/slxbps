@@ -117,8 +117,15 @@ func useNew(root string, c confMerge) (string, error) {
 		return "", err
 	}
 	defer nf.Close()
-	if fi, err := nf.Stat(); err != nil || !fi.Mode().IsRegular() {
+	fi, err := nf.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
 		return "", errors.New(c.Newest + " is not a regular file")
+	}
+	// A hard link is a regular file too, and the same one as a file
+	// elsewhere, which would get the mode and the owner. XBPS writes the
+	// new version as a file of one name.
+	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Nlink != 1 {
+		return "", errors.New(c.Newest + " is a hard link, the same file as one elsewhere")
 	}
 	kept := ""
 	if fi, err := os.Lstat(path); err == nil {

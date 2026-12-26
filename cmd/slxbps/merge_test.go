@@ -223,6 +223,35 @@ func TestMergeConfNewSwapped(t *testing.T) {
 	}
 }
 
+// A hard link in the place of the new version is a regular file, and
+// opens without following anything: the file elsewhere it is does not
+// get the mode and owner of yours either.
+func TestMergeConfNewHardLink(t *testing.T) {
+	defer func(f func(io.Reader) bool) { stdinTerminal = f }(stdinTerminal)
+	stdinTerminal = func(io.Reader) bool { return true }
+	r := confRoot(t)
+	yours, newer := filepath.Join(r, "etc/ssh/moduli"), filepath.Join(r, "etc/ssh/moduli.new-9.10_1")
+	os.Chmod(yours, 0o666)
+	// On the file system of the root: a hard link does not cross one.
+	victim := filepath.Join(r, "shadow")
+	os.WriteFile(victim, []byte("host\n"), 0o600)
+	in := &lateAnswer{text: "u\n", do: func() {
+		os.Remove(newer)
+		if err := os.Link(victim, newer); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	var out, errb strings.Builder
+	rv := dispatch(&env{stdin: in, stdout: &out, stderr: &errb, run: (&fake{}).run}, []string{"-r", r, "merge-conf", "/etc/ssh/moduli"})
+	if fi, err := os.Stat(victim); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the mode of a file elsewhere was changed through a hard link: %v, %v", fi.Mode().Perm(), err)
+	}
+	if _, err := os.Lstat(yours + ".old"); rv != exitFailure || err == nil || readConf(t, r, "etc/ssh/moduli") != "old moduli\n" ||
+		!strings.Contains(errb.String(), "/etc/ssh/moduli.new-9.10_1 is a hard link") {
+		t.Errorf("status %d, .old there: %v\n%s%s", rv, err == nil, out.String(), errb.String())
+	}
+}
+
 // Under -r, a directory of the root that is a link out of it takes no
 // merge to the files there.
 func TestMergeConfStaysInRoot(t *testing.T) {

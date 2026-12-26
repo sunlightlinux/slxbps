@@ -193,6 +193,9 @@ All notable changes to slxbps are documented here. Format follows
   members of an index, the line that says which one could not be read
   is printed ("failed to open repository: ...: failed to read index:
   ...").
+- `merge-conf` refuses a new version that is a hard link: put in its
+  place while the question waited, it is a regular file and opens as
+  one, and the file elsewhere it is got the mode and owner of yours.
 
 ## [1.54.0] - 2026-12-10
 
