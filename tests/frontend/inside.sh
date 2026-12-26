@@ -2149,6 +2149,13 @@ PG-1.1_1 - purged
 slxbps: no package nothere, installed or in the repositories
 X
 
+# Two repositories of three, the third left out; twice is once.
+t 0 "$S -R $d/pg -R $d/r3 -R $d/r1 la $d/pg $d/r3 $d/pg | cut -d' ' -f2 | sort"
+is <<'X'
+P-1.0_1
+PG-1.1_1
+base-minimal-1.0_1
+X
 # One repository alone: list-available REPO, search --from.
 t 0 "$S -R $d/pg -R $d/r3 la $d/pg | cut -d' ' -f2; $S -R $d/pg -R $d/r3 search --from $d/r3 P | cut -d' ' -f2"
 is <<'X'

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -185,5 +186,30 @@ func TestRootdirIsNoRepositoryName(t *testing.T) {
 	}
 	if out, stderr, rv := slx(t, &fake{}, "-r", r, "-r", "extra", "list-repo"); rv != 0 || !strings.Contains(out, "/srv/x") {
 		t.Errorf("-r extra, a directory: status %d, %q, %q", rv, out, stderr)
+	}
+}
+
+// list-available with several repositories lists theirs and no
+// other's, in every form it has.
+func TestListAvailableNamed(t *testing.T) {
+	r := root(t)
+	dir := t.TempDir()
+	for name, pkg := range map[string]string{"main": "a-1_1", "extra": "b-1_1", "other": "c-1_1"} {
+		writeRepo(t, filepath.Join(dir, name), pkg)
+		slx(t, &fake{}, "-r", r, "add-repo", name, filepath.Join(dir, name))
+	}
+	x := "xbps-query -r " + r + " --repository=" + dir + "/extra --repository=" + dir + "/main -i -Rs "
+	for _, opts := range []string{"", "--uninstalled", "--json", "--long"} {
+		f := &fake{answers: answers{x: {out: "[-] a-1_1 a package\n[-] b-1_1 a package\n"}}}
+		args := append(append([]string{"-r", r}, strings.Fields(opts)...), "extra", "main")
+		args = slices.Insert(args, 2, "list-available")
+		out, stderr, rv := slx(t, f, args...)
+		if rv != 0 || stderr != "" || !reflect.DeepEqual(f.calls, []string{x}) || (opts != "" && !strings.Contains(out, "b-1_1")) {
+			t.Errorf("%q: status %d, ran %q, %q, %q", opts, rv, f.calls, out, stderr)
+		}
+	}
+	f := &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "list-available", "main", "nosuch"); rv != 2 || len(f.calls) != 0 || !strings.Contains(stderr, "no repository nosuch") {
+		t.Errorf("unknown: status %d, ran %q, %q", rv, f.calls, stderr)
 	}
 }

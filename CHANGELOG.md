@@ -71,6 +71,8 @@ All notable changes to slxbps are documented here. Format follows
 - `index --compression FORMAT`, as `xbps-rindex` has it: the index is
   written with `none`, `gzip`, `bzip2`, `lz4`, `xz` or `zstd`, also when
   its format is all that changes.
+- `list-available REPOSITORY...`, as eopkg's: the packages of several
+  repositories, where it took one.
 - `info --from REPOSITORY`, as eopkg's `info --repo`: the package as
   that repository has it, installed or not and whichever repository it
   would be installed from; with `--files`, `--property`, `--short` and

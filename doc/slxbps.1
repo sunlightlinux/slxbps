@@ -912,14 +912,14 @@ Ask the repositories, installed or not.
 .Pp
 Runs
 .Ql xbps-query [-R] --cat=FILE PACKAGE .
-.It Cm list-available , Cm la Op Ar REPOSITORY
+.It Cm list-available , Cm la Op Ar REPOSITORY...
 List every package of the repositories;
 .Ql [*]
 marks the ones installed at that version.
-With a repository, by its name in
+With repositories, by their names in
 .Cm list-repo
-or its URL, only its packages, as eopkg's
-.Ql list-available REPO ;
+or their URLs, only their packages, as eopkg's
+.Ql list-available REPO... ;
 the other repositories are left out as with
 .Fl -ignore-conf-repos .
 .Bl -tag -width Ds
@@ -2277,6 +2277,9 @@ The packages of the repositories that are not installed:
 .Pp
 The packages of one repository:
 .Dl $ slxbps list-available sunlight
+.Pp
+The packages of two repositories:
+.Dl $ slxbps list-available sunlight extra
 .Pp
 Describe the packages of one repository:
 .Dl $ slxbps list-available --long sunlight

@@ -114,6 +114,7 @@ var examples = map[string][]example{
 	"list-available": {
 		{"slxbps list-available -U", "the packages of the repositories that are not installed"},
 		{"slxbps list-available sunlight", "the packages of one repository"},
+		{"slxbps list-available sunlight extra", "the packages of two repositories"},
 		{"slxbps list-available --long sunlight", "describe the packages of one repository"},
 	},
 	"list-upgrades": {

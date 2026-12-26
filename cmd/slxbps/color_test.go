@@ -288,9 +288,6 @@ func TestOnlyRepository(t *testing.T) {
 	if _, stderr, rv := slx(t, f, "-r", r, "search", "-i", "--from", "one", "foo"); rv != exitUsage || !strings.Contains(stderr, "not with --installed") {
 		t.Errorf("--installed: status %d, %q", rv, stderr)
 	}
-	if _, stderr, rv := slx(t, f, "-r", r, "la", "one", "two"); rv != exitUsage || !strings.Contains(stderr, "too many arguments") {
-		t.Errorf("two: status %d, %q", rv, stderr)
-	}
 }
 
 // On a terminal, an operation recorded says its number and the way

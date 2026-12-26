@@ -263,7 +263,7 @@ _slxbps() {
 			_arguments $global \
 				'(-U --uninstalled)'{-U,--uninstalled}'[only the packages that are not installed at that version]' \
 				'(-l --long)'{-l,--long}'[describe each package: what it is, its homepage, its changes]' \
-				'1:repository:_slxbps_repos' ;;
+				'*:repository:_slxbps_repos' ;;
 		blame|bl)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[show the package of the repositories]' \

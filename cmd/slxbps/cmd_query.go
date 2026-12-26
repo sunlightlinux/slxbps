@@ -471,23 +471,23 @@ func init() {
 			return e.run("xbps-query", e.toolArgs("xbps-query", mode...), nil)
 		},
 	}, &command{
-		name: "list-available", alias: "la", group: "Queries", operand: "[REPOSITORY]",
+		name: "list-available", alias: "la", group: "Queries", operand: "[REPOSITORY...]",
 		summary: "List the packages of the repositories",
 		long: "Lists every package of the repositories; \"[*]\" marks the ones installed\n" +
-			"at that version. With --uninstalled, only the others. With a repository,\n" +
-			"by its name in \"list-repo\" or its URL, only its packages, as eopkg's\n" +
-			"\"list-available REPO\". With --long, each is described from the index:\n" +
-			"what it is, its homepage, and where its changes are told.",
-		runs: "xbps-query -Rs \"\" [-i --repository=URL]",
+			"at that version. With --uninstalled, only the others. With repositories,\n" +
+			"by their names in \"list-repo\" or their URLs, only their packages, as\n" +
+			"eopkg's \"list-available REPO...\". With --long, each is described from the\n" +
+			"index: what it is, its homepage, and where its changes are told.",
+		runs: "xbps-query -Rs \"\" [-i --repository=URL...]",
 		flags: []flag{
 			{"uninstalled", 'U', "", "Only the packages that are not installed at that version"},
 			{"long", 'l', "", "Describe each package: what it is, its homepage, its changes"},
 		},
 		json: true,
-		max:  1,
+		max:  -1,
 		run: func(e *env, a []string) int {
-			if len(a) == 1 {
-				if rv := e.onlyRepository(a[0]); rv != exitOK {
+			if len(a) > 0 {
+				if rv := e.onlyRepository(a...); rv != exitOK {
 					return rv
 				}
 			}

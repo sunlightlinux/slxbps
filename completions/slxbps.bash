@@ -232,11 +232,8 @@ _slxbps() {
 		COMPREPLY=($(compgen -W '$(_slxbps_keys)' -- "$cur")) ;;
 	remove-repo|rr|repo-priority|rp)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
-	update-repo|ur|list-newest|ln)
+	update-repo|ur|list-newest|ln|list-available|la)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
-	list-available|la)
-		(( nargs == 0 )) &&
-			COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur")) ;;
 	enable-repo|er)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos disabled)' -- "$cur")) ;;
 	disable-repo|dr)
