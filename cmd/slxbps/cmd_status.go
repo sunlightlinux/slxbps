@@ -212,7 +212,14 @@ func runStatus(e *env, _ []string) int {
 
 	if len(uris) > 0 {
 		if lines, rv := upgrades(e); rv == 0 {
-			n := len(lines)
+			// A package on hold is in the dry run too, as one the
+			// upgrade leaves as it is.
+			n := 0
+			for _, l := range lines {
+				if l[1] != "hold" {
+					n++
+				}
+			}
 			s.Upgrades = &n
 		}
 	}

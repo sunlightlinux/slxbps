@@ -14,6 +14,12 @@ All notable changes to slxbps are documented here. Format follows
   another is to its system: Sunlight's `slinit-services` says that
   `runit-void` is an optional init and does not replace slinit.
 
+### Fixed
+
+- `status` counted the packages on hold that have a newer version among
+  those an upgrade would change: "2 packages would change", and
+  `upgrades: 2` in the JSON, of which one stays as it is.
+
 ## [1.54.0] - 2026-12-10
 
 list-upgrades shows, with --install-info, what the package database
