@@ -211,7 +211,10 @@ symlink (`/etc/shadow:x` under the root directory `/`) with a package
 that is validly signed. slxbps takes `alternatives` from the package
 once it is verified, and drops the key when the package has none. An
 index made by xbps-rindex says what the package says, so nothing
-changes for it. One case in `install.cases`.
+changes for it. This does not make the index harmless: `replaces`,
+`reverts`, `run_depends`, `preserve` and the other keys of an entry
+are still the index's, in slxbps as in xbps. Two cases in
+`install.cases`, an installation and an update.
 
 ## An alternative's link outside the root directory is refused
 
@@ -222,9 +225,10 @@ through a directory that is a symlink out of the root directory,
 xbps 0.60.7 removes what is at that path outside the root directory,
 makes the symlink and the directories on the way to it there, and
 removes a symlink there when the package goes. slxbps follows the path
-the way the kernel will, before it makes anything: an entry whose
-link, or whose target's directory, would be outside the root directory
-is refused with "ERROR: alternatives group 'g': symlink LINK -> TARGET
+the way the kernel will, before it makes anything for that entry: an
+entry whose link, or whose target's directory, would be outside the
+root directory is refused (the entries before it are linked by then)
+with "ERROR: alternatives group 'g': symlink LINK -> TARGET
 would be made outside the root directory" and `EPERM` (the transaction
 fails as it does for an alternative that is not `link:target`;
 `xbps-alternatives -s` says "failed to update alternatives group:
@@ -236,9 +240,12 @@ xbps 0.60.7 removes a symlink it finds there, in the directory beside
 the root directory; slxbps looks at no such path. Under `-r` neither
 removes the link it made for such an entry.
 Symlinks that stay inside (`/bin` to `usr/bin`) are followed as
-before. Under the root directory `/` nothing is outside, and nothing
-is refused. None of the 1496 alternatives of Void's index (2026-12-07,
-223 packages) is refused. Three cases in `install.cases`.
+before. Under `-r DIR` a symlink to an absolute path that is not
+under `DIR` (`DIR/bin` to `/usr/bin`) leads out: the kernel would
+make the link in the `/usr/bin` of the system the tool runs on, which
+is what xbps 0.60.7 does; slxbps refuses the entry. Under the root
+directory `/` nothing is outside, and nothing is refused. None of the 1496 alternatives of Void's index (2026-12-07,
+223 packages) is refused. Four cases in `install.cases`.
 
 ## A member whose name does not start with `./` is refused
 
