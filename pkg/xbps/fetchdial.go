@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"os"
@@ -17,12 +18,20 @@ import (
 // fetch_syserr() of libfetch has for it.
 type connectError struct{ errno syscall.Errno }
 
-func (e *connectError) Error() string { return Strerror(e.errno) }
+func (e *connectError) Error() string {
+	if e.errno == 0 {
+		return "(null)" // no error is set, and there is no text
+	}
+	return Strerror(e.errno)
+}
 func (e *connectError) Unwrap() error { return e.errno }
 
 // errNoAddress is libfetch's EAI_FAIL: there was no address that could
 // be tried.
 var errNoAddress = errors.New("Non-recoverable resolver failure")
+
+// errInvalidPort is libfetch's URL_BAD_PORT.
+var errInvalidPort = errors.New("Invalid server port")
 
 // fetchConnTimeout is fetchConnTimeout of libfetch, five minutes.
 const fetchConnTimeout = 300 * 1000
@@ -118,4 +127,172 @@ func fetchBind(ctx context.Context, c syscall.RawConn, network, from string) err
 		return errNoAddress
 	}
 	return nil
+}
+
+// fetchDial makes every connection of the HTTP client, to a server or
+// to the proxy of HTTP_PROXY: through SOCKS_PROXY when that is set, as
+// fetch_connect() has it. What cannot be used as one is an error, not
+// a reason to go past it.
+func fetchDial(ctx context.Context, network, addr string) (net.Conn, error) {
+	p := os.Getenv("SOCKS_PROXY")
+	if p == "" {
+		return fetchConnect(ctx, network, addr)
+	}
+	proxy, user, pwd, err := socksProxy(p)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := fetchConnect(ctx, network, proxy)
+	if err != nil {
+		return nil, err
+	}
+	if err := fetchSocks5(conn, addr, user, pwd); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// errNoReason is a failure libfetch has no error for.
+var errNoReason = &connectError{0}
+
+// socksProxy is fetchParseURL() of SOCKS_PROXY: the address, the user
+// and the password of "socks5://[USER:PASSWORD@]HOST[:PORT]".
+func socksProxy(p string) (addr, user, pwd string, err error) {
+	scheme, rest, _ := strings.Cut(p, ":")
+	switch {
+	case strings.HasPrefix(p, "/"):
+		return "", "", "", errNoReason // a file, which is no proxy
+	case scheme != "socks5" && scheme != "http" && scheme != "https" && scheme != "ftp" && scheme != "file":
+		return "", "", "", syscall.EPROTONOSUPPORT
+	case !strings.HasPrefix(rest, "//"):
+		return "", "", "", errMalformedURL
+	case scheme != "socks5":
+		return "", "", "", errNoReason
+	}
+	user, pwd, rest, ok := fetchUserinfo("http:" + rest)
+	if !ok {
+		return "", "", "", errUserinfoLength
+	}
+	hostport, _, _ := strings.Cut(strings.TrimPrefix(rest, "http://"), "/")
+	host, port, _ := strings.Cut(hostport, ":")
+	if i := strings.IndexByte(hostport, ']'); strings.HasPrefix(hostport, "[") && i > 0 {
+		host, port = hostport[1:i], strings.TrimPrefix(hostport[i+1:], ":")
+	}
+	n := 0
+	if port != "" {
+		if n, err = strconv.Atoi(port); err != nil || !isdigit(port[0]) {
+			return "", "", "", errInvalidPort
+		}
+	}
+	if n == 0 {
+		n = 1080
+	}
+	return net.JoinHostPort(host, strconv.Itoa(n)), user, pwd, nil
+}
+
+// fetchSocks5 is fetch_socks5(): ask the SOCKS 5 proxy at the other end
+// of conn for a connection to addr. The proxy gets the name and looks
+// it up; nothing is resolved here.
+func fetchSocks5(conn net.Conn, addr, user, pwd string) error {
+	host, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	port, err := strconv.ParseUint(p, 10, 16)
+	if err != nil || len(host) > 255 || len(user) > 255 || len(pwd) > 255 {
+		return &connectError{syscall.EINVAL}
+	}
+	// ask writes req and reads an answer of n bytes.
+	ask := func(req []byte, n int) ([]byte, error) {
+		if _, err := conn.Write(req); err != nil {
+			return nil, socksError(err)
+		}
+		b := make([]byte, n)
+		if _, err := io.ReadFull(conn, b); err != nil {
+			return nil, socksError(err)
+		}
+		return b, nil
+	}
+
+	const noAuth, userPass, noMethod = 0, 2, 0xff
+	method := byte(noAuth)
+	if user != "" && pwd != "" {
+		method = userPass
+	}
+	b, err := ask([]byte{5, 1, method}, 2)
+	switch {
+	case err != nil:
+		return err
+	case b[0] != 5:
+		return &connectError{syscall.EINVAL}
+	case b[1] == noMethod:
+		return &connectError{syscall.EPERM}
+	case b[1] == userPass:
+		req := append([]byte{1, byte(len(user))}, user...)
+		req = append(append(req, byte(len(pwd))), pwd...)
+		b, err := ask(req, 2)
+		switch {
+		case err != nil:
+			return err
+		case b[0] != 1:
+			return &connectError{syscall.EINVAL}
+		case b[1] != 0:
+			return &connectError{syscall.EPERM}
+		}
+	}
+
+	// A connection, to a name, whatever the host is.
+	req := append([]byte{5, 1, 0, 3, byte(len(host))}, host...)
+	b, err = ask(append(req, byte(port>>8), byte(port)), 4)
+	switch {
+	case err != nil:
+		return err
+	case b[0] != 5:
+		return &connectError{syscall.EINVAL}
+	}
+	switch b[1] {
+	case 0:
+	case 2:
+		return &connectError{syscall.EACCES}
+	case 3:
+		return &connectError{syscall.ENETUNREACH}
+	case 4:
+		return &connectError{syscall.EHOSTUNREACH}
+	case 5:
+		return &connectError{syscall.ECONNREFUSED}
+	case 6:
+		return &connectError{syscall.ETIMEDOUT}
+	case 7, 8:
+		return &connectError{syscall.ENOTSUP}
+	default:
+		return errNoReason
+	}
+	// The address the proxy uses, and its port, are of no interest.
+	n := 0
+	switch b[3] {
+	case 1:
+		n = 4
+	case 3:
+		if b, err = ask(nil, 1); err != nil {
+			return err
+		}
+		n = int(b[0])
+	case 4:
+		n = 16
+	default:
+		return errNoReason
+	}
+	_, err = ask(nil, n+2)
+	return err
+}
+
+// socksError is a failure to read from the proxy or to write to it.
+// One that ends the connection leaves no errno.
+func socksError(err error) error {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		return &connectError{errno}
+	}
+	return errNoReason
 }

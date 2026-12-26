@@ -386,6 +386,9 @@ All notable changes to slxbps are documented here. Format follows
   there is no way to it); it was 17.
 - `FETCH_BIND_ADDRESS`, `FORCE_IPV4` and `FORCE_IPV6`, which libfetch
   reads, were ignored by the tools.
+- `SOCKS_PROXY` was ignored by the tools, which went to the server
+  directly and looked its name up themselves. As with xbps every
+  connection is made by the proxy, or fails.
 
 ## [1.54.0] - 2026-12-10
 

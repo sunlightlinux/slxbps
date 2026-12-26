@@ -645,6 +645,8 @@ func FetchErrorString(err error) string {
 		return errMalformedURL.Error()
 	case errors.Is(err, errNoAddress):
 		return errNoAddress.Error()
+	case errors.Is(err, errInvalidPort):
+		return errInvalidPort.Error()
 	case errors.As(err, &ce):
 		return ce.Error()
 	case errors.As(err, &fe):

@@ -2,6 +2,7 @@ package xbps
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -133,5 +134,136 @@ func TestFetchBindForce(t *testing.T) {
 				t.Errorf("from %q, %q; want %q, %q", from, text, tc.from, tc.text)
 			}
 		})
+	}
+}
+
+// socksServer is a SOCKS 5 proxy that connects to target whatever it is
+// asked for, and says in the log what that was. It wants the user and
+// the password "me:mine" when auth is set, and answers status.
+func socksServer(t *testing.T, target string, auth bool, status byte, log chan<- string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	serve := func(c net.Conn) {
+		defer c.Close()
+		read := func(n int) []byte {
+			b := make([]byte, n)
+			io.ReadFull(c, b)
+			return b
+		}
+		b := read(2)
+		said := fmt.Sprintf("methods %v", read(int(b[1])))
+		if auth {
+			c.Write([]byte{5, 2})
+			user := read(int(read(2)[1]))
+			pwd := read(int(read(1)[0]))
+			said += fmt.Sprintf(" %s:%s", user, pwd)
+			if string(user)+":"+string(pwd) != "me:mine" {
+				c.Write([]byte{1, 1})
+				log <- said
+				return
+			}
+			c.Write([]byte{1, 0})
+		} else {
+			c.Write([]byte{5, 0})
+		}
+		b = read(5)
+		host := read(int(b[4]))
+		port := read(2)
+		log <- said + fmt.Sprintf(" type %d %s:%d", b[3], host, int(port[0])<<8|int(port[1]))
+		c.Write([]byte{5, status, 0, 3, 2, 'a', 'b', 0, 0})
+		if status != 0 {
+			return
+		}
+		out, err := net.Dial("tcp", target)
+		if err != nil {
+			return
+		}
+		defer out.Close()
+		go io.Copy(out, c)
+		io.Copy(c, out)
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serve(c)
+		}
+	}()
+	return ln.Addr().String()
+}
+
+// With SOCKS_PROXY no connection is made but to it, for a server and
+// for the proxy of HTTP_PROXY, and it is it that looks the name up.
+func TestFetchSocksProxy(t *testing.T) {
+	srv := fileServer(t, nil)
+	target := strings.TrimPrefix(srv.URL, "http://")
+	log := make(chan string, 10)
+	open := socksServer(t, target, false, 0, log)
+	auth := socksServer(t, target, true, 0, log)
+	refuses := socksServer(t, target, false, 5, log)
+	fails := socksServer(t, target, false, 1, log)
+	// Something that is no SOCKS proxy.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			io.ReadFull(c, make([]byte, 3))
+			c.Write([]byte("no"))
+			c.Close()
+		}
+	}()
+	other := ln.Addr().String()
+	for _, tc := range []struct{ socks, http, said, text string }{
+		{"socks5://" + open, "", "methods [0] type 3 host.invalid:80", ""},
+		{"socks5://" + open + "/x", "http://proxy.invalid", "methods [0] type 3 proxy.invalid:3128", ""},
+		{"socks5://me:mine@" + auth, "", "methods [2] me:mine type 3 host.invalid:80", ""},
+		{"socks5://me:other@" + auth, "", "methods [2] me:other", "Operation not permitted"},
+		{"socks5://me@" + open, "", "methods [0] type 3 host.invalid:80", ""},
+		{"socks5://" + refuses, "", "methods [0] type 3 host.invalid:80", "Connection refused"},
+		{"socks5://" + fails, "", "methods [0] type 3 host.invalid:80", "(null)"},
+		{"socks5://" + other, "", "", "Invalid argument"},
+		{"socks5://127.0.0.1:1", "", "", "Connection refused"},
+		{"socks5://127.0.0.1:x", "", "", "Invalid server port"},
+		{"socks5:" + open, "", "", "Malformed URL"},
+		{open, "", "", "Invalid URL scheme"},
+		{"http://" + open, "", "", "(null)"},
+	} {
+		t.Run(tc.socks, func(t *testing.T) {
+			t.Setenv("SOCKS_PROXY", tc.socks)
+			t.Setenv("HTTP_PROXY", tc.http)
+			_, err := newHTTPClient().Get("http://host.invalid/f")
+			if text := FetchErrorString(err); (err != nil || tc.text != "") && text != tc.text {
+				t.Errorf("%q, want %q", text, tc.text)
+			}
+			said := ""
+			select {
+			case said = <-log:
+			default:
+			}
+			if said != tc.said {
+				t.Errorf("the proxy got %q, want %q", said, tc.said)
+			}
+		})
+	}
+	for p, want := range map[string]string{
+		"socks5://h":          "h:1080",
+		"socks5://h:0":        "h:1080",
+		"socks5://h:/":        "h:1080",
+		"socks5://[::1]:9/x":  "[::1]:9",
+		"socks5://u:p@[::1]":  "[::1]:1080",
+		"socks5://u:p@h:9999": "h:9999",
+	} {
+		if got, _, _, err := socksProxy(p); got != want || err != nil {
+			t.Errorf("%s: %q, %v, want %q", p, got, err, want)
+		}
 	}
 }

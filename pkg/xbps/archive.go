@@ -123,7 +123,7 @@ func newHTTPClient() *http.Client {
 				}
 				return nil
 			},
-			DialContext:           fetchConnect,
+			DialContext:           fetchDial,
 			TLSClientConfig:       fetchTLSConfig(),
 			ResponseHeaderTimeout: 30 * time.Second,
 			TLSHandshakeTimeout:   30 * time.Second,
