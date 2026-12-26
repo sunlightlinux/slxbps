@@ -199,6 +199,20 @@ script: whoever serves the index can have a script run as root with a
 package that is validly signed. slxbps drops those two keys before it
 reads the package. One case in `install.cases`.
 
+## The alternatives of a package are those inside it
+
+The same holds for `alternatives`. The C library registers the groups
+the index gave for the package, makes their symlinks as root and
+stores them in the package database, from where they are read again
+when the package is removed, updated or chosen with
+`xbps-alternatives -s`; the `props.plist` of the verified package is
+not asked. Whoever serves the index can have any path replaced by a
+symlink (`/etc/shadow:x` under the root directory `/`) with a package
+that is validly signed. slxbps takes `alternatives` from the package
+once it is verified, and drops the key when the package has none. An
+index made by xbps-rindex says what the package says, so nothing
+changes for it. One case in `install.cases`.
+
 ## A member whose name does not start with `./` is refused
 
 xbps-install 0.60.7 extracts it, finding the name for its checks after

@@ -234,7 +234,7 @@ func (h *Handle) transactionFetch(pkgs []*plist.Dict) int {
 
 // internalizeBinpkg is internalize_binpkg(): take the INSTALL and
 // REMOVE scripts of a verified binary package into its dictionary, and
-// refuse a package whose own metadata is missing or names another
+// its alternatives, and refuse a package whose own metadata is missing or names another
 // version than the repository index did. The result is 0 or a negative
 // errno.
 func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
@@ -315,6 +315,15 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 		h.setCbState(CbStateFilesFail, int(syscall.EINVAL), pkgver,
 			"%s: [files] pkgver mismatch repodata: `%s' binpkg: `%s'.", pkgfile, pkgver, binpkgPkgver)
 		return -int(syscall.EINVAL)
+	}
+	// The alternatives are the verified package's too. They become
+	// symlinks made as root and are kept in the package database,
+	// from where they act again when the package is removed, updated
+	// or chosen for a group; upstream takes them from the index.
+	if alts := propsd.GetDict("alternatives"); alts != nil {
+		pkgRepod.Set("alternatives", alts)
+	} else {
+		pkgRepod.Remove("alternatives")
 	}
 	return 0
 }

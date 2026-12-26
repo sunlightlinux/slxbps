@@ -1,6 +1,9 @@
 package xbps
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"os"
 	"reflect"
 	"syscall"
@@ -269,5 +272,76 @@ func TestAlternativesSetErrors(t *testing.T) {
 	f.h.pkgdb.Set("bad", bad)
 	if rv := f.h.AlternativesSet("bad", nil); rv != -1 {
 		t.Errorf("malformed entry set: %d, want -1", rv)
+	}
+}
+
+// binpkgWithProps writes dir/<pkgver>.noarch.xbps, a package whose
+// props.plist is props and that has no files.
+func binpkgWithProps(t *testing.T, dir string, props *plist.Dict) {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(zw)
+	for _, m := range []struct {
+		name string
+		body []byte
+	}{
+		{"./props.plist", plist.Externalize(props)},
+		{"./files.plist", plist.Externalize(plist.NewDict())},
+	} {
+		if err := tw.WriteHeader(&tar.Header{Name: m.name, Mode: 0o644, Size: int64(len(m.body))}); err != nil {
+			t.Fatal(err)
+		}
+		tw.Write(m.body)
+	}
+	tw.Close()
+	zw.Close()
+	if err := os.WriteFile(dir+"/"+props.Str("pkgver")+".noarch.xbps", buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The alternatives a transaction registers, makes links of and stores
+// in the package database are those of the package, whose signature or
+// hash was checked, whatever the repository index says they are.
+func TestInternalizeBinpkgTakesAlternativesOfThePackage(t *testing.T) {
+	own := map[string][]string{"sh": {"sh:/usr/bin/a"}}
+	for _, c := range []struct {
+		name         string
+		pkg, index   map[string][]string
+		wantInRepod  map[string][]string
+		wantNoneLeft bool
+	}{
+		{name: "index says another link", pkg: own,
+			index: map[string][]string{"sh": {"../outside/victim:x"}}, wantInRepod: own},
+		{name: "index adds a group", pkg: own,
+			index: map[string][]string{"g": {"/etc/shadow:x"}, "sh": {"sh:/usr/bin/a"}}, wantInRepod: own},
+		{name: "index has some, the package none", pkg: nil,
+			index: map[string][]string{"g": {"/etc/shadow:x"}}, wantNoneLeft: true},
+		{name: "index has none, the package some", pkg: own, index: nil, wantInRepod: own},
+		{name: "both agree", pkg: own, index: own, wantInRepod: own},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := t.TempDir()
+			binpkgWithProps(t, repo, altPkg("a", "1_1", c.pkg))
+			repod := altPkg("a", "1_1", c.index)
+			repod.SetString("architecture", "noarch")
+			repod.SetString("repository", repo)
+			h := &Handle{Rootdir: t.TempDir()}
+			if rv := h.internalizeBinpkg(repod); rv != 0 {
+				t.Fatalf("internalizeBinpkg = %d", rv)
+			}
+			got := repod.GetDict("alternatives")
+			if c.wantNoneLeft {
+				if repod.Get("alternatives") != nil {
+					t.Fatalf("alternatives of the index were kept: %s", plist.Externalize(got))
+				}
+				return
+			}
+			if want := altPkg("a", "1_1", c.wantInRepod).GetDict("alternatives"); !plist.Equal(got, want) {
+				t.Fatalf("alternatives after the package was read:\n got %s\nwant %s",
+					plist.Externalize(got), plist.Externalize(want))
+			}
+		})
 	}
 }

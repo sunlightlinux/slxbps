@@ -6,6 +6,17 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Security
+
+- The alternatives of a package that is installed or updated are those
+  of the package, read once its signature or hash is checked, and not
+  what the repository index says they are. The index is not signed: as
+  in xbps 0.60.7, whoever served it could have root replace any path by
+  a symlink (`/etc/shadow:x`) with a package that is validly signed,
+  and again later from the package database, when the package was
+  removed, updated or chosen with `xbps-alternatives -s`. See
+  doc/divergences.md.
+
 ### Added
 
 - Notices: `install` and `upgrade` print `/usr/share/slxbps/notices/NAME`

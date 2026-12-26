@@ -22,7 +22,9 @@
 //
 // With VARIANT index-script, IN is a repository's repodata and OUT the
 // same with ARG as the install-script of every package in its index.
-// With index-short it is what short is for a package.
+// With index-short it is what short is for a package. With
+// index-alternatives every package of the index gets an alternatives
+// group "g" whose entries are the words of ARG.
 package main
 
 import (
@@ -103,12 +105,33 @@ func main() {
 			die(err)
 			continue
 		}
+		if variant == "index-alternatives" && h.Name == "index.plist" {
+			buf, err := io.ReadAll(ar)
+			die(err)
+			idx, err := plist.InternalizeDict(buf)
+			die(err)
+			for _, k := range idx.Keys() {
+				g := plist.NewArray()
+				for _, e := range strings.Fields(arg) {
+					g.AddString(e)
+				}
+				alts := plist.NewDict()
+				alts.Set("g", g)
+				idx.GetDict(k).Set("alternatives", alts)
+			}
+			buf = plist.Externalize(idx)
+			h.Size = int64(len(buf))
+			die(tw.WriteHeader(h))
+			_, err = tw.Write(buf)
+			die(err)
+			continue
+		}
 		die(tw.WriteHeader(h))
 		_, err = io.Copy(tw, ar)
 		die(err)
 	}
 	switch variant {
-	case "index-script":
+	case "index-script", "index-alternatives":
 	case "short", "index-short":
 		die(fmt.Errorf("no member %q", arg))
 	case "dotdot":

@@ -165,6 +165,10 @@ the tool is, in the root directory, as the C tool does.
 - INSTALL and REMOVE scripts run as described under Scripts, and are
   the ones inside the verified package: a script the unsigned index
   carries for a package is dropped, where the C library would run it.
+- The alternatives registered, linked and stored in the package
+  database are those of the verified package too, not the index's,
+  which the C library takes
+  (`TestInternalizeBinpkgTakesAlternativesOfThePackage`).
 - A downloaded package is written under the cache directory by the
   last component of its name, whatever the index calls it.
 
