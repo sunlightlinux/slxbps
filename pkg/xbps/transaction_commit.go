@@ -511,8 +511,10 @@ func (h *Handle) transactionCommit() int {
 		return int(rv)
 	}
 	// As upstream: a REMOVE script that fails here is reported and
-	// the transaction goes on, unless its status is negative.
-	if rv := h.runPostRemoveScripts(removeScripts); rv < 0 {
+	// the transaction goes on, unless its status is negative. The
+	// status is the transaction's when no package is configured after.
+	rv := h.runPostRemoveScripts(removeScripts)
+	if rv < 0 {
 		return -rv
 	}
 	h.setCbState(CbStateTransConfigure, 0, "", "")
@@ -524,7 +526,7 @@ func (h *Handle) transactionCommit() int {
 			continue
 		}
 		update := ttype == TransUpdate
-		if rv := h.ConfigurePkg(pkgver, false, update); rv != 0 {
+		if rv = h.ConfigurePkg(pkgver, false, update); rv != 0 {
 			Dbgf("xbps_transaction_commit: configure failed for %s: %s\n", pkgver, cStrerror(rv))
 			return rv
 		}
@@ -534,5 +536,5 @@ func (h *Handle) transactionCommit() int {
 			h.setCbState(CbStateInstallDone, 0, pkgver, "")
 		}
 	}
-	return 0
+	return rv
 }

@@ -376,6 +376,9 @@ All notable changes to slxbps are documented here. Format follows
 - An architecture of 64 characters or more, in `XBPS_ARCH` or a
   configuration file, and a `rootdir` or `cachedir` of 512 or more in a
   configuration file are errors, as in xbps.
+- A transaction that only removes packages fails, with the status of the
+  script, when a REMOVE script fails in its `post` or `purge` action: it
+  was reported and `xbps-remove` ended with "N removed" and status 0.
 
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.
