@@ -233,7 +233,8 @@ All notable changes to slxbps are documented here. Format follows
   its access list (ACL). With a list, the group's bits of the mode are
   the mask: a file its group could not read, with a named user who
   could, was replaced by one the group reads. The list goes with the
-  mode and the owner; when it cannot be set, both files are left.
+  mode and the owner; when it cannot be set, both files are left as
+  they were, with no `FILE.old` made.
 - With one URL on two lines of a repository file, `disable-repo NAME#2`,
   `enable-repo`, `remove-repo` and `repo-priority` changed the first
   line that has the URL, not the one named.

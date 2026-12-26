@@ -480,3 +480,26 @@ func TestMergeConfACLFailsClosed(t *testing.T) {
 		t.Errorf("yours was replaced")
 	}
 }
+
+// A merge that stops before the new version is in place leaves the two
+// files as they were: no FILE.old, and not one more for each try.
+func TestMergeConfFailureLeavesNoOld(t *testing.T) {
+	defer func(f func(int, []byte) error) { setACL = f }(setACL)
+	setACL = func(int, []byte) error { return unix.EPERM }
+	r := aclRoot(t)
+	for range 2 {
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-u", "/etc/ssh/moduli"); rv != exitFailure {
+			t.Fatalf("status %d, %q", rv, stderr)
+		}
+	}
+	ents, _ := os.ReadDir(filepath.Join(r, "etc/ssh"))
+	var names []string
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), "moduli") {
+			names = append(names, e.Name())
+		}
+	}
+	if strings.Join(names, " ") != "moduli moduli.new-9.10_1" || readConf(t, r, "etc/ssh/moduli") != "old moduli\n" {
+		t.Errorf("left after two merges that failed: %v", names)
+	}
+}

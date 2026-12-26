@@ -155,6 +155,12 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 		if st.Mode&unix.S_IFMT != unix.S_IFREG {
 			return "", errors.New("not a regular file any more")
 		}
+		// Read before yours gets its second name: what fails from here
+		// on takes that name away again.
+		acl, err := accessACL(d, name, &st)
+		if err != nil {
+			return "", err
+		}
 		for n := 0; ; n++ {
 			kept = c.File + ".old"
 			if n > 0 {
@@ -168,8 +174,10 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 				return "", &os.LinkError{Op: "link", Old: c.File, New: kept, Err: err}
 			}
 		}
-		acl, err := accessACL(d, name, &st)
-		if err != nil {
+		// Nothing is in place yet: a merge that stops here leaves the two
+		// files, and not a FILE.old more for each time it is tried.
+		undo := func(err error) (string, error) {
+			unix.Unlinkat(d, filepath.Base(kept), 0)
 			return "", err
 		}
 		// The new version may have a list of its own, from a default one
@@ -177,7 +185,7 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 		// it, and a list would let in whom the mode keeps out.
 		if acl == nil {
 			if err := unix.Fremovexattr(fd, aclAccess); err != nil && err != unix.ENODATA && err != unix.ENOTSUP && err != unix.EOPNOTSUPP {
-				return "", fmt.Errorf("the access list (ACL) of %s cannot be removed: %w", c.Newest, err)
+				return undo(fmt.Errorf("the access list (ACL) of %s cannot be removed: %w", c.Newest, err))
 			}
 		}
 		// With a list to come, the group's bits of yours are its mask and
@@ -189,10 +197,10 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 			mode &^= 0o070
 		}
 		if err := nf.Chmod(mode); err != nil {
-			return "", err
+			return undo(err)
 		}
 		if err := nf.Chown(int(st.Uid), int(st.Gid)); err != nil {
-			return "", err
+			return undo(err)
 		}
 		// With an access list the group's bits of the mode are its mask,
 		// the most a named user or group may have, and not what the
@@ -200,13 +208,16 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 		// a group that yours was closed to. The list goes with it.
 		if acl != nil {
 			if err := setACL(fd, acl); err != nil {
-				return "", fmt.Errorf("its access list (ACL) cannot be given to %s: %w", c.Newest, err)
+				return undo(fmt.Errorf("its access list (ACL) cannot be given to %s: %w", c.Newest, err))
 			}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", &os.PathError{Op: "lstat", Path: c.File, Err: err}
 	}
 	if err := unix.Renameat(d, newest, d, name); err != nil {
+		if kept != "" {
+			unix.Unlinkat(d, filepath.Base(kept), 0)
+		}
 		return "", &os.LinkError{Op: "rename", Old: c.Newest, New: c.File, Err: err}
 	}
 	return kept, removeNew(dir, c, c.Newest)
