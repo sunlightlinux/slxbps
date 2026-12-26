@@ -1716,6 +1716,26 @@ is <<'X'
 2 packages: 1 new, 1 with a new version
 Nothing new was noticed since 2099-01-01
 X
+# Of one repository: the last time it had something, though another
+# has something newer.
+cp -r $d/r3 $d/n4
+N="slxbps -r $d/nroot"
+$N add-repo three $d/n3 >/dev/null; $N add-repo four $d/n4 >/dev/null; $N list-newest >/dev/null
+(cd n4 && /ref/xbps-create -q -A noarch -n R-1.0_1 -s "later" ../p && /ref/xbps-rindex -a "$d"/n4/R-1.0_1.noarch.xbps >/dev/null 2>&1)
+t 0 "$N ln | awk 'NR == 2 {print \$1}'; $N ln three | awk 'NR == 2, NR == 3 {print \$1}'; $N --json ln four | grep '\"name\"'; $N ln three $d/n4 | awk 'NR > 1 {print \$1}'"
+is <<'X'
+R
+P
+Q
+    "name": "R",
+R
+
+1
+X
+t 2 $N list-newest nosuch
+is <<'X'
+slxbps: no repository nosuch: "slxbps list-repo" lists them
+X
 # config: what the tools work with, as this command reads it.
 mkdir -p $d/croot/etc/xbps.d && printf 'repository=%s\nignorepkg=nothere\nkeepconf=true\n' "$d/r3" >$d/croot/etc/xbps.d/a.conf
 t 0 "slxbps -r $d/croot config | grep -v '^Architecture'"

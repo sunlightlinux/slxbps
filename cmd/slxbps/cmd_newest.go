@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -97,7 +98,7 @@ type jsonNews struct {
 
 func init() {
 	register(&command{
-		name: "list-newest", alias: "ln", group: "Queries",
+		name: "list-newest", alias: "ln", group: "Queries", operand: "[REPOSITORY...]",
 		summary: "List the packages that came new to the repositories",
 		long: "Lists the packages that the repositories did not have, or had at another\n" +
 			"version, before their indexes were last fetched. An index of XBPS does\n" +
@@ -111,14 +112,19 @@ func init() {
 			"--last N goes back N such times, and --since DATE to every time from\n" +
 			"that day on (\"2026-12-01\", or \"2026-12-01 18:00\", local time). A\n" +
 			"repository seen for the first time has nothing new: what it has is\n" +
-			"where the list starts.",
+			"where the list starts.\n" +
+			"\n" +
+			"With repositories, by their names in \"list-repo\" or their URLs, only\n" +
+			"what came to those, as eopkg's \"list-newest REPO\"; the times counted\n" +
+			"are then those when one of them had something new.",
 		flags: []flag{
 			{"last", 'l', "N", "What was noticed the last N times, not the last one only"},
 			{"since", 0, "DATE", "What was noticed from this day (YYYY-MM-DD [HH:MM], local time) on"},
 			{"new", 0, "", "Only the packages that were not there, not the new versions"},
 		},
 		json: true, reads: true,
-		run: func(e *env, _ []string) int {
+		max: -1,
+		run: func(e *env, repos []string) int {
 			// With --memory-sync an index is what the repository has
 			// at this moment and is not kept: the indexes compared
 			// here are those on this system.
@@ -159,6 +165,19 @@ func init() {
 				e.errorf("list-newest: %v\nRemoving %s starts the list anew.", err, filepath.Join(h.Rootdir, reponews.NewsPath))
 				return exitFailure
 			}
+			// The changes have the URL as it is shown. One that no
+			// configuration has any more is known by them alone.
+			var only []string
+			for _, r := range repos {
+				if !slices.ContainsFunc(news, func(c reponews.Change) bool { return c.Repository == r }) {
+					url, rv := e.repositoryURL(r)
+					if rv != exitOK {
+						return rv
+					}
+					r = redactURL(url)
+				}
+				only = append(only, r)
+			}
 			// What is found now is shown whether or not it can be
 			// written down, which only root can: that it cannot is
 			// not said. It is written also when nothing is new: a
@@ -169,6 +188,11 @@ func init() {
 				e.errorf("list-newest: %v", err)
 			}
 			news = append(news, pending...)
+			where := "the repositories"
+			if len(only) > 0 {
+				where = strings.Join(only, ", ")
+				news = slices.DeleteFunc(news, func(c reponews.Change) bool { return !slices.Contains(only, c.Repository) })
+			}
 			// The last times, the latest first; within one, as written.
 			var times []time.Time
 			for i := len(news) - 1; i >= 0; i-- {
@@ -203,7 +227,7 @@ func init() {
 				return e.jsonOut(list)
 			}
 			if len(news) == 0 {
-				e.printf("Nothing new was noticed in the repositories yet: what they have is compared each time their indexes are fetched (\"slxbps update-repo\").\n")
+				e.printf("Nothing new was noticed in %s yet: what they have is compared each time their indexes are fetched (\"slxbps update-repo\").\n", where)
 				return exitOK
 			}
 			if len(times) == 0 {

@@ -305,7 +305,8 @@ _slxbps() {
 			_arguments $global \
 				'(-l --last --since)'{-l,--last}'[what was noticed the last N times]:count:' \
 				'(-l --last)--since[what was noticed from this day on]:date (YYYY-MM-DD):' \
-				'--new[only the packages that were not there]' ;;
+				'--new[only the packages that were not there]' \
+				'*:repository:_slxbps_repos' ;;
 		list-upgrades|lu)
 			_arguments $global \
 				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' \

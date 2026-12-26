@@ -119,6 +119,7 @@ var examples = map[string][]example{
 	},
 	"list-newest": {
 		{"slxbps list-newest", "what the indexes had new or at a new version, when they were last found changed"},
+		{"slxbps list-newest -l 5 sunlight", "what one repository had new, the last five times"},
 	},
 	"list-pending": {
 		{"slxbps list-pending", "the packages a run left half done; \"configure-pending\" ends them"},

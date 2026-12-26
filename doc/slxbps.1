@@ -958,7 +958,7 @@ or
 .Pp
 Runs
 .Ql xbps-query -l .
-.It Cm list-newest , Cm ln
+.It Cm list-newest , Cm ln Op Ar REPOSITORY...
 List the packages that the repositories did not have, or had at another
 version, before their indexes were last fetched.
 An index of XBPS does not say since when a package is there:
@@ -976,6 +976,15 @@ and when this command is run, which so catches up with an index fetched by
 .Xr xbps-install 1 .
 The time shown is when the change was noticed.
 A repository seen for the first time has nothing new.
+.Pp
+With repositories, by their names in
+.Cm list-repo
+or their URLs, only what came to those, as eopkg's
+.Ql list-newest REPO .
+The times that
+.Fl -last
+counts are then those when one of them had something new.
+A repository no longer configured is known by the URL shown here.
 .Bl -tag -width Ds
 .It Fl l , Fl -last Ar N
 What was noticed the last
@@ -2150,6 +2159,9 @@ With the room each takes, the largest first, and the sum:
 .Pp
 What the indexes had new or at a new version, when they were last found changed:
 .Dl $ slxbps list-newest
+.Pp
+What one repository had new, the last five times:
+.Dl $ slxbps list-newest -l 5 sunlight
 .Pp
 The packages a run left half done; "configure-pending" ends them:
 .Dl $ slxbps list-pending

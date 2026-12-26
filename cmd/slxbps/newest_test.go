@@ -255,6 +255,53 @@ func TestListNewest(t *testing.T) {
 	}
 }
 
+// With repositories, what those got, and the times are those when one
+// of them had something.
+func TestListNewestOf(t *testing.T) {
+	r := root(t)
+	dir := t.TempDir()
+	one, two := filepath.Join(dir, "one"), filepath.Join(dir, "two")
+	writeRepo(t, one, "a-1_1")
+	writeRepo(t, two, "b-1_1")
+	slx(t, &fake{}, "-r", r, "add-repo", "one", one)
+	slx(t, &fake{}, "-r", r, "add-repo", "two", two)
+	slx(t, &fake{}, "-r", r, "list-newest")
+	writeRepo(t, one, "a-2_1")
+	slx(t, &fake{}, "-r", r, "list-newest")
+	if out, _, rv := slx(t, &fake{}, "-r", r, "list-newest", "two"); rv != 0 || !strings.HasPrefix(out, "Nothing new was noticed in "+two+" yet: ") {
+		t.Errorf("two has nothing: status %d, %q", rv, out)
+	}
+	writeRepo(t, two, "b-2_1")
+	slx(t, &fake{}, "-r", r, "list-newest")
+	names := func(args ...string) string {
+		t.Helper()
+		var got []string
+		for _, p := range jsonOf(t, &fake{}, 0, append([]string{"-r", r, "list-newest"}, args...)...).([]any) {
+			got = append(got, p.(map[string]any)["pkgver"].(string))
+		}
+		return strings.Join(got, " ")
+	}
+	for args, want := range map[string]string{
+		"":                 "b-2_1",
+		"one":              "a-2_1",
+		"-l 5 " + one:      "a-2_1",
+		"-l 2 one two one": "b-2_1 a-2_1",
+		"--new one":        "",
+	} {
+		if got := names(strings.Fields(args)...); got != want {
+			t.Errorf("%q: %q, want %q", args, got, want)
+		}
+	}
+	// Gone from the configuration, by the URL shown, and unknown.
+	slx(t, &fake{}, "-r", r, "remove-repo", "one")
+	if got := names(one); got != "a-2_1" {
+		t.Errorf("removed: %q", got)
+	}
+	if out, stderr, rv := slx(t, &fake{}, "-r", r, "list-newest", "one"); rv != 2 || out != "" || !strings.Contains(stderr, "no repository one") {
+		t.Errorf("unknown: status %d, %q, %q", rv, out, stderr)
+	}
+}
+
 func rewriteNews(t *testing.T, r string, news []reponews.Change) {
 	t.Helper()
 	var b bytes.Buffer
