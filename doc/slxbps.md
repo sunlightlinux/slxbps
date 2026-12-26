@@ -177,7 +177,8 @@ name it has here (`--reinstall` is `--force`, `--bypass-update-repo`
 `remove --ignore-dependency` `--force-revdeps`, `--ignore-comar`
 `--unpack-only`, `--xml` `--json`). One that XBPS has nothing under
 (`--component`, `--security-only`, `--bandwidth-limit`,
-`--download-workers`, `--ignore-package-conflicts`, ...) is answered
+`--download-workers`, `--ignore-package-conflicts`, `install
+--exclude`, ...) is answered
 with why. The name of a repository given to `--repository`, which takes
 a URL or a directory here, is refused with the command that asks that
 one alone (`upgrade --from NAME`, `list-available NAME`). A command that changes the

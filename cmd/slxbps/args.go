@@ -216,6 +216,8 @@ var eopkgOnlyOptions = map[string]string{
 	"ignore-check":                 "XBPS has no release of the distribution to check, and takes only packages of the architecture it works for",
 	"ignore-revdeps-of-deps-check": "XBPS always checks that what depends on an updated package can stay",
 	"with-build-host":              "the packages of XBPS do not say where they were built",
+	"exclude":                      "XBPS installs a package with all that it needs, so a new dependency cannot be left out; \"slxbps hold PACKAGE\" first keeps an installed one at its version, and a package that needs a newer one is then not installed",
+	"exclude-from":                 "XBPS installs a package with all that it needs, so a new dependency cannot be left out; \"slxbps hold PACKAGE\" first keeps an installed one at its version, and a package that needs a newer one is then not installed",
 	"language":                     "the packages of XBPS have their descriptions in one language",
 	"description":                  "\"search\" looks in the names and the short descriptions unless told otherwise",
 	"release":                      "a package of XBPS has no list of its releases; \"blame\" shows where its changes are told",

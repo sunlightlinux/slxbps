@@ -17,6 +17,8 @@ func TestEopkgOptions(t *testing.T) {
 		"list-installed --long":               "\"slxbps info PACKAGE...\" shows",
 		"info --files --sort-by size foo":     "slxbps files --size PACKAGE",
 		"add-repo --no-fetch x https://e.org": "unless --sync is given",
+		"install --exclude dep foo":         "a new dependency cannot be left out",
+		"install foo --exclude-from f":      "\"slxbps hold PACKAGE\" first",
 		// Of the commands that remove it is another option here.
 		"remove --ignore-dependency foo":  "here it is \"--force-revdeps\"",
 		"install --ignore-dependency foo": "or not at all",
@@ -31,6 +33,9 @@ func TestEopkgOptions(t *testing.T) {
 		}
 	}
 	// What slxbps has under the same name is its own option.
+	if _, stderr, rv := slx(t, &fake{}, "--no-history", "-r", root(t, "foo-1_1"), "-R", "/r", "upgrade", "--no-sync", "--exclude", "foo"); rv != 0 {
+		t.Errorf("upgrade --exclude: status %d, %q", rv, stderr)
+	}
 	if _, stderr, rv := slx(t, &fake{}, "-r", root(t), "-R", "/r", "list-upgrades", "--long"); rv != 0 {
 		t.Errorf("list-upgrades --long: status %d, %q", rv, stderr)
 	}
