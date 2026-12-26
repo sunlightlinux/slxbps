@@ -26,7 +26,9 @@
 // index-alternatives every package of the index gets an alternatives
 // group "g" whose entries are the words of ARG. With index-set every
 // package of the index gets the strings of ARG, words "key=value"; a
-// word "@NAME" before them makes it the package NAME alone.
+// word "@NAME" before them makes it the package NAME alone. With
+// index-key and ARG "NEW=OLD" the entry of the package OLD is put under
+// the key NEW, and is no longer under OLD.
 package main
 
 import (
@@ -107,6 +109,25 @@ func main() {
 			die(err)
 			continue
 		}
+		if variant == "index-key" && h.Name == "index.plist" {
+			buf, err := io.ReadAll(ar)
+			die(err)
+			idx, err := plist.InternalizeDict(buf)
+			die(err)
+			to, from, _ := strings.Cut(arg, "=")
+			entry := idx.GetDict(from)
+			if entry == nil {
+				die(fmt.Errorf("no package %q in the index", from))
+			}
+			idx.Remove(from)
+			idx.Set(to, entry)
+			buf = plist.Externalize(idx)
+			h.Size = int64(len(buf))
+			die(tw.WriteHeader(h))
+			_, err = tw.Write(buf)
+			die(err)
+			continue
+		}
 		if variant == "index-set" && h.Name == "index.plist" {
 			buf, err := io.ReadAll(ar)
 			die(err)
@@ -159,7 +180,7 @@ func main() {
 		die(err)
 	}
 	switch variant {
-	case "index-script", "index-alternatives", "index-set":
+	case "index-script", "index-alternatives", "index-set", "index-key":
 	case "short", "index-short":
 		die(fmt.Errorf("no member %q", arg))
 	case "dotdot":

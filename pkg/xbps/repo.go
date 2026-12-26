@@ -286,6 +286,13 @@ func (r *Repo) annotate(pkgd *plist.Dict, fn string) *plist.Dict {
 	if !ok {
 		return nil
 	}
+	// The index is a dictionary by package name. An entry it has
+	// under another name than its own is not found: who asked for
+	// that name would be given another package, with the version
+	// and the hold of the one asked for already looked at.
+	if r.Idx.GetDict(name) != pkgd {
+		return nil
+	}
 	if repo, _ := pkgd.GetString("repository"); repo == r.URI {
 		if pkgname, _ := pkgd.GetString("pkgname"); pkgname == name {
 			return pkgd
@@ -329,6 +336,12 @@ func (r *Repo) GetPkg(pkg string) (*plist.Dict, syscall.Errno) {
 	}
 	if d := r.annotate(pkgd, "xbps_repo_get_pkg"); d != nil {
 		return d, 0
+	}
+	// An entry under another name is not there, and the other
+	// repositories are still asked; one without a name in its
+	// pkgver is an error, as it was.
+	if name, ok := PkgName(pkgd.Str("pkgver")); ok && r.Idx.GetDict(name) != pkgd {
+		return nil, syscall.ENOENT
 	}
 	return nil, syscall.EINVAL
 }

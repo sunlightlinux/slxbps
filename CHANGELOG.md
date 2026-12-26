@@ -26,6 +26,12 @@ All notable changes to slxbps are documented here. Format follows
   repository had the file of that name there installed on the word of
   the hash in the same entry, with no signature checked. See
   doc/divergences.md.
+- An entry that a repository index has under another name than the
+  one of its `pkgver` is not found. As in xbps 0.60.7, an index with
+  `V-4.0_1` under the name T had `xbps-install -u`, with T and a newer
+  V installed and V on hold, put V back to 4.0_1 and take its hold
+  off: the version and the hold looked at were those of T. See
+  doc/divergences.md.
 - A link of an alternatives group that would be outside the root
   directory, by `..` or through a directory that is a symlink out of
   it, is refused before anything is made for that entry ("symlink LINK

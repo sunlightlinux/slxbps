@@ -234,9 +234,18 @@ package is looked for in that directory and verified against the
 SHA-256 the same entry gives, not against the signature of the remote
 repository the index came from. slxbps sets both from the `pkgver`
 and from the repository that has the entry, whatever the entry says.
+The index is a dictionary of entries by package name, and the name is
+asked of it the same way. An entry kept under another name than the
+one of its `pkgver` (`V-4.0_1` under `T`) is what xbps 0.60.7 finds
+for T: it compares the version with the installed T, reads the hold
+and the repository lock of T, and then updates V. With T-1.0_1 and
+V-5.0_1 installed and V on hold, `xbps-install -u` puts V back to
+4.0_1 and V is no longer on hold. slxbps does not find such an entry,
+under either name; the other repositories are asked as for a package
+that is not there.
 No entry of Void's index (14815 packages and 55 staged, 2026-12-07)
-or of Sunlight's (14939, 2026-12-26) has either key. Two cases in
-`install.cases`.
+or of Sunlight's (14939, 2026-12-26) has either key, or is under
+another name than its own. Three cases in `install.cases`.
 
 ## An alternative's link outside the root directory is refused
 

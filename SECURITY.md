@@ -170,7 +170,11 @@ the tool is, in the root directory, as the C tool does.
   decided from its `pkgver` and from the repository whose index has
   the entry: a `pkgname` or a `repository` that the index gives an
   entry is not used, where the C library uses them
-  (`TestRepoGetPkgNameAndOriginAreNotTheIndexs`).
+  (`TestRepoGetPkgNameAndOriginAreNotTheIndexs`), and an entry the
+  index has under another name than its own is not found
+  (`TestRepoGetPkgEntryUnderAnotherName`): the hold, the repository
+  lock and the version looked at are those of the package that is
+  changed.
 - The alternatives registered, linked and stored in the package
   database are those of the verified package too, not the index's,
   which the C library takes

@@ -18,7 +18,8 @@ const alternativesKey = "_XBPS_ALTERNATIVES_"
 // directory, stays inside it: no ".." above it, no symlink on the way
 // that leads out of it. The last component is looked at as a symlink
 // only with follow. What is not there yet counts as a directory, which
-// is what gets made; what cannot be read is outside. Nothing is outside the root directory "/".
+// is what gets made; what cannot be read is outside. Nothing is outside
+// the root directory "/".
 func (h *Handle) underRoot(path string, follow bool) bool {
 	if h.Rootdir == "/" {
 		return true
