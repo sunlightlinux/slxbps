@@ -113,6 +113,8 @@ All notable changes to slxbps are documented here. Format follows
   `history --revert` of it offered to remove them. The state before is
   written first, as a snapshot or as "external"; when that fails again
   the operation is left for the next one to find.
+- bash completion of `slxbps`: after `-s` (of `info`, say) and after
+  `merge-conf -k` nothing was completed.
 
 ## [1.54.0] - 2026-12-10
 

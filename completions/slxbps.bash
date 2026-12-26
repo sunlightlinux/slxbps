@@ -90,8 +90,11 @@ _slxbps() {
 			COMPREPLY=($(compgen -W '$(_slxbps_operations)' -- "$cur"))
 			return
 		fi ;;
-	-R|--repository|--priority|--property|-l|--last|-k|--keep|-g|--group)
+	-R|--repository|--priority|--property|-l|--last|-g|--group)
 		return ;;
+	-k|--keep)
+		# -k of merge-conf takes nothing.
+		[[ $cmd == history || $cmd == hs ]] && return ;;
 	--from)
 		COMPREPLY=($(compgen -W '$(_slxbps_repos)' -- "$cur"))
 		return ;;
@@ -110,10 +113,11 @@ _slxbps() {
 			return
 		fi ;;
 	-s|--set)
+		# -s is a switch of info and others.
 		if [[ $cmd == alternatives || $cmd == alt ]]; then
 			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
-		fi
-		return ;;
+			return
+		fi ;;
 	esac
 
 	if [[ -z $cmd ]]; then
