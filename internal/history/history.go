@@ -434,7 +434,21 @@ func (c *Changes) Empty() bool {
 // Diff compares two states.
 func Diff(old, new State) *Changes {
 	c := &Changes{}
-	for _, name := range new.Names() {
+	// Few of the packages differ, and only their names are sorted.
+	var changed, removed []string
+	for name, n := range new {
+		if o, had := old[name]; !had || !o.same(n) {
+			changed = append(changed, name)
+		}
+	}
+	for name := range old {
+		if _, ok := new[name]; !ok {
+			removed = append(removed, name)
+		}
+	}
+	sort.Strings(changed)
+	sort.Strings(removed)
+	for _, name := range changed {
 		n := new[name]
 		o, had := old[name]
 		switch {
@@ -451,14 +465,12 @@ func Diff(old, new State) *Changes {
 			}
 		case !o.SameBuild(n):
 			c.Rebuilt = append(c.Rebuilt, Change{Name: name, Old: o.Pkgver, New: n.Pkgver})
-		case !o.same(n):
+		default:
 			c.Marked = append(c.Marked, Change{Name: name, Old: o.Pkgver, New: n.Pkgver})
 		}
 	}
-	for _, name := range old.Names() {
-		if _, ok := new[name]; !ok {
-			c.Removed = append(c.Removed, Change{Name: name, Old: old[name].Pkgver})
-		}
+	for _, name := range removed {
+		c.Removed = append(c.Removed, Change{Name: name, Old: old[name].Pkgver})
 	}
 	return c
 }
