@@ -318,6 +318,47 @@ func TestMergeConfStaysInRoot(t *testing.T) {
 	}
 }
 
+// posixACL is an access list as the kernel keeps it: of tag,
+// permissions and id each.
+func posixACL(entries ...[3]uint32) []byte {
+	acl := binary.LittleEndian.AppendUint32(nil, 2)
+	for _, e := range entries {
+		acl = binary.LittleEndian.AppendUint16(acl, uint16(e[0]))
+		acl = binary.LittleEndian.AppendUint16(acl, uint16(e[1]))
+		acl = binary.LittleEndian.AppendUint32(acl, e[2])
+	}
+	return acl
+}
+
+// Yours has no access list and the directory has a default one: the new
+// version, made there, got a list from it, and does not keep it in the
+// place of yours.
+func TestMergeConfNoACLOfTheDirectory(t *testing.T) {
+	r := confRoot(t)
+	dir := filepath.Join(r, "etc/ssh")
+	yours, newer := filepath.Join(dir, "moduli"), filepath.Join(dir, "moduli.new-9.10_1")
+	// The group reads yours; user 33, who is not in it, does not.
+	os.Chmod(yours, 0o640)
+	// user::rwx, user:33:r-x, group::r-x, mask::r-x, other::---
+	def := posixACL([3]uint32{0x01, 7, 0xffffffff}, [3]uint32{0x02, 5, 33}, [3]uint32{0x04, 5, 0xffffffff}, [3]uint32{0x10, 5, 0xffffffff}, [3]uint32{0x20, 0, 0xffffffff})
+	if err := unix.Setxattr(dir, "system.posix_acl_default", def, 0); err != nil {
+		t.Skipf("no access lists on this file system: %v", err)
+	}
+	os.Remove(newer)
+	os.WriteFile(newer, []byte("new moduli\n"), 0o644)
+	buf := make([]byte, 256)
+	if _, err := unix.Getxattr(newer, "system.posix_acl_access", buf); err != nil {
+		t.Skipf("the new version got no list from the directory: %v", err)
+	}
+	if out, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-u", "/etc/ssh/moduli"); rv != exitOK {
+		t.Fatalf("status %d, %q, %q", rv, out, stderr)
+	}
+	fi, _ := os.Stat(yours)
+	if n, err := unix.Getxattr(yours, "system.posix_acl_access", buf); err == nil || fi.Mode().Perm() != 0o640 || readConf(t, r, "etc/ssh/moduli") != "new moduli\n" {
+		t.Errorf("the new version in place has mode %v and the list %x: user 33 reads it, and could not read yours", fi.Mode().Perm(), buf[:max(n, 0)])
+	}
+}
+
 // With an access list (ACL) on yours, the group's bits of its mode are
 // the mask: the new version gets the list too, not a mode that lets
 // the file's group in.

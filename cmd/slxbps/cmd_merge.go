@@ -172,6 +172,14 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		// The new version may have a list of its own, from a default one
+		// of the directory: when yours has none, the mode says who reads
+		// it, and a list would let in whom the mode keeps out.
+		if acl == nil {
+			if err := unix.Fremovexattr(fd, aclAccess); err != nil && err != unix.ENODATA && err != unix.ENOTSUP && err != unix.EOPNOTSUPP {
+				return "", fmt.Errorf("the access list (ACL) of %s cannot be removed: %w", c.Newest, err)
+			}
+		}
 		if err := nf.Chmod(os.FileMode(st.Mode & 0o777)); err != nil {
 			return "", err
 		}

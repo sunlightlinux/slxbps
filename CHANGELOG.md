@@ -294,6 +294,11 @@ All notable changes to slxbps are documented here. Format follows
   `repolock-lifted` while the marks are off, and the next operation
   that changes packages puts them back on those still installed and
   says so, as for `upgrade --exclude`.
+- `merge-conf --use-new` left on the new version an access list (ACL)
+  it had from a default one of its directory when yours has none: with
+  yours `0640`, a user named in that list read the merged file and
+  could not read yours. Without a list on yours, the new version has
+  none.
 
 ## [1.54.0] - 2026-12-10
 
