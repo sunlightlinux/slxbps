@@ -389,3 +389,18 @@ func TestMergeConfPipeNotCompared(t *testing.T) {
 		t.Errorf("merge-conf waited for a pipe in the place of the new version")
 	}
 }
+
+// What diff prints of the two files goes to a terminal with its
+// control characters, but the tab, as "?"; into a pipe as it is.
+func TestMergeConfDiffOnTerminal(t *testing.T) {
+	r := confRoot(t)
+	os.WriteFile(filepath.Join(r, "etc/ssh/moduli.new-9.10_1"), []byte("new\tmoduli\x1b[2J\x1b]0;title\a\n"), 0o644)
+	if out, _, _ := slx(t, &fake{}, "-r", r, "merge-conf", "/etc/ssh/moduli"); !strings.Contains(out, "+new\tmoduli\x1b[2J\x1b]0;title\a\n") {
+		t.Errorf("in a pipe: %q", out)
+	}
+	onTerminal(t, 0)
+	out, _, _ := slx(t, &fake{}, "-r", r, "--no-color", "merge-conf", "/etc/ssh/moduli")
+	if strings.ContainsAny(out, "\x1b\a") || !strings.Contains(out, "-old moduli\n+new\tmoduli?[2J?]0;title?\n") {
+		t.Errorf("on a terminal: %q", out)
+	}
+}

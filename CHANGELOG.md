@@ -241,6 +241,10 @@ All notable changes to slxbps are documented here. Format follows
   in the place of one, after they were listed and while an earlier
   question waited, had `diff` and with it `merge-conf` wait for ever.
   The files are opened as regular files and `diff` reads those.
+- `merge-conf` shows what `diff` prints of the two files with their
+  control characters, but the tab, as `?` on a terminal: a file could
+  rewrite the screen its changes are judged on. In a pipe it is as it
+  was.
 
 ## [1.54.0] - 2026-12-10
 

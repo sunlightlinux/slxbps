@@ -293,7 +293,17 @@ func (e *env) showConfDiff(root string, dir *os.File, c confMerge) {
 	case err == nil:
 		e.printf("%s: the new version is the same as yours.\n", c.File)
 	case errors.As(err, &exit) && exit.ExitCode() == 1:
-		e.printf("%s", out.String())
+		text := out.String()
+		// The files are somebody's text: on a terminal, their control
+		// characters but the tab are shown, not obeyed.
+		if isTerminal(e.stdout) {
+			lines := strings.Split(text, "\n")
+			for i := range lines {
+				lines[i] = plain(lines[i])
+			}
+			text = strings.Join(lines, "\n")
+		}
+		e.printf("%s", text)
 	default:
 		cannot(err)
 	}
