@@ -252,7 +252,7 @@ func TestMergeConfNewHardLink(t *testing.T) {
 		t.Errorf("the mode of a file elsewhere was changed through a hard link: %v, %v", fi.Mode().Perm(), err)
 	}
 	if _, err := os.Lstat(yours + ".old"); rv != exitFailure || err == nil || readConf(t, r, "etc/ssh/moduli") != "old moduli\n" ||
-		!strings.Contains(errb.String(), "/etc/ssh/moduli.new-9.10_1 is a hard link") {
+		!strings.Contains(errb.String(), "/etc/ssh/moduli.new-9.10_1 is a hard link, the same file as one elsewhere, and is left as it is: copy it over yours by hand to use it\n") {
 		t.Errorf("status %d, .old there: %v\n%s%s", rv, err == nil, out.String(), errb.String())
 	}
 }

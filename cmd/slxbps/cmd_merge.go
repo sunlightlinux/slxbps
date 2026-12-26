@@ -147,7 +147,7 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 	// elsewhere, which would get the mode and the owner. XBPS writes the
 	// new version as a file of one name.
 	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Nlink != 1 {
-		return "", errors.New(c.Newest + " is a hard link, the same file as one elsewhere")
+		return "", errors.New(c.Newest + " is a hard link, the same file as one elsewhere, and is left as it is: copy it over yours by hand to use it")
 	}
 	kept := ""
 	var st unix.Stat_t
