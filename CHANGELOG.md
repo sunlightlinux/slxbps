@@ -90,6 +90,8 @@ All notable changes to slxbps are documented here. Format follows
   whose directory is a link out of `DIR`: it merged the host's.
 - As root, `slxbps` runs no tool that another user may change wherever
   it found it, in `PATH` or beside itself, not only in `SLXBPS_TOOLS`.
+- `list-keys` shows the control characters of a signer's name, which the
+  repository chose, as `?`: they could hide or forge lines of the table.
 
 ## [1.54.0] - 2026-12-10
 

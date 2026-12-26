@@ -165,3 +165,14 @@ func TestStatusKeys(t *testing.T) {
 		t.Fatalf("a faulty key:\n%s", got)
 	}
 }
+
+// Who a key says it is was written by whoever made the repository: it
+// moves no cursor and makes no line of the table.
+func TestListKeysSignerPrinted(t *testing.T) {
+	r := root(t)
+	acceptKey(t, r, "", "Void\x1b[2K\rFake\n3d:b9\t4096  ok\u009b1m é", 1024)
+	out, _, rv := slx(t, &fake{}, "-r", r, "list-keys")
+	if rv != 0 || strings.ContainsAny(out, "\x1b\r\u009b") || strings.Count(out, "\n") != 2 || !strings.Contains(out, "Void?[2K?Fake?3d:b9 4096  ok?1m é") {
+		t.Errorf("status %d, %q", rv, out)
+	}
+}

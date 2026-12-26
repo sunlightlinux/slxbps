@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"text/tabwriter"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/sunlightlinux/slxbps/internal/term"
@@ -53,6 +54,18 @@ func (e *env) paint(w io.Writer, sgr, s string) string {
 		return s
 	}
 	return sgr + s + sgrReset
+}
+
+// plain is s without what would drive the terminal it is shown on, a
+// "?" for each control character but the tab: for a text that somebody
+// else wrote.
+func plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\t' && unicode.IsControl(r) {
+			return '?'
+		}
+		return r
+	}, s)
 }
 
 // cellColors are the colours of the values of the table columns that
