@@ -6,10 +6,12 @@ import (
 	"bytes"
 	"compress/bzip2"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"syscall"
@@ -108,7 +110,15 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 // response headers; body transfer is not bounded, packages are large.
 var httpClient = &http.Client{
 	Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
+		Proxy: fetchProxy,
+		// A proxy that refuses a CONNECT is told by its status, as a
+		// server is.
+		OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, resp *http.Response) error {
+			if resp.StatusCode != http.StatusOK {
+				return &FetchError{resp.StatusCode}
+			}
+			return nil
+		},
 		ResponseHeaderTimeout: 30 * time.Second,
 		TLSHandshakeTimeout:   30 * time.Second,
 		ForceAttemptHTTP2:     true,

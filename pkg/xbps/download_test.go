@@ -491,6 +491,89 @@ func TestFetchHTTPAuth(t *testing.T) {
 	}
 }
 
+// The proxy is the one libfetch takes: HTTP_PROXY for http and https
+// both, only an "http://" one, port 3128 unless it says another, for
+// the loopback too; NO_PROXY has the ends of names.
+func TestFetchProxy(t *testing.T) {
+	const both = "http://p:1"
+	for _, tc := range []struct {
+		env       string // NAME=VALUE, separated by "|"
+		uri, want string
+	}{
+		{"HTTP_PROXY=" + both, "http://h/f", both},
+		{"HTTP_PROXY=" + both, "https://h/f", both},
+		{"HTTP_PROXY=" + both, "http://127.0.0.1/f", both},
+		{"http_proxy=" + both, "https://localhost/f", both},
+		{"HTTP_PROXY=" + both + "|http_proxy=http://q:2", "http://h/f", both},
+		{"HTTP_PROXY=|http_proxy=" + both, "http://h/f", ""},
+		{"HTTPS_PROXY=" + both + "|https_proxy=" + both + "|ALL_PROXY=" + both, "https://h/f", ""},
+		{"HTTP_PROXY=http://p", "http://h/f", "http://p:3128"},
+		{"HTTP_PROXY=http://p/", "http://h/f", "http://p:3128"},
+		{"HTTP_PROXY=http://[::1]", "http://h/f", "http://[::1]:3128"},
+		{"HTTP_PROXY=http://u:p%40w@p:1/x", "http://h/f", "http://u:p%40w@p:1"},
+		{"HTTP_PROXY=p:1", "http://h/f", ""},
+		{"HTTP_PROXY=https://p:1", "http://h/f", ""},
+		{"HTTP_PROXY=socks5://p:1", "http://h/f", ""},
+		{"HTTP_PROXY=http://p:x", "http://h/f", ""},
+		{"HTTP_PROXY=" + both + "|NO_PROXY=.example.org", "http://a.example.org/f", ""},
+		{"HTTP_PROXY=" + both + "|NO_PROXY=EXAMPLE.org", "http://a.example.org:80/f", ""},
+		{"HTTP_PROXY=" + both + "|NO_PROXY=x, ample.org", "http://example.org/f", ""},
+		{"HTTP_PROXY=" + both + "|NO_PROXY=example.org", "http://example.org/f", both},
+		{"HTTP_PROXY=" + both + "|NO_PROXY=127.0.0.0/8", "http://127.0.0.1/f", both},
+		{"HTTP_PROXY=" + both + "|no_proxy=*", "http://h/f", ""},
+		{"HTTP_PROXY=" + both + "|NO_PROXY=*,x", "http://h/f", both},
+		{"HTTP_PROXY=" + both + "|NO_PROXY=|no_proxy=*", "http://h/f", both},
+	} {
+		t.Run(tc.env+" "+tc.uri, func(t *testing.T) {
+			for _, name := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "NO_PROXY", "no_proxy"} {
+				t.Setenv(name, "") // put back at the end
+				os.Unsetenv(name)
+			}
+			for _, kv := range strings.Split(tc.env, "|") {
+				name, value, _ := strings.Cut(kv, "=")
+				os.Setenv(name, value)
+			}
+			req, err := http.NewRequest(http.MethodGet, tc.uri, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if u, err := httpClient.Transport.(*http.Transport).Proxy(req); err != nil {
+				t.Fatal(err)
+			} else if u != nil {
+				got = u.String()
+			}
+			if got != tc.want {
+				t.Errorf("proxy %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A server that is asked through the proxy: the request names it, and
+// what it redirects to goes the way of the URL asked for.
+func TestFetchThroughProxy(t *testing.T) {
+	var sent []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.URL.String())
+		if r.URL.Path == "/moved" {
+			http.Redirect(w, r, "http://b.other/f", http.StatusFound)
+			return
+		}
+		http.ServeContent(w, r, "", fetchMtime, bytes.NewReader(fetchContent))
+	}))
+	defer proxy.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", ".other")
+	dest := filepath.Join(t.TempDir(), "f")
+	if rv, err := (&Handle{}).FetchFileDest("http://a.invalid/moved", dest); rv != FetchDone || err != nil {
+		t.Fatalf("rv %d, err %v", rv, err)
+	}
+	if want := []string{"http://a.invalid/moved", "http://b.other/f"}; !slices.Equal(sent, want) {
+		t.Errorf("the proxy got %q, want %q", sent, want)
+	}
+}
+
 // A user or a password of more than 256 bytes, once decoded, is
 // refused before anything is asked, and libfetch has no text for it.
 func TestFetchUserinfoLength(t *testing.T) {

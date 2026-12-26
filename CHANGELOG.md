@@ -364,6 +364,13 @@ All notable changes to slxbps are documented here. Format follows
 - `HTTP_AUTH` (`basic:REALM:USER:PASSWORD`) was ignored by the tools. As
   with xbps it is sent to a server that asks for credentials, when the
   URL has no user and password.
+- The tools take the proxy from the environment as xbps does:
+  `HTTP_PROXY` (or `http_proxy`) for `https://` URLs too, only an
+  `http://` one, port 3128 when it names none, for the loopback as well;
+  `HTTPS_PROXY` is not read. `NO_PROXY` has the ends of names. An https
+  mirror with only `HTTP_PROXY` set was asked past the proxy. **Who has
+  only `HTTPS_PROXY` set, or a proxy without `http://`, has to set
+  `HTTP_PROXY=http://HOST:PORT`.**
 
 ## [1.54.0] - 2026-12-10
 

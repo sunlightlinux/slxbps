@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -333,6 +334,59 @@ func fetchAuthorize(p string) (user, pwd string, ok bool) {
 	}
 	_, p, _ = strings.Cut(p, ":")
 	return strings.Cut(p, ":")
+}
+
+// fetchProxy is http_get_proxy(): the proxy of HTTP_PROXY, or of
+// http_proxy where that is not set, for http and https URLs both. It
+// has to be an "http://" URL, its port 3128 when it names none;
+// anything else is no proxy. HTTPS_PROXY is not looked at, and a URL of
+// the loopback goes through the proxy like any other: this is not what
+// net/http's ProxyFromEnvironment does.
+func fetchProxy(req *http.Request) (*url.URL, error) {
+	// The URL asked for decides, not the ones it is redirected to.
+	for req.Response != nil {
+		req = req.Response.Request
+	}
+	if fetchNoProxyMatch(req.URL.Hostname()) {
+		return nil, nil
+	}
+	p, ok := os.LookupEnv("HTTP_PROXY")
+	if !ok {
+		p = os.Getenv("http_proxy")
+	}
+	user, pwd, rest, ok := fetchUserinfo(p)
+	u, err := url.Parse(rest)
+	if !ok || err != nil || !strings.HasPrefix(p, "http://") {
+		return nil, nil
+	}
+	proxy := &url.URL{Scheme: "http", Host: u.Host}
+	if u.Port() == "" {
+		proxy.Host = net.JoinHostPort(u.Hostname(), "3128")
+	}
+	if user != "" || pwd != "" {
+		proxy.User = url.UserPassword(user, pwd)
+	}
+	return proxy, nil
+}
+
+// fetchNoProxyMatch is fetch_no_proxy_match(): host is not to be asked
+// for through the proxy. The words of NO_PROXY, or of no_proxy where
+// that is not set, are the ends of such names, whatever character
+// comes before; a name does not match itself, only what is longer.
+func fetchNoProxyMatch(host string) bool {
+	p, ok := os.LookupEnv("NO_PROXY")
+	if !ok {
+		p = os.Getenv("no_proxy")
+	}
+	if p == "*" {
+		return true
+	}
+	for _, end := range strings.FieldsFunc(p, func(c rune) bool { return strings.ContainsRune(", \t\n\v\f\r", c) }) {
+		if n := len(host) - len(end); n > 0 && strings.EqualFold(host[n:], end) {
+			return true
+		}
+	}
+	return false
 }
 
 // fetchUserinfo is the find_user part of fetchParseURL(): the user and
