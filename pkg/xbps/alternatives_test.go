@@ -153,6 +153,36 @@ func TestAlternativesUnregisterNotCurrent(t *testing.T) {
 	f.expect("messages", f.takeSaid(), []string{"b-1_1: unregistered 'sh' alternatives group"})
 }
 
+// A package whose alternative is not "link:target" can be the provider
+// of a group: it was added to one that had a provider, which then went.
+// Removing it is where xbps 0.60.7 crashes (doc/divergences.md); here
+// the entry has no link to remove, and the others go.
+func TestAlternativesUnregisterMalformed(t *testing.T) {
+	f := newAltFixture(t)
+	a := altPkg("a", "1_1", map[string][]string{"sh": {"sh:/usr/bin/a"}})
+	bad := altPkg("bad", "1_1", map[string][]string{"sh": {"nocolon", "", "sh:/usr/bin/bad"}})
+	f.install(a)
+	f.install(bad)
+	f.h.AlternativesUnregister(a)
+	f.expect("providers", f.providers("sh"), []string{"bad"})
+	os.Remove(f.h.Rootdir + "/usr/bin/sh")
+	if err := os.Symlink("bad", f.h.Rootdir+"/usr/bin/sh"); err != nil {
+		t.Fatal(err)
+	}
+	f.takeSaid()
+	if rv := f.h.AlternativesUnregister(bad); rv != 0 {
+		t.Fatalf("unregister: %d", rv)
+	}
+	f.expect("link", f.link("/usr/bin/sh"), "")
+	f.expect("messages", f.takeSaid(), []string{
+		"Removing 'sh' alternatives group symlink: sh",
+		"bad-1_1: unregistered 'sh' alternatives group",
+	})
+	if g := f.h.pkgdb.GetDict(alternativesKey).GetArray("sh"); g != nil {
+		t.Errorf("the group is still there: %q", g.Strings())
+	}
+}
+
 // On an update the package stays registered: only its links go, to be
 // made again when the new version is registered.
 func TestAlternativesUnregisterForUpdate(t *testing.T) {

@@ -95,6 +95,18 @@ fault, or a failed assertion with a later entry. slxbps prints
 `xbps-create: ERROR: invalid alternative` and exits 1, which is what
 upstream does since commit 7277357c. Three cases in `create.cases`.
 
+## Removing a package whose alternative is malformed
+
+A package can carry an alternative that is not `link:target`
+(`xbps-create --alternatives "group:nocolon"` writes one), and it can
+come to provide its group: installed into a group that had a provider,
+which is then removed. Removing that package makes xbps-remove 0.60.7
+end with a segmentation fault where it looks for the colon, before
+anything is written: the package cannot be removed. Upstream after
+0.60.7 (commits 5f654692, 31ee668c) fails an assertion there instead.
+slxbps has no link to remove for such an entry, removes those of the
+other entries and removes the package. One case in `remove.cases`.
+
 ## `xbps-rindex -c` and `-r` report in the index's order
 
 Upstream checks packages on one thread per processor and the messages
