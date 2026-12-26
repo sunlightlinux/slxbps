@@ -185,9 +185,13 @@ file outside the root directory; the extraction then refuses the first
 and replaces the symlink for the second.
 
 slxbps does that looking only for a name the extraction accepts and
-that reaches its place through no symlink. Such a member goes to the
-extraction alone, which ends as upstream's does; the file outside
-stays. Two cases in `install.cases`.
+that reaches its place through no symlink out of the root directory.
+Such a member goes to the extraction alone, which ends as upstream's
+does; the file outside stays. A directory of the root that is a
+symlink to another directory of the root is followed, as upstream
+follows any: a file below it that already has the package's contents
+is not extracted again, and the symlink stays. Under the root
+directory `/` nothing is outside. Two cases in `install.cases`.
 
 ## Nothing outside the root directory is removed with a package
 

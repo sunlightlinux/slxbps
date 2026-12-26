@@ -119,6 +119,18 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- A directory that the administrator has made a symlink to another
+  directory of the same root (`/usr/share/fonts` to
+  `/srv/fonts`) was replaced by a real directory whenever a package
+  with files below it was installed again or updated, even when every
+  such file already had the package's contents: `xbps-install` did not
+  look at what is in a member's place through any symlink, and so
+  extracted the member, which removes a symlink on the way. xbps
+  0.60.7 finds the file, sees that its contents are the package's, and
+  leaves it and the symlink. slxbps does again, for a symlink that
+  stays inside the root directory; one that leads out of it is still
+  not looked through (doc/divergences.md). A file with other contents
+  is extracted and the symlink becomes a directory, in both.
 - `--repository NAME`, with the name a repository has in `list-repo` as
   eopkg's `upgrade --repository` takes it, went to XBPS as a directory
   that is not there, and the command went on with every configured

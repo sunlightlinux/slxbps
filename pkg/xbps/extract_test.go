@@ -299,11 +299,17 @@ func TestTransactionStore(t *testing.T) {
 
 // Before a member is extracted, what is in its place is looked at and
 // may be removed or changed. Not through a name the extraction refuses,
-// and not through a symlink.
+// and not through a symlink that leads out of the root directory.
 func TestMemberInPlace(t *testing.T) {
 	outside := inRoot(t)
+	root, _ := os.Getwd()
+	h := &Handle{Rootdir: root}
 	os.MkdirAll("usr/share", 0o755)
 	os.Symlink(outside, "usr/link")
+	os.Symlink("../../outside", "usr/rel")
+	os.Symlink("share", "usr/in")
+	os.Symlink(filepath.Join(root, "usr/share"), "usr/inabs")
+	os.Symlink("/usr/share", "usr/abs")
 	os.WriteFile(filepath.Join(outside, "victim"), nil, 0o644)
 	for name, want := range map[string]bool{
 		"./usr/share/file":      true,
@@ -311,13 +317,22 @@ func TestMemberInPlace(t *testing.T) {
 		"./usr/link":            true, // the symlink itself is in the member's place
 		"./usr/link/victim":     false,
 		"./usr/link/sub/victim": false,
+		"./usr/rel/victim":      false,
+		"./usr/abs/file":        false, // the system's /usr/share, not the root's
+		"./usr/in/file":         true,
+		"./usr/inabs/file":      true,
 		"./../outside/victim":   false,
 		"./usr/../../outside/x": false,
 		"/etc/passwd":           false,
 	} {
-		if got := memberInPlace(name); got != want {
+		if got := h.memberInPlace(name); got != want {
 			t.Errorf("memberInPlace(%q) = %v, want %v", name, got, want)
 		}
+	}
+	// Under the root directory "/" nothing is outside.
+	h = &Handle{Rootdir: "/"}
+	if !h.memberInPlace("./usr/link/victim") || h.memberInPlace("./../x") {
+		t.Error("memberInPlace under the root directory /")
 	}
 }
 

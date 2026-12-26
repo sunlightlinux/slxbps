@@ -157,7 +157,8 @@ the tool is, in the root directory, as the C tool does.
   absolute is refused; a symlink found on the way to a member, or in
   its place, is removed and replaced, never followed; a hard link's
   target goes through the same rules. What is in a member's place is
-  not looked at through such a name either, where the C library does
+  not looked at through such a name, or through a symlink that leads
+  out of the root directory, either, where the C library does
   ([doc/divergences.md](doc/divergences.md)). Set-uid and set-gid bits
   are given only when the file's owner was set to the one in the
   archive, or is that one anyway. `TestExtract*` in `pkg/xbps` and the "what is in the way"
