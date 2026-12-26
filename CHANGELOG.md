@@ -25,6 +25,8 @@ All notable changes to slxbps are documented here. Format follows
 - `search` on a terminal cut a long line by bytes, as the tool does,
   which could leave half a letter ("é") before the dots, and cut lines
   that fit; it counts letters.
+- `needs-restart` listed a process that ended while it was looked at,
+  without a name and as of user -1.
 
 ## [1.54.0] - 2026-12-10
 

@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"testing/fstest"
 	"unicode/utf8"
 )
 
@@ -46,5 +47,38 @@ func TestSearchCutBetweenLetters(t *testing.T) {
 	}
 	if want := "[-] a-1_1 01234é...\n[-] b-1_1 ééééééééé\n"; out != want {
 		t.Errorf("got %q, want %q", out, want)
+	}
+}
+
+// endingProc is a proc file system where the process pid ends as soon
+// as its maps were read.
+type endingProc struct {
+	fstest.MapFS
+	pid string
+}
+
+func (p endingProc) ReadFile(name string) ([]byte, error) {
+	data, err := p.MapFS.ReadFile(name)
+	if name == p.pid+"/maps" {
+		for n := range p.MapFS {
+			if strings.HasPrefix(n, p.pid+"/") {
+				delete(p.MapFS, n)
+			}
+		}
+	}
+	return data, err
+}
+
+// A process that ends while it is looked at runs nothing any more: it
+// is not listed, without a name and as of user -1.
+func TestStaleProcsEnded(t *testing.T) {
+	stale := []byte("7f00-7f01 r-xp 00000000 08:04 1 /usr/lib/libssl.so.3 (deleted)\n")
+	proc := endingProc{fstest.MapFS{
+		"self/maps": {}, "7/maps": {Data: stale}, "7/comm": {Data: []byte("ends\n")},
+		"9/maps": {Data: stale}, "9/comm": {Data: []byte("stays\n")},
+	}, "7"}
+	list, partial, elsewhere := staleProcs(proc)
+	if len(list) != 1 || list[0].PID != 9 || partial || elsewhere != 0 {
+		t.Errorf("%+v, partial %v, elsewhere %d", list, partial, elsewhere)
 	}
 }

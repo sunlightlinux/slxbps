@@ -222,6 +222,11 @@ func staleProcs(proc fs.FS) (list []staleProc, partial bool, elsewhere int) {
 				}
 			}
 		}
+		// One that ended meanwhile, of which the rest could not be read,
+		// runs nothing any more.
+		if _, err := fs.Stat(proc, ent.Name()); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		list = append(list, p)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].PID < list[j].PID })
