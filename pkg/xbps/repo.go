@@ -296,6 +296,16 @@ func (r *Repo) annotate(pkgd *plist.Dict, fn string) *plist.Dict {
 	if r.Idx.GetDict(name) != pkgd {
 		return nil
 	}
+	// How a package was installed, and whether it is on hold or
+	// locked to its repository, is what the user decided: it is in
+	// the package database, from where the transaction copies it
+	// into the entry it then stores a copy of. "alternatives-update"
+	// is the library's own mark on an installed package that is
+	// being updated. What an index says of these is not used;
+	// upstream acts on it and stores it.
+	for _, k := range []string{"alternatives-update", "automatic-install", "hold", "repolock"} {
+		pkgd.Remove(k)
+	}
 	if repo, _ := pkgd.GetString("repository"); repo == r.URI {
 		if pkgname, _ := pkgd.GetString("pkgname"); pkgname == name {
 			return pkgd

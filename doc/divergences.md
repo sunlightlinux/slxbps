@@ -297,6 +297,28 @@ No entry of Void's index (14815 packages and 55 staged, 2026-12-07)
 or of Sunlight's (14939, 2026-12-26) has either key, or is under
 another name than its own. Three cases in `install.cases`.
 
+Four more properties are not the index's to give: `hold`, `repolock`
+and `automatic-install`, which are the user's marks on an installed
+package and are kept in the package database, and
+`alternatives-update`, which the library puts on an installed package
+while it is updated. The C library copies those of the installed
+package into the entry it found, leaves there what the index put, and
+stores the entry in the package database. With `hold` in an entry,
+`xbps-install A` of xbps 0.60.7 installs nothing, says nothing and
+ends with status 0; an installed A is not updated by `xbps-install -u`
+for as long as the index says so, and is not shown as held; as a
+dependency A is installed, and on hold from then on. With `repolock`
+and `automatic-install` the package asked for by name is registered as
+locked to that repository and as installed automatically, and
+`xbps-remove -o` removes it. With `alternatives-update` the package
+stays in its alternatives groups when it is removed, as the current
+provider: `xbps-alternatives -l` of xbps 0.60.7 then fails an
+assertion, and the next package of the group gets no links. slxbps
+removes the four from an entry it finds in an index; the marks of the
+installed package are copied in as before. No entry of Void's index
+(14850, 2026-12-27) or of Sunlight's (14939) has any of them. Two
+cases in `install.cases`.
+
 ## An alternative's link outside the root directory is refused
 
 The path of a link is the root directory, the directory of the target

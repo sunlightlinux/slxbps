@@ -32,6 +32,15 @@ All notable changes to slxbps are documented here. Format follows
   V installed and V on hold, put V back to 4.0_1 and take its hold
   off: the version and the hold looked at were those of T. See
   doc/divergences.md.
+- `hold`, `repolock`, `automatic-install` and `alternatives-update`
+  in an entry of a repository index are dropped. These are the marks
+  of an installed package, the user's and the library's, and the index
+  is not signed: as in xbps 0.60.7, an index that put `hold` on a
+  package kept it from being installed, or from ever being updated,
+  with no message and status 0; with `automatic-install` a package
+  asked for by name went with the next `xbps-remove -o`; with
+  `alternatives-update` a removed package stayed the current provider
+  of its alternatives groups. See doc/divergences.md.
 - A link of an alternatives group that would be outside the root
   directory, by `..` or through a directory that is a symlink out of
   it, is refused before anything is made for that entry ("symlink LINK

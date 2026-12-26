@@ -176,6 +176,12 @@ the tool is, in the root directory, as the C tool does.
   (`TestRepoGetPkgEntryUnderAnotherName`): the hold, the repository
   lock and the version looked at are those of the package that is
   changed.
+- Whether a package is on hold, locked to its repository or
+  installed automatically is what the user said and the package
+  database has: `hold`, `repolock`, `automatic-install` and
+  `alternatives-update` in an entry of the index are dropped, where
+  the C library acts on them and stores them
+  (`TestRepoGetPkgMarksAreNotTheIndexs`).
 - The alternatives registered, linked and stored in the package
   database are those of the verified package too, not the index's,
   which the C library takes

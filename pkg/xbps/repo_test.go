@@ -137,3 +137,98 @@ func TestRepoGetPkgEntryUnderAnotherName(t *testing.T) {
 		t.Errorf("GetPkg(V) = %v, %v; want V-5.1_1", d.Str("pkgver"), e)
 	}
 }
+
+// Whether a package is on hold, locked to its repository or installed
+// automatically is the user's to say, and kept in the package
+// database, where the library marks a package that is being updated
+// too. An index, which is not signed, that says so of an entry is not
+// listened to: the package is installed as asked, and the database
+// gets no mark the user or the library did not make.
+func TestRepoGetPkgMarksAreNotTheIndexs(t *testing.T) {
+	marks := []string{"alternatives-update", "automatic-install", "hold", "repolock"}
+	entry := func(pkgver string, annotated bool) *plist.Dict {
+		d := plist.NewDict()
+		d.SetString("pkgver", pkgver)
+		d.SetString("architecture", "noarch")
+		a := plist.NewArray()
+		a.AddString("vt-1.0_1")
+		d.Set("provides", a)
+		for _, k := range marks {
+			d.SetBool(k, true)
+		}
+		if annotated {
+			// As the library would have set them: upstream takes
+			// such an entry for one it has seen already.
+			name, _ := PkgName(pkgver)
+			d.SetString("pkgname", name)
+			d.SetString("repository", "/the/repository")
+		}
+		return d
+	}
+	for _, annotated := range []bool{false, true} {
+		idx := plist.NewDict()
+		idx.Set("T", entry("T-1.1_1", annotated))
+		h := &Handle{Repositories: []string{"/the/repository"}, pkgdb: plist.NewDict(), vpkgd: plist.NewDict()}
+		r := &Repo{h: h, URI: "/the/repository", Idx: idx}
+		h.rpool = []*Repo{r}
+		check := func(how string, d *plist.Dict) {
+			t.Helper()
+			if d == nil {
+				t.Fatalf("%s: not found", how)
+			}
+			for _, k := range marks {
+				if d.Get(k) != nil {
+					t.Errorf("%s (entry with pkgname and repository: %v): the entry has %q, which the index gave it", how, annotated, k)
+				}
+			}
+		}
+		d, _ := r.GetPkg("T")
+		check("GetPkg", d)
+		check("GetVirtualpkg", r.GetVirtualpkg("vt"))
+
+		// Not installed: installed as asked, by hand, not held.
+		rv := h.transFindPkg("T", false)
+		tp, _ := h.transd.GetArray("packages").Get(0).(*plist.Dict)
+		if rv != 0 || TransactionPkgType(tp) != TransInstall {
+			t.Fatalf("transFindPkg(T) = %d, type %d; want 0 and an installation", rv, TransactionPkgType(tp))
+		}
+		check("the package in the transaction", tp)
+
+		// Installed by hand, no marks: updated, and no mark comes.
+		inst := plist.NewDict()
+		inst.SetString("pkgver", "T-1.0_1")
+		inst.SetString("pkgname", "T")
+		inst.SetString("state", "installed")
+		inst.SetString("repository", "/the/repository")
+		h.pkgdb.Set("T", inst)
+		h.transd = nil
+		rv = h.transFindPkg("T", false)
+		tp, _ = h.transd.GetArray("packages").Get(0).(*plist.Dict)
+		if rv != 0 || TransactionPkgType(tp) != TransUpdate {
+			t.Fatalf("transFindPkg(T) with T-1.0_1 installed = %d, type %d; want 0 and an update", rv, TransactionPkgType(tp))
+		}
+		check("the update in the transaction", tp)
+
+		// The marks of the installed package are the ones that stay.
+		inst.SetBool("repolock", true)
+		inst.SetBool("automatic-install", true)
+		h.transd = nil
+		if rv = h.transFindPkg("T", false); rv != 0 {
+			t.Fatalf("transFindPkg(T) = %d", rv)
+		}
+		tp, _ = h.transd.GetArray("packages").Get(0).(*plist.Dict)
+		if tp.Get("repolock") == nil || tp.Get("automatic-install") == nil || tp.Get("hold") != nil {
+			t.Errorf("update of a package the user locked and that was installed automatically: repolock %v, automatic-install %v, hold %v; want the first two",
+				tp.Get("repolock"), tp.Get("automatic-install"), tp.Get("hold"))
+		}
+		inst.SetBool("hold", true)
+		h.transd = nil
+		if rv = h.transFindPkg("T", false); rv != 0 {
+			t.Fatalf("transFindPkg(T) = %d", rv)
+		}
+		tp, _ = h.transd.GetArray("packages").Get(0).(*plist.Dict)
+		if TransactionPkgType(tp) != TransHold {
+			t.Errorf("update of a package the user holds: type %d, want hold", TransactionPkgType(tp))
+		}
+	}
+}

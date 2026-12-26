@@ -38,7 +38,11 @@
 // package of the index gets the strings of ARG, words "key=value"; a
 // word "@NAME" before them makes it the package NAME alone. With
 // index-key and ARG "NEW=OLD" the entry of the package OLD is put under
-// the key NEW, and is no longer under OLD.
+// the key NEW, and is no longer under OLD. index-put is index-set with
+// values of a type, words "key=T:value": T is s for a string, b for a
+// boolean (true or false), n for a number, a for an array of the
+// strings that commas separate (none for an empty value); "key=-"
+// removes the key.
 package main
 
 import (
@@ -164,6 +168,54 @@ func main() {
 			die(err)
 			continue
 		}
+		if variant == "index-put" && h.Name == "index.plist" {
+			buf, err := io.ReadAll(ar)
+			die(err)
+			idx, err := plist.InternalizeDict(buf)
+			die(err)
+			words := strings.Fields(arg)
+			only := ""
+			if len(words) > 0 && strings.HasPrefix(words[0], "@") {
+				only, words = words[0][1:], words[1:]
+			}
+			for _, k := range idx.Keys() {
+				if only != "" && k != only {
+					continue
+				}
+				for _, kv := range words {
+					key, value, _ := strings.Cut(kv, "=")
+					t, v, _ := strings.Cut(value, ":")
+					switch t {
+					case "-":
+						idx.GetDict(k).Remove(key)
+					case "s":
+						idx.GetDict(k).SetString(key, v)
+					case "b":
+						idx.GetDict(k).SetBool(key, v == "true")
+					case "n":
+						n, err := strconv.ParseUint(v, 10, 64)
+						die(err)
+						idx.GetDict(k).Set(key, plist.Uint(n))
+					case "a":
+						a := plist.NewArray()
+						if v != "" {
+							for _, e := range strings.Split(v, ",") {
+								a.AddString(e)
+							}
+						}
+						idx.GetDict(k).Set(key, a)
+					default:
+						die(fmt.Errorf("unknown type in %q", kv))
+					}
+				}
+			}
+			buf = plist.Externalize(idx)
+			h.Size = int64(len(buf))
+			die(tw.WriteHeader(h))
+			_, err = tw.Write(buf)
+			die(err)
+			continue
+		}
 		if variant == "index-alternatives" && h.Name == "index.plist" {
 			buf, err := io.ReadAll(ar)
 			die(err)
@@ -190,7 +242,7 @@ func main() {
 		die(err)
 	}
 	switch variant {
-	case "index-script", "index-alternatives", "index-set", "index-key":
+	case "index-script", "index-alternatives", "index-set", "index-put", "index-key":
 	case "short", "index-short":
 		die(fmt.Errorf("no member %q", arg))
 	case "dotdot":
