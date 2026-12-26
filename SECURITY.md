@@ -194,7 +194,11 @@ the tool is, in the root directory, as the C tool does.
   `/` there is no outside: what a package signed with an accepted key
   says its alternatives are is made, as its files are.
 - A downloaded package is written under the cache directory by the
-  last component of its name, whatever the index calls it.
+  last component of its name, whatever the index calls it, and an
+  entry whose `pkgver` or `architecture` has a slash is not found: no
+  file outside the repository or the cache directory is taken for a
+  binary package, verified, unpacked or, when it does not verify,
+  removed (`TestRepoGetPkgEntryThatNamesAPath`).
 
 The files lists of installed packages, under the metadata directory,
 say what removing or updating a package deletes. They are the system's

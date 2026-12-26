@@ -296,6 +296,14 @@ func (r *Repo) annotate(pkgd *plist.Dict, fn string) *plist.Dict {
 	if r.Idx.GetDict(name) != pkgd {
 		return nil
 	}
+	// The binary package is the file "<pkgver>.<architecture>.xbps"
+	// of the repository, or of the cache directory. An entry with a
+	// slash in either would have it looked for, verified, unpacked
+	// and, when it does not verify, removed somewhere else: it is
+	// not found.
+	if entryNamesPath(pkgd) {
+		return nil
+	}
 	// How a package was installed, and whether it is on hold or
 	// locked to its repository, is what the user decided: it is in
 	// the package database, from where the transaction copies it
@@ -315,6 +323,13 @@ func (r *Repo) annotate(pkgd *plist.Dict, fn string) *plist.Dict {
 	pkgd.SetString("pkgname", name)
 	Dbgf("%s: found %s\n", fn, pkgver)
 	return pkgd
+}
+
+// entryNamesPath says whether the pkgver or the architecture of an
+// index entry has a slash, so that the file name made of them is a
+// path.
+func entryNamesPath(pkgd *plist.Dict) bool {
+	return strings.Contains(pkgd.Str("pkgver"), "/") || strings.Contains(pkgd.Str("architecture"), "/")
 }
 
 // GetVirtualpkg is xbps_repo_get_virtualpkg().
@@ -353,7 +368,7 @@ func (r *Repo) GetPkg(pkg string) (*plist.Dict, syscall.Errno) {
 	// An entry under another name is not there, and the other
 	// repositories are still asked; one without a name in its
 	// pkgver is an error, as it was.
-	if name, ok := PkgName(pkgd.Str("pkgver")); ok && r.Idx.GetDict(name) != pkgd {
+	if name, ok := PkgName(pkgd.Str("pkgver")); ok && (r.Idx.GetDict(name) != pkgd || entryNamesPath(pkgd)) {
 		return nil, syscall.ENOENT
 	}
 	return nil, syscall.EINVAL

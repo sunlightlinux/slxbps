@@ -41,6 +41,12 @@ All notable changes to slxbps are documented here. Format follows
   asked for by name went with the next `xbps-remove -o`; with
   `alternatives-update` a removed package stayed the current provider
   of its alternatives groups. See doc/divergences.md.
+- An entry of a repository index whose `pkgver` or `architecture`
+  has a slash is not found. The name of the binary package is made of
+  the two: as in xbps 0.60.7, an entry `../x/E-1.0_1` had the file of
+  that name in a directory beside the cache directory verified and,
+  when its signature was not the repository's, removed with its
+  `.sig2`. See doc/divergences.md.
 - A link of an alternatives group that would be outside the root
   directory, by `..` or through a directory that is a symlink out of
   it, is refused before anything is made for that entry ("symlink LINK

@@ -319,6 +319,20 @@ installed package are copied in as before. No entry of Void's index
 (14850, 2026-12-27) or of Sunlight's (14939) has any of them. Two
 cases in `install.cases`.
 
+The binary package of an entry is the file
+`<pkgver>.<architecture>.xbps`, in the repository when that is a
+directory and in the cache directory otherwise. The C library puts
+the name together from what the index says, so that an entry with the
+`pkgver` `../x/E-1.0_1` has it look in the directory `x` beside the
+cache directory: the file of that name there is the one whose
+signature is checked, and when the signature is not the
+repository's, xbps 0.60.7 removes that file and the `.sig2` beside it
+("removed pkg archive and its signature"). slxbps does not
+find an entry whose `pkgver` or `architecture` has a slash, as it does
+not find one under another name; the other repositories are still
+asked. No entry of Void's index or of Sunlight's has one. One case in
+`install.cases`.
+
 ## An alternative's link outside the root directory is refused
 
 The path of a link is the root directory, the directory of the target

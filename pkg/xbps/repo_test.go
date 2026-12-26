@@ -232,3 +232,52 @@ func TestRepoGetPkgMarksAreNotTheIndexs(t *testing.T) {
 		}
 	}
 }
+
+// The binary package of an entry is "<pkgver>.<architecture>.xbps" in
+// the repository or in the cache directory. An index, which is not
+// signed, with a slash in either would have that file looked for,
+// verified and, when its signature is not valid, removed in another
+// directory: such an entry is not found.
+func TestRepoGetPkgEntryThatNamesAPath(t *testing.T) {
+	entry := func(pkgver, arch string) *plist.Dict {
+		d := plist.NewDict()
+		d.SetString("pkgver", pkgver)
+		d.SetString("architecture", arch)
+		a := plist.NewArray()
+		a.AddString("vt-1.0_1")
+		d.Set("provides", a)
+		return d
+	}
+	for _, c := range []struct{ key, pkgver, arch, ask string }{
+		{"../x/E", "../x/E-1.0_1", "noarch", "../x/E>=0"},
+		{"/abs/E", "/abs/E-1.0_1", "noarch", "/abs/E-1.0_1"},
+		{"E", "E-1.0_1", "noarch/../../x", "E"},
+		{"E", "E-1.0_1", "/", "E"},
+	} {
+		idx := plist.NewDict()
+		idx.Set(c.key, entry(c.pkgver, c.arch))
+		h := &Handle{Repositories: []string{"/the/repository"}, pkgdb: plist.NewDict(), vpkgd: plist.NewDict(),
+			Cachedir: "/the/cache"}
+		r := &Repo{h: h, URI: "/the/repository", Idx: idx}
+		h.rpool = []*Repo{r}
+		if d, e := r.GetPkg(c.ask); d != nil || e != syscall.ENOENT {
+			path, _ := h.pkgPath(d)
+			t.Errorf("GetPkg(%q) = %v, %v, its file %q; want not found, ENOENT", c.ask, d.Str("pkgver"), e, path)
+		}
+		if d := r.GetVirtualpkg("vt"); d != nil {
+			t.Errorf("GetVirtualpkg(vt) = %v with architecture %q; want not found", d.Str("pkgver"), d.Str("architecture"))
+		}
+		h.transd = nil
+		if rv := h.transFindPkg(c.ask, false); rv != int(syscall.ENOENT) || h.transd.GetArray("packages").Len() != 0 {
+			t.Errorf("transFindPkg(%q) = %d, %d packages in the transaction; want ENOENT and none",
+				c.ask, rv, h.transd.GetArray("packages").Len())
+		}
+	}
+	// A name with dots is a name.
+	idx := plist.NewDict()
+	idx.Set("..E", entry("..E-1.0_1", "noarch"))
+	r := &Repo{h: &Handle{}, URI: "/the/repository", Idx: idx}
+	if d, e := r.GetPkg("..E"); d.Str("pkgver") != "..E-1.0_1" || e != 0 {
+		t.Errorf("GetPkg(..E) = %v, %v; want ..E-1.0_1", d.Str("pkgver"), e)
+	}
+}
