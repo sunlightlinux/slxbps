@@ -363,6 +363,9 @@ All notable changes to slxbps are documented here. Format follows
   (`foo[[.-.]]1*`), with a character class that does not exist
   (`[[:alph:]]`) or that ends in a backslash matches what it does with
   xbps, which has fnmatch(3) of glibc.
+- `xbps-uhelper`, `xbps-digest` and `xbps-fetch` buffer what they print
+  on standard output as the C tools do, so that with `2>&1` in a pipe
+  results and errors come in the same order.
 
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.

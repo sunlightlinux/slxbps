@@ -4,24 +4,17 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 
+	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/fetchcb"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
-var out = bufio.NewWriter(os.Stdout)
-
-func exit(code int) {
-	out.Flush()
-	os.Exit(code)
-}
-
 func usage(fail bool) {
-	fmt.Fprint(out,
+	fmt.Fprint(cstdio.Out,
 		"Usage: xbps-uhelper [OPTIONS] [MODE] [ARGUMENTS]\n\n"+
 			"OPTIONS\n"+
 			" -C --config <dir>                    Path to confdir (xbps.d)\n"+
@@ -47,9 +40,9 @@ func usage(fail bool) {
 			" version <pkgname...>                 Prints version of installed packages\n"+
 			" getsystemdir                         Prints the system xbps.d directory\n")
 	if fail {
-		exit(1)
+		cstdio.Exit(1)
 	}
-	exit(0)
+	cstdio.Exit(0)
 }
 
 const (
@@ -69,7 +62,7 @@ func main() {
 		{Name: "version", Val: 'V'},
 	})
 	var h xbps.Handle
-	var xfer fetchcb.Xferstat
+	xfer := fetchcb.Xferstat{Out: cstdio.Out, Flush: cstdio.Flush}
 	h.FetchCb = xfer.Callback
 	for {
 		c, arg := p.Next()
@@ -86,8 +79,8 @@ func main() {
 		case 'v':
 			h.Flags |= xbps.FlagVerbose
 		case 'V':
-			fmt.Fprintln(out, xbps.Relver())
-			exit(0)
+			fmt.Fprintln(cstdio.Out, xbps.Relver())
+			cstdio.Exit(0)
 		default:
 			usage(true)
 		}
@@ -103,7 +96,7 @@ func main() {
 	case "version", "real-version", "arch", "fetch", "getsystemdir":
 		if rv := h.Init(); rv != 0 {
 			xbps.Errorf("xbps-uhelper: failed to initialize libxbps: %s.\n", xbps.Strerror(rv))
-			exit(1)
+			cstdio.Exit(1)
 		}
 	}
 
@@ -116,10 +109,9 @@ func main() {
 		}
 		for _, a := range rest {
 			if s, ok := f(a); ok {
-				fmt.Fprintln(out, s)
+				fmt.Fprintln(cstdio.Out, s)
 			} else {
 				if errfmt != "" {
-					out.Flush()
 					xbps.Errorf(errfmt, a)
 				}
 				rv = 1
@@ -177,7 +169,6 @@ func main() {
 		}
 		r := xbps.PkgPatternMatch(rest[0], rest[1])
 		if verbose {
-			out.Flush()
 			if r >= 0 {
 				word := "does not match"
 				if r == 1 {
@@ -188,7 +179,7 @@ func main() {
 				xbps.Errorf("%s: not a pattern\n", rest[1])
 			}
 		}
-		exit(r & 0xff)
+		cstdio.Exit(r & 0xff)
 	case "cmpver":
 		if len(rest) != 2 {
 			usage(true)
@@ -203,17 +194,17 @@ func main() {
 			}
 			fmt.Fprintf(os.Stderr, "%s %s %s\n", rest[0], sign, rest[1])
 		}
-		exit(r & 0xff)
+		cstdio.Exit(r & 0xff)
 	case "arch":
 		if len(rest) != 0 {
 			usage(true)
 		}
-		fmt.Fprintln(out, h.Arch())
+		fmt.Fprintln(cstdio.Out, h.Arch())
 	case "getsystemdir":
 		if len(rest) != 0 {
 			usage(true)
 		}
-		fmt.Fprintln(out, xbps.SysdefconfPath)
+		fmt.Fprintln(cstdio.Out, xbps.SysdefconfPath)
 	case "digest":
 		if len(rest) < 1 {
 			usage(true)
@@ -221,11 +212,10 @@ func main() {
 		for _, f := range rest {
 			sum, err := xbps.FileSHA256(f)
 			if err != nil {
-				out.Flush()
 				xbps.Errorf("couldn't get hash for %s (%s)\n", f, xbps.Strerror(xbps.Errno(err)))
-				exit(1)
+				cstdio.Exit(1)
 			}
-			fmt.Fprintln(out, sum)
+			fmt.Fprintln(cstdio.Out, sum)
 		}
 	case "fetch":
 		if len(rest) < 1 {
@@ -244,7 +234,7 @@ func main() {
 				xbps.Errorf("%s: %s\n", url, xbps.FetchErrorString(err))
 				rv = 1
 			case xbps.FetchUnchanged:
-				fmt.Printf("%s: file is identical with remote.\n", url)
+				cstdio.Printf("%s: file is identical with remote.\n", url)
 			default:
 				rv = 0
 			}
@@ -252,5 +242,5 @@ func main() {
 	default:
 		usage(true)
 	}
-	exit(rv)
+	cstdio.Exit(rv)
 }

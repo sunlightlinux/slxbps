@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/fetchcb"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 func usage(fail bool) {
-	fmt.Fprint(os.Stdout,
+	fmt.Fprint(cstdio.Out,
 		"Usage: xbps-fetch [options] <url> <url+N>\n\n"+
 			"OPTIONS\n"+
 			" -d, --debug       Enable debug messages to stderr\n"+
@@ -24,9 +25,9 @@ func usage(fail bool) {
 			" -v, --verbose     Enable verbose output\n"+
 			" -V, --version     Show XBPS version\n")
 	if fail {
-		os.Exit(1)
+		cstdio.Exit(1)
 	}
-	os.Exit(0)
+	cstdio.Exit(0)
 }
 
 func main() {
@@ -61,8 +62,8 @@ func main() {
 			// connection on stderr. Accepted; there is no such trace
 			// here (doc/divergences.md).
 		case 'V':
-			fmt.Println(xbps.Relver())
-			os.Exit(0)
+			cstdio.Printf("%s\n", xbps.Relver())
+			cstdio.Exit(0)
 		default:
 			usage(true)
 		}
@@ -72,11 +73,11 @@ func main() {
 		usage(true)
 	}
 
-	var xfer fetchcb.Xferstat
+	xfer := fetchcb.Xferstat{Out: cstdio.Out, Flush: cstdio.Flush}
 	h := &xbps.Handle{Flags: flags, FetchCb: xfer.Callback}
 	if rv := h.Init(); rv != 0 {
 		xbps.Errorf("%s: failed to initialize libxbps: %s\n", progname, xbps.Strerror(rv))
-		os.Exit(1)
+		cstdio.Exit(1)
 	}
 
 	failure := false
@@ -112,11 +113,12 @@ func main() {
 			}
 		}
 		if shasum {
-			fmt.Printf("%s  %s\n", hex.EncodeToString(digest[:]), filename)
+			cstdio.Printf("%s  %s\n", hex.EncodeToString(digest[:]), filename)
 		}
 	}
 	h.End()
 	if failure {
-		os.Exit(1)
+		cstdio.Exit(1)
 	}
+	cstdio.Exit(0)
 }

@@ -172,3 +172,7 @@ cd $(mktemp -d) && u=$(xbps-query -Rp repository zlib) && xbps-uhelper fetch $u/
 # pkgmatch: classes nobody knows, equivalence classes and collating symbols, what is not closed
 for p in "a-1_1 [[=a=]]-1_1" "a-1_1 [[=ab=]]-1_1" "a-1_1 a[[.-.]]1_1" "a-1_1 a[+-[.-.]]1_1" "a-1_1 a[[.hyphen.]]1_1" "a-1_1 [[:alph:]a]*" "a-1_1 [a[:alph:]]*" "a-1_1 [![:alph:]]*" "a-1_1 [[:Alpha:]]*" "a-1_1 [a[:digit:]]*" "a-1_1 *[" "a-1_1 [z-a]*" "a-1_1 [[a]*" "a[1_1 a[1*" "a[1_1 a[1[*"; do set -f; xbps-uhelper -v pkgmatch $p; echo $?; set +f; done 2>&1
 xbps-uhelper -v pkgmatch "a-1_1\\" "a-1_*\\"; echo $?; xbps-uhelper -v pkgmatch "a-1_1\\" "a-1_*\\\\"; echo $?; xbps-uhelper -v pkgmatch "a-1_1" "a-[\\1]_1"; echo $?; xbps-uhelper -v pkgmatch "a-1_1" "a-[1\\"; echo $?
+# results and errors in one pipe: the results are buffered, the errors are not
+for m in getpkgname getpkgversion getpkgrevision getpkgdepname getpkgdepversion getname getversion binpkgver binpkgarch; do xbps-uhelper $m "" a-1_1 "" 2>&1; echo "$m $?"; done
+xbps-uhelper version "" "*" "bash*" bash-0 "bash>=5<99" "$(xbps-query -p pkgver bash)" 2>&1; echo $?; xbps-uhelper real-version "" "bash>=5" "$(xbps-query -p pkgver bash)" "cmd:bash" 2>&1; echo $?
+d=$(mktemp -d) && cd $d && mkdir p && ( echo x > p/f; for u in "f>out" "f>a>b" "f>p"; do xbps-uhelper fetch "file://$d/p/$u" 2>&1 | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A; done ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"

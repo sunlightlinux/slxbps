@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 func usage(fail bool) {
-	fmt.Fprint(os.Stdout,
+	fmt.Fprint(cstdio.Out,
 		"Usage: xbps-digest [options] [file] [file+N]\n"+
 			"\n"+
 			"OPTIONS\n"+
@@ -20,9 +21,9 @@ func usage(fail bool) {
 			"\nNOTES\n"+
 			" If [file] not set, reads from stdin\n")
 	if fail {
-		os.Exit(1)
+		cstdio.Exit(1)
 	}
-	os.Exit(0)
+	cstdio.Exit(0)
 }
 
 func main() {
@@ -44,32 +45,33 @@ func main() {
 		case 'm':
 			mode = arg
 		case 'V':
-			fmt.Println(xbps.Relver())
-			os.Exit(0)
+			cstdio.Printf("%s\n", xbps.Relver())
+			cstdio.Exit(0)
 		default:
 			usage(true)
 		}
 	}
 	if mode != "" && mode != "sha256" {
 		xbps.Errorf("%s: unsupported digest mode\n", progname)
-		os.Exit(1)
+		cstdio.Exit(1)
 	}
 	args := p.Args()
 	if len(args) == 0 {
 		sum, err := xbps.FileSHA256("/dev/stdin")
 		if err != nil {
-			os.Exit(1)
+			cstdio.Exit(1)
 		}
-		fmt.Println(sum)
-		return
+		cstdio.Printf("%s\n", sum)
+		cstdio.Exit(0)
 	}
 	for _, f := range args {
 		sum, err := xbps.FileSHA256(f)
 		if err != nil {
 			xbps.Errorf("%s: couldn't get hash for %s (%s)\n",
 				progname, f, xbps.Strerror(xbps.Errno(err)))
-			os.Exit(1)
+			cstdio.Exit(1)
 		}
-		fmt.Println(sum)
+		cstdio.Printf("%s\n", sum)
 	}
+	cstdio.Exit(0)
 }
