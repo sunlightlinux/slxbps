@@ -273,6 +273,11 @@ All notable changes to slxbps are documented here. Format follows
   installed package on hold that has a newer version, at each upgrade,
   though such a package stays as it is: XBPS's dry run names it with the
   version it would get and the action `hold`.
+- `delete-cache` by a user with a cache of their own (`-c DIR`) cleaned
+  it and then failed, status 1, with "permission denied" for each
+  package file the system keeps for going back under `var/db/slxbps`;
+  its dry run said it would remove them. Those files are said once to be
+  left, for root to remove, and the command ends with 0.
 
 ## [1.54.0] - 2026-12-10
 

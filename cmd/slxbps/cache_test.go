@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 // The cache keeps what the history can go back with, and loses the
@@ -137,5 +139,36 @@ func TestDeleteCacheUnreadableEntry(t *testing.T) {
 	out, _, _ = slx(t, &fake{}, "-r", r, "history", "2")
 	if !strings.Contains(out, "no entry before it can be read") || strings.Contains(out, "The oldest entry") {
 		t.Fatalf("history 2:\n%s", out)
+	}
+}
+
+// Somebody who cleans a cache of their own cleans that: the package
+// files the system keeps for going back, which they may not remove,
+// are said to be left, and the command has not failed.
+func TestDeleteCacheOfAUsersOwn(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write anywhere")
+	}
+	mayWrite = func(dir string) error { return unix.Access(dir, unix.W_OK) }
+	t.Cleanup(func() { mayWrite = func(string) error { return nil } })
+	r := root(t, "a-1.0_1")
+	kept := filepath.Join(r, "var/db/slxbps/files")
+	os.MkdirAll(kept, 0o755)
+	for _, n := range []string{"z-9_1.noarch.xbps", "y-8_1.noarch.xbps"} {
+		os.WriteFile(filepath.Join(kept, n), []byte("12345"), 0o600)
+	}
+	os.Chmod(kept, 0o555)
+	t.Cleanup(func() { os.Chmod(kept, 0o755) })
+	cache := t.TempDir()
+	os.WriteFile(filepath.Join(cache, "z-9_1.noarch.xbps"), []byte("12345"), 0o644)
+	for _, dry := range []string{"-n", "-y"} {
+		out, stderr, rv := slx(t, &fake{}, "-r", r, "-c", cache, dry, "delete-cache")
+		if rv != exitOK || strings.Contains(out, "kept for going back") ||
+			!strings.Contains(stderr, "2 package files kept for going back are left in "+kept) || strings.Contains(stderr, "permission denied") {
+			t.Errorf("%s: status %d, out %q, stderr %q", dry, rv, out, stderr)
+		}
+	}
+	if exists(filepath.Join(cache, "z-9_1.noarch.xbps")) {
+		t.Error("the user's own cache was not cleaned")
 	}
 }

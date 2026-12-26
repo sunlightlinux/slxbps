@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -211,12 +213,23 @@ func cleanKept(e *env, h *xbps.Handle, recorded map[string]bool) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	removed, status := 0, exitOK
+	// Somebody who cleans a cache of their own (-c DIR) and may not
+	// write here has done what they can: these files are the
+	// system's, and said to be left, not failed on one by one.
+	notMine := false
+	if err := mayWrite(dir); err == unix.EACCES || err == unix.EPERM {
+		notMine = true
+	}
+	removed, left, status := 0, 0, exitOK
 	var freed int64
 	for _, de := range ents {
 		pkgver, _, ok := keptName(de.Name())
 		fi, err := de.Info()
 		if !ok || err != nil || !fi.Mode().IsRegular() || recorded[pkgver] {
+			continue
+		}
+		if notMine {
+			left++
 			continue
 		}
 		if !e.opts.has("dry-run") {
@@ -235,6 +248,9 @@ func cleanKept(e *env, h *xbps.Handle, recorded map[string]bool) int {
 			verb = "Would remove"
 		}
 		e.printf("%s %d package files kept for going back (%s).\n", verb, removed, size(freed))
+	}
+	if left > 0 {
+		e.errorf("%d package files kept for going back are left in %s, which this user cannot write: as root, delete-cache removes them", left, dir)
 	}
 	return status
 }
