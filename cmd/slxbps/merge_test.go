@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 // confRoot is a root where the package sshd has two configuration
@@ -310,5 +314,42 @@ func TestMergeConfStaysInRoot(t *testing.T) {
 		if _, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", how); rv != exitOK {
 			t.Errorf("%s: within the root directory: status %d, %q", how, rv, stderr)
 		}
+	}
+}
+
+// With an access list (ACL) on yours, the group's bits of its mode are
+// the mask: the new version gets the list too, not a mode that lets
+// the file's group in.
+func TestMergeConfKeepsACL(t *testing.T) {
+	r := confRoot(t)
+	yours := filepath.Join(r, "etc/ssh/moduli")
+	os.Chmod(yours, 0o600)
+	// user::rw-, user:12345:rw-, group::---, mask::rw-, other::---
+	acl := binary.LittleEndian.AppendUint32(nil, 2)
+	for _, e := range [][3]uint32{{0x01, 6, 0xffffffff}, {0x02, 6, 12345}, {0x04, 0, 0xffffffff}, {0x10, 6, 0xffffffff}, {0x20, 0, 0xffffffff}} {
+		acl = binary.LittleEndian.AppendUint16(acl, uint16(e[0]))
+		acl = binary.LittleEndian.AppendUint16(acl, uint16(e[1]))
+		acl = binary.LittleEndian.AppendUint32(acl, e[2])
+	}
+	if err := unix.Setxattr(yours, "system.posix_acl_access", acl, 0); err != nil {
+		t.Skipf("no access lists on this file system: %v", err)
+	}
+	if fi, _ := os.Stat(yours); fi.Mode().Perm() != 0o660 {
+		t.Fatalf("the mode with the list is %v", fi.Mode().Perm())
+	}
+	if out, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-u", "/etc/ssh/moduli"); rv != exitOK {
+		t.Fatalf("status %d, %q, %q", rv, out, stderr)
+	}
+	got := make([]byte, 256)
+	n, err := unix.Getxattr(yours, "system.posix_acl_access", got)
+	if err != nil || !bytes.Equal(got[:n], acl) {
+		fi, _ := os.Stat(yours)
+		t.Errorf("the new version has mode %v and no list, or another: the group of the file was kept out by yours (%v, %x)", fi.Mode().Perm(), err, got[:max(n, 0)])
+	}
+	if readConf(t, r, "etc/ssh/moduli") != "new moduli\n" || readConf(t, r, "etc/ssh/moduli.old") != "old moduli\n" {
+		t.Errorf("not merged")
+	}
+	if n, err := unix.Getxattr(yours+".old", "system.posix_acl_access", got); err != nil || !bytes.Equal(got[:n], acl) {
+		t.Errorf("yours lost its list: %v", err)
 	}
 }

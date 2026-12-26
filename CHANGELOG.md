@@ -229,6 +229,11 @@ All notable changes to slxbps are documented here. Format follows
 - A tool that root does not run because another user may change it was
   reported as "cannot find": the message says it was found and is
   refused, why, and that `SLXBPS_TOOLS=/usr/bin` says which to run.
+- `merge-conf --use-new` gave the new version the mode of yours and not
+  its access list (ACL). With a list, the group's bits of the mode are
+  the mask: a file its group could not read, with a named user who
+  could, was replaced by one the group reads. The list goes with the
+  mode and the owner; when it cannot be set, both files are left.
 
 ## [1.54.0] - 2026-12-10
 

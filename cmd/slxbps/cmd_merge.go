@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -167,11 +168,24 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 				return "", &os.LinkError{Op: "link", Old: c.File, New: kept, Err: err}
 			}
 		}
+		acl, err := accessACL(d, name, &st)
+		if err != nil {
+			return "", err
+		}
 		if err := nf.Chmod(os.FileMode(st.Mode & 0o777)); err != nil {
 			return "", err
 		}
 		if err := nf.Chown(int(st.Uid), int(st.Gid)); err != nil {
 			return "", err
+		}
+		// With an access list the group's bits of the mode are its mask,
+		// the most a named user or group may have, and not what the
+		// file's group has: the mode alone would open the new version to
+		// a group that yours was closed to. The list goes with it.
+		if acl != nil {
+			if err := unix.Fsetxattr(fd, aclAccess, acl, 0); err != nil {
+				return "", fmt.Errorf("its access list (ACL) cannot be given to %s: %w", c.Newest, err)
+			}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", &os.PathError{Op: "lstat", Path: c.File, Err: err}
@@ -180,6 +194,38 @@ func useNew(dir *os.File, c confMerge) (string, error) {
 		return "", &os.LinkError{Op: "rename", Old: c.Newest, New: c.File, Err: err}
 	}
 	return kept, removeNew(dir, c, c.Newest)
+}
+
+// aclAccess is the extended attribute that holds the access list of a
+// file.
+const aclAccess = "system.posix_acl_access"
+
+// accessACL returns the access list (ACL) of the file name in the
+// directory d, as the kernel keeps it, or nil when it has none. The
+// file must still be the one st was read of.
+func accessACL(d int, name string, st *unix.Stat_t) ([]byte, error) {
+	fd, err := unix.Openat(d, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(fd)
+	var now unix.Stat_t
+	if err := unix.Fstat(fd, &now); err != nil || now.Dev != st.Dev || now.Ino != st.Ino {
+		return nil, errors.New("not the file it was any more")
+	}
+	for size := 1024; ; size *= 4 {
+		buf := make([]byte, size)
+		n, err := unix.Fgetxattr(fd, aclAccess, buf)
+		switch {
+		case err == nil:
+			return buf[:n], nil
+		case err == unix.ERANGE && size < 1<<20:
+			continue
+		case err == unix.ENODATA || err == unix.ENOTSUP || err == unix.EOPNOTSUPP:
+			return nil, nil
+		}
+		return nil, fmt.Errorf("reading its access list (ACL): %w", err)
+	}
 }
 
 // removeNew removes the new versions of a file, in its directory dir,
