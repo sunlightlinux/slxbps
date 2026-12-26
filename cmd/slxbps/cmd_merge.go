@@ -408,7 +408,9 @@ func runMergeConf(e *env, files []string) int {
 		// asks for is done in it, whatever its path leads to by then.
 		dir, err := confDir(h.Rootdir, c.File)
 		if err != nil {
-			if _, serr := os.Stat(filepath.Join(h.Rootdir, filepath.Dir(c.File))); serr == nil {
+			// A directory on the way that this user may not read is not
+			// a link out of the root directory.
+			if _, serr := os.Stat(filepath.Join(h.Rootdir, filepath.Dir(c.File))); serr == nil && !errors.Is(err, os.ErrPermission) {
 				e.errorf("%s is out of the root directory, through a link: it is left as it is, with %s", c.File, strings.Join(c.New, " "))
 			} else {
 				e.errorf("%s: %v", c.File, err)

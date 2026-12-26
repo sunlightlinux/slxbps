@@ -503,3 +503,22 @@ func TestMergeConfFailureLeavesNoOld(t *testing.T) {
 		t.Errorf("left after two merges that failed: %v", names)
 	}
 }
+
+// A directory on the way that the user may pass but not read is said
+// as that, not as a link out of the root directory.
+func TestMergeConfDirectoryNotReadable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any directory")
+	}
+	r := confRoot(t)
+	etc := filepath.Join(r, "etc")
+	os.Chmod(etc, 0o311)
+	defer os.Chmod(etc, 0o755)
+	_, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "-u", "/etc/ssh/moduli")
+	if rv != exitFailure || strings.Contains(stderr, "out of the root directory") || !strings.Contains(stderr, "/etc/ssh/moduli: ") || !strings.Contains(stderr, "permission denied") {
+		t.Errorf("status %d, %q", rv, stderr)
+	}
+	if readConf(t, r, "etc/ssh/moduli") != "old moduli\n" {
+		t.Errorf("merged all the same")
+	}
+}
