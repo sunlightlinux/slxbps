@@ -16,8 +16,13 @@
 //	global            a pax global header and a regular file
 //	                  ./usr/share/t/after
 //
+// With VARIANT short and ARG "MEMBER:SIZE", OUT is IN up to MEMBER,
+// whose header says SIZE bytes, with the data it has and nothing after
+// it: an archive that ends inside a member.
+//
 // With VARIANT index-script, IN is a repository's repodata and OUT the
 // same with ARG as the install-script of every package in its index.
+// With index-short it is what short is for a package.
 package main
 
 import (
@@ -26,6 +31,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -69,6 +76,18 @@ func main() {
 			break
 		}
 		die(err)
+		if member, size, ok := strings.Cut(arg, ":"); ok && (variant == "short" || variant == "index-short") && h.Name == member {
+			h.Size, err = strconv.ParseInt(size, 10, 64)
+			die(err)
+			h.Format = tar.FormatPAX
+			die(tw.WriteHeader(h))
+			_, err = io.Copy(tw, ar)
+			die(err)
+			// No end of the member, none of the archive.
+			die(zw.Close())
+			die(out.Close())
+			return
+		}
 		if variant == "index-script" && h.Name == "index.plist" {
 			buf, err := io.ReadAll(ar)
 			die(err)
@@ -90,6 +109,8 @@ func main() {
 	}
 	switch variant {
 	case "index-script":
+	case "short", "index-short":
+		die(fmt.Errorf("no member %q", arg))
 	case "dotdot":
 		add(&tar.Header{Name: "./../outside/victim", Typeflag: tar.TypeFifo, Mode: 0o644}, "")
 	case "escape":

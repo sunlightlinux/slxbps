@@ -216,6 +216,8 @@ cd / && xbps-query -i --repository=repo -L
 cd / && xbps-query -i --repository=./repo/../repo -L
 XBPS_ARCH=armv7l xbps-query -i --repository=/repo -L
 XBPS_ARCH=armv7l xbps-query -i --repository=/repo -R zlib
+# a package whose files.plist ends before the size its header gives (fixtures/hostile-repo.sh)
+d=$(sh /ct/fixtures/hostile-repo.sh short ./files.plist:100000) && cd $d && (xbps-query --repository=$d/repo -f T; echo $?) 2>&1 | sed "s#$d#DIR#g"
 # remote: binary package not in the cache, and in-memory repodata
 xbps-query -Rf which
 xbps-query -R --cat=/files.plist which

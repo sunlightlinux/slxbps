@@ -164,6 +164,10 @@ All notable changes to slxbps are documented here. Format follows
   not `link:target` end as xbps 0.60.7 does: "Unknown error -1", and
   status 255 from `xbps-install`. They said "Invalid argument" and 22,
   which is what upstream returns only after 0.60.7.
+- A package or repository index with a member that ends before the
+  size its header gives is reported as xbps reports it, "Truncated tar
+  archive detected while reading data", and fails with `EINVAL`
+  (`xbps-query --repository=... -f`: status 22, was 5).
 
 ## [1.54.0] - 2026-12-10
 

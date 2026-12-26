@@ -179,12 +179,23 @@ func OpenArchive(url string) (*Archive, error) {
 // are tens of megabytes.
 const maxPlistEntry = 1 << 30
 
+// truncatedTar is libarchive's text for an archive that ends inside a
+// member. Its error number for it is ARCHIVE_ERRNO_MISC, which
+// xbps_archive_errno() turns into EINVAL.
+const truncatedTar = "Truncated tar archive detected while reading data"
+
+// readEntry is xbps_archive_get_file(): the contents of the member
+// hdr, which r is at.
 func readEntry(r io.Reader, hdr *tar.Header) ([]byte, error) {
 	if hdr.Size < 0 || hdr.Size > maxPlistEntry {
 		return nil, syscall.EOVERFLOW
 	}
 	buf := make([]byte, hdr.Size)
 	if _, err := io.ReadFull(r, buf); err != nil {
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			Errorf("failed to read archive entry: %s: %s\n", hdr.Name, truncatedTar)
+			return nil, syscall.EINVAL
+		}
 		Errorf("failed to read archive entry: %s: could not read enough data: %s\n",
 			hdr.Name, Strerror(syscall.EIO))
 		return nil, syscall.EIO
