@@ -126,6 +126,10 @@ All notable changes to slxbps are documented here. Format follows
 - `info --property` given twice showed the properties of the last one
   only; it shows those of each, as `check --only` runs the checks of each.
 - `check --conf-files foo foo` listed the files of foo twice.
+- A password in a repository URL is `***` too in the errors about an
+  index that cannot be read, of the commands that read the indexes
+  themselves (`info --json`, `status`, `depends --tree`), and when
+  `import` says that a repository of the file is not configured.
 
 - bash completion of `slxbps`: after `-s` (of `info`, say) and after
   `merge-conf -k` nothing was completed.

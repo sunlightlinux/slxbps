@@ -460,7 +460,7 @@ func runImport(e *env, args []string) int {
 	}
 	say := func(p *importPlan) {
 		for _, r := range p.Repositories {
-			e.errorf("import: the repository %s is not configured here: what only it has will not be found (\"slxbps add-repo\" adds it)", r)
+			e.errorf("import: the repository %s is not configured here: what only it has will not be found (\"slxbps add-repo\" adds it)", redactURL(r))
 		}
 		if p.empty() {
 			e.printf("Every package of %s is here, with its marks.\n", args[0])

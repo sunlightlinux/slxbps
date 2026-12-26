@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"strings"
 	"syscall"
 	"time"
@@ -165,4 +166,15 @@ func redact(argv []string) []string {
 		}
 	}
 	return out
+}
+
+// redacted passes on what the library writes, a message at a time,
+// without the password a URL in it may carry.
+type redacted struct{ w io.Writer }
+
+func (r redacted) Write(p []byte) (int, error) {
+	if _, err := io.WriteString(r.w, redactURL(string(p))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }

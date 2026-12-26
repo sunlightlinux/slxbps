@@ -202,6 +202,9 @@ func version(w io.Writer) {
 // runs the command.
 func dispatch(e *env, args []string) int {
 	e.argv = append([]string{"slxbps"}, args...)
+	// What the library says of a repository it cannot read has its URL.
+	defer func(w io.Writer) { xbps.Stderr = w }(xbps.Stderr)
+	xbps.Stderr = redacted{xbps.Stderr}
 	e.opts = options{}
 	_, rest, err := parse(args, globalFlags, e.opts, true)
 	if err != nil {

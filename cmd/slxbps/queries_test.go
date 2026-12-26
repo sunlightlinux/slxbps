@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -9,6 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"unicode/utf8"
+
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // A package on hold with a newer version is in the dry run of the
@@ -339,5 +343,37 @@ func TestCheckConfFilesNamedTwice(t *testing.T) {
 	out, stderr, rv := slx(t, &fake{}, "-r", r, "check", "--conf-files", "p", "p")
 	if rv != 0 || strings.Count(out, "/etc/p.conf") != 1 {
 		t.Errorf("status %d, %q\n%s", rv, stderr, out)
+	}
+}
+
+// The password of a repository is in no message: not in what the
+// library says of an index it cannot read, nor in what import says of
+// a repository of the file.
+func TestNoPasswordInMessages(t *testing.T) {
+	const url = "https://user:secret@example.org/r"
+	r := root(t, "a-1.0_1")
+	h := &xbps.Handle{Rootdir: r}
+	if rv := h.Init(); rv != 0 {
+		t.Fatal(rv)
+	}
+	index := repodataPath(h, url)
+	os.MkdirAll(filepath.Dir(index), 0o755)
+	var b bytes.Buffer
+	w := tar.NewWriter(&b)
+	w.WriteHeader(&tar.Header{Name: "no-index", Mode: 0o644})
+	w.Close()
+	os.WriteFile(index, b.Bytes(), 0o644)
+	var said strings.Builder
+	defer func(w io.Writer) { xbps.Stderr = w }(xbps.Stderr)
+	xbps.Stderr = &said
+	slx(t, &fake{}, "-r", r, "-R", url, "info", "--json", "a", "b")
+	if !strings.Contains(said.String(), "https://***@example.org/r: ") || strings.Contains(said.String(), "secret") {
+		t.Errorf("of an index that cannot be read: %q", said.String())
+	}
+	file := filepath.Join(t.TempDir(), "sel")
+	os.WriteFile(file, []byte("repository "+url+"\npackage a\n"), 0o644)
+	_, stderr, _ := slx(t, &fake{}, "-r", r, "-n", "import", file)
+	if !strings.Contains(stderr, "the repository https://***@example.org/r is not configured here") {
+		t.Errorf("import: %q", stderr)
 	}
 }
