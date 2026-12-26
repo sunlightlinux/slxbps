@@ -3,6 +3,9 @@ package xbps
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/pem"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -538,7 +541,7 @@ func TestFetchProxy(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := ""
-			if u, err := httpClient.Transport.(*http.Transport).Proxy(req); err != nil {
+			if u, err := httpClient().Transport.(*http.Transport).Proxy(req); err != nil {
 				t.Fatal(err)
 			} else if u != nil {
 				got = u.String()
@@ -637,6 +640,68 @@ func TestFetchProxyAuth(t *testing.T) {
 		}
 		if !slices.Equal(sent, []string{tc.want}) {
 			t.Errorf("%q of %q for %s: the proxy got %q, want %q", tc.auth, tc.proxy, tc.uri, sent, tc.want)
+		}
+	}
+}
+
+// SSL_CA_CERT_FILE and SSL_CA_CERT_PATH name the authorities a server
+// is verified against. What cannot be used trusts nobody, and the
+// variables of libfetch that turn the verification off do not.
+func TestFetchCACert(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.StartTLS()
+	defer srv.Close()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	dir := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	good := write("ca.pem", ca)
+	bad := write("bad.pem", []byte("no certificate"))
+	hashed := filepath.Dir(write("hashed/0123abcd.0", ca))
+	plain := filepath.Dir(write("plain/ca.pem", ca))
+	names := []string{"SSL_CA_CERT_FILE", "SSL_CA_CERT_PATH", "SSL_NO_VERIFY_PEER", "SSL_NO_VERIFY_HOSTNAME"}
+	for _, tc := range []struct {
+		env  string
+		want bool
+	}{
+		{"", false},
+		{"SSL_CA_CERT_FILE=" + good, true},
+		{"SSL_CA_CERT_FILE=" + bad, false},
+		{"SSL_CA_CERT_FILE=" + dir + "/none", false},
+		{"SSL_CA_CERT_FILE=", false},
+		{"SSL_CA_CERT_PATH=" + hashed, true},
+		{"SSL_CA_CERT_PATH=" + plain + ":" + hashed, true},
+		{"SSL_CA_CERT_PATH=" + plain, false},
+		{"SSL_CA_CERT_FILE=" + good + "|SSL_CA_CERT_PATH=" + plain, true},
+		{"SSL_CA_CERT_FILE=" + bad + "|SSL_CA_CERT_PATH=" + hashed, false},
+		{"SSL_NO_VERIFY_PEER=1|SSL_NO_VERIFY_HOSTNAME=1", false},
+	} {
+		for _, name := range names {
+			t.Setenv(name, "")
+			os.Unsetenv(name)
+		}
+		for _, kv := range strings.Split(tc.env, "|") {
+			if name, value, ok := strings.Cut(kv, "="); ok {
+				os.Setenv(name, value)
+			}
+		}
+		resp, err := newHTTPClient().Get(srv.URL)
+		if err == nil {
+			resp.Body.Close()
+		}
+		if (err == nil) != tc.want {
+			t.Errorf("%q: %v, want accepted %v", tc.env, err, tc.want)
+		}
+		// Another name than the certificate's is refused all the same.
+		if _, err := newHTTPClient().Get(strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)); err == nil {
+			t.Errorf("%q: accepted for localhost", tc.env)
 		}
 	}
 }

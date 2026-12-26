@@ -1,13 +1,17 @@
-# http-headers.py PORT LOG: an HTTP server on the loopback that serves
+# http-headers.py PORT LOG [tls]: an HTTP server on the loopback that serves
 # the current directory and writes to LOG, for every request, its first
 # line and its headers in sorted order, the port left out of Host.
 # What is below /private/ is the same files for a request with an
 # Authorization header, and 401 for one without. As a proxy it serves
-# its own files for any host, and refuses CONNECT with 407.
+# its own files for any host, and refuses CONNECT with 407. With "tls"
+# it speaks HTTPS with server.pem, asks for a client certificate that
+# client.pem is the authority of, and logs the name in it.
 import http.server
+import ssl
 import sys
 
 port, log = int(sys.argv[1]), sys.argv[2]
+tls = len(sys.argv) > 3
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -16,6 +20,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             f.write("%s %s %s\n" % (self.command, self.path, self.request_version))
             for k, v in sorted(self.headers.items()):
                 f.write("  %s: %s\n" % (k, v.replace(":%d" % port, ":PORT")))
+            if tls and self.connection.getpeercert():
+                f.write("  (certificate of %s)\n" % self.connection.getpeercert()["subject"][0][0][1])
 
     def do_GET(self):
         self.log_request_headers()
@@ -37,4 +43,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+
+class Server(http.server.HTTPServer):
+    def handle_error(self, *args):
+        pass
+
+
+server = Server(("127.0.0.1", port), Handler)
+if tls:
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain("server.pem")
+    ctx.load_verify_locations("client.pem")
+    ctx.verify_mode = ssl.CERT_OPTIONAL
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+server.serve_forever()

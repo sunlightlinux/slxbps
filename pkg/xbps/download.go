@@ -2,6 +2,8 @@ package xbps
 
 import (
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"hash"
@@ -10,6 +12,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -309,7 +313,7 @@ func fetchRequest(uri string) (*http.Request, error) {
 // when the answer is 401 and the URL had none, as http_request() does:
 // they go to whoever asks for them, and to nobody who does not.
 func fetchDo(req *http.Request) (*http.Response, error) {
-	resp, err := httpClient.Do(req)
+	resp, err := httpClient().Do(req)
 	if err != nil || resp.StatusCode != http.StatusUnauthorized || req.Header.Get("Authorization") != "" {
 		return resp, err
 	}
@@ -321,7 +325,7 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 	resp.Body.Close()
 	again := resp.Request.Clone(req.Context())
 	again.SetBasicAuth(user, pwd)
-	return httpClient.Do(again)
+	return httpClient().Do(again)
 }
 
 // fetchAuthorize is http_authorize(): the user and the password of
@@ -391,6 +395,53 @@ func fetchNoProxyMatch(host string) bool {
 		}
 	}
 	return false
+}
+
+// fetchTLSConfig has the authorities the environment names, as
+// fetch_ssl_setup_peer_verification() takes them. The variables that
+// turn verification off are not taken: with them set a connection is
+// verified as without.
+func fetchTLSConfig() *tls.Config {
+	cfg := &tls.Config{}
+	caFile, hasFile := os.LookupEnv("SSL_CA_CERT_FILE")
+	caPath, hasPath := os.LookupEnv("SSL_CA_CERT_PATH")
+	if hasFile || hasPath {
+		cfg.RootCAs = fetchRootCAs(caFile, hasFile, caPath, hasPath)
+	}
+	return cfg
+}
+
+var caHashName = regexp.MustCompile(`^[0-9a-f]{8}\.[0-9]+$`)
+
+// fetchRootCAs is SSL_CTX_load_verify_locations(): the certificates of
+// caFile and those of the directories of caPath, which without
+// SSL_CA_CERT_PATH is the system's. A file that cannot be used leaves
+// nothing trusted, as there. Of a directory only the names OpenSSL
+// looks for are read, a hash of the subject and a number.
+func fetchRootCAs(caFile string, hasFile bool, caPath string, hasPath bool) *x509.CertPool {
+	pool := x509.NewCertPool()
+	if !hasPath {
+		if sys, err := x509.SystemCertPool(); err == nil {
+			pool = sys
+		}
+	}
+	if hasFile {
+		if b, err := os.ReadFile(caFile); err != nil || !pool.AppendCertsFromPEM(b) {
+			return x509.NewCertPool()
+		}
+	}
+	for _, dir := range filepath.SplitList(caPath) {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if !caHashName.MatchString(e.Name()) {
+				continue
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil {
+				pool.AppendCertsFromPEM(b)
+			}
+		}
+	}
+	return pool
 }
 
 // fetchUserinfo is the find_user part of fetchParseURL(): the user and

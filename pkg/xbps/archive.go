@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -108,24 +109,29 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 // httpClient is used for every remote read. The timeout matches
 // XBPS_FETCH_TIMEOUT as a bound on connecting and on waiting for
 // response headers; body transfer is not bounded, packages are large.
-var httpClient = &http.Client{
-	Transport: &http.Transport{
-		Proxy: fetchProxy,
-		// A proxy that refuses a CONNECT is told by its status, as a
-		// server is.
-		OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, resp *http.Response) error {
-			if resp.StatusCode != http.StatusOK {
-				return &FetchError{resp.StatusCode}
-			}
-			return nil
+var httpClient = sync.OnceValue(newHTTPClient)
+
+func newHTTPClient() *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{
+			Proxy: fetchProxy,
+			// A proxy that refuses a CONNECT is told by its status, as a
+			// server is.
+			OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, resp *http.Response) error {
+				if resp.StatusCode != http.StatusOK {
+					return &FetchError{resp.StatusCode}
+				}
+				return nil
+			},
+			TLSClientConfig:       fetchTLSConfig(),
+			ResponseHeaderTimeout: 30 * time.Second,
+			TLSHandshakeTimeout:   30 * time.Second,
+			ForceAttemptHTTP2:     true,
+			// libfetch asks for no content encoding; the Go transport
+			// would ask for gzip and undo it.
+			DisableCompression: true,
 		},
-		ResponseHeaderTimeout: 30 * time.Second,
-		TLSHandshakeTimeout:   30 * time.Second,
-		ForceAttemptHTTP2:     true,
-		// libfetch asks for no content encoding; the Go transport
-		// would ask for gzip and undo it.
-		DisableCompression: true,
-	},
+	}
 }
 
 // libfetchVer is _LIBFETCH_VER, the User-Agent of every xbps.

@@ -373,6 +373,10 @@ All notable changes to slxbps are documented here. Format follows
   `HTTP_PROXY=http://HOST:PORT`.**
 - `HTTP_PROXY_AUTH` was ignored by the tools. As with xbps it goes to a
   proxy whose URL has no user and password.
+- `SSL_CA_CERT_FILE` and `SSL_CA_CERT_PATH` were ignored by the tools: a
+  mirror with a certificate of a private authority could not be used.
+  They are read as xbps reads them. `SSL_NO_VERIFY_PEER` and
+  `SSL_NO_VERIFY_HOSTNAME` still have no effect.
 
 ## [1.54.0] - 2026-12-10
 
