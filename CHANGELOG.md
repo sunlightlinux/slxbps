@@ -207,6 +207,9 @@ All notable changes to slxbps are documented here. Format follows
 - `info`, `depends` and `rdepends` of a virtual package that an installed
   package provides, and no repository has, said that there is no such
   package: they show the installed one, as `files` does.
+- `search --property` given twice searched the last property only and
+  dropped the others without a word: it is refused, as several patterns
+  with it are, since XBPS searches one property a run.
 - `check --conf-files foo foo` listed the files of foo twice.
 - A password in a repository URL is `***` too in the errors about an
   index that cannot be read, of the commands that read the indexes

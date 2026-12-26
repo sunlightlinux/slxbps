@@ -493,3 +493,18 @@ func TestQueryWithoutRepository(t *testing.T) {
 		}
 	}
 }
+
+// xbps-query searches one property a run, and prints its values: with
+// -p twice the last was searched and the first dropped without a word.
+func TestSearchPropertyRepeated(t *testing.T) {
+	r := root(t)
+	f := &fake{}
+	out, stderr, rv := slx(t, f, "-r", r, "search", "-p", "maintainer", "-p", "license", "GPL")
+	if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "search: --property takes one property") {
+		t.Errorf("twice: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "search", "-p", "license", "GPL"); rv != 0 || len(f.calls) != 1 || !strings.Contains(f.calls[0], "--property=license") {
+		t.Errorf("once: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+}

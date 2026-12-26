@@ -80,7 +80,7 @@ func init() {
 		flags: []flag{
 			{"installed", 'i', "", "Search the installed packages, not the repositories"},
 			{"regex", 'e', "", "The pattern is an extended regular expression"},
-			{"property", 'p', "PROPERTY", "Search this property instead (run_depends, maintainer, license, ...)"},
+			{"property", 'p', "PROPERTY", "Search this property instead, one a run (run_depends, maintainer, license, ...)"},
 			{"name", 0, "", "Only the packages that have the text in their name or version"},
 			{"from", 0, "REPOSITORY", "Search only this repository, by its name in list-repo or its URL"},
 		},
@@ -107,6 +107,10 @@ func init() {
 			}
 			if len(a) > 1 && e.opts.has("property") {
 				e.errorf("search: --property takes one pattern")
+				return exitUsage
+			}
+			if len(e.opts["property"]) > 1 {
+				e.errorf("search: --property takes one property: the values of one are searched and shown at a time")
 				return exitUsage
 			}
 			if e.opts.has("json") && e.opts.has("property") {

@@ -1127,6 +1127,10 @@ t 0 "$S search -i -p run_depends 'A>' | sed 's/  */ /g'"
 is <<'X'
 B-1.0_1: A>=1.0
 X
+t 64 $S search -i -p run_depends -p pkgver A
+is <<'X'
+slxbps: search: --property takes one property: the values of one are searched and shown at a time
+X
 t 0 "$S info -p pkgver -p architecture A | wc -l"
 is <<'X'
 2
