@@ -97,6 +97,45 @@ func TestWhy(t *testing.T) {
 	}
 }
 
+// list-installed --needed-by: the nearest package asked for that needs
+// each, and the way from it.
+func TestListInstalledNeededBy(t *testing.T) {
+	// deep is needed by zed directly and by app through mid.
+	r := root(t,
+		"app-1.0_1 mid",
+		"zed-2.0_1 deep app",
+		"mid-1.0_1 +auto low deep",
+		"low-1.0_1 +auto",
+		"deep-3.0_1 +auto",
+		"orphan-1.0_1 +auto",
+		"loop1-1.0_1 +auto loop2",
+		"loop2-1.0_1 +auto loop1",
+	)
+	f := &fake{}
+	out, stderr, rv := slx(t, f, "-r", r, "list-installed", "-a", "--needed-by")
+	want := "PACKAGE       NEEDED BY\n" +
+		"deep-3.0_1    zed-2.0_1\n" +
+		"loop1-1.0_1   -\n" +
+		"loop2-1.0_1   -\n" +
+		"low-1.0_1     app-1.0_1 -> mid-1.0_1\n" +
+		"mid-1.0_1     app-1.0_1\n" +
+		"orphan-1.0_1  -\n"
+	if out != want || stderr != "" || rv != 0 || len(f.calls) != 0 {
+		t.Errorf("status %d, ran %q, %q\n%s", rv, f.calls, stderr, out)
+	}
+	// Of those asked for too, which need no reason and may have one.
+	if out, _, _ := slx(t, f, "-r", r, "list-installed", "-m", "--needed-by"); out != "PACKAGE    NEEDED BY\napp-1.0_1  zed-2.0_1\nzed-2.0_1  -\n" {
+		t.Errorf("-m:\n%s", out)
+	}
+	got := compact(jsonOf(t, f, 0, "-r", r, "list-installed", "-a", "--needed-by"))
+	if !strings.Contains(got, `"name":"low","needed_by":["app-1.0_1","mid-1.0_1"],"pkgver"`) || !strings.Contains(got, `"name":"orphan","needed_by":[],"pkgver"`) {
+		t.Errorf("json: %s", got)
+	}
+	if _, stderr, rv := slx(t, f, "-r", r, "list-installed", "--needed-by", "--size"); rv != exitUsage || !strings.Contains(stderr, "only one of") {
+		t.Errorf("with --size: status %d, %q", rv, stderr)
+	}
+}
+
 // A package database that cannot be read is an error, not an empty
 // system: recorded as one, every package would count as removed.
 func TestUnreadablePkgdb(t *testing.T) {

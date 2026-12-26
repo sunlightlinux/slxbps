@@ -24,6 +24,10 @@ All notable changes to slxbps are documented here. Format follows
 - `list-newest REPOSITORY...`, as eopkg's: only what came new to the
   repositories named, by their names in `list-repo` or their URLs;
   `--last N` counts the times one of them had something new.
+- `list-installed --needed-by`: each package with one installed on
+  request that needs it, the nearest, and the dependencies between them;
+  with `-a` it is the parent that eopkg's `list-installed --automatic`
+  names. `why` shows them all, for one package.
 - `info --from REPOSITORY`, as eopkg's `info --repo`: the package as
   that repository has it, installed or not and whichever repository it
   would be installed from; with `--files`, `--property`, `--short` and

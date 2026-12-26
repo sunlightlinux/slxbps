@@ -1035,6 +1035,15 @@ E-1.0_1 was installed as a dependency, and nothing installed on request needs it
 
 C-1.0_1 was installed on request.
 X
+# The same for the whole list: the nearest one that needs each.
+t 0 "$S li -a --needed-by; $S --json li -a --needed-by | tr -d ' \n' | grep -o '\"needed_by\":[^]]*.'"
+is <<'X'
+PACKAGE  NEEDED BY
+A-1.0_1  B-1.0_1
+E-1.0_1  -
+"needed_by":["B-1.0_1"]
+"needed_by":[]
+X
 t 2 $S why nothing
 has "nothing is not installed"
 t 64 $S instal B

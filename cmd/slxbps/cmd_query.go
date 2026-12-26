@@ -379,7 +379,10 @@ func init() {
 			"description, or one of the subsets below, by name and version. With\n" +
 			"--size, the packages or the subset with the space each takes, as its\n" +
 			"package says, the largest first, and the sum. With --date, with the time\n" +
-			"each was installed or last updated, the latest first.",
+			"each was installed or last updated, the latest first. With --needed-by,\n" +
+			"as eopkg's \"list-installed --automatic\" names the parent of each: a\n" +
+			"package installed on request that needs it, the nearest one, and the\n" +
+			"dependencies between them; \"why\" shows them all.",
 		runs: "xbps-query -l",
 		flags: []flag{
 			{"manual", 'm', "", "Packages installed on request, not as dependencies"},
@@ -389,6 +392,7 @@ func init() {
 			{"repolocked", 0, "", "Packages locked to the repository they came from"},
 			{"size", 's', "", "With the space each takes when installed, the largest first"},
 			{"date", 0, "", "With when each was installed or last updated, the latest first"},
+			{"needed-by", 0, "", "With a package installed on request that needs each, and through what"},
 			{"install-info", 'i', "", "A table of version, why installed, hold and lock, date and repository, as eopkg's --install-info"},
 		},
 		json: true,
@@ -405,13 +409,13 @@ func init() {
 				return exitUsage
 			}
 			n := 0
-			for _, o := range []string{"size", "date", "install-info"} {
+			for _, o := range []string{"size", "date", "needed-by", "install-info"} {
 				if e.opts.has(o) {
 					n++
 				}
 			}
 			if n > 1 {
-				e.errorf("list-installed: only one of --size, --date and --install-info")
+				e.errorf("list-installed: only one of --size, --date and --install-info, or --needed-by")
 				return exitUsage
 			}
 			if e.opts.has("install-info") {
@@ -419,6 +423,9 @@ func init() {
 			}
 			if e.opts.has("size") {
 				return installedBySize(e, mode[0])
+			}
+			if e.opts.has("needed-by") {
+				return installedNeededBy(e, mode[0])
 			}
 			if e.opts.has("date") {
 				return installedByDate(e, mode[0])
@@ -837,6 +844,46 @@ func installedBySize(e *env, mode string) int {
 	}
 	e.table([]string{"PACKAGE", "SIZE"}, rows)
 	e.printf("\n%s, %s\n", plural(len(list), "package"), size(total))
+	return exitOK
+}
+
+// jsonNeeded is a package of list-installed --needed-by.
+type jsonNeeded struct {
+	jsonPkg
+	// NeededBy goes from a package installed on request to what needs
+	// this one directly; empty when no such package needs it.
+	NeededBy []string `json:"needed_by"`
+}
+
+// installedNeededBy is list-installed --needed-by: the subset, each
+// with the nearest package installed on request that needs it, and the
+// dependencies on the way, as "why" finds them.
+func installedNeededBy(e *env, mode string) int {
+	pkgs, rv := installedSubset(e, mode)
+	if rv != exitOK {
+		return rv
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	list := []jsonNeeded{}
+	rows := make([][]string, 0, len(pkgs))
+	for _, p := range pkgs {
+		chain, cell := []string{}, "-"
+		if c := requesters(h, p.Pkgver, true); len(c) > 0 {
+			// The chain ends with the package itself.
+			chain = c[0][:len(c[0])-1]
+			cell = strings.Join(chain, " -> ")
+		}
+		list = append(list, jsonNeeded{p, chain})
+		rows = append(rows, []string{p.Pkgver, cell})
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(list)
+	}
+	e.table([]string{"PACKAGE", "NEEDED BY"}, rows)
 	return exitOK
 }
 

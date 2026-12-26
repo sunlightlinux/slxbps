@@ -942,6 +942,21 @@ A package without one, as
 leaves them, is last.
 Not with
 .Fl -size .
+.It Fl -needed-by
+The packages, or the subset, each with a package installed on request that
+needs it, the nearest one, and the dependencies between them; a dash where
+there is none.
+With
+.Fl -automatic
+it is what eopkg's
+.Cm list-installed Fl -automatic
+shows, the parent of each dependency.
+.Cm why
+shows every package that needs one.
+Not with
+.Fl -size
+or
+.Fl -date .
 .It Fl i , Fl -install-info
 The packages, or the subset, by name, as a table: version, why it is
 there
@@ -951,9 +966,10 @@ or last updated, and the repository it came from, as the package database
 has them; eopkg's
 .Fl -install-info .
 Not with
-.Fl -size
+.Fl -size ,
+.Fl -date
 or
-.Fl -date .
+.Fl -needed-by .
 .El
 .Pp
 Runs
@@ -2153,6 +2169,9 @@ The packages asked for, not the dependencies:
 .Pp
 With why each is there, hold and lock, date and repository:
 .Dl $ slxbps list-installed -i
+.Pp
+The dependencies, each with a package asked for that needs it:
+.Dl $ slxbps list-installed -a --needed-by
 .Pp
 With the room each takes, the largest first, and the sum:
 .Dl $ slxbps list-installed --size

@@ -300,6 +300,7 @@ _slxbps() {
 				'--repolocked[packages locked to the repository they came from]' \
 				'(-s --size)'{-s,--size}'[with the space each takes, the largest first]' \
 				'--date[with when each was installed or last updated, the latest first]' \
+				'--needed-by[with a package installed on request that needs each]' \
 				'(-i --install-info)'{-i,--install-info}'[version, why installed, hold and lock, date, repository]' ;;
 		list-newest|ln)
 			_arguments $global \

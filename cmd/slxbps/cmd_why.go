@@ -49,7 +49,7 @@ func runWhy(e *env, args []string) int {
 			continue
 		}
 		pkgver := d.Str("pkgver")
-		chains := requesters(h, pkgver)
+		chains := requesters(h, pkgver, false)
 		auto, _ := d.GetBool("automatic-install")
 		if e.opts.has("json") {
 			if chains == nil {
@@ -89,12 +89,14 @@ func runWhy(e *env, args []string) int {
 // directly or through others, each with the shortest chain of
 // dependencies from it down to pkgver. The search goes up the reverse
 // dependencies and stops at a package installed on request: what needs
-// that one is not why this one is there.
-func requesters(h *xbps.Handle, pkgver string) [][]string {
+// that one is not why this one is there. With nearest, only one of them
+// is found, the nearest, and of those as near the first by the names on
+// the way.
+func requesters(h *xbps.Handle, pkgver string, nearest bool) [][]string {
 	parent := map[string]string{pkgver: ""}
 	queue := []string{pkgver}
 	var found []string
-	for len(queue) > 0 {
+	for len(queue) > 0 && !(nearest && len(found) > 0) {
 		cur := queue[0]
 		queue = queue[1:]
 		name, _ := xbps.PkgName(cur)
@@ -114,6 +116,9 @@ func requesters(h *xbps.Handle, pkgver string) [][]string {
 				queue = append(queue, rd)
 			} else {
 				found = append(found, rd)
+				if nearest {
+					break
+				}
 			}
 		}
 	}
