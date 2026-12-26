@@ -239,9 +239,11 @@ func (c Conf) fileFor(name string, prio int) string {
 // it, so that a reader sees the old file or the new one. A file that
 // exists keeps its mode, which may be there to hide a password in a
 // URL; one that is a symbolic link is replaced where it points, when
-// that is in the root directory. A new file that has a password in a
-// URL ("https://user:secret@host/") is readable by its owner alone.
-func (c Conf) writeFile(path string, data []byte) error {
+// that is in the root directory. A new file takes the mode of like,
+// the file its lines come from, when there is one; and one that has a
+// password in a URL ("https://user:secret@host/") is readable by its
+// owner alone.
+func (c Conf) writeFile(path string, data []byte, like string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -263,11 +265,16 @@ func (c Conf) writeFile(path string, data []byte) error {
 	}
 	path = real
 	mode := os.FileMode(0o644)
-	if credentialsRE.Match(data) {
-		mode = 0o600
+	st, err := os.Stat(path)
+	isNew := err != nil
+	if isNew && like != "" {
+		st, err = os.Stat(like)
 	}
-	if st, err := os.Stat(path); err == nil {
+	if err == nil {
 		mode = st.Mode().Perm()
+	}
+	if isNew && credentialsRE.Match(data) {
+		mode &= 0o600
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".slxbps-*")
 	if err != nil {
@@ -343,7 +350,7 @@ func (c Conf) Add(name, url string, prio int) error {
 			return fmt.Errorf("%s exists", f)
 		}
 	}
-	return c.writeFile(dest, []byte("repository="+url+"\n"))
+	return c.writeFile(dest, []byte("repository="+url+"\n"), "")
 }
 
 // rewrite changes the line of r in the file that holds it, or in a
@@ -377,7 +384,7 @@ func (c Conf) rewrite(r Repo, edit func(line string) (repl string, drop bool)) (
 	if r.System {
 		dest = filepath.Join(c.Confdir, filepath.Base(r.File))
 	}
-	return dest, c.writeFile(dest, []byte(strings.Join(out, "\n")))
+	return dest, c.writeFile(dest, []byte(strings.Join(out, "\n")), r.File)
 }
 
 // tidy removes a file of the configuration directory that says nothing
@@ -502,7 +509,7 @@ func (c Conf) SetPriority(nameOrURL string, prio int) (Repo, error) {
 	if r.Disabled {
 		line = disabledPrefix + line
 	}
-	if err := c.writeFile(dest, []byte(line+"\n")); err != nil {
+	if err := c.writeFile(dest, []byte(line+"\n"), r.File); err != nil {
 		return r, err
 	}
 	old, err := c.rewrite(r, func(string) (string, bool) { return "", true })

@@ -70,6 +70,9 @@ All notable changes to slxbps are documented here. Format follows
   `list-repo`, `enable-repo`, `disable-repo`, `repo-priority`,
   `remove-repo` and their errors, `list-upgrades`, `list-installed -i`,
   `provides`, `blame` and `info --json`, tables and JSON alike.
+- `repo-priority`, and `disable-repo` of a repository of a system file,
+  write a new file with the mode of the one the line comes from: a file
+  made `0600` for a token in its URL became readable by everybody.
 
 ## [1.54.0] - 2026-12-10
 

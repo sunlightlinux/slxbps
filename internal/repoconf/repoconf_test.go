@@ -462,3 +462,33 @@ func TestWriteStaysInRoot(t *testing.T) {
 		t.Errorf("-C out of the root, through a link: %v", err)
 	}
 }
+
+// A file that not everybody may read says something about its URL,
+// a token in a query say: the line that moves to a file of its own, and
+// the copy of a system file, are as closed as where they come from.
+func TestNewFileKeepsTheMode(t *testing.T) {
+	c := conf(t)
+	os.MkdirAll(c.Confdir, 0o755)
+	os.WriteFile(filepath.Join(c.Confdir, "50-repository-t.conf"), []byte("repository=https://example.org/r?token=s3cret\n"), 0o600)
+	if _, err := c.SetPriority("t", 10); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(c.Sysconfdir, "20-sys.conf"), []byte("repository=https://example.org/s?token=s3cret\n"), 0o600)
+	if _, err := c.SetEnabled("sys", false); err != nil {
+		t.Fatal(err)
+	}
+	// One that everybody reads stays so.
+	c.Add("open", "/srv/open", 50)
+	if _, err := c.SetPriority("open", 20); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]os.FileMode{"10-repository-t.conf": 0o600, "20-sys.conf": 0o600, "20-repository-open.conf": 0o644} {
+		fi, err := os.Stat(filepath.Join(c.Confdir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != want {
+			t.Errorf("%s: mode %v, want %v", name, fi.Mode().Perm(), want)
+		}
+	}
+}
