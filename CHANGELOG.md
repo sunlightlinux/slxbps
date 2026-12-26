@@ -125,6 +125,7 @@ All notable changes to slxbps are documented here. Format follows
   and `rdepends` do; they said there was no such package.
 - `info --property` given twice showed the properties of the last one
   only; it shows those of each, as `check --only` runs the checks of each.
+- `check --conf-files foo foo` listed the files of foo twice.
 
 - bash completion of `slxbps`: after `-s` (of `info`, say) and after
   `merge-conf -k` nothing was completed.

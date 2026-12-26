@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -80,6 +81,7 @@ func checkConfFiles(e *env, names []string) int {
 		}
 		names = append([]string{}, names...)
 		sort.Strings(names)
+		names = slices.Compact(names)
 	}
 	list := []jsonConfFile{}
 	status := exitOK

@@ -329,3 +329,15 @@ func TestInfoPropertyRepeated(t *testing.T) {
 		t.Errorf("json: %s", got)
 	}
 }
+
+// A package named twice to check --conf-files is listed once.
+func TestCheckConfFilesNamedTwice(t *testing.T) {
+	r := root(t, "p-1.0_1")
+	os.WriteFile(filepath.Join(r, "var/db/xbps/.p-files.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>conf_files</key><array><dict><key>file</key><string>/etc/p.conf</string><key>sha256</key><string>00</string></dict></array></dict></plist>
+`), 0o644)
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "check", "--conf-files", "p", "p")
+	if rv != 0 || strings.Count(out, "/etc/p.conf") != 1 {
+		t.Errorf("status %d, %q\n%s", rv, stderr, out)
+	}
+}
