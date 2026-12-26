@@ -672,7 +672,18 @@ func TestFetchCACert(t *testing.T) {
 	}
 	good := write("ca.pem", ca)
 	bad := write("bad.pem", []byte("no certificate"))
-	hashed := filepath.Dir(write("hashed/0123abcd.0", ca))
+	hash, ok := nameHash(srv.Certificate().RawSubject)
+	if !ok {
+		t.Fatal("no hash")
+	}
+	otherCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: selfSigned(t, "other")})
+	hashed := filepath.Dir(write("hashed/"+hash+".0", ca))
+	write("second/"+hash+".0", otherCA)
+	second := filepath.Dir(write("second/"+hash+".1", ca))
+	write("unusable/"+hash+".0", []byte("no certificate"))
+	unusable := filepath.Dir(write("unusable/"+hash+".1", ca))
+	gap := filepath.Dir(write("gap/"+hash+".1", ca))
+	wrong := filepath.Dir(write("wrong/deadbeef.0", ca))
 	plain := filepath.Dir(write("plain/ca.pem", ca))
 	names := []string{"SSL_CA_CERT_FILE", "SSL_CA_CERT_PATH", "SSL_NO_VERIFY_PEER", "SSL_NO_VERIFY_HOSTNAME"}
 	for _, tc := range []struct {
@@ -687,6 +698,10 @@ func TestFetchCACert(t *testing.T) {
 		{"SSL_CA_CERT_PATH=" + hashed, true},
 		{"SSL_CA_CERT_PATH=" + plain + ":" + hashed, true},
 		{"SSL_CA_CERT_PATH=" + plain, false},
+		{"SSL_CA_CERT_PATH=" + second, true},
+		{"SSL_CA_CERT_PATH=" + unusable, true},
+		{"SSL_CA_CERT_PATH=" + gap, false},
+		{"SSL_CA_CERT_PATH=" + wrong, false},
 		{"SSL_CA_CERT_FILE=" + good + "|SSL_CA_CERT_PATH=" + plain, true},
 		{"SSL_CA_CERT_FILE=" + bad + "|SSL_CA_CERT_PATH=" + hashed, false},
 		{"SSL_NO_VERIFY_PEER=1|SSL_NO_VERIFY_HOSTNAME=1", false},
@@ -788,4 +803,19 @@ func TestFetchClientCert(t *testing.T) {
 	if !slices.Equal(got, []string{"client", "client"}) {
 		t.Errorf("the server got the certificates of %q", got)
 	}
+}
+
+// selfSigned is the DER of a certificate of that name.
+func selfSigned(t *testing.T, name string) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
 }

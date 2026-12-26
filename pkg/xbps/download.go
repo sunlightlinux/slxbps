@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -472,13 +471,10 @@ func loadClientCert(certFile, keyFile string) (cert tls.Certificate, err error) 
 	return cert, nil
 }
 
-var caHashName = regexp.MustCompile(`^[0-9a-f]{8}\.[0-9]+$`)
-
 // fetchRootCAs is SSL_CTX_load_verify_locations(): the certificates of
 // caFile and those of the directories of caPath, which without
 // SSL_CA_CERT_PATH is the system's. A file that cannot be used leaves
-// nothing trusted, as there. Of a directory only the names OpenSSL
-// looks for are read, a hash of the subject and a number.
+// nothing trusted, as there.
 func fetchRootCAs(caFile string, hasFile bool, caPath string, hasPath bool) *x509.CertPool {
 	pool := x509.NewCertPool()
 	if !hasPath {
@@ -492,14 +488,8 @@ func fetchRootCAs(caFile string, hasFile bool, caPath string, hasPath bool) *x50
 		}
 	}
 	for _, dir := range filepath.SplitList(caPath) {
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			if !caHashName.MatchString(e.Name()) {
-				continue
-			}
-			if b, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil {
-				pool.AppendCertsFromPEM(b)
-			}
+		for _, c := range readCADir(dir) {
+			pool.AddCert(c)
 		}
 	}
 	return pool
