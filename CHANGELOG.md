@@ -30,6 +30,10 @@ All notable changes to slxbps are documented here. Format follows
 - `needs-restart` where `/proc` is not mounted, in a chroot say, said
   "No running program uses a file that was replaced" with status 0; it
   is an error, status 1. `status` gives `restart.processes` as null.
+- `check --conf-files` passed over a package whose list of files cannot
+  be read, and could end with "Every configuration file is as its
+  package has it"; when the package has configuration files that is
+  said on standard error, and the status is 1.
 
 ## [1.54.0] - 2026-12-10
 

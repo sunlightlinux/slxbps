@@ -82,9 +82,16 @@ func checkConfFiles(e *env, names []string) int {
 		sort.Strings(names)
 	}
 	list := []jsonConfFile{}
+	status := exitOK
 	for _, n := range names {
 		filesd := h.PkgdbGetPkgFiles(n)
 		if filesd == nil {
+			// Its configuration files, which the package database says
+			// it has, were not compared: that is not "as they were".
+			if d := h.PkgdbGetPkg(n); d != nil && d.GetArray("conf_files").Len() > 0 {
+				e.errorf("check: the list of files of %s cannot be read: its configuration files were not checked", n)
+				status = exitFailure
+			}
 			continue
 		}
 		conf := filesd.GetArray("conf_files")
@@ -120,11 +127,16 @@ func checkConfFiles(e *env, names []string) int {
 		}
 	}
 	if e.opts.has("json") {
-		return e.jsonOut(list)
+		if rv := e.jsonOut(list); rv != exitOK {
+			return rv
+		}
+		return status
 	}
 	if len(list) == 0 {
-		e.printf("Every configuration file is as its package has it.\n")
-		return exitOK
+		if status == exitOK {
+			e.printf("Every configuration file is as its package has it.\n")
+		}
+		return status
 	}
 	rows := make([][]string, 0, len(list))
 	for _, c := range list {
@@ -135,7 +147,7 @@ func checkConfFiles(e *env, names []string) int {
 		rows = append(rows, []string{c.File, c.Package, c.State, waiting})
 	}
 	e.table([]string{"FILE", "PACKAGE", "STATE", "TO MERGE"}, rows)
-	return exitOK
+	return status
 }
 
 // filesToMerge counts the configuration files that have a

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -88,5 +90,27 @@ func TestStaleProcsEnded(t *testing.T) {
 func TestStaleProcsWithoutProc(t *testing.T) {
 	if list, partial, _ := staleProcs(fstest.MapFS{}); !partial || len(list) != 0 {
 		t.Errorf("partial %v, %v", partial, list)
+	}
+}
+
+// A package whose list of files cannot be read is not one whose
+// configuration files are as it brought them.
+func TestCheckConfFilesListGone(t *testing.T) {
+	r := root(t, "p-1.0_1", "q-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := strings.Replace(string(data), "<key>pkgver</key><string>p-1.0_1", "<key>conf_files</key><array><string>/etc/p.conf</string></array><key>pkgver</key><string>p-1.0_1", 1)
+	if s == string(data) {
+		t.Fatal("the database was not changed: the test tests nothing")
+	}
+	os.WriteFile(db, []byte(s), 0o644)
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "check", "--conf-files")
+	if rv != exitFailure || strings.Contains(out, "Every configuration file") || !strings.Contains(stderr, "the list of files of p cannot be read") {
+		t.Errorf("status %d, %q, %q", rv, out, stderr)
+	}
+	jsonOf(t, &fake{}, exitFailure, "-r", r, "check", "--conf-files")
+	// One that has no configuration files is not asked for a list.
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "check", "--conf-files", "q"); rv != 0 || stderr != "" {
+		t.Errorf("q: status %d, %q", rv, stderr)
 	}
 }
