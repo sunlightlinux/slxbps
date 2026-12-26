@@ -396,15 +396,15 @@ func TestInfoRepositoryNote(t *testing.T) {
 		if there == "" {
 			a[q+"-R -p pkgver -- foo"] = answer{rv: 2}
 		}
-		// The fake writes nothing of the tool's own: what is seen
-		// is what slxbps adds.
-		if out, _, _ := slx(t, &fake{answers: a}, "-r", r, "info", "foo"); out != "" {
+		// The properties pass through slxbps, which hides a password
+		// in the repository's URL: what follows them is what it adds.
+		if out, _, _ := slx(t, &fake{answers: a}, "-r", r, "info", "foo"); out != props {
 			t.Errorf("in a pipe: %q", out)
 		}
 		t.Run(there, func(t *testing.T) {
 			onTerminal(t, 0)
 			out, stderr, rv := slx(t, &fake{answers: a}, "-r", r, "info", "foo")
-			if rv != 0 || out != sgrFaint+want+sgrReset+"\n" {
+			if rv != 0 || out != props+sgrFaint+want+sgrReset+"\n" {
 				t.Errorf("status %d, %q, %q", rv, out, stderr)
 			}
 			for _, args := range [][]string{{"info", "-s", "foo"}, {"info", "-p", "pkgver", "foo"}} {

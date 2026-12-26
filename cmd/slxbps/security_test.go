@@ -320,9 +320,14 @@ func TestNoPasswordShown(t *testing.T) {
 		out string
 		rv  int
 	}{
-		"xbps-install -r " + r + " -u -n": {out: "foo-1.1_1 update noarch " + url + " 10 5\n"},
-		query + "-p repository -- foo":    {out: url + "\n"},
-		query + "-p pkgver -- foo":        {out: "foo-1.0_1\n"},
+		"xbps-install -r " + r + " -u -n":               {out: "foo-1.1_1 update noarch " + url + " 10 5\n"},
+		query + "-p repository -- foo":                  {out: url + "\n"},
+		query + "-p pkgver -- foo":                      {out: "foo-1.0_1\n"},
+		query + "-- foo":                                {out: "pkgver: foo-1.0_1\nrepository: " + url + "\nshort_desc: at git://me@example.org/x\n"},
+		query + "-R -- bar":                             {out: "pkgver: bar-1.0_1\nrepository: " + url + "\n"},
+		query + "-p pkgver,repository -- foo":           {out: "foo-1.0_1\n" + url + "\n"},
+		query + "-p repository,pkgver -- foo":           {out: url + "\n" + "foo-1.0_1\n"},
+		query + "--repository=" + url + " -i -R -- foo": {out: "pkgver: foo-1.0_1\nrepository: " + url + "\n"},
 	}}
 	for _, c := range []struct{ line, shows string }{
 		{"add-repo x " + url, "added: x (https://***@example.org/r)"},
@@ -336,6 +341,11 @@ func TestNoPasswordShown(t *testing.T) {
 		{"list-installed -i", "https://***@example.org/r"},
 		{"list-installed -i --json", `"repository": "https://***@example.org/r"`},
 		{"info foo --json", `"repository": "https://***@example.org/r"`},
+		{"info foo", "repository: https://***@example.org/r\nshort_desc: at git://me@example.org/x\n"},
+		{"info -a bar", "pkgver: bar-1.0_1\nrepository: https://***@example.org/r\n"},
+		{"info -p pkgver,repository foo", "foo-1.0_1\nhttps://***@example.org/r\n"},
+		{"info -p repository -p pkgver foo", "https://***@example.org/r\nfoo-1.0_1\n"},
+		{"info --from x foo", "repository: https://***@example.org/r\n"},
 		{"blame foo", "https://***@example.org/r"},
 		{"disable-repo " + url, "disabled: x (https://***@example.org/r)"},
 		{"enable-repo x", "enabled: x (https://***@example.org/r)"},

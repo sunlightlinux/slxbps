@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -278,6 +279,24 @@ func init() {
 						} else {
 							io.WriteString(out, e.shown(line)+"\n")
 						}
+					}
+					return rv
+				}
+			}
+			// The tool prints the repository of a package with the password
+			// its URL may have: where it prints that property, its output is
+			// taken and shown with the password hidden. The lists of files
+			// and of dependencies go as they come.
+			props := strings.Split(strings.Join(e.opts["property"], ","), ",")
+			if len(mode) == 0 || (!e.opts.has("short") && e.opts.has("property") && slices.Contains(props, "repository")) {
+				run = func(tool string, args []string, out io.Writer) int {
+					var got strings.Builder
+					rv := e.run(tool, args, &got)
+					text := hideRepositoryPassword(got.String(), len(mode) > 0)
+					if out == nil {
+						e.printf("%s", text)
+					} else {
+						io.WriteString(out, text)
 					}
 					return rv
 				}
@@ -1505,6 +1524,20 @@ func (e *env) repositoryNote(pkg string) {
 		what = "In the repositories: the same version."
 	}
 	e.printf("%s\n", e.paint(e.stdout, sgrFaint, what))
+}
+
+// hideRepositoryPassword is what xbps-query printed of a package with
+// the password of its repository's URL as "***": in the line
+// "repository: URL" of all its properties, or, of the values of the
+// properties asked for, in every line.
+func hideRepositoryPassword(text string, values bool) string {
+	lines := strings.SplitAfter(text, "\n")
+	for i, l := range lines {
+		if values || strings.HasPrefix(l, "repository: ") {
+			lines[i] = redactURL(l)
+		}
+	}
+	return strings.Join(lines, "")
 }
 
 // describeUpgrades fills in, for each package that comes, what the

@@ -215,6 +215,10 @@ All notable changes to slxbps are documented here. Format follows
   since they take the lock, made `var/db/slxbps/lock` where `DIR/var`
   leads when that is a link out of `DIR`: on the host. They make
   nothing there and go on without the lock.
+- `info PACKAGE` and `info -p repository PACKAGE` printed the URL of the
+  package's repository with its password, as `xbps-query` writes it:
+  that output is shown with the password as `***`, as `info --json` has
+  it.
 
 ## [1.54.0] - 2026-12-10
 
