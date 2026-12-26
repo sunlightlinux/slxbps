@@ -626,8 +626,9 @@ slxbps says that it waits and waits. The tools lock the package
 database themselves, for one run each; an operation here is several
 runs, and without the lock two operations at once would each record
 the other's change as their own. Going back, `history --snapshot` and
-`--keep`, `delete-cache` and `repack` hold it too, from before they
-read the state or the record. Queries and dry runs take no lock.
+`--keep`, `delete-cache`, `repack` and the commands that change the
+repositories hold it too, from before they read the state, the record
+or the files. Queries and dry runs take no lock.
 
 The lock is slxbps's own and ends with it: if slxbps is killed with a
 signal it cannot catch while a tool runs, that tool goes on without

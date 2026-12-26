@@ -79,6 +79,9 @@ All notable changes to slxbps are documented here. Format follows
   directory there before it refuses.
 - A repository file that is rewritten keeps its owner and group, not
   only its mode.
+- The commands that change repositories take the lock of `slxbps`: of
+  two at once on one file, `disable-repo` of one line and of another,
+  the first change was lost.
 
 ## [1.54.0] - 2026-12-10
 

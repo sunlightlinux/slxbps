@@ -30,6 +30,9 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo
 	if rv := e.writable(c.Confdir); rv != exitOK {
 		return rv
 	}
+	// A file is read, changed and written: another slxbps doing the
+	// same meanwhile would undo this change, or have its own undone.
+	defer e.lock(c.Rootdir)()
 	r, err := change(c)
 	if err != nil {
 		// Which may name a URL.

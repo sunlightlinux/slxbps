@@ -127,3 +127,47 @@ func TestStateIsReadUnderTheLock(t *testing.T) {
 		t.Errorf("delete-cache: status %d, kept %v: %q %q", rv, exists(kept), out, stderr)
 	}
 }
+
+// saysWaiting is a standard error that tells when the command waits.
+type saysWaiting struct{ waits chan bool }
+
+func (s saysWaiting) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), "waiting for it") {
+		s.waits <- true
+	}
+	return len(p), nil
+}
+
+// A change of the repositories reads a file and writes it again: two
+// at once would each undo the other's, so the second waits.
+func TestRepoChangeWaits(t *testing.T) {
+	r := root(t)
+	file := filepath.Join(r, "etc/xbps.d/50-repository-x.conf")
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	os.WriteFile(file, []byte("repository=/srv/a\nrepository=/srv/b\n"), 0o644)
+	first := &env{stdout: io.Discard, stderr: io.Discard}
+	unlock := first.lock(r)
+	if !first.lockHeld {
+		t.Skip("no locks here")
+	}
+	waits, done := make(chan bool, 1), make(chan int, 1)
+	go func() {
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: saysWaiting{waits}, run: (&fake{}).run}
+		done <- dispatch(e, []string{"-r", r, "disable-repo", "x"})
+	}()
+	select {
+	case <-waits:
+	case rv := <-done:
+		unlock()
+		t.Fatalf("disable-repo went on with the lock held by another: status %d", rv)
+	}
+	// What the first one writes before it ends is there for the second.
+	os.WriteFile(file, []byte("repository=/srv/a\n#slxbps-disabled repository=/srv/b\n"), 0o644)
+	unlock()
+	if rv := <-done; rv != exitOK {
+		t.Fatalf("status %d", rv)
+	}
+	if b, _ := os.ReadFile(file); string(b) != "#slxbps-disabled repository=/srv/a\n#slxbps-disabled repository=/srv/b\n" {
+		t.Errorf("a change was lost: %q", b)
+	}
+}
