@@ -111,6 +111,9 @@ type Handle struct {
 	lockFile     *os.File
 
 	rpool []*Repo
+	// selfDeps is what repoDeps() took out of a run_depends array of
+	// the index, by array: a dependency of a package on itself.
+	selfDeps map[*plist.Array][]string
 
 	// transd is the transaction being put together and run: see
 	// transaction.go.

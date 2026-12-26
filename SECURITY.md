@@ -182,6 +182,16 @@ the tool is, in the root directory, as the C tool does.
   `alternatives-update` in an entry of the index are dropped, where
   the C library acts on them and stores them
   (`TestRepoGetPkgMarksAreNotTheIndexs`).
+- What a transaction is made of before the packages are read is
+  what the packages say: `run_depends`, `provides`, `conflicts`,
+  `replaces`, `reverts`, `preserve`, `shlib-provides` and
+  `shlib-requires` of the index entry must be those of the
+  `props.plist` of the verified package, or the transaction stops
+  before anything is removed, unpacked or run, where the C library
+  acts on the index alone
+  (`TestInternalizeBinpkgIndexMustAgreeWithThePackage`). The other
+  properties stored in the package database (description, homepage,
+  license, sizes, messages) are still the index's.
 - The alternatives registered, linked and stored in the package
   database are those of the verified package too, not the index's,
   which the C library takes

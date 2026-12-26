@@ -333,6 +333,54 @@ not find one under another name; the other repositories are still
 asked. No entry of Void's index or of Sunlight's has one. One case in
 `install.cases`.
 
+## What the index says of a package must be what the package says
+
+A transaction is put together before any binary package is there,
+from the repository index: what each package depends on
+(`run_depends`, `shlib-requires`), what it provides (`provides`,
+`shlib-provides`), what it conflicts with, which installed packages
+it replaces, which versions it reverts, and whether the files of its
+old version stay (`preserve`). xbps-rindex copies all of that from the
+`props.plist` of the package. The index is not signed, the package
+is, and the C library never compares the two: it acts on the index
+and then stores the entry of the index in the package database. With
+`replaces` of A in the entry of E, `xbps-install E` of xbps 0.60.7
+removes A and its files; with `reverts` of the installed version, an
+older signed version is put back by `xbps-install -u`; with
+`run_depends`, other packages come with it, or the ones it needs do
+not; with `provides`, the package stands for another and is removed
+in its place later; with `conflicts` taken out, two packages that
+exclude each other are installed; with `preserve` taken out, the files
+of the old version of a package that keeps them, as a kernel does,
+are removed.
+
+slxbps reads the `props.plist` of every package of the transaction
+once all of them are downloaded and verified, and before anything is
+removed, unpacked or run: the eight properties above must be the same
+there as in the entry the transaction used, or the transaction ends
+with "FILE: [files] KEY mismatch between repodata and binpkg." and
+status 234, as it does for a `pkgver` that differs, and nothing was
+changed. What the library itself changed in the entry is not counted:
+the package replaces itself, and a dependency of a package on itself
+is taken out.
+
+An index and a package of the same `pkgver` that differ are refused
+whoever made them so: a package that was built again with other
+dependencies under the same version, and is still in the cache
+directory as it was, has to be removed from there (`xbps-remove -O`,
+or the file) before the new one is taken. In two samples each of
+Void's repository (450 and 700 packages) and of Sunlight's (600 and
+1000), read on 2026-12-27, with every package that has `preserve` and
+over a hundred in all for each of `reverts`, `replaces`, `conflicts`
+and alternatives among them, the eight properties, and every other
+one the index and the package both have, were the same. The other
+properties of an entry (`short_desc`, `homepage`, `license`,
+`installed_size`, `install-msg` and the rest) are not compared, and
+are still stored in the package database as the index has them: 768
+entries of Void's index have a `build-date` that their packages have
+not. Five cases in `install.cases`, and one that an honest index is
+used as before.
+
 ## An alternative's link outside the root directory is refused
 
 The path of a link is the root directory, the directory of the target

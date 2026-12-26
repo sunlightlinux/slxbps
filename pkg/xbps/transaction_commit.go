@@ -240,8 +240,9 @@ func (h *Handle) transactionFetch(pkgs []*plist.Dict) int {
 // internalizeBinpkg is internalize_binpkg(): take the INSTALL and
 // REMOVE scripts of a verified binary package into its dictionary, and
 // its alternatives, and refuse a package whose own metadata is missing or names another
-// version than the repository index did. The result is 0 or a negative
-// errno.
+// version than the repository index did, or says another thing than
+// the index of what the transaction was made of. The result is 0 or a
+// negative errno.
 func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 	pkgver := pkgRepod.Str("pkgver")
 	pkgfile, e := h.pkgPath(pkgRepod)
@@ -321,6 +322,13 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 			"%s: [files] pkgver mismatch repodata: `%s' binpkg: `%s'.", pkgfile, pkgver, binpkgPkgver)
 		return -int(syscall.EINVAL)
 	}
+	// What the transaction was made of, before the package could be
+	// read, is the package's own word too, or nothing is done.
+	if key := h.indexDisagrees(pkgRepod, propsd); key != "" {
+		h.setCbState(CbStateFilesFail, int(syscall.EINVAL), pkgver,
+			"%s: [files] %s mismatch between repodata and binpkg.", pkgfile, key)
+		return -int(syscall.EINVAL)
+	}
 	// The alternatives are the verified package's too. They become
 	// symlinks made as root and are kept in the package database,
 	// from where they act again when the package is removed, updated
@@ -331,6 +339,65 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 		pkgRepod.Remove("alternatives")
 	}
 	return 0
+}
+
+// indexAgreeKeys are the properties of a package that a transaction
+// acts on before the package is there to be read: what else is
+// installed with it or refused, what it removes, which version it
+// takes the place of, whether the files of the old version stay.
+// xbps-rindex copies them from the package into the index.
+var indexAgreeKeys = []string{
+	"conflicts", "preserve", "provides", "replaces", "reverts", "run_depends", "shlib-provides", "shlib-requires",
+}
+
+// indexDisagrees returns the first of indexAgreeKeys that pkgRepod,
+// the entry of the repository index as the transaction has it, and
+// propsd, the props.plist of the verified binary package, do not have
+// the same value for, or "". The index is not signed. Upstream acts on
+// what it says and never asks the package.
+func (h *Handle) indexDisagrees(pkgRepod, propsd *plist.Dict) string {
+	self := pkgRepod.Str("pkgname") + ">=0"
+	// without is a copy of the array a without the strings drop;
+	// nil for nothing left of an array of strings.
+	without := func(o plist.Object, all bool, drop ...string) plist.Object {
+		a, ok := o.(*plist.Array)
+		if !ok || a == nil {
+			return o
+		}
+		n := plist.NewArray()
+		for _, it := range a.Items() {
+			n.Add(it)
+		}
+		for _, s := range drop {
+			for RemoveStringFromArray(n, s) && all {
+			}
+		}
+		if all && n.Len() == 0 {
+			return nil
+		}
+		return n
+	}
+	for _, key := range indexAgreeKeys {
+		idx, own := pkgRepod.Get(key), propsd.Get(key)
+		switch key {
+		case "replaces":
+			// The transaction made the package replace itself.
+			idx, own = without(idx, true, self), without(own, true, self)
+		case "run_depends":
+			// Dependency resolution took out of the index's array
+			// what made the package depend on itself.
+			if a := pkgRepod.GetArray(key); a != nil && len(h.selfDeps[a]) != 0 {
+				own = without(own, false, h.selfDeps[a]...)
+			}
+		}
+		if idx == nil && own == nil {
+			continue
+		}
+		if idx == nil || own == nil || !plist.Equal(idx, own) {
+			return key
+		}
+	}
+	return ""
 }
 
 // runPostRemoveScripts is run_post_remove_scripts(): the post and purge

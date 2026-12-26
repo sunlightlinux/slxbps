@@ -47,6 +47,20 @@ All notable changes to slxbps are documented here. Format follows
   that name in a directory beside the cache directory verified and,
   when its signature was not the repository's, removed with its
   `.sig2`. See doc/divergences.md.
+- What a package depends on, provides, conflicts with, replaces and
+  reverts, the shared libraries it needs and has, and whether the
+  files of its old version stay, are compared with the `props.plist`
+  of the package once it is verified: when the repository index says
+  something else the transaction ends ("FILE: [files] KEY mismatch
+  between repodata and binpkg.", status 234) before anything is
+  removed or unpacked. The index is not signed: as in xbps 0.60.7, an
+  index that had a package replace another had the other removed, one
+  that had an old version revert the installed one had it put back,
+  and one that changed dependencies, conflicts or `preserve` decided
+  what else was installed, or removed. A package built again under
+  the same version with other dependencies, and still in the cache
+  directory as it was, is refused too until it is removed from there.
+  See doc/divergences.md.
 - A link of an alternatives group that would be outside the root
   directory, by `..` or through a directory that is a symlink out of
   it, is refused before anything is made for that entry ("symlink LINK
