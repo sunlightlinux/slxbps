@@ -184,3 +184,26 @@ d=$(mktemp -d) && cd $d && mkdir p && ( mkdir -p p/var/db; : > p/var/db/xbps; xb
 # an architecture or a directory longer than the library has room for
 XBPS_ARCH=$(printf "%0100d" 1) xbps-uhelper arch; XBPS_ARCH="a b" xbps-uhelper arch; XBPS_TARGET_ARCH=$(xbps-uhelper arch) xbps-uhelper arch
 d=$(mktemp -d) && cd $d && mkdir p && ( for l in "architecture=$(printf "%064d" 1)" "architecture=$(printf "%063d" 1)" "cachedir=/$(printf "%0511d" 1)" "cachedir=/$(printf "%0510d" 1)" "rootdir=/$(printf "%0511d" 1)"; do echo "$l" > p/a.conf; xbps-uhelper -C $d/p arch; echo $?; done; XBPS_ARCH=$(printf "%063d" 1) xbps-uhelper arch ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# too few and too many arguments, an empty one, options after the mode
+for m in version real-version getpkgname getpkgversion getpkgrevision getpkgdepname getpkgdepversion getname getversion binpkgver binpkgarch digest fetch pkgmatch cmpver; do xbps-uhelper $m >/dev/null 2>&1; echo "$m $?"; done
+for m in pkgmatch cmpver; do for a in "a" "a b c" "a b c d"; do xbps-uhelper $m $a 2>&1 | head -1; done; done; xbps-uhelper getsystemdir "" | head -1; xbps-uhelper arch "" | head -1; xbps-uhelper "" | head -1; xbps-uhelper ARCH | head -1
+xbps-uhelper getpkgname a-1_1 -v b-1_1; echo $?; xbps-uhelper getpkgname -- a-1_1 --; echo $?; xbps-uhelper getpkgname a-1_1 --nosuch | head -1; xbps-uhelper -V getpkgname | cut -d" " -f1-3; xbps-uhelper getpkgname -V | cut -d" " -f1-3
+# strings that are almost what they should be
+xbps-uhelper getpkgrevision foo-1.0_1 bad; echo $?; xbps-uhelper getpkgrevision bad foo-1.0_1; echo $?; xbps-uhelper getpkgrevision foo-1.0__; echo $?; xbps-uhelper getpkgrevision foo-1.0_1_; echo $?; xbps-uhelper getpkgrevision foo-1_0_03; echo $?
+xbps-uhelper getpkgversion foo-1.0__ foo-1.0_1_ foo--1_1 a-b-c_1 -1_1 "foo-1 2_3" foo-1.0_1/ "foo-1.0_1
+" "$(printf 'fo\303\266-1_1')"; echo $?
+xbps-uhelper getpkgname foo-1.0__ foo-1.0_1_ foo--1_1 a-b-c_1 - -- _ -_ -_1 "foo 1-1_1" foo-1.0_1/ "foo-1_1 "; echo $?
+xbps-uhelper getpkgdepname ">" "-" "->1" "--" "a->1" "a-->1" "a>" "a]" "[a]" "a-1>2" "foo-1.0_1" "a b>1" "*-1" "\\a*"; echo $?
+xbps-uhelper getname "->1" "foo-*" "foo-1.0_1*" ">1" "a-1_1>" "foo-1_1 "; echo $?; xbps-uhelper getversion ">" "->1" "foo-1.0_1*" "a-1_1>" "foo-1_1 " foo; echo $?
+xbps-uhelper binpkgver .xbps a.xbps a-1_1.xbps a-1_1..xbps a-1_1.x.xbps a-1_1.x.y.xbps /a-1_1.x.xbps a-1_1.x.xbps/ a/ "a-1_1.x xbps" a-1_1.x.zzzzz a-1_1.x86_64.xbps.sig a-1_1.x86_64.xbps.sig2; echo $?
+xbps-uhelper binpkgarch .xbps a.xbps a-1_1.xbps a-1_1..xbps a-1_1.x.xbps a-1_1.x.y.xbps /a-1_1.x.xbps a-1_1.x.xbps/ a/ "a-1_1.x xbps" x.zzzzz a-1_1.x86_64.xbps.sig a-1_1.x86_64.xbps.sig2 ....... .; echo $?
+# more of cmpver and pkgmatch, with the exit status
+for p in "1.0 1.0_1" "1.0_0 1.0" "1.0_10 1.0_9" "1.0-1_1 1.0_1" "1.0. 1.0" "1..0 1.0" ".1 1" "1.a 1.1" "1a 1.0.1" "1.0pre1 1.0rc1" "1.0pre2 1.0rc1" "1.0alpha1 1.0beta" "1.0.0alpha 1.0" "1.0p1 1.0" "1.0pl 1.0" "1.0_1a 1.0_1" "a b" "_ _1" "- +" "1.10 1.9" "001 1" "1.0alph 1.0" "é e"; do xbps-uhelper -v cmpver $p; echo $?; done 2>&1
+for p in "a-1_1 a>=1,a<2" "a-1_1 a>=1>=0" "a-1_1 a<=1_1" "a-1_1 a<1_1" "a-1_1 a>=" "a-1_1 a>=1<" "a-1_1 a><" "a-1_1 a<>" "a-1_1 a==1_1" "a-1_1 a>=1==1" "a-1_1 a=>1" "a-1_1 a>=1<=1_1" "a-1_1 a>0<=1" "a-1_1 a-1" "a-1_1 A-1_1" "a-1_1 a>=1<2<3" "a-1_1 >=1" "-1_1 >=1" "a-b-1_1 a-b>=1" "a-b-1_1 a>=1" "a-1_1 a->=1" "a >0" "a- a>=0" "a-1_1 a-1_1<2" "a-1_1 a!=2>1"; do xbps-uhelper -v pkgmatch $p; echo $?; done 2>&1
+for p in "a-1_1 [a]-1_1" "a-1_1 [!a]-1_1" "a-1_1 [b-]-1_1" "a-1_1 a-1[_]1" "a-1_1 a-[0-9]_1" "a-1_1 a-1_1*" "a-1_1 ?" "a-1_1 ?????" "a-1_1 a-1_1?" "a-1_1 a-**1" "a-1_1 []" "a-1_1 a]" "a-1_1 a-[" "a-1_1 a-1_1[" "a-1_1 [[:lower:]]-1_1" "a-1_1 [[:upper:]]-1_1" "a-1_1 [[:nosuch:]]-1_1" "a-1_1 [a-" "a/1_1 a?1_1" "a/.1_1 a/*"; do set -f; xbps-uhelper -v pkgmatch $p; echo $?; set +f; done 2>&1
+# installed packages
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && ( xbps-install -r root -R $d/repo -y V E >/dev/null; for p in vp "vp>=1" "vp<1" vp-1.0_1 vp-2 V; do xbps-uhelper -r root version "$p"; echo $?; xbps-uhelper -r root real-version "$p"; echo $?; done ) 2>&1 | sh /ct/fixtures/txn-mask.sh
+d=$(mktemp -d) && cd $d && mkdir p && ( mkdir -p p/var/db/xbps; echo "<plist version=\"1.0\"><dict><key>a</key><dict><key>pkgver</key><string>a-1</string></dict><key>b</key><dict><key>state</key><string>installed</string></dict></dict></plist>" > p/var/db/xbps/pkgdb-0.38.plist; xbps-uhelper -r p version a; echo $? ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+d=$(mktemp -d) && cd $d && mkdir p && ( cd p; rmdir ../p; xbps-uhelper -r rel arch; echo $?; xbps-uhelper cmpver 1 2; echo $?; xbps-uhelper getsystemdir; echo $? ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g"
+# digest: directories, a pipe, a file nobody may read, after one that worked
+xbps-uhelper digest /etc; echo $?; xbps-uhelper digest a "" b; echo $?; echo x | xbps-uhelper digest /dev/stdin; echo $?; xbps-uhelper digest -; echo $?; xbps-uhelper digest a/b; echo $?; setpriv --reuid 1234 --clear-groups xbps-uhelper digest /etc/shadow; echo $?
