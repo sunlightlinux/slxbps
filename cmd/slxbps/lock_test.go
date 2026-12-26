@@ -186,3 +186,29 @@ func TestDowngradeReadsTheStateUnderTheLock(t *testing.T) {
 		t.Errorf("status %d, ran %q, stderr %q", rv, f.calls, errb.String())
 	}
 }
+
+// With -r DIR and DIR/var a link out of DIR, a change of the
+// repositories, which writes under DIR/etc alone, makes no lock in the
+// directory the link leads to.
+func TestRepoChangeLockStaysInRoot(t *testing.T) {
+	r, host := root(t), t.TempDir()
+	if err := os.Rename(filepath.Join(r, "var"), filepath.Join(r, "var.real")); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(host, filepath.Join(r, "var"))
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "add-repo", "x", "/srv/x"); rv != exitOK {
+		t.Fatalf("status %d, %q", rv, stderr)
+	}
+	if ents, _ := os.ReadDir(host); len(ents) != 0 {
+		t.Errorf("made out of the root directory: %v", ents)
+	}
+	// Through a link that stays in DIR the lock is taken as ever.
+	os.Remove(filepath.Join(r, "var"))
+	os.Symlink("var.real", filepath.Join(r, "var"))
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "add-repo", "y", "/srv/y"); rv != exitOK {
+		t.Fatalf("status %d, %q", rv, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(r, "var.real", "db/slxbps/lock")); err != nil {
+		t.Errorf("no lock through a link within the root directory: %v", err)
+	}
+}

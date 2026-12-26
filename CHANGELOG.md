@@ -211,6 +211,10 @@ All notable changes to slxbps are documented here. Format follows
   text: after a link, a target as `link/..` among them, it looked at the
   directory the link is in and not the one above where it leads, which
   is where the tool is run from.
+- `-r DIR add-repo` and the other commands that change repositories,
+  since they take the lock, made `var/db/slxbps/lock` where `DIR/var`
+  leads when that is a link out of `DIR`: on the host. They make
+  nothing there and go on without the lock.
 
 ## [1.54.0] - 2026-12-10
 

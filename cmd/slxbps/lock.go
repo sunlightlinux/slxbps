@@ -55,6 +55,30 @@ func (e *env) lock(rootdir string) func() {
 	return func() { e.locked, e.lockHeld = false, false; f.Close() }
 }
 
+// lockInRoot is lock for a command that writes none of slxbps's state,
+// and nothing through a link out of the root directory: when the place
+// of the lock is out of it through such a link (DIR/var, the host's),
+// it makes no directory and no file there, and goes on without the
+// lock. What changes the packages writes its record there, by root's
+// choice of that link, and takes the lock that is with it.
+func (e *env) lockInRoot(rootdir string) func() {
+	dir := filepath.Join(rootdir, filepath.Dir(lockPath))
+	for {
+		if _, err := os.Lstat(dir); err == nil || dir == filepath.Dir(dir) {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	root, err := filepath.EvalSymlinks(rootdir)
+	if err != nil {
+		return func() {}
+	}
+	if real, err := filepath.EvalSymlinks(dir); err != nil || !(root == "/" || real == root || strings.HasPrefix(real, root+"/")) {
+		return func() {}
+	}
+	return e.lock(rootdir)
+}
+
 // mayWrite is access(2) for writing. The tests of commands that run
 // on "/" over tools that do nothing, as a user, replace it.
 var mayWrite = func(dir string) error { return unix.Access(dir, unix.W_OK) }

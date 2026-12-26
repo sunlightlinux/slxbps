@@ -659,7 +659,10 @@ runs, and without the lock two operations at once would each record
 the other's change as their own. Going back, `history --snapshot` and
 `--keep`, `delete-cache`, `repack` and the commands that change the
 repositories hold it too, from before they read the state, the record
-or the files. Queries and dry runs take no lock.
+or the files. Queries and dry runs take no lock. With `-r DIR` where
+`DIR/var` is a link out of `DIR`, the commands that change the
+repositories, which write under `DIR/etc` alone, make no lock where the
+link leads and go on without one.
 
 The lock is slxbps's own and ends with it: if slxbps is killed with a
 signal it cannot catch while a tool runs, that tool goes on without
