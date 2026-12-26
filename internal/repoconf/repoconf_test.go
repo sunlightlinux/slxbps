@@ -559,3 +559,29 @@ func TestRewriteKeepsTheGroup(t *testing.T) {
 		t.Errorf("group %d mode %v, want %d and 0640", got, fi.Mode().Perm(), gid)
 	}
 }
+
+// Two lines of a file may have one URL: the name with its number says
+// which, and that one is changed, not the first that has the URL.
+func TestSameURLTwice(t *testing.T) {
+	d := t.TempDir()
+	c := Conf{Confdir: filepath.Join(d, "etc"), Sysconfdir: filepath.Join(d, "share")}
+	os.MkdirAll(c.Confdir, 0o755)
+	file := filepath.Join(c.Confdir, "10-repository-x.conf")
+	read := func() string {
+		b, _ := os.ReadFile(file)
+		return string(b)
+	}
+	os.WriteFile(file, []byte("repository=/srv/a\n# the mirror\nrepository=/srv/a\nrepository=/srv/b\n"), 0o644)
+	if _, err := c.SetEnabled("x#2", false); err != nil || read() != "repository=/srv/a\n# the mirror\n#slxbps-disabled repository=/srv/a\nrepository=/srv/b\n" {
+		t.Errorf("disable x#2: %v, %q", err, read())
+	}
+	os.WriteFile(file, []byte("repository=/srv/a\n# the mirror\nrepository=/srv/a\nrepository=/srv/b\n"), 0o644)
+	if _, err := c.Remove("x#2"); err != nil || read() != "repository=/srv/a\n# the mirror\nrepository=/srv/b\n" {
+		t.Errorf("remove x#2: %v, %q", err, read())
+	}
+	// Both disabled: the second is enabled by its name.
+	os.WriteFile(file, []byte("#slxbps-disabled repository=/srv/a\n#slxbps-disabled repository=/srv/a\n"), 0o644)
+	if _, err := c.SetEnabled("x#2", true); err != nil || read() != "#slxbps-disabled repository=/srv/a\nrepository=/srv/a\n" {
+		t.Errorf("enable x#2: %v, %q", err, read())
+	}
+}

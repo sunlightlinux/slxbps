@@ -52,6 +52,9 @@ type Repo struct {
 	Disabled bool
 	// Priority is the number the file name starts with, or -1.
 	Priority int
+	// nth is which of the repository lines of File this is, from 1:
+	// two lines of a file may have one URL.
+	nth int
 }
 
 // Conf is the pair of directories of one configuration.
@@ -142,7 +145,7 @@ func (c Conf) List() ([]Repo, error) {
 				continue
 			}
 			n++
-			r := Repo{Name: name, URL: url, File: f, System: system[i], Disabled: disabled, Priority: prio}
+			r := Repo{Name: name, URL: url, File: f, System: system[i], Disabled: disabled, Priority: prio, nth: n}
 			if n > 1 {
 				r.Name = fmt.Sprintf("%s#%d", name, n)
 			}
@@ -388,9 +391,16 @@ func (c Conf) rewrite(r Repo, edit func(line string) (repl string, drop bool)) (
 	lines := strings.Split(string(data), "\n")
 	done := false
 	out := lines[:0:0]
+	n := 0
 	for _, line := range lines {
 		url, disabled, ok := repoLine(line)
-		if ok && !done && url == r.URL && disabled == r.Disabled {
+		if ok {
+			n++
+		}
+		// The line that was listed, by its place among the repository
+		// lines: the same URL may stand on an earlier one. And still
+		// what it was: the file may have changed since.
+		if ok && !done && n == r.nth && url == r.URL && disabled == r.Disabled {
 			done = true
 			repl, drop := edit(line)
 			if drop {

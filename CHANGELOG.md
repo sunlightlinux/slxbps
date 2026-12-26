@@ -234,6 +234,9 @@ All notable changes to slxbps are documented here. Format follows
   the mask: a file its group could not read, with a named user who
   could, was replaced by one the group reads. The list goes with the
   mode and the owner; when it cannot be set, both files are left.
+- With one URL on two lines of a repository file, `disable-repo NAME#2`,
+  `enable-repo`, `remove-repo` and `repo-priority` changed the first
+  line that has the URL, not the one named.
 
 ## [1.54.0] - 2026-12-10
 
