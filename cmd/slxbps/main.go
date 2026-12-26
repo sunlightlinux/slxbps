@@ -74,6 +74,8 @@ type env struct {
 	// is the repository made of them for the run.
 	fromFile map[string]string
 	fileRepo string
+	// outErr is the first error of writing to standard output.
+	outErr error
 	// run runs one of the xbps-* tools and returns its exit status.
 	// A nil out means the tool writes to standard output itself.
 	run func(tool string, args []string, out io.Writer) int
@@ -84,7 +86,9 @@ func (e *env) errorf(format string, a ...any) {
 }
 
 func (e *env) printf(format string, a ...any) {
-	fmt.Fprintf(e.stdout, format, a...)
+	if _, err := fmt.Fprintf(e.stdout, format, a...); err != nil && e.outErr == nil {
+		e.outErr = err
+	}
 }
 
 // command is one subcommand.
@@ -314,6 +318,12 @@ func dispatch(e *env, args []string) int {
 		}
 	}
 	rv := c.run(e, operands)
+	// What a query says is what it is for: not written, to a full disk
+	// say, it failed. An operation that changed something did not.
+	if rv == exitOK && e.outErr != nil && (c.reads || c.group == "Queries") {
+		e.errorf("write error: %v", e.outErr)
+		rv = exitFailure
+	}
 	// A command that fetched the indexes: what came new with them is
 	// written down, however it ended.
 	fetched := c.name == "update-repo" || (c.name == "upgrade" && !e.opts.has("no-sync")) || e.opts.has("sync")

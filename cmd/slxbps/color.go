@@ -82,12 +82,14 @@ func (e *env) table(header []string, rows [][]string) {
 		}
 	}
 	if !e.colored(e.stdout) {
-		w := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
+		var b strings.Builder
+		w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(w, strings.Join(header, "\t"))
 		for _, r := range rows {
 			fmt.Fprintln(w, strings.Join(r, "\t"))
 		}
 		w.Flush()
+		e.printf("%s", b.String())
 		return
 	}
 	all := append([][]string{header}, rows...)
@@ -116,7 +118,7 @@ func (e *env) table(header []string, rows [][]string) {
 		}
 		b.WriteString("\n")
 	}
-	io.WriteString(e.stdout, b.String())
+	e.printf("%s", b.String())
 }
 
 // matcher finds in a line what the search patterns found, for them to

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,6 +157,31 @@ func TestNoControlCharactersOnTerminal(t *testing.T) {
 		out, _, rv := slx(t, f, append([]string{"--no-color"}, l...)...)
 		if rv != 0 || strings.ContainsAny(out, "\x1b\x07\u009b") || !strings.Contains(out, "?") {
 			t.Errorf("%q on a terminal: status %d, %q", l, rv, out)
+		}
+	}
+}
+
+// fullDisk takes nothing.
+type fullDisk struct{}
+
+func (fullDisk) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+// A list that could not be written is not a list: a script that has
+// it in a file is told by the status.
+func TestWriteErrorFails(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	for _, l := range [][]string{
+		{"search", "a"}, {"-r", r, "list-installed", "--size"}, {"-r", r, "why", "a"},
+		{"-r", r, "depends", "--tree", "a"}, {"-r", r, "status"}, {"-r", r, "info", "--short", "a"},
+	} {
+		f := &fake{answers: answers{
+			"xbps-query -Rs -- a":                               {out: "[-] a-1.0_1 x\n"},
+			"xbps-query -r " + r + " -p pkgver,short_desc -- a": {out: "a-1.0_1\nx\n"},
+		}}
+		var errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: fullDisk{}, stderr: &errb, run: f.run}
+		if rv := dispatch(e, l); rv != exitFailure || errb.String() != "slxbps: write error: no space left on device\n" {
+			t.Errorf("%q: status %d, %q", l, rv, errb.String())
 		}
 	}
 }

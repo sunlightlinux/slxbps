@@ -249,9 +249,10 @@ func init() {
 							line += " - " + desc
 						}
 						if out == nil {
-							out = e.stdout
+							e.printf("%s\n", e.shown(line))
+						} else {
+							io.WriteString(out, e.shown(line)+"\n")
 						}
-						io.WriteString(out, e.shown(line)+"\n")
 					}
 					return rv
 				}

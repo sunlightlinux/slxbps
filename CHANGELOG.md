@@ -41,6 +41,8 @@ All notable changes to slxbps are documented here. Format follows
   `list-upgrades --long`, `provides --hint` and "did you mean". An index
   is not signed, and could rewrite the screen. In a pipe the text is as
   it was; what `xbps-query` writes itself is as XBPS writes it.
+- A query whose output could not be written, to a full disk say, ended
+  with status 0; it says "write error" and ends with 1.
 
 ## [1.54.0] - 2026-12-10
 
