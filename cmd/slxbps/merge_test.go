@@ -252,6 +252,38 @@ func TestMergeConfNewHardLink(t *testing.T) {
 	}
 }
 
+// The directory of the file was found in the root directory before the
+// question; when it is moved aside meanwhile and a link out of the root
+// directory put in its place, the answer is not carried out where the
+// link leads.
+func TestMergeConfDirSwapped(t *testing.T) {
+	defer func(f func(io.Reader) bool) { stdinTerminal = f }(stdinTerminal)
+	stdinTerminal = func(io.Reader) bool { return true }
+	for _, answer := range []string{"u\n", "k\n"} {
+		r := confRoot(t)
+		host := filepath.Join(t.TempDir(), "ssh")
+		os.Mkdir(host, 0o755)
+		os.WriteFile(filepath.Join(host, "moduli"), []byte("host moduli\n"), 0o600)
+		os.WriteFile(filepath.Join(host, "moduli.new-9.10_1"), []byte("planted\n"), 0o644)
+		in := &lateAnswer{text: answer, do: func() {
+			os.Rename(filepath.Join(r, "etc/ssh"), filepath.Join(r, "etc/ssh.aside"))
+			os.Symlink(host, filepath.Join(r, "etc/ssh"))
+		}}
+		var out, errb strings.Builder
+		rv := dispatch(&env{stdin: in, stdout: &out, stderr: &errb, run: (&fake{}).run}, []string{"-r", r, "merge-conf", "/etc/ssh/moduli"})
+		b, _ := os.ReadFile(filepath.Join(host, "moduli"))
+		n, _ := os.ReadFile(filepath.Join(host, "moduli.new-9.10_1"))
+		if ents, _ := os.ReadDir(host); string(b) != "host moduli\n" || string(n) != "planted\n" || len(ents) != 2 {
+			t.Errorf("%q: changed out of the root directory: %v, moduli %q, new %q (status %d)\n%s%s", answer, ents, b, n, rv, out.String(), errb.String())
+		}
+		// It is carried out in the directory that was asked about.
+		want := map[string]string{"u\n": "new moduli\n", "k\n": "old moduli\n"}[answer]
+		if got := readConf(t, r, "etc/ssh.aside/moduli"); rv != exitOK || got != want || readConf(t, r, "etc/ssh.aside/moduli.new-9.10_1") != "(none)" {
+			t.Errorf("%q: status %d, the file asked about is %q\n%s%s", answer, rv, got, out.String(), errb.String())
+		}
+	}
+}
+
 // Under -r, a directory of the root that is a link out of it takes no
 // merge to the files there.
 func TestMergeConfStaysInRoot(t *testing.T) {

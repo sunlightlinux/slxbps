@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -99,23 +101,42 @@ func newestConf(file string, news []string) string {
 	return sorted[0]
 }
 
-// useNew puts the new version in place of the file at path, under
-// root, and returns where yours is kept. Yours is linked first as
+// confDir opens the directory of a configuration file under the root
+// directory, for what is then done to the file to be done in it: the
+// links on the way are followed now, once, and none may lead out of the
+// root directory. Looked at before the question and walked again after
+// it, the way could be one that whoever may write in a directory of it
+// has since turned elsewhere.
+func confDir(rootdir, file string) (*os.File, error) {
+	dir := filepath.Dir(file)
+	if real, err := filepath.EvalSymlinks(rootdir); err == nil && real == "/" {
+		return os.Open(filepath.Join(rootdir, dir))
+	}
+	root, err := os.OpenRoot(rootdir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Open(filepath.Join(".", dir))
+}
+
+// useNew puts the new version in place of the file c, in its directory
+// dir, and returns where yours is kept. Yours is linked first as
 // FILE.old, or FILE.old.1, .2 and on when that is taken: nothing of the
 // admin's is removed. The new version takes the mode and the owner of
 // yours, which may keep secrets from others, and is then renamed over
 // it, so that the file is never missing; the other new versions are
 // removed.
-func useNew(root string, c confMerge) (string, error) {
-	path := filepath.Join(root, c.File)
-	newest := filepath.Join(root, c.Newest)
+func useNew(dir *os.File, c confMerge) (string, error) {
+	d, name, newest := int(dir.Fd()), filepath.Base(c.File), filepath.Base(c.Newest)
 	// Both were looked at before the question, and whoever may write in
 	// their directory may have put a link there since: the new version is
 	// opened as the file it is, and its mode and owner set through that.
-	nf, err := os.OpenFile(newest, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	fd, err := unix.Openat(d, newest, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return "", err
+		return "", &os.PathError{Op: "open", Path: c.Newest, Err: err}
 	}
+	nf := os.NewFile(uintptr(fd), c.Newest)
 	defer nf.Close()
 	fi, err := nf.Stat()
 	if err != nil || !fi.Mode().IsRegular() {
@@ -128,8 +149,9 @@ func useNew(root string, c confMerge) (string, error) {
 		return "", errors.New(c.Newest + " is a hard link, the same file as one elsewhere")
 	}
 	kept := ""
-	if fi, err := os.Lstat(path); err == nil {
-		if !fi.Mode().IsRegular() {
+	var st unix.Stat_t
+	if err := unix.Fstatat(d, name, &st, unix.AT_SYMLINK_NOFOLLOW); err == nil {
+		if st.Mode&unix.S_IFMT != unix.S_IFREG {
 			return "", errors.New("not a regular file any more")
 		}
 		for n := 0; ; n++ {
@@ -137,39 +159,38 @@ func useNew(root string, c confMerge) (string, error) {
 			if n > 0 {
 				kept += "." + strconv.Itoa(n)
 			}
-			err := os.Link(path, filepath.Join(root, kept))
+			err := unix.Linkat(d, name, d, filepath.Base(kept), 0)
 			if err == nil {
 				break
 			}
 			if !errors.Is(err, os.ErrExist) || n == 99 {
-				return "", err
+				return "", &os.LinkError{Op: "link", Old: c.File, New: kept, Err: err}
 			}
 		}
-		if err := nf.Chmod(fi.Mode().Perm()); err != nil {
+		if err := nf.Chmod(os.FileMode(st.Mode & 0o777)); err != nil {
 			return "", err
 		}
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-			if err := nf.Chown(int(st.Uid), int(st.Gid)); err != nil {
-				return "", err
-			}
+		if err := nf.Chown(int(st.Uid), int(st.Gid)); err != nil {
+			return "", err
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", err
+		return "", &os.PathError{Op: "lstat", Path: c.File, Err: err}
 	}
-	if err := os.Rename(newest, path); err != nil {
-		return "", err
+	if err := unix.Renameat(d, newest, d, name); err != nil {
+		return "", &os.LinkError{Op: "rename", Old: c.Newest, New: c.File, Err: err}
 	}
-	return kept, removeNew(root, c, c.Newest)
+	return kept, removeNew(dir, c, c.Newest)
 }
 
-// removeNew removes the new versions of a file, but the one kept.
-func removeNew(root string, c confMerge, keep string) error {
+// removeNew removes the new versions of a file, in its directory dir,
+// but the one kept.
+func removeNew(dir *os.File, c confMerge, keep string) error {
 	for _, n := range c.New {
 		if n == keep {
 			continue
 		}
-		if err := os.Remove(filepath.Join(root, n)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+		if err := unix.Unlinkat(int(dir.Fd()), filepath.Base(n), 0); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return &os.PathError{Op: "remove", Path: n, Err: err}
 		}
 	}
 	return nil
@@ -260,14 +281,23 @@ func runMergeConf(e *env, files []string) int {
 		if i > 0 {
 			e.printf("\n")
 		}
-		if !inRoot(e, filepath.Join(h.Rootdir, c.File)) {
-			e.errorf("%s is out of the root directory, through a link: it is left as it is, with %s", c.File, strings.Join(c.New, " "))
+		// The directory is opened before the question and what the answer
+		// asks for is done in it, whatever its path leads to by then.
+		dir, err := confDir(h.Rootdir, c.File)
+		if err != nil {
+			if _, serr := os.Stat(filepath.Join(h.Rootdir, filepath.Dir(c.File))); serr == nil {
+				e.errorf("%s is out of the root directory, through a link: it is left as it is, with %s", c.File, strings.Join(c.New, " "))
+			} else {
+				e.errorf("%s: %v", c.File, err)
+			}
 			status = exitFailure
 			continue
 		}
-		if fi, err := os.Lstat(filepath.Join(h.Rootdir, c.File)); err == nil && !fi.Mode().IsRegular() {
+		var st unix.Stat_t
+		if err := unix.Fstatat(int(dir.Fd()), filepath.Base(c.File), &st, unix.AT_SYMLINK_NOFOLLOW); err == nil && st.Mode&unix.S_IFMT != unix.S_IFREG {
 			e.errorf("%s is not a regular file: it is left as it is, with %s", c.File, strings.Join(c.New, " "))
 			status = exitFailure
+			dir.Close()
 			continue
 		}
 		if !keep && !use {
@@ -289,19 +319,19 @@ func runMergeConf(e *env, files []string) int {
 				}
 			}
 		}
-		var err error
+		err = nil
 		switch {
 		case what == "k" && e.opts.has("dry-run"):
 			e.printf("%s: yours would be kept, and %s removed.\n", c.File, strings.Join(c.New, " "))
 		case what == "u" && e.opts.has("dry-run"):
 			e.printf("%s: %s would take its place, yours kept as %s.old.\n", c.File, c.Newest, c.File)
 		case what == "k":
-			if err = removeNew(h.Rootdir, c, ""); err == nil {
+			if err = removeNew(dir, c, ""); err == nil {
 				e.printf("%s: yours is kept; %s removed.\n", c.File, strings.Join(c.New, " "))
 			}
 		case what == "u":
 			var kept string
-			if kept, err = useNew(h.Rootdir, c); err == nil && kept != "" {
+			if kept, err = useNew(dir, c); err == nil && kept != "" {
 				e.printf("%s: the new version is in place; yours is %s.\n", c.File, kept)
 			} else if err == nil {
 				e.printf("%s: the new version is in place.\n", c.File)
@@ -309,6 +339,7 @@ func runMergeConf(e *env, files []string) int {
 		case ask:
 			e.printf("%s: both are left.\n", c.File)
 		}
+		dir.Close()
 		if err != nil {
 			e.errorf("%s: %v", c.File, err)
 			status = exitFailure

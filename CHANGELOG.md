@@ -196,6 +196,13 @@ All notable changes to slxbps are documented here. Format follows
 - `merge-conf` refuses a new version that is a hard link: put in its
   place while the question waited, it is a regular file and opens as
   one, and the file elsewhere it is got the mode and owner of yours.
+- `-r DIR merge-conf` found the directory of a file in `DIR` before its
+  question and walked the path again after the answer: a directory
+  moved aside meanwhile, a link out of `DIR` in its place, had the
+  host's file replaced. The directory is opened once, through no link
+  out of `DIR`, and the answer carried out in it. A link with an
+  absolute target on the way counts as one out of `DIR` now, wherever
+  it leads.
 
 ## [1.54.0] - 2026-12-10
 
