@@ -109,8 +109,22 @@ func newestConf(file string, news []string) string {
 func useNew(root string, c confMerge) (string, error) {
 	path := filepath.Join(root, c.File)
 	newest := filepath.Join(root, c.Newest)
+	// Both were looked at before the question, and whoever may write in
+	// their directory may have put a link there since: the new version is
+	// opened as the file it is, and its mode and owner set through that.
+	nf, err := os.OpenFile(newest, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return "", err
+	}
+	defer nf.Close()
+	if fi, err := nf.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return "", errors.New(c.Newest + " is not a regular file")
+	}
 	kept := ""
 	if fi, err := os.Lstat(path); err == nil {
+		if !fi.Mode().IsRegular() {
+			return "", errors.New("not a regular file any more")
+		}
 		for n := 0; ; n++ {
 			kept = c.File + ".old"
 			if n > 0 {
@@ -124,11 +138,11 @@ func useNew(root string, c confMerge) (string, error) {
 				return "", err
 			}
 		}
-		if err := os.Chmod(newest, fi.Mode().Perm()); err != nil {
+		if err := nf.Chmod(fi.Mode().Perm()); err != nil {
 			return "", err
 		}
 		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-			if err := os.Lchown(newest, int(st.Uid), int(st.Gid)); err != nil {
+			if err := nf.Chown(int(st.Uid), int(st.Gid)); err != nil {
 				return "", err
 			}
 		}

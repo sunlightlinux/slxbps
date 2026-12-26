@@ -82,6 +82,10 @@ All notable changes to slxbps are documented here. Format follows
 - The commands that change repositories take the lock of `slxbps`: of
   two at once on one file, `disable-repo` of one line and of another,
   the first change was lost.
+- `merge-conf` gives the mode and owner of the file it replaces to the
+  new version itself, and not through a link put in its place while the
+  question waited: whoever may write in the directory of a
+  configuration file could have the mode of any file changed by root.
 
 ## [1.54.0] - 2026-12-10
 

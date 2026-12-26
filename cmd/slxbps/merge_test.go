@@ -178,3 +178,47 @@ func TestMergeConfAsksAgain(t *testing.T) {
 		t.Errorf("status %d\n%s", rv, out.String())
 	}
 }
+
+// lateAnswer gives the answer after doing something, as time passes
+// between the question and it.
+type lateAnswer struct {
+	do   func()
+	text string
+}
+
+func (a *lateAnswer) Read(p []byte) (int, error) {
+	if a.do == nil {
+		return 0, io.EOF
+	}
+	a.do()
+	a.do = nil
+	return copy(p, a.text), nil
+}
+
+// The new version was looked at before the question; when somebody who
+// may write in its directory puts a link in its place meanwhile, the
+// mode and owner of yours are not given to what the link points to.
+func TestMergeConfNewSwapped(t *testing.T) {
+	defer func(f func(io.Reader) bool) { stdinTerminal = f }(stdinTerminal)
+	stdinTerminal = func(io.Reader) bool { return true }
+	r := confRoot(t)
+	yours, newer := filepath.Join(r, "etc/ssh/moduli"), filepath.Join(r, "etc/ssh/moduli.new-9.10_1")
+	os.Chmod(yours, 0o666)
+	victim := filepath.Join(t.TempDir(), "shadow")
+	os.WriteFile(victim, []byte("host\n"), 0o600)
+	in := &lateAnswer{text: "u\n", do: func() {
+		os.Remove(newer)
+		os.Symlink(victim, newer)
+	}}
+	var out, errb strings.Builder
+	rv := dispatch(&env{stdin: in, stdout: &out, stderr: &errb, run: (&fake{}).run}, []string{"-r", r, "merge-conf", "/etc/ssh/moduli"})
+	if fi, err := os.Stat(victim); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the mode of a file elsewhere was changed: %v, %v", fi.Mode().Perm(), err)
+	}
+	if fi, err := os.Lstat(yours); err != nil || !fi.Mode().IsRegular() || readConf(t, r, "etc/ssh/moduli") != "old moduli\n" {
+		t.Errorf("yours was replaced: %v, %v", fi.Mode(), err)
+	}
+	if _, err := os.Lstat(yours + ".old"); rv != exitFailure || err == nil || !strings.Contains(errb.String(), "/etc/ssh/moduli.new-9.10_1") {
+		t.Errorf("status %d, .old there: %v\n%s%s", rv, err == nil, out.String(), errb.String())
+	}
+}
