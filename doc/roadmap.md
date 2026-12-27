@@ -26,7 +26,8 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | repositories by name: add, remove, enable, disable, priority | done: files of `xbps.d`, system files overridden and not edited |
 | `history --undo`, `--keep N`; `delete-cache` that spares what the history needs | done |
 | `install FILE.xbps`, as `eopkg install` of a file; the copy installed is kept for the way back | done: no signature asked, as for a local repository |
-| `why`, `status`; `--json` for the lists, `info`, `status`, `history` and `why` | done |
+| `why`, `status`; `--json` for the lists, `info`, `status`, `history`, `why`, `check`, `blame` and `alternatives` | done |
+| what an upgrade without some packages would do, and which installed packages no repository has any more | done: `upgrade -n --exclude`, `list-upgrades --exclude`; `list-installed --unavailable`, `--from` |
 | one operation at a time on a root directory | done: a lock held across the runs of an operation |
 | a package of each installed version packed again before an upgrade, so that going back never depends on the cache | done: `slxbps repack`, `upgrade --repack`; a package with changed files is refused, not approximated |
 | a check before an install or an upgrade that would remove a package the system needs (eopkg's "system.base" safety) | done: the plan of the dry run, after a sync; `--ignore-safety` |
