@@ -561,20 +561,23 @@ t 0 $S -n history -t 1
 has "Every version is available: 1 from the cache, 0 from the repositories, 1 from the package files slxbps kept."
 mv keep.sig2 root/var/cache/xbps/A-1.0_1.noarch.xbps.sig2
 rm root/var/db/slxbps/files/A-1.0_1.noarch.xbps
-# A cached package that was changed has no signature that stands.
+# A cached package that was changed so that it cannot be read is there,
+# and is not installed, with --unverified neither.
 cp root/var/cache/xbps/A-1.0_1.noarch.xbps keep.xbps
 echo x >>root/var/cache/xbps/A-1.0_1.noarch.xbps
-t 1 $S -y history -t 1
+for opt in "" --unverified; do
+t 1 $S -y history -t 1 $opt
 is <<'X'
 Going back to the state after operation 1 (install, DATE):
 
   downgraded A 1.1_1 -> 1.0_1
   downgraded B 1.1_1 -> 1.0_1
 
-slxbps: these cached packages have no signature by a repository key you trust:
-  A-1.0_1
-Nothing was changed. --unverified installs them as they are.
+slxbps: these package files are damaged, or were changed, and cannot be read:
+  DIR/root/var/cache/xbps/A-1.0_1.noarch.xbps: invalid argument
+Nothing was changed. --unverified does not install them either.
 X
+done
 # One without a signature likewise.
 cp keep.xbps root/var/cache/xbps/A-1.0_1.noarch.xbps
 mv root/var/cache/xbps/B-1.0_1.noarch.xbps.sig2 keep.sig2
@@ -1363,6 +1366,13 @@ t 1 $S -y install files/renamed.xbps /etc/passwd.xbps
 has "no such file"
 t 1 "cp /etc/passwd files/junk.xbps; $S -y install files/junk.xbps"
 has "files/junk.xbps is not a package of XBPS"
+# A large package that is damaged at its end has its properties, and
+# would be unpacked in part.
+mkdir -p files/big && head -c 1000000 /dev/urandom >files/big/a && echo z >files/big/z
+t 1 "(cd files && /ref/xbps-create -q -A noarch -n Big-1.0_1 -s big big) && echo x >>files/Big-1.0_1.noarch.xbps; $S -y install files/Big-1.0_1.noarch.xbps; rv=\$?; ls root/a root/z 2>/dev/null; rm -r files/big files/Big-1.0_1.noarch.xbps; (exit \$rv)"
+is <<'X'
+slxbps: files/Big-1.0_1.noarch.xbps is damaged and cannot be installed: invalid argument
+X
 # The record has it as any installation. The way back to versions the
 # repository has is open, and so is the one to a version that came
 # from a file: slxbps kept what it installed, under the name the

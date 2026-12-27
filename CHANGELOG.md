@@ -29,6 +29,16 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps`: a package file that cannot be read to its end is said to be
+  that, with its path and the reason, and is never installed.
+  `history --takeback`, `--undo`, `--revert`, `downgrade` and `check
+  --reinstall` said of a small one in the cache that the version is
+  neither in the repositories nor in the cache, and offered to install
+  a larger one with `--unverified`; `xbps-install` then failed in the
+  middle of it, with some files of the new version there and some of
+  the old. `install FILE.xbps` did the same. A damaged file kept by
+  `--repack` is no way back either: `status` does not count it, and
+  `repack` makes it anew.
 - `slxbps`: a name is the same package to every command. Where an
   installed package provides what is asked for and a repository has a
   package of that very name, `info` and `files` showed the

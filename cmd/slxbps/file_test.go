@@ -217,7 +217,12 @@ func TestInstallFileRefused(t *testing.T) {
 	binpkg(t, filepath.Join(d, "slash.xbps"), "../../x-1.0_1", "noarch")
 	binpkg(t, filepath.Join(d, "archslash.xbps"), "x-1.0_1", "../noarch")
 	binpkg(t, filepath.Join(d, "noname.xbps"), "nothing", "noarch")
+	big := bigPackage(t, "a-1.0_1")
+	os.WriteFile(filepath.Join(d, "half.xbps"), big[:len(big)/2], 0o644)
+	os.WriteFile(filepath.Join(d, "longer.xbps"), append(big, "x\n"...), 0o644)
 	for _, c := range []struct{ files, msg string }{
+		{"half.xbps", "half.xbps is damaged and cannot be installed: invalid argument"},
+		{"longer.xbps", "longer.xbps is damaged and cannot be installed: invalid argument"},
 		{"missing.xbps", "no such file"},
 		{"junk.xbps", "is not a package of XBPS"},
 		{"dir.xbps", "is not a file"},

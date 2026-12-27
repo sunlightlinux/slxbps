@@ -150,6 +150,9 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			h.Cachedir, strings.Join(src.missing, "\n  "))
 		return exitFailure
 	}
+	if len(src.damaged) > 0 {
+		return src.refuseDamaged(e)
+	}
 	if len(src.unsigned) > 0 {
 		return src.refuseUnsigned(e)
 	}
@@ -306,7 +309,7 @@ func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]strin
 func sayOtherBuilds(e *env, h *xbps.Handle, plan *history.Plan, other []string, had string) int {
 	hint := "Going back to a build needs a file of it, in the cache or kept by --repack."
 	for _, pkgver := range other {
-		if f := cachedPackage(h, pkgver); f != "" && buildOf(f) == plan.Builds[pkgver] && !e.opts.has("unverified") {
+		if f := cachedPackage(h, pkgver); f != "" && buildOf(f) == plan.Builds[pkgver] && !e.opts.has("unverified") && readWhole(f) == nil {
 			hint = "The cache has that build, without a signature that stands: --unverified takes it."
 		}
 	}

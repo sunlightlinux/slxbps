@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"iter"
 	"os"
@@ -56,7 +57,8 @@ func keptDir(h *xbps.Handle) string { return filepath.Join(h.Rootdir, keptPath) 
 // with none given, the one under the version's plain name. A version
 // can have been built more than once; the file of the build kept
 // last has the plain name, "pkgver.arch.xbps", and one that had to
-// make room for it is beside it as "pkgver.arch.build-HEX.xbps".
+// make room for it is beside it as "pkgver.arch.build-HEX.xbps". One
+// that cannot be read to its end is no package any more.
 func keptPackage(h *xbps.Handle, pkgver, build string) string {
 	regular := func(p string) bool {
 		st, err := os.Lstat(p)
@@ -64,17 +66,36 @@ func keptPackage(h *xbps.Handle, pkgver, build string) string {
 	}
 	for _, arch := range []string{h.Arch(), "noarch"} {
 		p := filepath.Join(keptDir(h), pkgver+"."+arch+".xbps")
-		if regular(p) && (build == "" || buildOf(p) == build) {
+		if regular(p) && (build == "" || buildOf(p) == build) && readWhole(p) == nil {
 			return p
 		}
 		if build == "" {
 			continue
 		}
-		if p = filepath.Join(keptDir(h), asideName(pkgver, arch, build)); regular(p) && buildOf(p) == build {
+		if p = filepath.Join(keptDir(h), asideName(pkgver, arch, build)); regular(p) && buildOf(p) == build && readWhole(p) == nil {
 			return p
 		}
 	}
 	return ""
+}
+
+// damagedFiles are the files of the cache and those slxbps kept that
+// have the name of pkgver and cannot be read, each with the reason.
+func damagedFiles(h *xbps.Handle, pkgver string) (bad []string) {
+	for _, dir := range []string{h.Cachedir, keptDir(h)} {
+		ents, _ := os.ReadDir(dir)
+		for _, en := range ents {
+			pv, arch, ok := keptName(en.Name())
+			if !ok || pv != pkgver || (arch != h.Arch() && arch != "noarch") || !en.Type().IsRegular() {
+				continue
+			}
+			p := filepath.Join(dir, en.Name())
+			if err := readWhole(p); err != nil {
+				bad = append(bad, p+": "+err.Error())
+			}
+		}
+	}
+	return bad
 }
 
 // asideLen is how much of a build's hash is in the name of a file set
@@ -283,6 +304,11 @@ func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, 
 		if rv != exitOK {
 			return nil, nil, rv
 		}
+		// XBPS would find that out when it has unpacked a part.
+		if err := readWhole(path); err != nil {
+			e.errorf("%s is damaged and cannot be installed: %v", o, err)
+			return nil, nil, exitFailure
+		}
 		name, _ := xbps.PkgName(pkgver)
 		if other, dup := seen[name]; dup {
 			e.errorf("%s and %s are both the package %s", other, o, name)
@@ -405,6 +431,35 @@ func plainName(s string) bool {
 		}
 	}
 	return s != ""
+}
+
+// readWhole reads a package file to its end, as the unpacking of it
+// does, and says why that cannot be done. The properties and the list
+// of files are at the start, and tell nothing of what follows them.
+func readWhole(file string) error {
+	a, err := xbps.OpenArchive(file)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	props := false
+	for {
+		hdr, err := a.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		props = props || strings.TrimPrefix(hdr.Name, ".") == "/props.plist"
+		if _, err := io.Copy(io.Discard, a); err != nil {
+			return err
+		}
+	}
+	if !props {
+		return errors.New("it has no props.plist")
+	}
+	return nil
 }
 
 // buildOf is the build of a package file, as history.Pkg has it of an

@@ -266,6 +266,9 @@ func checkReinstall(e *env, pkgs []string) int {
 			h.Cachedir, strings.Join(src.missing, "\n  "))
 		return exitFailure
 	}
+	if len(src.damaged) > 0 {
+		return src.refuseDamaged(e)
+	}
 	if len(src.unsigned) > 0 {
 		return src.refuseUnsigned(e)
 	}

@@ -888,7 +888,8 @@ from:
    repository that you have accepted: the check an installation makes,
    made again on a file that has been lying there. `--unverified`
    accepts cached packages without it, for packages that came from a
-   local repository, which have no signatures.
+   local repository, which have no signatures. A file that cannot
+   be read to its end is damaged and never installed.
 
 `xbps-remove -O` removes from the cache every package that no
 repository has any more, which is what the old versions are. `slxbps

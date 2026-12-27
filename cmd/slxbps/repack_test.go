@@ -394,12 +394,21 @@ func TestRepackSameVersionOtherBuild(t *testing.T) {
 	}
 
 	// The very file that was unpacked, whatever is in it.
-	r3 := installedPkg(t, func(_, pkgd *plist.Dict) { pkgd.SetString("filename-sha256", sum([]byte("the package"))) })
+	pkg, _ := os.ReadFile(binpkg(t, filepath.Join(t.TempDir(), "p"), "p-1.0_1", "noarch"))
+	r3 := installedPkg(t, func(_, pkgd *plist.Dict) { pkgd.SetString("filename-sha256", sum(pkg)) })
 	file3 := filepath.Join(r3, "var/db/slxbps/files/p-1.0_1.noarch.xbps")
 	os.MkdirAll(filepath.Dir(file3), 0o755)
-	os.WriteFile(file3, []byte("the package"), 0o600)
+	os.WriteFile(file3, pkg, 0o600)
 	if out, _, rv := slx(t, &fake{}, "-r", r3, "repack", "p"); rv != 0 || out != "p: "+file3+" is there already\n" {
 		t.Fatalf("the file unpacked: status %d: %q", rv, out)
+	}
+	// Unless it cannot be read any more: it is no way back then.
+	r6 := installedPkg(t, func(_, pkgd *plist.Dict) { pkgd.SetString("filename-sha256", sum(pkg[:700])) })
+	file6 := filepath.Join(r6, "var/db/slxbps/files/p-1.0_1.noarch.xbps")
+	os.MkdirAll(filepath.Dir(file6), 0o755)
+	os.WriteFile(file6, pkg[:700], 0o600)
+	if out, _, rv := slx(t, &fake{}, "-r", r6, "repack", "p"); rv != 0 || out != "p: made "+file6+"\n" {
+		t.Fatalf("a damaged file: status %d: %q", rv, out)
 	}
 	// In the cache with no signature that counts, it is no way back.
 	r4 := installedPkg(t, func(_, pkgd *plist.Dict) { pkgd.SetString("filename-sha256", sum([]byte("the package"))) })

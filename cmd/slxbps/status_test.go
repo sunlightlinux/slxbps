@@ -115,7 +115,8 @@ func TestStatusUndo(t *testing.T) {
 			`"undo":{"missing":0,"to":1,"versions":2}`},
 	} {
 		if c.keep != "" {
-			os.WriteFile(filepath.Join(kept, c.keep), []byte("package"), 0o600)
+			pkgver, arch, _ := cachedName(c.keep)
+			binpkg(t, filepath.Join(kept, c.keep), pkgver, arch)
 		}
 		out, _, rv := slx(t, &fake{}, "-r", r, "status")
 		got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status"))
@@ -123,7 +124,12 @@ func TestStatusUndo(t *testing.T) {
 			t.Errorf("with %q:\n%s\n%s", c.keep, out, got)
 		}
 	}
-	// A cached package that nothing vouches for is not a way back.
+	// A kept file that cannot be read is no way back.
+	os.Truncate(filepath.Join(kept, "b-1.0_1.noarch.xbps"), 700)
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"undo":{"missing":1,"to":1,"versions":2}`) {
+		t.Errorf("damaged kept file: %s", got)
+	}
+	// A cached package that nothing vouches for is not one either.
 	os.Remove(filepath.Join(kept, "b-1.0_1.noarch.xbps"))
 	cache := filepath.Join(r, "var/cache/xbps")
 	os.MkdirAll(cache, 0o755)

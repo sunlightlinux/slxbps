@@ -149,11 +149,12 @@ func linkRepository(e *env, named [][2]string) (string, error) {
 
 // sources says where versions to install come from: package files of
 // the cache and files slxbps kept, to be given to xbps-install as a
-// repository; what is in neither list and not missing or unsigned
-// comes from the repositories.
+// repository; what is in neither list and not missing, unsigned or
+// damaged comes from the repositories.
 type sources struct {
 	fromCache, fromKept []string // files
 	missing, unsigned   []string // pkgvers
+	damaged             []string // files that cannot be read, and why
 }
 
 // findSources looks for each of pkgvers: in the repositories, if they
@@ -171,12 +172,15 @@ func findSources(e *env, h *xbps.Handle, pkgvers []string, builds map[string]str
 		// whose package of that version cannot be looked into from
 		// here and may be another build.
 		build := builds[pkgver]
+		// Nor is one that cannot be read to its end, which would be
+		// unpacked in part: a signature that stands is over all of it.
 		file := cachedPackage(h, pkgver)
-		if file != "" && build != "" && buildOf(file) != build {
+		signed := file != "" && signedByTrustedKey(h, file)
+		if file != "" && (!signed && readWhole(file) != nil || build != "" && buildOf(file) != build) {
 			file = ""
 		}
 		kept := keptPackage(h, pkgver, build)
-		known := build != "" && (kept != "" || (file != "" && (e.opts.has("unverified") || signedByTrustedKey(h, file))))
+		known := build != "" && (kept != "" || (file != "" && (e.opts.has("unverified") || signed)))
 		if !known && !(leaving && build != "" && repoHasInstalledBuild(h, pkgver)) {
 			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", pkgver))
 			if rv == 0 && strings.TrimSpace(out) == pkgver {
@@ -188,12 +192,16 @@ func findSources(e *env, h *xbps.Handle, pkgvers []string, builds map[string]str
 		// taken on that word again: before a cached package that
 		// nothing vouches for.
 		switch {
-		case file != "" && signedByTrustedKey(h, file):
+		case file != "" && signed:
 			src.fromCache = append(src.fromCache, file)
 		case kept != "":
 			src.fromKept = append(src.fromKept, kept)
 		case file == "":
-			src.missing = append(src.missing, pkgver)
+			if bad := damagedFiles(h, pkgver); len(bad) > 0 {
+				src.damaged = append(src.damaged, bad...)
+			} else {
+				src.missing = append(src.missing, pkgver)
+			}
 		case !e.opts.has("unverified"):
 			src.unsigned = append(src.unsigned, pkgver)
 		default:
@@ -201,6 +209,14 @@ func findSources(e *env, h *xbps.Handle, pkgvers []string, builds map[string]str
 		}
 	}
 	return src
+}
+
+// refuseDamaged says which files have the name of a version that is
+// nowhere else, and cannot be read.
+func (src sources) refuseDamaged(e *env) int {
+	e.errorf("these package files are damaged, or were changed, and cannot be read:\n  %s\n"+
+		"Nothing was changed. --unverified does not install them either.", strings.Join(src.damaged, "\n  "))
+	return exitFailure
 }
 
 // refuseUnsigned says which versions are only in the cache, and there

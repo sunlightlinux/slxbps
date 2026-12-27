@@ -4,12 +4,17 @@ import (
 	"archive/tar"
 	"bytes"
 	"io"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/klauspost/compress/zstd"
+
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // versionsRoot has a-1.1_1 installed, on hold, and in the cache and
@@ -33,16 +38,18 @@ func versionsRoot(t *testing.T) string {
 		"a-b-0.1_1.x86_64.xbps",
 		"b-0.5_1.x86_64.xbps",
 	} {
-		os.WriteFile(filepath.Join(cache, f), []byte("x"), 0o644)
+		pkgver, arch, _ := cachedName(f)
+		binpkg(t, filepath.Join(cache, f), pkgver, arch)
 	}
 	os.Mkdir(filepath.Join(cache, "a-0.7_1.x86_64.xbps"), 0o755)
-	os.WriteFile(filepath.Join(kept, "a-1.0_1.x86_64.xbps"), []byte("x"), 0o644)
-	os.WriteFile(filepath.Join(kept, "a-1.0_1.x86_64.build-0123456789abcdef.xbps"), []byte("x"), 0o644)
+	binpkg(t, filepath.Join(kept, "a-1.0_1.x86_64.xbps"), "a-1.0_1", "x86_64")
+	binpkg(t, filepath.Join(kept, "a-1.0_1.x86_64.build-0123456789abcdef.xbps"), "a-1.0_1", "x86_64")
 	// A build set aside, and no other file of its version: a package
 	// file with a list of files, which says the build.
 	files := `<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<plist version="1.0"><dict><key>files</key><array/></dict></plist>` + "\n"
 	var b bytes.Buffer
 	w := tar.NewWriter(&b)
+	w.WriteHeader(&tar.Header{Name: "./props.plist", Mode: 0o644})
 	w.WriteHeader(&tar.Header{Name: "./files.plist", Mode: 0o644, Size: int64(len(files))})
 	w.Write([]byte(files))
 	w.Close()
@@ -205,4 +212,77 @@ func TestDowngradeHold(t *testing.T) {
 	if last := f.calls[len(f.calls)-1]; last != "xbps-pkgdb -r "+r+" -m hold -- b" {
 		t.Errorf("ran %q", f.calls)
 	}
+}
+
+// A package file that has the name of the version and cannot be read
+// to its end is there, and is not installed: not as unsigned, for
+// --unverified to take, and not said to be nowhere. Its properties and
+// its list of files, at the start, can be read all the same.
+func TestDowngradeDamagedFile(t *testing.T) {
+	for _, c := range []struct {
+		dir    string
+		damage func([]byte) []byte
+	}{
+		{"var/cache/xbps", func(b []byte) []byte { return b[:len(b)/2] }},
+		{"var/cache/xbps", func(b []byte) []byte { return append(b, "x\n"...) }},
+		{keptPath, func(b []byte) []byte { return b[:len(b)/2] }},
+	} {
+		for _, opt := range []string{"--no-repack", "--unverified"} {
+			r := root(t, "a-1.1_1")
+			file := filepath.Join(r, c.dir, "a-0.9_1.noarch.xbps")
+			os.MkdirAll(filepath.Dir(file), 0o755)
+			os.WriteFile(file, c.damage(bigPackage(t, "a-0.9_1")), 0o644)
+			if d, err := xbps.ArchiveFetchPlist(file, "/props.plist"); err != nil || d.Str("pkgver") != "a-0.9_1" {
+				t.Fatalf("the properties: %v", err)
+			}
+			f := &tools{}
+			var out, errb strings.Builder
+			e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: noRepos(f)}
+			rv := dispatch(e, []string{"-r", r, "-y", "downgrade", opt, "a", "0.9_1"})
+			want := "slxbps: these package files are damaged, or were changed, and cannot be read:\n  " + file + ": invalid argument\n" +
+				"Nothing was changed. --unverified does not install them either.\n"
+			if rv != exitFailure || errb.String() != want || len(f.calls) != 0 {
+				t.Errorf("%s %s: status %d, ran %q, %q\nwant %q", c.dir, opt, rv, f.calls, errb.String(), want)
+			}
+		}
+	}
+}
+
+// Such a file does not stand in the way of a good one.
+func TestDowngradeDamagedAndKept(t *testing.T) {
+	r := versionsRoot(t)
+	os.Truncate(filepath.Join(r, "var/cache/xbps/a-1.0_1.x86_64.xbps"), 700)
+	f := &tools{}
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: noRepos(f)}
+	rv := dispatch(e, []string{"-r", r, "-n", "downgrade", "--unverified", "a", "1.0_1"})
+	if rv != 0 || !strings.Contains(out.String(), "0 from the cache, 0 from the repositories, 1 from the package files slxbps kept.") {
+		t.Errorf("status %d, %q %q", rv, out.String(), errb.String())
+	}
+}
+
+// bigPackage is a compressed package of more than libarchive reads
+// ahead when it opens one: damage behind that is not seen until it is
+// read so far.
+func bigPackage(t *testing.T, pkgver string) []byte {
+	t.Helper()
+	plain, err := os.ReadFile(binpkg(t, filepath.Join(t.TempDir(), "p"), pkgver, "noarch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, 1<<20)
+	rand.New(rand.NewSource(1)).Read(data)
+	var tail, b bytes.Buffer
+	w := tar.NewWriter(&tail)
+	w.WriteHeader(&tar.Header{Name: "./usr/share/a", Mode: 0o644, Size: int64(len(data))})
+	w.Write(data)
+	w.Close()
+	z, err := zstd.NewWriter(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z.Write(plain[:len(plain)-1024]) // without the end of the archive
+	z.Write(tail.Bytes())
+	z.Close()
+	return b.Bytes()
 }
