@@ -229,20 +229,14 @@ func filesBySize(e *env, pkg string) int {
 	}
 	list := []jsonSizedFile{}
 	var total int64
-	for _, key := range []string{"conf_files", "files"} {
-		for _, o := range files.GetArray(key).Items() {
-			f, _ := o.(*plist.Dict)
-			if f == nil {
-				continue
-			}
-			// An empty file has no size there.
-			var n int64
-			if num, ok := f.GetNumber("size"); ok {
-				n = num.Int64()
-			}
-			list = append(list, jsonSizedFile{f.Str("file"), n})
-			total += n
+	for f := range listedFiles(files, "conf_files", "files") {
+		// An empty file has no size there.
+		var n int64
+		if num, ok := f.GetNumber("size"); ok {
+			n = num.Int64()
 		}
+		list = append(list, jsonSizedFile{f.Str("file"), n})
+		total += n
 	}
 	sort.Slice(list, func(i, j int) bool {
 		if list[i].Size != list[j].Size {

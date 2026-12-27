@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
-	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -136,11 +135,7 @@ func purgeTargets(e *env, gone []string) (changed []string, leftover map[string]
 			continue
 		}
 		for _, key := range []string{"files", "conf_files"} {
-			for _, o := range filesd.GetArray(key).Items() {
-				fd, _ := o.(*plist.Dict)
-				if fd == nil {
-					continue
-				}
+			for fd := range listedFiles(filesd, key) {
 				file := fd.Str("file")
 				// A path of the package database is absolute and
 				// has no "..": one that climbs out of the root

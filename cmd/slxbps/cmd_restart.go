@@ -265,11 +265,9 @@ func owners(h *xbps.Handle, want map[string]bool) map[string]string {
 		if filesd == nil {
 			return 0
 		}
-		for _, key := range []string{"files", "links", "conf_files"} {
-			for _, o := range filesd.GetArray(key).Items() {
-				if fd, _ := o.(*plist.Dict); fd != nil && want[fd.Str("file")] {
-					found[fd.Str("file")] = name
-				}
+		for fd := range listedFiles(filesd, "files", "links", "conf_files") {
+			if want[fd.Str("file")] {
+				found[fd.Str("file")] = name
 			}
 		}
 		*done = len(found) == len(want)

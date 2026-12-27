@@ -95,12 +95,7 @@ func checkConfFiles(e *env, names []string) int {
 			}
 			continue
 		}
-		conf := filesd.GetArray("conf_files")
-		for i := 0; i < conf.Len(); i++ {
-			fd, _ := conf.Get(i).(*plist.Dict)
-			if fd == nil {
-				continue
-			}
+		for fd := range listedFiles(filesd, "conf_files") {
 			file := fd.Str("file")
 			state := ""
 			path := filepath.Join(h.Rootdir, file)
@@ -152,26 +147,11 @@ func checkConfFiles(e *env, names []string) int {
 }
 
 // filesToMerge counts the configuration files that have a
-// "<file>.new-<version>" beside them. Only the packages that say
-// they have configuration files are looked into: the package
-// database has that of each, from the package's properties, and the
-// lists of files, which are large, are read for those alone.
+// "<file>.new-<version>" beside them.
 func filesToMerge(h *xbps.Handle, names []string) int {
 	n := 0
 	for _, name := range names {
-		if d := h.PkgdbGetPkg(name); d == nil || d.GetArray("conf_files").Len() == 0 {
-			continue
-		}
-		filesd := h.PkgdbGetPkgFiles(name)
-		if filesd == nil {
-			continue
-		}
-		conf := filesd.GetArray("conf_files")
-		for i := 0; i < conf.Len(); i++ {
-			fd, _ := conf.Get(i).(*plist.Dict)
-			if fd == nil {
-				continue
-			}
+		for fd := range confFilesOf(h, name) {
 			if file := fd.Str("file"); len(waitingNew(filepath.Join(h.Rootdir, file), file)) > 0 {
 				n++
 			}

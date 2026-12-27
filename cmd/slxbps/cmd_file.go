@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"iter"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,36 @@ import (
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
+
+// listedFiles goes through the entries a package's list of files has
+// under the keys given: "files", "conf_files", "links", "dirs". What is
+// no entry, in a list that was damaged, is passed over.
+func listedFiles(filesd *plist.Dict, keys ...string) iter.Seq[*plist.Dict] {
+	return func(yield func(*plist.Dict) bool) {
+		for _, key := range keys {
+			for _, o := range filesd.GetArray(key).Items() {
+				if fd, _ := o.(*plist.Dict); fd != nil && !yield(fd) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// confFilesOf goes through the configuration files of an installed
+// package. Only one that says it has some is looked into: the package
+// database has that of each, from the package's properties, and the
+// lists of files, which are large, are read for those alone.
+func confFilesOf(h *xbps.Handle, name string) iter.Seq[*plist.Dict] {
+	return func(yield func(*plist.Dict) bool) {
+		if d := h.PkgdbGetPkg(name); d == nil || d.GetArray("conf_files").Len() == 0 {
+			return
+		}
+		if filesd := h.PkgdbGetPkgFiles(name); filesd != nil {
+			listedFiles(filesd, "conf_files")(yield)
+		}
+	}
+}
 
 // keptPath is where, under the root directory, slxbps keeps the
 // package files it installed: no repository has them, and without

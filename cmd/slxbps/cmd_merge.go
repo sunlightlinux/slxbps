@@ -17,7 +17,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -63,18 +62,7 @@ type confMerge struct {
 func pendingConf(h *xbps.Handle, names []string) []confMerge {
 	var list []confMerge
 	for _, name := range names {
-		if d := h.PkgdbGetPkg(name); d == nil || d.GetArray("conf_files").Len() == 0 {
-			continue
-		}
-		filesd := h.PkgdbGetPkgFiles(name)
-		if filesd == nil {
-			continue
-		}
-		for _, o := range filesd.GetArray("conf_files").Items() {
-			fd, _ := o.(*plist.Dict)
-			if fd == nil {
-				continue
-			}
+		for fd := range confFilesOf(h, name) {
 			file := fd.Str("file")
 			// A path of the package database is written as it is: one
 			// that would lead out of the root directory, or that two

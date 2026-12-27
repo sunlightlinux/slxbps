@@ -198,8 +198,8 @@ func kernelPackage(h *xbps.Handle, release string) string {
 		if filesd == nil {
 			return 0
 		}
-		for _, o := range filesd.GetArray("files").Items() {
-			if fd, _ := o.(*plist.Dict); fd != nil && strings.HasPrefix(fd.Str("file"), dir) {
+		for fd := range listedFiles(filesd, "files") {
+			if strings.HasPrefix(fd.Str("file"), dir) {
 				found = name
 				*done = true
 				return 0
