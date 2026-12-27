@@ -298,7 +298,7 @@ func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]strin
 	if _, rv := probe("xbps-remove", remove); rv != 0 {
 		e.errorf("the old versions cannot be installed while the packages to remove are there,\n"+
 			"and those cannot be removed while the present versions are:\n%s\nNothing was changed.",
-			strings.TrimSpace(msg))
+			strings.TrimSpace(e.hide(msg)))
 		return nil, exitFailure
 	}
 	return []string{"xbps-remove", "xbps-install"}, exitOK

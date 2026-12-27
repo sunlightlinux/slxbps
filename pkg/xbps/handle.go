@@ -97,6 +97,10 @@ type Handle struct {
 	// first, then those from xbps.d.
 	Repositories []string
 
+	// Quiet keeps Init from saying which configuration file it cannot
+	// read, for a caller that has it said already.
+	Quiet bool
+
 	PreservedFiles *plist.Array
 	IgnoredPkgs    *plist.Array
 	Noextract      *plist.Array

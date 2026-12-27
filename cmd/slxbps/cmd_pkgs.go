@@ -317,7 +317,7 @@ func runRemove(e *env, kind string, pkgs []string, more ...string) int {
 			// It would fail the same way: what it said is the
 			// answer, said once.
 			if rv != 0 {
-				e.sayf("%s", out)
+				e.sayf("%s", e.hide(out))
 				return rv
 			}
 		}

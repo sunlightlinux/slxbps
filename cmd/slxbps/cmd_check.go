@@ -297,7 +297,7 @@ func jsonCheck(e *env, args []string) int {
 			if isTerminal(e.stderr) {
 				l = plain(l)
 			}
-			io.WriteString(e.stderr, l+"\n")
+			io.WriteString(e.stderr, e.hide(l+"\n"))
 		}
 	}
 	if jrv := e.jsonOut(faults); jrv != exitOK {
@@ -319,7 +319,7 @@ func checkReinstall(e *env, pkgs []string) int {
 		// would have been written; the rest goes where it goes.
 		var out errOnly
 		rv := e.run("xbps-pkgdb", args, &out)
-		io.WriteString(e.stderr, out.String())
+		io.WriteString(e.stderr, e.hide(out.String()))
 		return out.String(), rv
 	}
 	// What is installed again is what the check found and the state

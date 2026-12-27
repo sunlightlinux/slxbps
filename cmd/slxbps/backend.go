@@ -366,7 +366,7 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 				case s := <-winch:
 					// The kernel told the tool when our terminal
 					// changed, which was before its own did.
-					term.CopySize(through.tty, os.Stdout)
+					term.CopySize(through.tty, through.like)
 					cmd.Process.Signal(s)
 				case <-done:
 					return
@@ -436,6 +436,19 @@ func connect(cmd *exec.Cmd, r *passage, out io.Writer, f filter) error {
 		return nil
 	}
 	stdout, stderr := cmd.Stdout == os.Stdout, cmd.Stderr == os.Stderr
+	if stderr && !stdout && cmd.Stdout == os.Stderr {
+		// It was given one place for both, and gets one.
+		h := shown(os.Stderr, copied)
+		end, err := r.add(h, term.IsTTY(os.Stderr))
+		if err != nil {
+			end, err = r.add(h, false)
+		}
+		if err != nil {
+			return err
+		}
+		cmd.Stdout, cmd.Stderr = end, end
+		return nil
+	}
 	// To one terminal the tool writes in one stream, as it would there.
 	// Elsewhere it holds its standard output back until it has a block of
 	// it: in one stream an error would come out in the middle of a line,

@@ -117,7 +117,7 @@ func cacheRepository(e *env, fromCache, fromKept []string) (string, error) {
 // are in its directory.
 func indexFiles(e *env, files []string) error {
 	if out, rv := e.capture("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), files...)); rv != 0 {
-		return fmt.Errorf("xbps-rindex failed with %d: %s", rv, strings.TrimSpace(out))
+		return fmt.Errorf("xbps-rindex failed with %d: %s", rv, strings.TrimSpace(e.hide(out)))
 	}
 	return nil
 }

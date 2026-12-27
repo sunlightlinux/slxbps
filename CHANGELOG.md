@@ -42,6 +42,13 @@ All notable changes to slxbps are documented here. Format follows
   line it could show another fingerprint on a line above the true one.
   It is a filter, not a guarantee: the fingerprint to compare is that of
   the last line before the question. See doc/divergences.md.
+- A password in the URL of a repository is `***` too in what the tools
+  print when `slxbps` runs them: "Updating repository", the question
+  about a key, the errors of a download, `-v` and `-d`, dry runs, and
+  whatever else `slxbps` reads of a tool and shows. Their output passes
+  through `slxbps` for that only when a URL in use has a user or a
+  password. The `xbps-*` tools by themselves print it, as those of xbps
+  0.60.7 do. doc/slxbps.md says what is not hidden.
 
 ### Added
 

@@ -273,7 +273,7 @@ func safeToInstall(e *env, args []string) ([]string, int) {
 		return args, rv
 	}
 	if rv != 0 {
-		e.sayf("%s", out)
+		e.sayf("%s", e.hide(out))
 		return args, rv
 	}
 	lines, _ := planLines(out)

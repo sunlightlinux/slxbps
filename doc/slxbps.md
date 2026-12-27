@@ -730,14 +730,31 @@ no way in:
   which `needs-restart` asks: as root, one in `PATH` that another user
   may change is not run, and the command goes on without it.
 - A password in a repository URL, all that stands before the `@` of
-  its host, is `***` in the history and in what slxbps itself prints:
-  its tables, sentences, errors and JSON, and the `repository` of
-  `info`. A repository file made with one is `0600`. It is not hidden
-  in what the tools print, which goes to the terminal as XBPS writes
-  it: ``[*] Updating repository `URL' ...``, the question whether to
-  import the key of a repository, the errors of a download, and the
-  lines of `-v` and `-d`. Nor is it where XBPS keeps it: the package
-  database, which all may read, has the URL each package came from.
+  its host, is `***` in the history and in what slxbps prints: its
+  tables, sentences, errors and JSON, the `repository` of `info`, and
+  what the tools it runs write, ``[*] Updating repository `URL' ...``,
+  the question whether to import a key, the errors of a download, the
+  lines of `-v` and `-d`.
+  Their output passes through slxbps for that when an enabled
+  repository, or a URL of the command line, has a user or a password,
+  and only then. What is replaced is the text of such a URL from `://`
+  to the `@`, as it is written or with its `%XX` decoded, and nothing
+  else: a password of one letter leaves the other lines alone, and a
+  password that something prints without the rest of the URL is seen.
+  The tools print none so, those of xbps 0.60.7 included, nor one of
+  `HTTP_AUTH` or of a proxy; a script of a package might. An `@` in a
+  password is to be written `%40`: what follows one is taken for the
+  host, and is in the name of a directory under `/var/db/xbps`.
+  A repository file made with one is `0600`.
+  Not hidden: what the `xbps-*` tools print when they are run by
+  themselves, which is what XBPS prints; what a program that a package's
+  script left running writes after the tool has ended; and what XBPS
+  stores: the package database, which all may read, has the URL each
+  package came from. Two more would be seen, though no tool is known to
+  print them: a URL in the package database of a repository that is not
+  configured any more, without `-d` (with it the database is looked at
+  too); and a URL that is printed cut, or quoted in another form than as
+  it is written or decoded.
   And slxbps gives a tool the URL on its command line, where `ps` shows
   it to every user while the tool runs, when it was given with `-R` or
   a repository was named to `--from`, `update-repo` or

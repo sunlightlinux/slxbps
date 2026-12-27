@@ -136,7 +136,7 @@ func runChange(e *env, tool string, args []string, more ...string) int {
 	out, rv := e.capture(tool, args)
 	lines, rest := planLines(out)
 	for _, l := range rest {
-		e.sayf("%s\n", l)
+		e.sayf("%s\n", e.hide(l))
 	}
 	if len(lines) == 0 {
 		return rv

@@ -2150,20 +2150,34 @@ of its host, is shown as
 .Ql ***
 in the history and in what
 .Nm
-itself prints: its tables, sentences, errors and JSON, and the
+prints: its tables, sentences, errors and JSON, the
 .Ql repository
 of
-.Cm info .
-A repository file made with one is readable by its owner alone.
-It is not hidden in what the tools print, which goes to the terminal as
-XBPS writes it: the line
+.Cm info ,
+and what the tools it runs write, the line
 .Ql [*] Updating repository ,
 the question whether to import the key of a repository, the errors of a
 download, and the lines of
 .Fl v
 and
 .Fl d .
-Nor is it where XBPS keeps it: the package database, which all may read,
+For that their output passes through
+.Nm
+when an enabled repository, or a URL of the command line, has one, and
+only then.
+What is replaced is the text of such a URL from
+.Ql ://
+to the
+.Ql @ ,
+and nothing else: a password that a script of a package prints without
+the rest of the URL is seen.
+An
+.Ql @
+in a password is to be written
+.Ql %40 .
+A repository file made with one is readable by its owner alone.
+The tools of XBPS run by themselves print it.
+It is not hidden where XBPS keeps it: the package database, which all may read,
 has the URL each package came from.
 And
 .Nm

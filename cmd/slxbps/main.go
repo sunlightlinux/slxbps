@@ -486,6 +486,7 @@ func init() {
 func main() {
 	ccrash.Panics()
 	quitAsC()
-	e := &env{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, run: runTool}
+	e := &env{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr}
+	e.run = e.runTool
 	os.Exit(dispatch(e, os.Args[1:]))
 }

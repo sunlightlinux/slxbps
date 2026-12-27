@@ -29,6 +29,7 @@ type passage struct {
 	hops []hop
 	ends []*os.File // the tool's ends
 	tty  *os.File   // one of the hops that is a terminal, or nil
+	like *os.File   // the terminal whose size it has
 	done chan struct{}
 	wake [2]*os.File
 
@@ -64,7 +65,11 @@ func (r *passage) add(h hop, terminal bool) (*os.File, error) {
 	}
 	if terminal {
 		r.tty = here
-		term.CopySize(here, os.Stdout)
+		r.like = os.Stdout
+		if h.place != nil {
+			r.like = h.place
+		}
+		term.CopySize(here, r.like)
 	}
 	h.from = here
 	r.hops = append(r.hops, h)

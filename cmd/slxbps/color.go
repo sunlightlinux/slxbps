@@ -232,7 +232,15 @@ func (e *env) forTerminal(list bool, run func(out io.Writer) int) int {
 		return run(nil)
 	}
 	w := &plainLines{w: e.out(), list: list}
-	rv := run(w)
+	// What run takes for its own reading is what is shown here.
+	var out io.Writer = w
+	texts := e.hidden(nil)
+	h := &hider{w: w, texts: texts}
+	if len(texts) > 0 {
+		out = h
+	}
+	rv := run(out)
+	h.flush()
 	w.flush()
 	return rv
 }

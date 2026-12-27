@@ -173,7 +173,7 @@ func upgradesBeside(e *env) func() ([][]string, int, int) {
 	}()
 	return func() ([][]string, int, int) {
 		<-done
-		e.stderr.Write(said.Bytes())
+		io.WriteString(e.stderr, e.hide(said.String()))
 		leaveStop(sigs)
 		select {
 		case s := <-sigs:

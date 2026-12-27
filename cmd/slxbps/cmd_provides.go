@@ -117,7 +117,7 @@ func runProvides(e *env, names []string) int {
 		if rv != 0 {
 			// The tool said why, on its standard error.
 			if msg := strings.TrimSpace(out); msg != "" {
-				e.errorf("%s", msg)
+				e.errorf("%s", e.hide(msg))
 			}
 			return nil, rv
 		}

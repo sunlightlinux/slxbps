@@ -232,7 +232,7 @@ func init() {
 				return e.query(e.toolArgs("xbps-query", "-Rs", ""), true)
 			}
 			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", ""))
-			for _, l := range strings.SplitAfter(out, "\n") {
+			for _, l := range strings.SplitAfter(e.hide(out), "\n") {
 				if !strings.HasPrefix(l, "[*]") {
 					text, end := strings.CutSuffix(l, "\n")
 					e.printf("%s", cutToTerminal(e.shown(text)))
@@ -655,7 +655,7 @@ func runSearch(e *env, a []string) int {
 	want := strings.ToLower(a[0])
 	re := matcher(a, e.opts.has("regex"))
 	seen := map[string]bool{}
-	for _, l := range strings.SplitAfter(out, "\n") {
+	for _, l := range strings.SplitAfter(e.hide(out), "\n") {
 		f := strings.Fields(l)
 		if e.opts.has("name") && (len(f) < 2 || !strings.Contains(strings.ToLower(f[1]), want)) {
 			continue
@@ -724,7 +724,7 @@ func runInfo(e *env, pkgs []string) int {
 		run = func(tool string, args []string, out io.Writer) int {
 			got, rv := e.capture(tool, args)
 			if rv != 0 {
-				io.WriteString(e.out(), got)
+				io.WriteString(e.out(), e.hide(got))
 			} else {
 				line, desc, _ := strings.Cut(strings.TrimSuffix(got, "\n"), "\n")
 				if desc != "" {

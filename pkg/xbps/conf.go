@@ -236,7 +236,9 @@ func (h *Handle) parseFile(path string, nested bool) syscall.Errno {
 	f, err := os.Open(path)
 	if err != nil {
 		rv := errno(err)
-		Errorf("cannot read configuration file %s: %s\n", path, Strerror(rv))
+		if !h.Quiet {
+			Errorf("cannot read configuration file %s: %s\n", path, Strerror(rv))
+		}
 		return rv
 	}
 	defer f.Close()
