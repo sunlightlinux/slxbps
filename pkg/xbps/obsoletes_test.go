@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -89,5 +90,40 @@ func TestObsoletesStayInTheRoot(t *testing.T) {
 	h.collectObsoletes(tf)
 	if got := h.transd.GetDict("obsolete_files").GetArray("T").Strings(); len(got) != 1 {
 		t.Errorf("a file through a symlink to the root directory itself: removes %q", got)
+	}
+}
+
+// A file whose hash cannot be taken, a directory in its place say, is
+// an error of the whole transaction, as upstream has it: the last such
+// answer is what collecting the files returns, and a later file that
+// can be read takes it back.
+func TestObsoletesHashCheckError(t *testing.T) {
+	inRoot(t)
+	root, _ := os.Getwd()
+	os.MkdirAll("usr/bin/a", 0o755)
+	os.WriteFile("usr/b", []byte("b"), 0o644)
+	sum := sha256.Sum256([]byte("b"))
+	hash := hex.EncodeToString(sum[:])
+	run := func(files ...string) int {
+		tf := &transFiles{tab: map[string]*fileItem{}}
+		for _, f := range files {
+			tf.items = append(tf.items, &fileItem{file: "." + f, old: fileSide{pkgname: "T", pkgver: "T-1.0_1",
+				typ: typeFile, sha256: hash, hasSHA256: true, index: 1, removepkg: true}})
+		}
+		h := &Handle{Rootdir: root, transd: plist.NewDict()}
+		h.transd.Set("obsolete_files", plist.NewDict())
+		return h.collectObsoletes(tf)
+	}
+	if rv := run("/usr/bin/a"); rv != int(syscall.EISDIR) {
+		t.Errorf("a directory in a file's place: collectObsoletes = %d, want EISDIR", rv)
+	}
+	if rv := run("/usr/b", "/usr/bin/a"); rv != int(syscall.EISDIR) {
+		t.Errorf("the unreadable file last: collectObsoletes = %d, want EISDIR", rv)
+	}
+	if rv := run("/usr/bin/a", "/usr/b"); rv != 0 {
+		t.Errorf("a readable file after it: collectObsoletes = %d, want 0", rv)
+	}
+	if rv := run("/usr/bin/a", "/usr/gone"); rv != 0 {
+		t.Errorf("a missing file after it: collectObsoletes = %d, want 0", rv)
 	}
 }

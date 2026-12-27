@@ -105,6 +105,11 @@ func (h *Handle) collectObsoletes(tf *transFiles) int {
 	if obsd == nil {
 		return int(syscall.ENOENT)
 	}
+	// As upstream's rv: what the last hash check said when that was
+	// neither a match, a missing file nor another hash. The file is
+	// listed like one that matched, and the error is returned at the
+	// end, so that nothing is removed.
+	var rv syscall.Errno
 	for i, item := range tf.items {
 		if h.PreservedFiles != nil && MatchStringInArray(h.PreservedFiles, item.file[1:]) {
 			Dbgf("[obsoletes] %s: file exists on disk and must be preserved: %s\n", cNull(item.old.pkgver), item.file)
@@ -147,12 +152,14 @@ func (h *Handle) collectObsoletes(tf *transFiles) int {
 		}
 		// Files that are gone are skipped, modified ones are kept.
 		if item.old.hasSHA256 {
-			switch FileSHA256Check(item.file, item.old.sha256) {
+			switch rv = FileSHA256Check(item.file, item.old.sha256); rv {
 			case 0:
 			case syscall.ENOENT:
+				rv = 0
 				item.deleted = true
 				continue
 			case syscall.ERANGE:
+				rv = 0
 				if item.old.removepkg && item.new.pkgname == "" && h.Flags&FlagForceRemoveFiles != 0 {
 					Dbgf("[obsoletes] %s: SHA256 mismatch, force remove %s: %s\n",
 						item.old.pkgname, item.old.typ, item.file[1:])
@@ -200,7 +207,7 @@ func (h *Handle) collectObsoletes(tf *transFiles) int {
 		}
 		a.AddString(item.file)
 	}
-	return 0
+	return int(rv)
 }
 
 // cNull is how printf("%s") shows a null string.
