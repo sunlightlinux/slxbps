@@ -89,6 +89,9 @@ All notable changes to slxbps are documented here. Format follows
   file that comes in pieces is written at once. An install of 784
   packages with 41000 files takes 22% less processor time, and
   `xbps-pkgdb -a` over them 40% less.
+- `xbps-pkgdb -a` hashes files a few packages ahead of the check instead
+  of those of the whole system first: on a system of 784 packages it
+  takes less than half the memory it took.
 - `slxbps`: `info --json` with several names, one of which is no package,
   gives the others, and an empty list for none, as `why`, `provides` and
   `search-file` do; it gave no document at all. The status is 2, as it

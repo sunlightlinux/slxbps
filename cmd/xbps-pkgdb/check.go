@@ -5,7 +5,6 @@ import (
 	"os"
 	"runtime"
 	"strings"
-	"sync"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/cpath"
@@ -27,61 +26,90 @@ func notFound(h *xbps.Handle) syscall.Errno {
 	return syscall.ENOENT
 }
 
-// hashed holds the file checks checkAll's workers did ahead of the
-// walk, keyed by path and expected hash.
-var hashed sync.Map
+// checked are the results of xbps_file_sha256_check() for the files of
+// one package, by path and expected hash.
+type checked map[string]syscall.Errno
 
-// sha256Check is xbps_file_sha256_check(), answered from hashed when a
+// sha256Check is xbps_file_sha256_check(), answered from ahead when a
 // worker has already read the file.
-func sha256Check(file, sha256 string) syscall.Errno {
-	if v, ok := hashed.Load(file + "\x00" + sha256); ok {
-		return v.(syscall.Errno)
+func (ahead checked) sha256Check(file, sha256 string) syscall.Errno {
+	if rv, ok := ahead[file+"\x00"+sha256]; ok {
+		return rv
 	}
 	return xbps.FileSHA256Check(file, sha256)
 }
 
-// hashAhead reads and hashes the files of every installed package on
-// all processors. It only fills hashed: it prints nothing and decides
-// nothing, so a file it did not get to, or looked up under another
-// hash, is simply read again by the walk.
-func hashAhead(h *xbps.Handle) {
-	var names []string
+// checkFilesList checks the files of a package's files list. It prints
+// nothing and decides nothing, so a file it did not get to, or looked up
+// under another hash, is simply read again by the walk.
+func checkFilesList(h *xbps.Handle, pkgname string) checked {
+	filesd, err := plist.DictFromFile(fmt.Sprintf("%s/.%s-files.plist", h.Metadir, pkgname))
+	if err != nil {
+		return nil
+	}
+	ahead := checked{}
+	for _, o := range filesd.GetArray("files").Items() {
+		obj, _ := o.(*plist.Dict)
+		sha256, ok := obj.GetString("sha256")
+		if !ok {
+			continue
+		}
+		file := h.Rootdir + "/" + obj.Str("file")
+		ahead[file+"\x00"+sha256] = xbps.FileSHA256Check(file, sha256)
+	}
+	return ahead
+}
+
+// aheadMax is how many packages at most hashAhead is ahead of the walk.
+const aheadMax = 64
+
+// hashAhead has check, which is checkFilesList, read and hash the files
+// of every installed package on all processors, up to window packages
+// ahead of a walk over them, which gets the results of each with the
+// function returned: for every package, in the database's order.
+func hashAhead(h *xbps.Handle, window int, check func(*xbps.Handle, string) checked) func(key string) checked {
+	type job struct {
+		pkgname string
+		res     chan checked
+	}
+	var jobs []job
+	byKey := map[string]job{}
 	h.PkgdbForeach(func(pkgd *plist.Dict, key string, done *bool) int {
 		if _, ok := pkgd.GetString("metafile-sha256"); ok {
 			if name, ok := xbps.PkgName(pkgd.Str("pkgver")); ok && !strings.Contains(name, "/") {
-				names = append(names, name)
+				j := job{name, make(chan checked, 1)}
+				jobs = append(jobs, j)
+				byKey[key] = j
 			}
 		}
 		return 0
 	})
-	work := make(chan string)
-	var wg sync.WaitGroup
-	for i := 0; i < runtime.NumCPU(); i++ {
-		wg.Add(1)
+	work := make(chan job)
+	// Results the walk has not come to yet: not those of the whole
+	// system at once.
+	waiting := make(chan struct{}, window)
+	for range min(runtime.NumCPU(), window) {
 		go func() {
-			defer wg.Done()
-			for name := range work {
-				filesd, err := plist.DictFromFile(fmt.Sprintf("%s/.%s-files.plist", h.Metadir, name))
-				if err != nil {
-					continue
-				}
-				for _, o := range filesd.GetArray("files").Items() {
-					obj, _ := o.(*plist.Dict)
-					sha256, ok := obj.GetString("sha256")
-					if !ok {
-						continue
-					}
-					file := h.Rootdir + "/" + obj.Str("file")
-					hashed.Store(file+"\x00"+sha256, xbps.FileSHA256Check(file, sha256))
-				}
+			for j := range work {
+				j.res <- check(h, j.pkgname)
 			}
 		}()
 	}
-	for _, name := range names {
-		work <- name
+	go func() {
+		for _, j := range jobs {
+			waiting <- struct{}{}
+			work <- j
+		}
+		close(work)
+	}()
+	return func(key string) checked {
+		j, ok := byKey[key]
+		if !ok {
+			return nil
+		}
+		defer func() { <-waiting }()
+		return <-j.res
 	}
-	close(work)
-	wg.Wait()
 }
 
 // checkAll is check_all(). Upstream checks packages on several threads
@@ -95,15 +123,16 @@ func checkAll(h *xbps.Handle, checks uint) int {
 	if h.PkgdbInit() != 0 {
 		return 0
 	}
+	next := func(string) checked { return nil }
 	if checks&checkFiles != 0 {
-		hashAhead(h)
+		next = hashAhead(h, min(8*runtime.NumCPU(), aheadMax), checkFilesList)
 	}
 	errors := 0
 	h.PkgdbForeach(func(pkgd *plist.Dict, key string, done *bool) int {
 		pkgver := pkgd.Str("pkgver")
 		xbps.Verbosef("Checking %s ...\n", pkgver)
 		pkgname, _ := xbps.PkgName(pkgver)
-		if checkPkg(h, pkgd, pkgname, checks) != 0 {
+		if checkPkg(h, pkgd, pkgname, checks, next(key)) != 0 {
 			errors++
 		}
 		return 0
@@ -114,8 +143,9 @@ func checkAll(h *xbps.Handle, checks uint) int {
 	return 0
 }
 
-// checkPkg is check_pkg().
-func checkPkg(h *xbps.Handle, pkgd *plist.Dict, pkgname string, checks uint) int {
+// checkPkg is check_pkg(). ahead has the checks of its files that were
+// done already.
+func checkPkg(h *xbps.Handle, pkgd *plist.Dict, pkgname string, checks uint, ahead checked) int {
 	if pkgd == nil {
 		if pkgd = h.PkgdbGetPkg(pkgname); pkgd == nil {
 			if pkgd = h.PkgdbGetVirtualpkg(pkgname); pkgd == nil {
@@ -150,7 +180,7 @@ func checkPkg(h *xbps.Handle, pkgd *plist.Dict, pkgname string, checks uint) int
 	}
 	errors := 0
 	if checks&checkFiles != 0 {
-		if checkPkgFiles(h, pkgname, filesd) != 0 {
+		if checkPkgFiles(h, pkgname, filesd, ahead) != 0 {
 			errors++
 		}
 		if checkPkgSymlinks(h, pkgname, filesd) != 0 {
@@ -174,7 +204,7 @@ func checkPkg(h *xbps.Handle, pkgd *plist.Dict, pkgname string, checks uint) int
 
 // checkPkgFiles is check_pkg_files(): missing files, hashes of the
 // files that are not expected to change, missing configuration files.
-func checkPkgFiles(h *xbps.Handle, pkgname string, filesd *plist.Dict) int {
+func checkPkgFiles(h *xbps.Handle, pkgname string, filesd *plist.Dict, ahead checked) int {
 	errors := 0
 	broken := false
 	sha256 := "" // kept across entries, as upstream's variable is
@@ -187,7 +217,7 @@ func checkPkgFiles(h *xbps.Handle, pkgname string, filesd *plist.Dict) int {
 		if s, ok := obj.GetString("sha256"); ok {
 			sha256 = s
 		}
-		switch rv := sha256Check(h.Rootdir+"/"+file, sha256); rv {
+		switch rv := ahead.sha256Check(h.Rootdir+"/"+file, sha256); rv {
 		case 0:
 		case syscall.ENOENT:
 			xbps.Errorf("%s: unexistent file %s.\n", pkgname, file)

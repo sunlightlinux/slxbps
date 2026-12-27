@@ -178,7 +178,7 @@ func main() {
 	default:
 		// The exit status is that of the last package, as upstream.
 		for _, name := range args {
-			rv = checkPkg(&h, nil, name, checks)
+			rv = checkPkg(&h, nil, name, checks, nil)
 			if rv != 0 {
 				fmt.Fprintf(os.Stderr, "Failed to check `%s'\n", name)
 			}
