@@ -382,13 +382,9 @@ func init() {
 }
 
 func runExport(e *env, _ []string) int {
-	h, err := e.handle()
+	h, err := e.database()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
-	}
-	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
-		e.errorf("cannot read the package database: %s", xbps.Strerror(rv))
 		return exitFailure
 	}
 	db := h.Pkgdb()
@@ -446,13 +442,9 @@ func runImport(e *env, args []string) int {
 	// The state the plan is made from is read under the lock that the
 	// change holds; a dry run changes nothing and takes none.
 	plan := func() (*importPlan, int) {
-		h, err := e.handle()
+		h, err := e.database()
 		if err != nil {
 			e.errorf("%v", err)
-			return nil, exitFailure
-		}
-		if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
-			e.errorf("cannot read the package database: %s", xbps.Strerror(rv))
 			return nil, exitFailure
 		}
 		db := h.Pkgdb()
@@ -546,13 +538,9 @@ func chooseAlternatives(e *env, alts []selectedAlt) int {
 	if len(alts) == 0 {
 		return exitOK
 	}
-	h, err := e.handle()
+	h, err := e.database()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
-	}
-	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
-		e.errorf("cannot read the package database: %s", xbps.Strerror(rv))
 		return exitFailure
 	}
 	groups := h.Pkgdb().GetDict("_XBPS_ALTERNATIVES_")

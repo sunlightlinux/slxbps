@@ -165,13 +165,9 @@ func (e *env) sayUnsatisfied(pkg string) {
 // reverse it is rdepends --tree: what depends on the package, and on
 // those, as xbps_pkgdb_get_pkg_revdeps() and its rpool twin say.
 func dependencyTree(e *env, pkg string, reverse bool) int {
-	h, err := e.handle()
+	h, err := e.database()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
-	}
-	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
-		e.errorf("cannot read the package database: %s", xbps.Strerror(rv))
 		return exitFailure
 	}
 	// As xbps_pkgdb_get_pkg_fulldeptree() and its rpool twin: a

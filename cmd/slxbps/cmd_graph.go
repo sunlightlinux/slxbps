@@ -9,7 +9,6 @@ import (
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
-	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 func init() {
@@ -53,13 +52,9 @@ func runGraph(e *env, pkgs []string) int {
 			return exitUsage
 		}
 	}
-	h, err := e.handle()
+	h, err := e.database()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
-	}
-	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
-		e.errorf("cannot read the package database: %s", xbps.Strerror(rv))
 		return exitFailure
 	}
 	installed := func(p string) *plist.Dict {

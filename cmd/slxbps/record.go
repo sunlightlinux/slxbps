@@ -13,18 +13,26 @@ import (
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
-// snapshot reads the state of the packages as it is now.
-func (e *env) snapshot() (history.State, string, error) {
+// database is handle with the package database read. A root without one
+// has no packages; that is not an error here, the tools say so
+// themselves when it matters. One that cannot be read is: taken for
+// empty, it would be recorded as every package having been removed.
+func (e *env) database() (*xbps.Handle, error) {
 	h, err := e.handle()
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	// A root without a package database has no packages; that is not
-	// an error here, the tools say so themselves when it matters. One
-	// that cannot be read is: taken for empty, it would be recorded as
-	// every package having been removed.
 	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
-		return nil, "", fmt.Errorf("cannot read the package database: %s", xbps.Strerror(rv))
+		return nil, fmt.Errorf("cannot read the package database: %s", xbps.Strerror(rv))
+	}
+	return h, nil
+}
+
+// snapshot reads the state of the packages as it is now.
+func (e *env) snapshot() (history.State, string, error) {
+	h, err := e.database()
+	if err != nil {
+		return nil, "", err
 	}
 	return history.FromPkgdb(h.Pkgdb()), h.Rootdir, nil
 }

@@ -26,13 +26,9 @@ func init() {
 }
 
 func runWhy(e *env, args []string) int {
-	h, err := e.handle()
+	h, err := e.database()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
-	}
-	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
-		e.errorf("cannot read the package database: %s", xbps.Strerror(rv))
 		return exitFailure
 	}
 	status := exitOK
