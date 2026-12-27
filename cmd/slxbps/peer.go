@@ -42,18 +42,22 @@ func socketUID(local, remote netip.AddrPort) (uid uint32, ok bool) {
 	order.PutUint32(body[4:], ^uint32(0)) // in any state
 	binary.BigEndian.PutUint16(body[id:], local.Port())
 	binary.BigEndian.PutUint16(body[id+2:], remote.Port())
-	from, to := local.Addr().As4(), remote.Addr().As4()
-	copy(body[id+4:], from[:])
-	copy(body[id+20:], to[:])
+	src, dst := local.Addr().As4(), remote.Addr().As4()
+	copy(body[id+4:], src[:])
+	copy(body[id+20:], dst[:])
 	order.PutUint64(body[id+40:], ^uint64(0)) // no cookie
 	if err := unix.Sendto(fd, req, 0, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
 		return 0, false
 	}
 	buf := make([]byte, 4096)
-	n, _, err := unix.Recvfrom(fd, buf, 0)
+	n, from, err := unix.Recvfrom(fd, buf, 0)
+	// Another process may send to this socket too; the kernel is 0.
+	if sender, ok := from.(*unix.SockaddrNetlink); err != nil || !ok || sender.Pid != 0 {
+		return 0, false
+	}
 	// struct inet_diag_msg: the sockid is at 4, the user at 64 and the
 	// inode at 68.
-	if err != nil || n < header+72 || order.Uint16(buf[4:]) != unix.SOCK_DIAG_BY_FAMILY {
+	if n < header+72 || order.Uint16(buf[4:]) != unix.SOCK_DIAG_BY_FAMILY {
 		return 0, false
 	}
 	msg := buf[header:n]
