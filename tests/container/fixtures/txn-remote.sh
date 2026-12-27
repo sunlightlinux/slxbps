@@ -24,9 +24,12 @@ tampered) echo x >> repo/A-1.0_1.noarch.xbps ;;
 esac
 /aux/fileserver "$d" "$port" >/dev/null 2>&1 &
 i=0
-while ! /ref/xbps-fetch -o /dev/null "http://127.0.0.1:$port/repo/x86_64-repodata" >/dev/null 2>&1; do
+# Not to /dev/null: xbps-fetch puts a new file in place of what it is
+# given, and root's /dev/null was a regular file from then on.
+while ! /ref/xbps-fetch -o "$d/probe" "http://127.0.0.1:$port/repo/x86_64-repodata" >/dev/null 2>&1; do
 	i=$((i + 1)); [ $i -lt 50 ] || exit 1
 	sleep 0.1
 done
+rm -f "$d/probe"
 echo "http://127.0.0.1:$port/repo" > url
 echo "$d"

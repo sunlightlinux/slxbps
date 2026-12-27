@@ -60,10 +60,12 @@ port=$(($(cat /tmp/txn-port 2>/dev/null || echo 18000) + 1))
 echo $port > /tmp/txn-port
 python3 /ct/fixtures/http-headers.py "$port" "$d/log" ${tls:+tls} >/dev/null 2>&1 &
 n=0
-while ! /ref/xbps-fetch -o /dev/null "$scheme://127.0.0.1:$port/file" >/dev/null 2>&1; do
+# Not to /dev/null: see txn-remote.sh.
+while ! /ref/xbps-fetch -o "$d/probe" "$scheme://127.0.0.1:$port/file" >/dev/null 2>&1; do
     n=$((n + 1)); [ $n -lt 100 ] || exit 1
     sleep 0.1
 done
+rm -f probe
 : > log
 echo "$scheme://127.0.0.1:$port" > url
 if [ "$1" = socks ]; then
