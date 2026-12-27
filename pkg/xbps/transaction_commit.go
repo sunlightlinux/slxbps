@@ -134,9 +134,17 @@ func (h *Handle) verifyBinpkg(pkgd *plist.Dict) int {
 // package against the signature with the repository's key. What does
 // not verify is removed.
 func (h *Handle) downloadBinpkg(repoPkgd *plist.Dict) int {
+	rv, _ := h.downloadBinpkgFresh(repoPkgd)
+	return rv
+}
+
+// downloadBinpkgFresh is downloadBinpkg, and says whether the package
+// came over the network: not when the file was in the cache directory
+// already and the repository has none newer.
+func (h *Handle) downloadBinpkgFresh(repoPkgd *plist.Dict) (rv int, fresh bool) {
 	repoloc := repoPkgd.Str("repository")
 	if !IsRemote(repoloc) {
-		return int(syscall.ENOTSUP)
+		return int(syscall.ENOTSUP), false
 	}
 	pkgver, arch := repoPkgd.Str("pkgver"), repoPkgd.Str("architecture")
 	file := pkgver + "." + arch + ".xbps"
@@ -149,7 +157,7 @@ func (h *Handle) downloadBinpkg(repoPkgd *plist.Dict) int {
 		code := libfetchCode(err)
 		h.setCbState(CbStateDownloadFail, code, pkgver,
 			"[trans] failed to download `%s' signature from `%s': %s", pkgver, repoloc, FetchErrorString(err))
-		return code
+		return code, false
 	}
 	h.setCbState(CbStateDownload, 0, pkgver, "Downloading `%s' package (from `%s')...", pkgver, repoloc)
 	var digest [sha256.Size]byte
@@ -158,14 +166,14 @@ func (h *Handle) downloadBinpkg(repoPkgd *plist.Dict) int {
 		code := libfetchCode(err)
 		h.setCbState(CbStateDownloadFail, code, pkgver,
 			"[trans] failed to download `%s' package from `%s': %s", pkgver, repoloc, FetchErrorString(err))
-		return code
+		return code, false
 	}
 	h.setCbState(CbStateVerify, 0, pkgver, "%s: verifying RSA signature...", pkgver)
 	binfile := h.Cachedir + "/" + file
 	repo := h.RpoolGetRepo(repoloc)
 	if repo == nil {
 		Dbgf("%s: failed to get repository %s: %s\n", pkgver, repoloc, Strerror(syscall.ENOENT))
-		return int(syscall.ENOENT)
+		return int(syscall.ENOENT), false
 	}
 	// A package that was there already has no digest from the
 	// transfer: it is read back.
@@ -181,9 +189,9 @@ func (h *Handle) downloadBinpkg(repoPkgd *plist.Dict) int {
 		rv := int(syscall.EPERM)
 		h.setCbState(CbStateVerifyFail, rv, pkgver, "%s: the RSA signature is not valid!", pkgver)
 		h.setCbState(CbStateVerifyFail, rv, pkgver, "%s: removed pkg archive and its signature.", pkgver)
-		return rv
+		return rv, false
 	}
-	return 0
+	return 0, res != FetchUnchanged
 }
 
 // remoteBinpkgExists is xbps_remote_binpkg_exists(): the package and
@@ -200,8 +208,9 @@ func (h *Handle) remoteBinpkgExists(pkgd *plist.Dict) bool {
 
 // transactionFetch is xbps_transaction_fetch(): download what is not
 // in the cache, verify the rest. Nothing is unpacked that was not
-// verified here.
-func (h *Handle) transactionFetch(pkgs []*plist.Dict) int {
+// verified here. fetched gets the packages that were downloaded: the
+// others were in the cache, or are of a local repository.
+func (h *Handle) transactionFetch(pkgs []*plist.Dict, fetched map[*plist.Dict]bool) int {
 	var fetch, verify []*plist.Dict
 	for _, obj := range pkgs {
 		switch TransactionPkgType(obj) {
@@ -219,10 +228,12 @@ func (h *Handle) transactionFetch(pkgs []*plist.Dict) int {
 		Dbgf("[trans] downloading %d packages.\n", len(fetch))
 	}
 	for _, obj := range fetch {
-		if rv := h.downloadBinpkg(obj); rv != 0 {
+		rv, fresh := h.downloadBinpkgFresh(obj)
+		if rv != 0 {
 			Dbgf("[trans] failed to download binpkgs: %s\n", cStrerror(rv))
 			return rv
 		}
+		fetched[obj] = fresh
 	}
 	if len(verify) != 0 {
 		h.setCbState(CbStateTransVerify, 0, "", "")
@@ -244,17 +255,65 @@ func (h *Handle) transactionFetch(pkgs []*plist.Dict) int {
 // the index of what the transaction was made of. The result is 0 or a
 // negative errno.
 func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
+	rv, pkgfile, key := h.internalizeBinpkgKey(pkgRepod)
+	if key != "" {
+		h.indexMismatch(pkgRepod, pkgfile, key)
+	}
+	return rv
+}
+
+// indexMismatch tells the client that the package file and the index
+// differ in the property key.
+func (h *Handle) indexMismatch(pkgRepod *plist.Dict, pkgfile, key string) {
+	h.setCbState(CbStateFilesFail, int(syscall.EINVAL), pkgRepod.Str("pkgver"),
+		"%s: [files] %s mismatch between repodata and binpkg.", pkgfile, key)
+}
+
+// internalizeCached is internalizeBinpkg for a package of a remote
+// repository that was not downloaded by this transaction: its file
+// was in the cache directory, with a signature of the repository's
+// key. When that file and the index differ in what the transaction
+// was made of, the file is one the repository had before under the
+// same pkgver, a package built again: it is removed with its
+// signature, as one whose signature is not valid is, and what the
+// repository has now is downloaded, verified and read in its place,
+// once. A file that was just downloaded and differs is refused.
+func (h *Handle) internalizeCached(pkgRepod *plist.Dict) int {
+	rv, pkgfile, key := h.internalizeBinpkgKey(pkgRepod)
+	if key == "" {
+		return rv
+	}
+	h.setCbState(CbStateVerify, 0, pkgRepod.Str("pkgver"),
+		"%s: the cached package is not the one the repository has now (%s), fetching it again...", pkgfile, key)
+	os.Remove(pkgfile)
+	os.Remove(pkgfile + ".sig2")
+	download := h.downloadBinpkg
+	if h.downloadFn != nil {
+		download = h.downloadFn
+	}
+	if rv := download(pkgRepod); rv != 0 {
+		Dbgf("[trans] failed to download binpkgs: %s\n", cStrerror(rv))
+		return -rv
+	}
+	return h.internalizeBinpkg(pkgRepod)
+}
+
+// internalizeBinpkgKey does the work of internalizeBinpkg. When the
+// package is refused because it and the index differ in one of
+// indexAgreeKeys, key is that property and pkgfile the file, and
+// nothing was said of it yet.
+func (h *Handle) internalizeBinpkgKey(pkgRepod *plist.Dict) (rv int, pkgfile, key string) {
 	pkgver := pkgRepod.Str("pkgver")
 	pkgfile, e := h.pkgPath(pkgRepod)
 	if e != 0 {
-		return -int(e)
+		return -int(e), "", ""
 	}
 	f, err := os.Open(pkgfile)
 	if err != nil {
 		rv := -int(errno(err))
 		h.setCbState(CbStateFilesFail, -rv, pkgver,
 			"%s: failed to open binary package `%s': %s", pkgver, pkgfile, cStrerror(rv))
-		return rv
+		return rv, pkgfile, ""
 	}
 	// The scripts are the verified package's and nobody else's: the
 	// repository index, which is not signed, has no say. Upstream
@@ -280,11 +339,11 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 				}
 				// Upstream's malloc() of the size fails.
 				if hdr.Size < 0 || hdr.Size > maxPlistEntry {
-					return -int(syscall.ENOMEM)
+					return -int(syscall.ENOMEM), pkgfile, ""
 				}
 				buf := make([]byte, hdr.Size)
 				if _, err := io.ReadFull(ar, buf); err != nil {
-					return -int(syscall.EIO)
+					return -int(syscall.EIO), pkgfile, ""
 				}
 				key := "install-script"
 				if hdr.Name == "./REMOVE" {
@@ -294,11 +353,11 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 			case "./files.plist", "./props.plist":
 				buf, err := readEntry(ar, hdr)
 				if err != nil {
-					return -int(syscall.EINVAL)
+					return -int(syscall.EINVAL), pkgfile, ""
 				}
 				d, err := plist.InternalizeDict(buf)
 				if err != nil {
-					return -int(syscall.EINVAL)
+					return -int(syscall.EINVAL), pkgfile, ""
 				}
 				if hdr.Name == "./files.plist" {
 					filesd = d
@@ -313,21 +372,19 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 	if propsd == nil || filesd == nil {
 		h.setCbState(CbStateFilesFail, int(syscall.ENODEV), pkgver,
 			"%s: [files] invalid binary package `%s'.", pkgver, pkgfile)
-		return -int(syscall.ENODEV)
+		return -int(syscall.ENODEV), pkgfile, ""
 	}
 	// A repository index that advertises an old, signed package under
 	// a new version is a downgrade attack.
 	if binpkgPkgver := propsd.Str("pkgver"); pkgver != binpkgPkgver {
 		h.setCbState(CbStateFilesFail, int(syscall.EINVAL), pkgver,
 			"%s: [files] pkgver mismatch repodata: `%s' binpkg: `%s'.", pkgfile, pkgver, binpkgPkgver)
-		return -int(syscall.EINVAL)
+		return -int(syscall.EINVAL), pkgfile, ""
 	}
 	// What the transaction was made of, before the package could be
 	// read, is the package's own word too, or nothing is done.
 	if key := h.indexDisagrees(pkgRepod, propsd); key != "" {
-		h.setCbState(CbStateFilesFail, int(syscall.EINVAL), pkgver,
-			"%s: [files] %s mismatch between repodata and binpkg.", pkgfile, key)
-		return -int(syscall.EINVAL)
+		return -int(syscall.EINVAL), pkgfile, key
 	}
 	// The alternatives are the verified package's too. They become
 	// symlinks made as root and are kept in the package database,
@@ -338,7 +395,7 @@ func (h *Handle) internalizeBinpkg(pkgRepod *plist.Dict) int {
 	} else {
 		pkgRepod.Remove("alternatives")
 	}
-	return 0
+	return 0, pkgfile, ""
 }
 
 // indexAgreeKeys are the properties of a package that a transaction
@@ -447,7 +504,8 @@ func (h *Handle) transactionCommit() int {
 		d, _ := o.(*plist.Dict)
 		pkgs = append(pkgs, d)
 	}
-	if rv := h.transactionFetch(pkgs); rv != 0 {
+	fetched := map[*plist.Dict]bool{}
+	if rv := h.transactionFetch(pkgs, fetched); rv != 0 {
 		Dbgf("[trans] failed to fetch and verify binpkgs: %s\n", cStrerror(rv))
 		return rv
 	}
@@ -457,7 +515,11 @@ func (h *Handle) transactionCommit() int {
 	for _, obj := range pkgs {
 		switch TransactionPkgType(obj) {
 		case TransInstall, TransUpdate, TransReinstall:
-			if rv := h.internalizeBinpkg(obj); rv < 0 {
+			internalize := h.internalizeBinpkg
+			if IsRemote(obj.Str("repository")) && !fetched[obj] {
+				internalize = h.internalizeCached
+			}
+			if rv := internalize(obj); rv < 0 {
 				Dbgf("[trans] failed to internalize transaction binpkgs: %s\n", cStrerror(-rv))
 				return rv
 			}

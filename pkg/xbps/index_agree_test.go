@@ -1,6 +1,7 @@
 package xbps
 
 import (
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -157,5 +158,105 @@ func TestInternalizeBinpkgDependsOnItself(t *testing.T) {
 		if hostile && rv != -int(syscall.EINVAL) {
 			t.Errorf("internalizeBinpkg = %d, want %d: the index lacks a dependency of the package", rv, -int(syscall.EINVAL))
 		}
+	}
+}
+
+// A package of a remote repository that is in the cache directory
+// with a valid signature may be one the repository had before under
+// the same pkgver, built again since with other dependencies. It is
+// not what the index describes: the file and its signature go, what
+// the repository has now is downloaded in its place, once, and only a
+// file that was just downloaded and still differs is refused.
+func TestInternalizeCachedFetchesAgain(t *testing.T) {
+	pkg := func(deps ...string) *plist.Dict {
+		d := altPkg("G", "1_1", nil)
+		d.Set("run_depends", strArray(deps...))
+		return d
+	}
+	for _, c := range []struct {
+		name      string
+		cached    []string // run_depends of the file in the cache
+		served    []string // of the file the repository has; nil: the download fails
+		wantRv    int
+		wantCalls int
+		wantSaid  string
+	}{
+		{name: "cached file is the one of the index", cached: []string{"C>=0"}, wantRv: 0, wantCalls: 0},
+		{name: "cached file is an older build", cached: []string{"B>=0"}, served: []string{"C>=0"}, wantRv: 0, wantCalls: 1,
+			wantSaid: "the cached package is not the one the repository has now (run_depends), fetching it again..."},
+		{name: "the repository's file differs too", cached: []string{"B>=0"}, served: []string{"B>=0"},
+			wantRv: -int(syscall.EINVAL), wantCalls: 1, wantSaid: "[files] run_depends mismatch between repodata and binpkg."},
+		{name: "the download fails", cached: []string{"B>=0"}, wantRv: -fetchErrUnavail, wantCalls: 1,
+			wantSaid: "fetching it again..."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cache := t.TempDir()
+			binpkgWithProps(t, cache, pkg(c.cached...))
+			file := cache + "/G-1_1.noarch.xbps"
+			if err := os.WriteFile(file+".sig2", []byte("signature of the older build"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			repod := pkg("C>=0")
+			repod.SetString("architecture", "noarch")
+			repod.SetString("repository", "http://repository.invalid/current")
+			var said []string
+			calls := 0
+			h := &Handle{Rootdir: t.TempDir(), Cachedir: cache, StateCb: func(d StateCbData) int {
+				said = append(said, d.Desc)
+				return 0
+			}}
+			h.downloadFn = func(d *plist.Dict) int {
+				calls++
+				if d != repod {
+					t.Errorf("download asked for %v", d.Str("pkgver"))
+				}
+				for _, f := range []string{file, file + ".sig2"} {
+					if _, err := os.Lstat(f); err == nil {
+						t.Errorf("%s is still there when the package is downloaded again", f)
+					}
+				}
+				if c.served == nil {
+					return fetchErrUnavail
+				}
+				binpkgWithProps(t, cache, pkg(c.served...))
+				return 0
+			}
+			if rv := h.internalizeCached(repod); rv != c.wantRv {
+				t.Errorf("internalizeCached = %d, want %d (said %q)", rv, c.wantRv, said)
+			}
+			if calls != c.wantCalls {
+				t.Errorf("the package was downloaded %d times, want %d", calls, c.wantCalls)
+			}
+			if c.wantSaid != "" && (len(said) == 0 || !strings.Contains(said[len(said)-1], c.wantSaid)) {
+				t.Errorf("said %q, want at the end %q", said, c.wantSaid)
+			}
+			if c.wantCalls == 0 {
+				if _, err := os.Lstat(file + ".sig2"); err != nil {
+					t.Errorf("the signature of a cached package that agrees is gone: %v", err)
+				}
+			}
+		})
+	}
+}
+
+// A package of a local repository, and one this transaction
+// downloaded, are read where they are: nothing is removed and nothing
+// is downloaded for them.
+func TestInternalizeBinpkgNeverFetches(t *testing.T) {
+	repo := t.TempDir()
+	own := altPkg("G", "1_1", nil)
+	own.Set("run_depends", strArray("B>=0"))
+	binpkgWithProps(t, repo, own)
+	repod := altPkg("G", "1_1", nil)
+	repod.Set("run_depends", strArray("C>=0"))
+	repod.SetString("architecture", "noarch")
+	repod.SetString("repository", repo)
+	h := &Handle{Rootdir: t.TempDir()}
+	h.downloadFn = func(*plist.Dict) int { t.Error("a download was asked for"); return 0 }
+	if rv := h.internalizeBinpkg(repod); rv != -int(syscall.EINVAL) {
+		t.Errorf("internalizeBinpkg = %d, want %d", rv, -int(syscall.EINVAL))
+	}
+	if _, err := os.Lstat(repo + "/G-1_1.noarch.xbps"); err != nil {
+		t.Errorf("the package of the local repository is gone: %v", err)
 	}
 }

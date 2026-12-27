@@ -377,11 +377,18 @@ changed. What the library itself changed in the entry is not counted:
 the package replaces itself, and a dependency of a package on itself
 is taken out.
 
-An index and a package of the same `pkgver` that differ are refused
-whoever made them so: a package that was built again with other
-dependencies under the same version, and is still in the cache
-directory as it was, has to be removed from there (`xbps-remove -O`,
-or the file) before the new one is taken. In two samples each of
+A repository may build a package again under the same `pkgver`, with
+other dependencies. The file of the older build that is still in the
+cache directory, with its valid signature, is what xbps 0.60.7
+installs then, with the dependencies of the new index, and it stays
+installed until the version changes. slxbps finds that such a file is
+not the one the index describes, says "FILE: the cached package is not
+the one the repository has now (KEY), fetching it again...", removes
+it and its signature, as it does a file whose signature is not valid,
+and downloads, verifies and reads what the repository has now, once,
+before anything of the transaction is done. A package that was just
+downloaded and differs is refused; nothing of a local repository is
+removed or fetched. In two samples each of
 Void's repository (450 and 700 packages) and of Sunlight's (600 and
 1000), read on 2026-12-27, with every package that has `preserve` and
 over a hundred in all for each of `reverts`, `replaces`, `conflicts`
@@ -391,7 +398,7 @@ properties of an entry (`short_desc`, `homepage`, `license`,
 `installed_size`, `install-msg` and the rest) are not compared, and
 are still stored in the package database as the index has them: 768
 entries of Void's index have a `build-date` that their packages have
-not. Five cases in `install.cases`, and one that an honest index is
+not. Six cases in `install.cases`, and one that an honest index is
 used as before.
 
 ## An alternative's link outside the root directory is refused

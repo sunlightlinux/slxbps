@@ -63,10 +63,14 @@ All notable changes to slxbps are documented here. Format follows
   index that had a package replace another had the other removed, one
   that had an old version revert the installed one had it put back,
   and one that changed dependencies, conflicts or `preserve` decided
-  what else was installed, or removed. A package built again under
-  the same version with other dependencies, and still in the cache
-  directory as it was, is refused too until it is removed from there.
-  See doc/divergences.md.
+  what else was installed, or removed. See doc/divergences.md.
+- A package in the cache directory that its repository has built
+  again since, under the same version and with other dependencies, is
+  not installed in place of the new one: it is removed from the cache
+  with its signature and the repository's is downloaded, once ("FILE:
+  the cached package is not the one the repository has now (KEY),
+  fetching it again..."). xbps 0.60.7 installs the old file with the
+  dependencies of the new index. See doc/divergences.md.
 - A link of an alternatives group that would be outside the root
   directory, by `..` or through a directory that is a symlink out of
   it, is refused before anything is made for that entry ("symlink LINK
