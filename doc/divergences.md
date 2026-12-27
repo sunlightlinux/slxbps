@@ -503,20 +503,28 @@ in Windows-1252 or Shift-JIS can be refused. One case in `install.cases`.
 upstream does: whoever signs decides nothing for whoever imports. `slxbps
 index --signed-by` refuses such a name.
 
-## A long name of a signer is cut in the question about the key
+## The name of a signer is cut where it reads as a fingerprint
 
-The name of who signed has 60 characters or more.
+The name of who signed has the word "fingerprint" in it, in any case;
+three pairs of hexadecimal digits with colons between them (`00:11:22`);
+three blanks one after the other; a character that turns the direction
+of the text; or 60 characters or more.
 
-- C xbps 0.60.7: prints it whole, however long. The terminal breaks the
-  line, and a name with blanks up to its width and then `Fingerprint:
-  00:11:...` shows a line like the true one above it.
-- slxbps: the question has the first 56 characters and `...`. The line
-  with the fingerprint, the question, and what is stored when the answer
-  is yes are upstream's. `slxbps list-keys` cuts the name too, but not
-  with `--json`.
+- C xbps 0.60.7: prints it whole. The terminal breaks a long line, and
+  where the text before the name fills whole lines, or blanks in the
+  name fill the rest of one, a name of `Fingerprint: 00:11:...` shows a
+  line like the true one, above it.
+- slxbps: the question has the name up to there and `...`, and no more
+  than 56 characters of one of 60 or more. Characters that do not show
+  hide none of it. The line with the fingerprint, the question, and what
+  is stored when the answer is yes are upstream's. `slxbps list-keys`
+  cuts the name too, but not with `--json`.
 
-Reason: that of the entry before. 59 characters are one less than
-"Fingerprint: " and a fingerprint have. One case in `install.cases`.
+Reason: that of the entry before. What holds is no more than that: a
+name can still say anything else, and letters of another script that
+look like those of "fingerprint" are not found. The fingerprint to
+compare is the one of the last line before the question. Two cases in
+`install.cases`.
 
 ## An alternative's link outside the root directory is refused
 

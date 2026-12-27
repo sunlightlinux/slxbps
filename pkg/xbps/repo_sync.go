@@ -4,7 +4,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"syscall"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -105,24 +108,48 @@ func Printable(s string) bool {
 // less than "Fingerprint: " and a fingerprint have.
 const maxSignerShown = len("Fingerprint: ") + 16*3 - 1 - 1
 
+// notInSigner is where the name of a signer is cut: what reads as a
+// fingerprint, the word or three pairs of hexadecimal digits, and three
+// blanks, of any kind, which move what follows them.
+var notInSigner = regexp.MustCompile(`(?i)fingerprint|[0-9a-f]{2}(?::[0-9a-f]{2}){2}|[\s\pZ\x{2800}\x{3164}\x{ffa0}\x{115f}\x{1160}]{3}`)
+
 // SignerShown is a signer's name as it is shown to somebody who decides
 // about a key, or looks at those accepted: whole, or cut, with "..." at
 // its end. The name is the repository's to choose, and a terminal breaks
-// a long line: with blanks up to its width and "Fingerprint: 00:11:..."
-// behind them, a name makes a line that looks like the one with the
-// fingerprint of the key. What is cut has no room for that.
+// a long line: where the text before the name fills its lines, or blanks
+// in the name do, what comes next stands at the beginning of a line, as
+// the fingerprint of the key does. So the name is cut where one of
+// notInSigner begins, seen without the characters that do not show; at a
+// character that turns the direction of the text; and when it is longer
+// than maxSignerShown. Letters of another script that look like those of
+// the word are not known here.
 func SignerShown(name string) string {
-	if utf8.RuneCountInString(name) <= maxSignerShown {
+	var seen strings.Builder
+	var at []int // where in name each byte of seen is from
+	end := len(name)
+	for i, r := range name {
+		if unicode.Is(unicode.Bidi_Control, r) {
+			end = i
+			break
+		}
+		if unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) && !strings.ContainsRune("\u115f\u1160\u3164\uffa0", r) {
+			continue
+		}
+		for range utf8.RuneLen(r) {
+			at = append(at, i)
+		}
+		seen.WriteRune(r)
+	}
+	if m := notInSigner.FindStringIndex(seen.String()); m != nil {
+		end = at[m[0]]
+	}
+	cut := name[:end]
+	if utf8.RuneCountInString(cut) > maxSignerShown {
+		cut = string([]rune(cut)[:maxSignerShown-len("...")])
+	} else if end == len(name) {
 		return name
 	}
-	n := 0
-	for i := range name {
-		if n == maxSignerShown-len("...") {
-			return name[:i] + "..."
-		}
-		n++
-	}
-	return name
+	return cut + "..."
 }
 
 // KeyImport is xbps_repo_key_import(): store the public key a signed

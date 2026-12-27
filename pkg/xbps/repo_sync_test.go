@@ -68,9 +68,20 @@ func TestKeyImportWritesWhatTheCToolWrites(t *testing.T) {
 func TestKeyImportLongSigner(t *testing.T) {
 	const fake = "Fingerprint: 00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
 	for _, c := range []struct{ name, shown string }{
-		{fake[:59], fake[:59]},
-		{fake, fake[:56] + "..."},
-		{"Void" + strings.Repeat(" ", 100) + fake, "Void" + strings.Repeat(" ", 52) + "..."},
+		{fake, "..."},
+		{"Void" + strings.Repeat(" ", 100) + fake, "Void..."},
+		{"Void Linux  <a@b.example>", "Void Linux  <a@b.example>"},
+		{"Me fInGeRpRiNt", "Me ..."},
+		{"Me Finger\u200bprint: x", "Me ..."},
+		{"Me 00:11 22:33 key", "Me 00:11 22:33 key"},
+		{"Me AA:bb:0C", "Me ..."},
+		{"Me 0\u20600:11:22", "Me ..."},
+		{"Me \u00a0\u3000x", "Me..."},
+		{"Me\u3164\u3164\u3164x", "Me..."},
+		{"Me \u202etnirp", "Me ..."},
+		{"نام\u200cها <a@b.example>", "نام\u200cها <a@b.example>"},
+		{strings.Repeat("x", 58) + "00:11:22", strings.Repeat("x", 58) + "..."},
+		{strings.Repeat("x", 60) + "00:11:22", strings.Repeat("x", 56) + "..."},
 		{strings.Repeat("é", 59), strings.Repeat("é", 59)},
 		{strings.Repeat("é", 60), strings.Repeat("é", 56) + "..."},
 	} {
@@ -87,6 +98,31 @@ func TestKeyImportLongSigner(t *testing.T) {
 		d, err := plist.DictFromFile(filepath.Join(h.Metadir, "keys", voidKey))
 		if err != nil || d.Str("signature-by") != c.name {
 			t.Errorf("%q: stored %q, %v", c.name, d.Str("signature-by"), err)
+		}
+	}
+}
+
+// Where the text before the name fills the lines of the terminal, a name
+// needs no blanks to begin one: no width and no URL makes a line of it
+// that reads as the one with the fingerprint.
+func TestSignerMakesNoFingerprintLine(t *testing.T) {
+	const fake = "Fingerprint: 00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
+	for _, name := range []string{fake[:59], fake, "x" + fake[:58], "Me " + fake[:55]} {
+		var desc string
+		h := &Handle{Metadir: t.TempDir(), StateCb: func(d StateCbData) int { desc = d.Desc; return 0 }}
+		r := voidRepo(t, h)
+		r.URI = "https://repo.example.org/current/aarch64/x" // 42, and 80 with what follows
+		r.Idxmeta.SetString("signature-by", name)
+		r.KeyImport()
+		if !strings.HasPrefix(desc, "`"+r.URI+"'") || strings.Index(desc, "\"")+1 != 80 {
+			t.Fatalf("not aligned: %q", desc)
+		}
+		for width := 1; width <= 200; width++ {
+			for s := desc; s != ""; s = s[min(width, len(s)):] {
+				if l := s[:min(width, len(s))]; strings.HasPrefix(l, "Fingerprint") || strings.Contains(l, "00:11:22") {
+					t.Errorf("%q on %d columns has the line %q", name, width, l)
+				}
+			}
 		}
 	}
 }
