@@ -1482,6 +1482,10 @@ damaged; one that cannot be fetched keeps the copy it had (eopkg's
 lists it when an index changed;
 .Fl -no-history
 leaves it out.
+Other operations wait while it runs, the question about a key included:
+from a timer, run it with
+.Ql </dev/null ,
+which answers no and ends with status 1.
 .Pp
 Runs
 .Ql xbps-install -S Op -i --repository=URL... .

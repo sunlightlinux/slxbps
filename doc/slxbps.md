@@ -749,6 +749,13 @@ REPOSITORY                        PACKAGES  NEW  UPDATED  GONE
 https://repo.example.org/current  14939     3    41       1
 ```
 
+The lock is held from before the indexes are read, so also while
+XBPS asks whether to import the key of a new repository, and other
+operations wait until that is answered. A nightly `update-repo` is best
+run with nobody to ask, `slxbps update-repo </dev/null`: the answer is
+then no, and the run ends with status 1 and the name of that repository,
+once the indexes are fetched.
+
 `list-newest` names those packages. An index fetched for the first
 time, or in place of one that could not be read, has nothing to be
 compared with (`1 new index`). `--json` has the SHA-256 of each index
