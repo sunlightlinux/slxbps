@@ -1,6 +1,7 @@
 package xbps
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -267,6 +268,38 @@ func TestFetchSocksProxy(t *testing.T) {
 	} {
 		if got, _, _, err := socksProxy(p); got != want || err != nil {
 			t.Errorf("%s: %q, %v, want %q", p, got, err, want)
+		}
+	}
+}
+
+// CONNECTION_TIMEOUT is for what the SOCKS proxy says too, and for
+// nothing after it.
+func TestFetchSocksTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0") // connects, and says nothing
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(600 * time.Millisecond)
+	}))
+	defer slow.Close()
+	log := make(chan string, 1)
+	t.Setenv("CONNECTION_TIMEOUT", "300")
+	for _, tc := range []struct{ what, proxy, text string }{
+		{"mute proxy", ln.Addr().String(), "Connection timed out"},
+		{"slow server", socksServer(t, strings.TrimPrefix(slow.URL, "http://"), false, 0, log), "(null)"},
+	} {
+		t.Setenv("SOCKS_PROXY", "socks5://"+tc.proxy)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		req, _ := http.NewRequestWithContext(ctx, "GET", "http://host.invalid/f", nil)
+		resp, err := newHTTPClient().Do(req)
+		if err == nil {
+			resp.Body.Close()
+		}
+		cancel()
+		if text := FetchErrorString(err); text != tc.text {
+			t.Errorf("%s: %q, want %q", tc.what, text, tc.text)
 		}
 	}
 }

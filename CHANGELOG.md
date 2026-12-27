@@ -420,7 +420,8 @@ All notable changes to slxbps are documented here. Format follows
   reads, were ignored by the tools.
 - `SOCKS_PROXY` was ignored by the tools, which went to the server
   directly and looked its name up themselves. As with xbps every
-  connection is made by the proxy, or fails.
+  connection is made by the proxy, or fails. `CONNECTION_TIMEOUT` is
+  for the proxy's answers too, which xbps waits for without a limit.
 - Of a directory of `SSL_CA_CERT_PATH` only the files OpenSSL looks for
   are trusted: `HASH.0`, `HASH.1` and so on without a gap, with the hash
   of the subject of the certificate in them.

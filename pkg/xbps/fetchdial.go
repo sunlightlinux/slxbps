@@ -146,10 +146,15 @@ func fetchDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	// libfetch waits for the proxy's answers without a limit.
+	if limit := connTimeout(); limit > 0 {
+		conn.SetDeadline(time.Now().Add(limit))
+	}
 	if err := fetchSocks5(conn, addr, user, pwd); err != nil {
 		conn.Close()
 		return nil, err
 	}
+	conn.SetDeadline(time.Time{})
 	return conn, nil
 }
 
@@ -293,6 +298,9 @@ func fetchSocks5(conn net.Conn, addr, user, pwd string) error {
 // socksError is a failure to read from the proxy or to write to it.
 // One that ends the connection leaves no errno.
 func socksError(err error) error {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return &connectError{syscall.ETIMEDOUT}
+	}
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
 		return &connectError{errno}
