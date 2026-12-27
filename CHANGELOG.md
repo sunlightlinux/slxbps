@@ -55,6 +55,13 @@ All notable changes to slxbps are documented here. Format follows
   alone (`-d` says so); the package is removed as before. A symlink
   that stays inside the root directory is followed as before. See
   doc/divergences.md.
+- A package whose name has a slash in it is not unpacked. Its files
+  list is written in the metadata directory under its name: as in xbps
+  0.60.7, a package of a local repository named
+  `x/../../../../../outside/y` that brought the directory
+  `var/db/xbps/.x` had `xbps-install -r DIR` write `y-files.plist`
+  outside `DIR`. The transaction fails with "Invalid argument". See
+  doc/divergences.md.
 - The lock file of `slxbps`, `var/db/slxbps/lock`, was readable by all,
   and who can read a file can lock it: any user could have root's
   `install`, `upgrade` and `remove` wait for ever. It is made `0600`,

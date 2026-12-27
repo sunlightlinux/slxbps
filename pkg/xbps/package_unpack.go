@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"io"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 
@@ -181,6 +182,14 @@ func (h *Handle) unpackArchive(pkgRepod *plist.Dict, pkgver, fname string, ar *A
 		return int(syscall.EINVAL)
 	}
 	force := h.Flags&FlagForceUnpack != 0
+	// The files list is written in the metadata directory under the
+	// package's name: with a slash in it, wherever that leads. No
+	// package has such a name; upstream unpacks one that has. See
+	// doc/divergences.md.
+	if strings.Contains(pkgname, "/") {
+		Dbgf("%s: [unpack] a slash in the package name `%s'\n", pkgver, pkgname)
+		return int(syscall.EINVAL)
+	}
 
 	// What the transaction decided this package removes first.
 	if !preserve {
@@ -547,7 +556,10 @@ func (h *Handle) removePkg(pkgver string, update bool) (rv int) {
 		SetPkgState(pkgd, StateHalfRemoved)
 	}
 	metafile := h.Metadir + "/." + pkgname + "-files.plist"
-	if err := cRemove(metafile); err != nil && err != syscall.ENOENT {
+	// Not what a name with a slash in it leads to: see unpackArchive.
+	if strings.Contains(pkgname, "/") {
+		Dbgf("[remove] %s: a slash in the package name, no files list removed\n", pkgver)
+	} else if err := cRemove(metafile); err != nil && err != syscall.ENOENT {
 		h.setCbState(CbStateRemoveFail, 0, pkgver,
 			"%s: failed to remove metadata file: %s", pkgver, Strerror(errno(err)))
 	}

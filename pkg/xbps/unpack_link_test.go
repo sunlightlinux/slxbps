@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -17,6 +18,12 @@ import (
 // root directory, on a package T-1.0_1 with the given regular files and
 // configuration files.
 func unpackMembers(t *testing.T, files, conf map[string]os.FileMode, data string) int {
+	t.Helper()
+	return unpackMembersAs(t, "T", files, conf, data)
+}
+
+// unpackMembersAs is unpackMembers for a package of another name.
+func unpackMembersAs(t *testing.T, pkgname string, files, conf map[string]os.FileMode, data string) int {
 	t.Helper()
 	root, _ := os.Getwd()
 	sum := sha256.Sum256([]byte(data))
@@ -65,8 +72,8 @@ func unpackMembers(t *testing.T, files, conf map[string]os.FileMode, data string
 		t.Fatal(err)
 	}
 	repod := plist.NewDict()
-	repod.SetString("pkgname", "T")
-	return h.unpackArchive(repod, "T-1.0_1", "T-1.0_1.noarch.xbps", ar)
+	repod.SetString("pkgname", pkgname)
+	return h.unpackArchive(repod, pkgname+"-1.0_1", pkgname+"-1.0_1.noarch.xbps", ar)
 }
 
 // A directory of the root that is a symlink to another directory of
@@ -97,5 +104,22 @@ func TestUnpackKeepsALinkedDirectoryOfTheRoot(t *testing.T) {
 		if st, err := os.Stat(l + ".real/readme"); err != nil || st.Mode().Perm() != 0o644 {
 			t.Errorf("%s.real/readme has mode %o, want 644 (%v)", l, st.Mode().Perm(), err)
 		}
+	}
+}
+
+// The files list of a package is kept in the metadata directory under
+// the package's name. A name with a slash in it would put it wherever
+// the name leads, through a directory the package itself brings: out of
+// the metadata directory, and out of the root directory.
+func TestUnpackRefusesANameWithASlash(t *testing.T) {
+	outside := inRoot(t)
+	name := "x/../../../../../outside/y"
+	rv := unpackMembersAs(t, name, map[string]os.FileMode{"/var/db/xbps/.x/k": 0o644}, nil, "k")
+	if rv != int(syscall.EINVAL) {
+		t.Errorf("unpackArchive = %d, want EINVAL", rv)
+	}
+	empty(t, outside)
+	if _, err := os.Lstat("var/db/xbps/.x"); err == nil {
+		t.Error("the package was unpacked")
 	}
 }

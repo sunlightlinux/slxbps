@@ -212,6 +212,24 @@ inside the root directory is followed as before, and under the root
 directory `/` nothing is outside. Two cases in `remove.cases`, one in
 `install.cases` for an update.
 
+## A package whose name has a slash in it is not unpacked
+
+The files list of an installed package is kept in the metadata
+directory as `.NAME-files.plist`. The name is the part of `pkgver`
+before the version, and nothing in xbps 0.60.7 says what it may hold:
+xbps-create makes `x/../../../../../outside/y-1.0_1` when the
+directories on the way are there, xbps-rindex indexes it, and
+xbps-install unpacks it and then writes
+`DIR/var/db/xbps/.x/../../../../../outside/y-files.plist`, through the
+directory `var/db/xbps/.x` that the package itself brought: a file
+outside the root directory `DIR`. slxbps refuses to unpack a package
+whose name has a slash, with `EINVAL` ("[unpack] failed to unpack
+files from archive: Invalid argument", the transaction fails), and
+when a package database has an entry of such a name, removes the
+package without removing a files list. No package of Void's index
+(14850 entries, 2026-12-27) or of Sunlight's (14939, 2026-12-26) has a
+slash in its name. One case in `install.cases`.
+
 ## The scripts of a package are those inside it
 
 The repository index is not signed; packages are. The C library takes
