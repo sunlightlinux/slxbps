@@ -1,6 +1,8 @@
 package xbps
 
 import (
+	"math/rand"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -58,12 +60,17 @@ func TestPrepareAskedPackageSupersededByADependency(t *testing.T) {
 		{"by a dependency of one asked before it, another after it", []string{"zz", "bb", "yy"}, "bb-3.0_1 cc-1.0_1 zz-1.0_1 dd-1.0_1 yy-1.0_1"},
 		{"by a dependency of one asked after it", []string{"ee", "ff", "yy"}, "ee-2.0_1 ff-1.0_1 dd-1.0_1 yy-1.0_1"},
 		{"installed automatically", []string{"-A", "zz", "bb"}, "bb-3.0_1 cc-1.0_1 zz-1.0_1"},
+		// ee-1.0_1 has had its turn when ff brings ee-2.0_1 and kk
+		// then ee-4.0_1: no older ee is left behind.
+		{"twice, by dependencies of two asked after it", []string{"ee", "ff", "kk"}, "ff-1.0_1 ee-4.0_1 kk-1.0_1"},
+		{"twice, asked for last", []string{"ff", "kk", "ee"}, "ff-1.0_1 ee-4.0_1 kk-1.0_1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := poolOf(t,
 				[]string{"aa-1.0_1 bb>=1.5_1", "bb-1.0_1 aa>=0", "cc-1.0_1 bb>=1.5_1", "zz-1.0_1 cc>=0", "dd-1.0_1", "yy-1.0_1 dd>=0",
-					"ee-1.0_1", "ff-1.0_1 ee>=2"},
-				[]string{"bb-3.0_1", "ee-2.0_1"})
+					"ee-1.0_1", "ff-1.0_1 ee>=2", "kk-1.0_1 ee>=4"},
+				[]string{"bb-3.0_1", "ee-2.0_1"},
+				[]string{"ee-4.0_1"})
 			automatic := c.asked[0] == "-A"
 			if automatic {
 				h.Flags |= FlagInstallAuto
@@ -109,5 +116,75 @@ func TestPrepareOrderOfAskedPackages(t *testing.T) {
 	}
 	if got, want := strings.Join(transactionPkgvers(h), " "), "ee-1.0_1 dd-1.0_1 bb-1.0_1 aa-1.0_1 cc-1.0_1"; got != want {
 		t.Errorf("the transaction is %q, want %q", got, want)
+	}
+}
+
+// randomPool makes a handle with up to three repositories of packages
+// that depend on each other, in versions that grow with the repository
+// most of the time, and names some of them to ask for.
+func randomPool(t *testing.T, r *rand.Rand) (*Handle, []string) {
+	t.Helper()
+	names := []string{"aa", "bb", "cc", "dd", "ee", "ff", "gg", "hh"}[:3+r.Intn(6)]
+	versions := []string{"1.0_1", "2.0_1", "3.0_1", "4.0_1"}
+	indexes := make([][]string, 1+r.Intn(3))
+	for i := range indexes {
+		for _, name := range names {
+			if i > 0 && r.Intn(2) == 0 {
+				continue
+			}
+			version := versions[i]
+			if r.Intn(4) == 0 {
+				version = versions[r.Intn(len(versions))]
+			}
+			entry := name + "-" + version
+			for n := r.Intn(4) - 1; n > 0; n-- {
+				dep := names[r.Intn(len(names))]
+				if dep == name {
+					continue
+				}
+				entry += " " + dep + []string{">=0", ">=0", ">=1.5_1", ">=2.0_1", ">=3.0_1", ">=4.0_1", "<3.0_1", "-1.0_1"}[r.Intn(8)]
+			}
+			indexes[i] = append(indexes[i], entry)
+		}
+	}
+	var asked []string
+	for _, i := range r.Perm(len(names))[:1+r.Intn(min(4, len(names)))] {
+		asked = append(asked, names[i])
+	}
+	return poolOf(t, indexes...), asked
+}
+
+// However the packages asked for and their dependencies replace each
+// other by newer versions, a package is in the transaction once.
+func TestPrepareHasEveryPackageOnce(t *testing.T) {
+	const seeds = 20000
+	twice := 0
+	for seed := int64(1); seed <= seeds; seed++ {
+		h, asked := randomPool(t, rand.New(rand.NewSource(seed)))
+		for _, pkg := range asked {
+			h.TransactionInstallPkg(pkg, false)
+		}
+		if h.transd == nil {
+			continue
+		}
+		h.TransactionPrepare()
+		if h.transd == nil {
+			continue
+		}
+		seen := map[string]string{}
+		for _, o := range h.transd.GetArray("packages").Items() {
+			d, _ := o.(*plist.Dict)
+			name, _ := PkgName(d.Str("pkgver"))
+			if other, ok := seen[name]; ok {
+				if twice++; twice <= 5 {
+					t.Errorf("seed %d, asked for %v: %s and %s are both in the transaction (%s)",
+						seed, asked, other, d.Str("pkgver"), strings.Join(transactionPkgvers(h), " "))
+				}
+			}
+			seen[name] = d.Str("pkgver")
+		}
+	}
+	if twice > 0 {
+		t.Errorf("%d of %s transactions have a package twice", twice, strconv.Itoa(seeds))
 	}
 }

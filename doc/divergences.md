@@ -642,9 +642,26 @@ In all three the newer `bb` is an automatic installation, which
 `xbps-remove -o` removes once nothing depends on it.
 
 slxbps goes on with the packages that were asked for: one that was
-superseded is not put back, the others get their dependencies and come
-after them, and the newer `bb` is, like the one it replaces, a package
-the user asked for. Four cases in `install.cases`.
+superseded is not put back, the others get their dependencies, and the
+newer `bb` is, like the one it replaces, a package the user asked for.
+A package comes after the dependencies that were found for it, which
+is not always after the version that is installed in the end: with
+`ff` that needs `bb>=2`, `kk` that needs `bb>=4` and repositories that
+have `bb-1.0_1`, `bb-3.0_1` and `bb-4.0_1` in that order, `bb-3.0_1`
+comes for `ff` and `bb-4.0_1` takes its place for `kk`, so the order is
+`ff`, `bb-4.0_1`, `kk`. xbps has the same order for `xbps-install ff
+kk`; for `xbps-install bb ff kk` it passes over `kk` and installs it
+with `bb-3.0_1`.
+
+What is the same in both is that the result depends on the order of
+the names. A package asked for has its own dependencies looked at when
+its turn comes, in the version it then has: with `cc-1.0_1` that needs
+a `nn>=3` no repository has, `bb` that needs `cc>=2` and `cc-2.0_1` in
+a later repository, `xbps-install cc bb` ends with "MISSING: nn>=3"
+(status 19) and `xbps-install bb cc` installs `cc-2.0_1` and `bb`. When
+`cc-1.0_1` needs an `oo` that exists, `xbps-install cc bb` installs
+`oo` too, which nothing installed depends on: an orphan from the
+start. Eight cases in `install.cases`, two of them for what is the same.
 
 ## A virtual package that the configuration sets twice
 

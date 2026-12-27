@@ -71,6 +71,13 @@ func (h *Handle) transactionStore(pkgs *plist.Array, pkgrd *plist.Dict, autoinst
 		if !removePkgFromArrayByPkgver(pkgs, curpkgver) {
 			return false
 		}
+		// A package asked for that has had its turn in
+		// TransactionPrepare is in the array a second time, behind
+		// its dependencies. That entry goes too: left there, the
+		// next lookup by name finds it and not the version that
+		// replaced it, and a still newer one replaces the leftover.
+		for removePkgFromArrayByPkgver(pkgs, curpkgver) {
+		}
 		Dbgf("[trans] replaced %s with %s\n", curpkgver, pkgver)
 	}
 	pkgd := pkgrd.Copy()
