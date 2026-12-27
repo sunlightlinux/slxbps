@@ -62,6 +62,11 @@ type closerFunc func()
 
 func (f closerFunc) Close() error { f(); return nil }
 
+// zstdReaders are the zstd decoders of the archives that were closed.
+// One has some 400 kB of buffers, which "xbps-query -Ro" would make
+// anew for every package of a repository.
+var zstdReaders sync.Pool
+
 // NewArchive wraps r, sniffing the compression filter.
 func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 	a := &Archive{closers: closers}
@@ -89,12 +94,24 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 	case bytes.HasPrefix(magic, []byte{0x04, 0x22, 0x4d, 0x18}):
 		src = lz4.NewReader(br)
 	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
-		zr, err := zstd.NewReader(br)
+		zr, _ := zstdReaders.Get().(*zstd.Decoder)
+		var err error
+		if zr == nil {
+			zr, err = zstd.NewReader(br)
+		} else {
+			err = zr.Reset(br)
+		}
 		if err != nil {
 			a.Close()
 			return nil, err
 		}
-		a.closers = append(a.closers, closerFunc(zr.Close))
+		a.closers = append(a.closers, closerFunc(func() {
+			// Once: two archives must not get the same one.
+			if zr != nil && zr.Reset(nil) == nil {
+				zstdReaders.Put(zr)
+			}
+			zr = nil
+		}))
 		src = zr
 	}
 	src, err := archiveBid(src)

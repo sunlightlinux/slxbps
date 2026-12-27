@@ -3,8 +3,11 @@ package xbps
 import (
 	"archive/tar"
 	"bytes"
+	"io"
 	"syscall"
 	"testing"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 // shortArchive is a tar archive whose members are those given, in
@@ -168,5 +171,89 @@ func TestRepoReadOversizedMember(t *testing.T) {
 	}
 	if want := "ERROR: failed to open repository: /repo: failed to read index: Value too large for defined data type\n"; said != want {
 		t.Errorf("printed %q\n   want %q", said, want)
+	}
+}
+
+// A zstd decoder is used again for the next archive: whatever became of
+// the one before, closed in the middle, damaged or closed twice, the
+// next is read whole, and two open at a time do not share one.
+func TestArchivesDoNotShareADecoder(t *testing.T) {
+	// Not to be made small: half of it is still some blocks.
+	body := make([]byte, 300<<10)
+	x := uint32(1)
+	for i := range body {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		body[i] = byte(x)
+	}
+	pack := func(add byte) []byte {
+		var tb bytes.Buffer
+		tw := tar.NewWriter(&tb)
+		mine := bytes.Clone(body)
+		for i := range mine {
+			mine[i] += add
+		}
+		tw.WriteHeader(&tar.Header{Name: "./props.plist", Mode: 0o644, Size: int64(len(body))})
+		tw.Write(mine)
+		tw.Close()
+		var zb bytes.Buffer
+		zw, err := zstd.NewWriter(&zb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw.Write(tb.Bytes())
+		zw.Close()
+		return zb.Bytes()
+	}
+	open := func(b []byte) *Archive {
+		t.Helper()
+		a, err := NewArchive(bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Next(); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	whole := func(a *Archive, add byte) {
+		t.Helper()
+		b, err := io.ReadAll(a)
+		if err != nil || len(b) != len(body) {
+			t.Fatalf("%d bytes, %v", len(b), err)
+		}
+		for i, c := range b {
+			if c != body[i]+add {
+				t.Fatalf("byte %d is of another archive", i)
+			}
+		}
+	}
+	one, two := pack(1), pack(2)
+	damaged := one[:len(one)/2]
+	for i := 0; i < 4; i++ {
+		// Closed in the middle, and twice.
+		a := open(one)
+		io.CopyN(io.Discard, a, 1000)
+		a.Close()
+		a.Close()
+
+		a, b := open(one), open(two)
+		io.CopyN(io.Discard, a, 5)
+		whole(b, 2)
+		b.Close()
+		c := open(two)
+		if _, err := io.Copy(io.Discard, a); err != nil {
+			t.Fatal(err)
+		}
+		a.Close()
+		whole(c, 2)
+		c.Close()
+
+		d := open(damaged)
+		if _, err := io.Copy(io.Discard, d); err == nil {
+			t.Fatal("half an archive is read as a whole one")
+		}
+		d.Close()
 	}
 }
