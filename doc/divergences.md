@@ -294,6 +294,43 @@ tools and the commands they run therefore do not inherit it for, say,
 SIGQUIT, which `sh` ignores in background jobs; upstream's command
 does. Three cases in `uchroot.pcases` and `uunshare.pcases`.
 
+## `xbps-uchroot -O`: the temporary directory is held, not named
+
+With `-O` the tool makes `<dir>.XXXXXXXXXX` beside the directory,
+gives it to the caller, has `upperdir`, `workdir` and `masterdir` made
+in it, and removes all of it when the command has ended. The directory
+it is made in is usually the caller's, so the caller can rename what
+is in it, and put something else under a name.
+
+- C xbps 0.60.7: every step names the directory by its path again, as
+  root. The removal walks `<dir>.XXXXXXXXXX` with `scandir()` and
+  `lstat()`: with the name turned into a symbolic link while the
+  command runs (`mv dir.XXXX elsewhere; ln -s /victim dir.XXXX`), the
+  files and directories below `/victim` are removed, as root, and the
+  directory that was made stays. A directory inside the tree that is
+  replaced by a link between its `lstat()` and its `scandir()` is
+  followed the same way. `chown()` of the temporary directory, and of
+  the three in it after the temporary directory is already the
+  caller's, follows a link too, and gives the caller the file it points
+  to.
+- slxbps: the directory is opened when it is made, without following a
+  link, and must be the tool's own. What is removed at the end is what
+  that descriptor holds, entry by entry from the descriptor of each
+  directory, no link followed; a directory that became something else
+  cannot be read and the tool ends with "Failed to remove directory
+  tree" and status 1. The child opens the temporary directory the same
+  way, checks that it is the one its parent holds, makes the three
+  directories from there and changes their owner without following a
+  link; the temporary directory becomes the caller's last, when
+  nothing in it is root's to give away any more. Upstream gives it away
+  first: when that `chown()` fails, upstream stops before anything is
+  mounted and slxbps after.
+
+Without interference the two do the same and leave the same behind.
+Two cases in `uchroot.pcases`, one as root and one with the tool
+set-uid and the link made by uid 99: the files of a directory of
+root's are gone after the C tool and there after slxbps.
+
 ## `xbps-uunshare`: the command is a child of the tool
 
 Upstream unshares its own process and executes the command in it. A Go

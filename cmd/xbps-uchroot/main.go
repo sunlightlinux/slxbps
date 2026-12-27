@@ -66,7 +66,11 @@ type bindmnt struct {
 }
 
 var (
-	tmpdir           string
+	tmpdir string
+	// tmpdirFd is the directory mkdtemp() made, held open from then
+	// on: tmpdir is a name in a directory that is the caller's, and
+	// may be another thing by the time it is used again.
+	tmpdirFd         = -1
 	overlayfsOnTmpfs bool
 	bindmntQueue     []bindmnt
 )
@@ -92,15 +96,15 @@ func die(e syscall.Errno, format string, a ...any) {
 	cstdio.Exit(1)
 }
 
-// ftwCb is ftw_cb(): remove one entry, report a failure and go on.
-func ftwCb(fpath string, st *syscall.Stat_t) int {
-	var err error
+// ftwCb is ftw_cb(): remove one entry, report a failure and go on. The
+// entry is name in the directory dirfd; fpath is what upstream calls
+// it.
+func ftwCb(dirfd int, name, fpath string, st *unix.Stat_t) int {
+	flags := 0
 	if st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
-		err = syscall.Rmdir(fpath)
-	} else {
-		err = syscall.Unlink(fpath)
+		flags = unix.AT_REMOVEDIR
 	}
-	if err != nil {
+	if err := unix.Unlinkat(dirfd, name, flags); err != nil {
 		xbps.Errorf("Failed to remove %s: %s\n", fpath, cproc.Strerror(cproc.Errno(err)))
 	}
 	return 0
@@ -111,13 +115,18 @@ func ftwCb(fpath string, st *syscall.Stat_t) int {
 // returns -1 and the errno when the directory cannot be read or a path
 // gets too long; an entry that cannot be lstat()ed ends the walk of its
 // directory quietly.
-func walkDir(path string, fn func(string, *syscall.Stat_t) int) (int, syscall.Errno) {
-	f, err := os.Open(path)
-	if err != nil {
-		return -1, cproc.Errno(err)
-	}
+//
+// Upstream walks by path, as root, a tree that belongs to the caller:
+// a directory that is replaced by a symbolic link between its lstat()
+// and its scandir() has the files of the link's target removed. Here
+// the directory is fd, which the walk closes, every entry is reached
+// from the descriptor of its directory and a symbolic link is never
+// followed; path is only what the messages say. A directory that
+// became something else is a directory that cannot be read.
+func walkDir(fd int, path string, fn func(int, string, string, *unix.Stat_t) int) (int, syscall.Errno) {
+	f := os.NewFile(uintptr(fd), path)
+	defer f.Close()
 	names, err := f.Readdirnames(-1)
-	f.Close()
 	if err != nil {
 		return -1, cproc.Errno(err)
 	}
@@ -129,16 +138,20 @@ func walkDir(path string, fn func(string, *syscall.Stat_t) int) (int, syscall.Er
 			return -1, syscall.ENAMETOOLONG
 		}
 		tmpPath := path + "/" + p
-		var st syscall.Stat_t
-		if syscall.Lstat(tmpPath, &st) != nil {
+		var st unix.Stat_t
+		if unix.Fstatat(fd, p, &st, unix.AT_SYMLINK_NOFOLLOW) != nil {
 			break
 		}
 		if st.Mode&syscall.S_IFMT == syscall.S_IFDIR {
-			if r, e := walkDir(tmpPath, fn); r < 0 {
+			sub, err := unix.Openat(fd, p, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+			if err != nil {
+				return -1, cproc.Errno(err)
+			}
+			if r, e := walkDir(sub, tmpPath, fn); r < 0 {
 				return -1, e
 			}
 		}
-		rv = fn(tmpPath, &st)
+		rv = fn(fd, p, tmpPath, &st)
 		if rv != 0 {
 			break
 		}
@@ -146,14 +159,23 @@ func walkDir(path string, fn func(string, *syscall.Stat_t) int) (int, syscall.Er
 	return rv, 0
 }
 
-// cleanupOverlayfs is cleanup_overlayfs().
+// cleanupOverlayfs is cleanup_overlayfs(). What is emptied is the
+// directory that was made, wherever it is now; what is removed is its
+// name, if that still is a directory.
 func cleanupOverlayfs() {
 	if tmpdir == "" {
 		return
 	}
 	if !overlayfsOnTmpfs {
 		// recursively remove the temporary dir
-		if r, e := walkDir(tmpdir, ftwCb); r != 0 {
+		// A descriptor of its own, to read from the first entry.
+		r, e := -1, syscall.EBADF
+		if fd, err := unix.Openat(tmpdirFd, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0); err != nil {
+			e = cproc.Errno(err)
+		} else {
+			r, e = walkDir(fd, tmpdir, ftwCb)
+		}
+		if r != 0 {
 			xbps.Errorf("Failed to remove directory tree %s: %s\n", tmpdir, cproc.Strerror(e))
 			cstdio.Exit(1)
 		}
@@ -203,40 +225,83 @@ func remountRdonly(chrootdir, dir, dest string, ro bool) {
 	}
 }
 
-// setupOverlayfs is setup_overlayfs().
-func setupOverlayfs(chrootdir string, ruid, rgid int, tmpfs bool, tmpfsOpts string) string {
+// setupOverlayfs is setup_overlayfs(), and the chown() of the temporary
+// directory that upstream's main() does before it.
+//
+// Upstream names everything by path, as root: the temporary directory
+// is a name in a directory of the caller's, and already the caller's
+// own when its three directories are made and given away, so a name
+// can be a symbolic link to somewhere else by the time chown() gets to
+// it. Here the directory is opened once, without following a link, and
+// must be the one the tool made (dev and ino are those of the
+// descriptor the parent holds); what is made in it is made from there,
+// and it stays root's until that is done.
+func setupOverlayfs(chrootdir string, ruid, rgid int, tmpfs bool, tmpfsOpts string, dev, ino uint64) string {
+	const flags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	var st unix.Stat_t
+	t, err := unix.Open(tmpdir, flags, 0)
+	if err == nil {
+		if err = unix.Fstat(t, &st); err == nil && (uint64(st.Dev) != dev || st.Ino != ino) {
+			err = syscall.ESTALE
+		}
+	}
+	if err == nil {
+		err = unix.Fchdir(t)
+	}
+	if err != nil {
+		die(cproc.Errno(err), "failed to open tmpdir %s", tmpdir)
+	}
 	if tmpfs {
 		// Create a temporary directory on tmpfs for overlayfs storage.
-		if err := unix.Mount("tmpfs", tmpdir, "tmpfs", 0, tmpfsOpts); err != nil {
+		if err := unix.Mount("tmpfs", ".", "tmpfs", 0, tmpfsOpts); err != nil {
 			die(cproc.Errno(err), "failed to mount tmpfs on %s", tmpdir)
 		}
+		// Into it: the name leads there now, or is not the
+		// directory it was.
+		t2, err := unix.Open(tmpdir, flags, 0)
+		if err == nil {
+			if err = unix.Fstat(t2, &st); err == nil && uint64(st.Dev) == dev {
+				err = syscall.ESTALE
+			}
+		}
+		if err == nil {
+			err = unix.Fchdir(t2)
+		}
+		if err != nil {
+			die(cproc.Errno(err), "failed to mount tmpfs on %s", tmpdir)
+		}
+		unix.Close(t2)
 	}
 	// Create the upper/work dirs to setup overlayfs.
 	upperdir := tmpdir + "/upperdir"
-	if err := syscall.Mkdir(upperdir, 0755); err != nil {
+	if err := syscall.Mkdir("upperdir", 0755); err != nil {
 		die(cproc.Errno(err), "failed to create upperdir (%s)", upperdir)
 	}
 	workdir := tmpdir + "/workdir"
-	if err := syscall.Mkdir(workdir, 0755); err != nil {
+	if err := syscall.Mkdir("workdir", 0755); err != nil {
 		die(cproc.Errno(err), "failed to create workdir (%s)", workdir)
 	}
 	newchrootdir := tmpdir + "/masterdir"
-	if err := syscall.Mkdir(newchrootdir, 0755); err != nil {
+	if err := syscall.Mkdir("masterdir", 0755); err != nil {
 		die(cproc.Errno(err), "failed to create newchrootdir (%s)", newchrootdir)
 	}
 	mopts := fmt.Sprintf("upperdir=%s,lowerdir=%s,workdir=%s", upperdir, chrootdir, workdir)
-	if err := unix.Mount(chrootdir, newchrootdir, "overlay", 0, mopts); err != nil {
+	if err := unix.Mount(chrootdir, "masterdir", "overlay", 0, mopts); err != nil {
 		die(cproc.Errno(err), "failed to mount overlayfs on %s", newchrootdir)
 	}
-	if err := syscall.Chown(upperdir, ruid, rgid); err != nil {
+	if err := syscall.Lchown("upperdir", ruid, rgid); err != nil {
 		die(cproc.Errno(err), "chown upperdir %s", upperdir)
 	}
-	if err := syscall.Chown(workdir, ruid, rgid); err != nil {
+	if err := syscall.Lchown("workdir", ruid, rgid); err != nil {
 		die(cproc.Errno(err), "chown workdir %s", workdir)
 	}
-	if err := syscall.Chown(newchrootdir, ruid, rgid); err != nil {
+	if err := syscall.Lchown("masterdir", ruid, rgid); err != nil {
 		die(cproc.Errno(err), "chown newchrootdir %s", newchrootdir)
 	}
+	if err := unix.Fchown(t, ruid, rgid); err != nil {
+		die(cproc.Errno(err), "chown tmpdir %s", tmpdir)
+	}
+	unix.Close(t)
 	return newchrootdir
 }
 
@@ -258,11 +323,36 @@ func mkdtemp(prefix string) (string, error) {
 			b = append(b, letters[int(r)%len(letters)])
 		}
 		err = syscall.Mkdir(string(b), 0700)
-		if err != syscall.EEXIST {
+		if err == syscall.EEXIST {
+			continue
+		}
+		if err != nil {
 			return string(b), err
 		}
+		tmpdirFd, err = openOwnDir(string(b))
+		return string(b), err
 	}
 	return "", syscall.EEXIST
+}
+
+// openOwnDir opens a directory this process has just made, by its
+// name: not through a symbolic link, and not another directory that
+// was moved there since, which would not be this process's.
+func openOwnDir(path string) (int, error) {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, err
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		unix.Close(fd)
+		return -1, err
+	}
+	if int(st.Uid) != os.Geteuid() {
+		unix.Close(fd)
+		return -1, syscall.EPERM
+	}
+	return fd, nil
 }
 
 // nsFlags are the namespaces upstream's clone(2) asks for.
@@ -345,9 +435,15 @@ func startChild(fd int) (int, error) {
 }
 
 // handoff is what the parent tells its child: the directory, resolved,
-// and with -O the temporary directory.
-func handoff(chrootdir, tmpdir string) []byte {
-	return []byte(chrootdir + "\x00" + tmpdir + "\x00")
+// and with -O the temporary directory and which one it is, as the
+// device and inode numbers of the descriptor fd.
+func handoff(chrootdir, tmpdir string, fd int) []byte {
+	var st unix.Stat_t
+	if fd >= 0 {
+		unix.Fstat(fd, &st)
+	}
+	return []byte(chrootdir + "\x00" + tmpdir + "\x00" +
+		strconv.FormatUint(uint64(st.Dev), 10) + "\x00" + strconv.FormatUint(st.Ino, 10) + "\x00")
 }
 
 // parseHandoff reads what handoff wrote. The parent may have died
@@ -355,15 +451,20 @@ func handoff(chrootdir, tmpdir string) []byte {
 // is not acted on, since an empty directory name would have the mounts
 // made on /proc, /sys and /dev of the namespace and the caller's bind
 // mounts wherever he said, from /.
-func parseHandoff(msg []byte) (chrootdir, tmpdir string, ok bool) {
+func parseHandoff(msg []byte) (chrootdir, tmpdir string, dev, ino uint64, ok bool) {
 	p := strings.Split(string(msg), "\x00")
-	if len(p) != 3 || p[2] != "" || !strings.HasPrefix(p[0], "/") || p[0] == "/" {
-		return "", "", false
+	if len(p) != 5 || p[4] != "" || !strings.HasPrefix(p[0], "/") || p[0] == "/" {
+		return "", "", 0, 0, false
 	}
 	if p[1] != "" && !strings.HasPrefix(p[1], "/") {
-		return "", "", false
+		return "", "", 0, 0, false
 	}
-	return p[0], p[1], true
+	dev, err1 := strconv.ParseUint(p[2], 10, 64)
+	ino, err2 := strconv.ParseUint(p[3], 10, 64)
+	if err1 != nil || err2 != nil {
+		return "", "", 0, 0, false
+	}
+	return p[0], p[1], dev, ino, true
 }
 
 func main() {
@@ -451,9 +552,6 @@ func main() {
 		if tmpdir, err = mkdtemp(chrootdir + "."); err != nil {
 			die(cproc.Errno(err), "failed to create tmpdir directory")
 		}
-		if err := syscall.Chown(tmpdir, ruid, rgid); err != nil {
-			die(cproc.Errno(err), "chown tmpdir %s", tmpdir)
-		}
 		// Register a signal handler to clean up temporary masterdir.
 		// sighandler_cleanup()
 		sigc := make(chan os.Signal, 1)
@@ -477,7 +575,7 @@ func main() {
 	if err != nil {
 		die(cproc.Errno(err), "clone")
 	}
-	syscall.Write(fds[0], handoff(chrootdir, tmpdir))
+	syscall.Write(fds[0], handoff(chrootdir, tmpdir, tmpdirFd))
 	syscall.Close(fds[0])
 
 	// Wait until the child terminates
@@ -497,7 +595,7 @@ func runChild(fd int, cmd string, cmdargs []string, ruid, rgid int, overlayfs bo
 	f := os.NewFile(uintptr(fd), "")
 	msg, _ := io.ReadAll(f)
 	f.Close()
-	root, td, ok := parseHandoff(msg)
+	root, td, dev, ino, ok := parseHandoff(msg)
 	if !ok {
 		die(syscall.EPROTO, "clone")
 	}
@@ -521,7 +619,7 @@ func runChild(fd int, cmd string, cmdargs []string, ruid, rgid int, overlayfs bo
 	}
 	// setup our overlayfs if set
 	if overlayfs {
-		root = setupOverlayfs(root, ruid, rgid, overlayfsOnTmpfs, tmpfsOpts)
+		root = setupOverlayfs(root, ruid, rgid, overlayfsOnTmpfs, tmpfsOpts, dev, ino)
 	}
 	// mount /proc
 	mountdir := cpath(root + "/proc")

@@ -24,6 +24,13 @@ All notable changes to slxbps are documented here. Format follows
   caller had. The command runs as the caller, who gains nothing by it;
   a build under `xbps-src` saw variables it never sees under xbps
   0.60.7.
+- `xbps-uchroot -O` holds the temporary directory it makes and no
+  longer reaches it, or anything in it, by name. The directory is
+  beside the one given, in a place that is usually the caller's: as in
+  xbps 0.60.7, with its name turned into a symbolic link while the
+  command ran, the tool removed, as root, every file below the
+  directory the link pointed to, and `chown()` followed such a link to
+  give the caller what it pointed to. See doc/divergences.md.
 
 ## [1.56.1] - 2026-12-28
 

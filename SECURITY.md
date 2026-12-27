@@ -295,6 +295,25 @@ variable and a socket from a parent of root's gets the tool, not its
 child; `uchroot.pcases` has that case, and it fails without the last
 check.
 
+With `-O` the tool makes a temporary directory beside the one it was
+given, in a place that is usually the caller's, and removes it as root
+at the end. It holds that directory open from the moment it is made
+and never follows a link to it or in it: what the name has become
+since is not emptied and not given to the caller, where upstream
+removes the files of whatever directory the name points to
+([doc/divergences.md](doc/divergences.md),
+`TestCleanupOverlayfsNotThroughALink`). The process that makes the
+mounts acts only on a complete message from the tool that started it.
+
+What is upstream's and is kept: whoever may run the tool chooses the
+directory, the bind mounts and where in the namespace they go, and the
+command runs with `no_new_privs` clear, so a set-uid program in the
+chroot runs as root without capabilities, which owns root's files in
+everything that was bound read-write. Group `xbuilder` is to be given
+as root would be. Where new namespaces are refused and mounting is
+not, the mounts are made in the caller's namespace and stay, as
+upstream's are.
+
 The command gets the caller's environment without the variables glibc
 removes from a set-uid program (`LD_PRELOAD`, `LD_LIBRARY_PATH`,
 `GLIBC_TUNABLES`, `TMPDIR`, ...: its `UNSECURE_ENVVARS`), as under
