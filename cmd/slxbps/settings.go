@@ -2,10 +2,6 @@ package main
 
 import "github.com/sunlightlinux/slxbps/internal/settings"
 
-// wantRepack says whether this operation repacks what it replaces or
-// removes: by --repack or --no-repack when one is given, else by the
-// settings. The status is not exitOK when that cannot be told, after
-// the reason was written.
 // settings reads the settings of the root directory. The status is
 // not exitOK when they cannot be read, after the reason was written.
 func (e *env) settings() (settings.Settings, int) {
@@ -34,6 +30,10 @@ func (e *env) settingsQuiet() (settings.Settings, error) {
 	return settings.Read(h.Rootdir)
 }
 
+// wantRepack says whether this operation repacks what it replaces or
+// removes: by --repack or --no-repack when one is given, else by the
+// settings. The status is not exitOK when that cannot be told, after
+// the reason was written.
 func (e *env) wantRepack() (bool, int) {
 	if e.opts.has("repack") && e.opts.has("no-repack") {
 		e.errorf("only one of --repack and --no-repack")

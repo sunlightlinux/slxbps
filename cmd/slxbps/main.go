@@ -367,8 +367,6 @@ func (e *env) fetchesIndexes() bool {
 	return e.name == "update-repo" || (e.name == "upgrade" && !e.opts.has("no-sync")) || e.opts.has("sync")
 }
 
-// suggest returns the commands s may have been meant for: those whose
-// name s begins, or else the one a letter or two away.
 // eopkgOnly are the commands of eopkg, and their short names, that
 // slxbps has not, with why and what comes nearest: one who knows
 // eopkg types them.
@@ -389,6 +387,8 @@ func init() {
 	}
 }
 
+// suggest returns the commands s may have been meant for: those whose
+// name s begins, or else the one a letter or two away.
 func suggest(s string) []string {
 	var begun []string
 	best, bestDist := "", 3

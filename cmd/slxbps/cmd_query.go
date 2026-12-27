@@ -1125,9 +1125,9 @@ type jsonDated struct {
 	InstallDate string `json:"install_date"`
 }
 
-// installDateLayout is how the tools write a package's install-date,
-// in the time of the system that installed it.
-// ("2006-01-02 15:04 MST"); installDateStamp is its date and hour.
+// installDateStamp is the date and hour of a package's install-date,
+// which the tools write as "2006-01-02 15:04 MST", in the time of the
+// system that installed it.
 const installDateStamp = "2006-01-02 15:04"
 
 // installedByDate lists the packages, or a subset of them, with the
