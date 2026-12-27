@@ -3,8 +3,12 @@ package cproc
 import (
 	"os"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestStrerror(t *testing.T) {
@@ -110,5 +114,59 @@ func TestMarkEnv(t *testing.T) {
 	os.Setenv(n, "7")
 	if _, ok := Mark(n); ok {
 		t.Errorf("Mark accepted a value without newline")
+	}
+}
+
+// No signal is passed on once the child was reaped: its pid may be
+// another process's by then. The signals come without a pause here, and
+// none is sent.
+func TestWaitRelay(t *testing.T) {
+	defer func(old func(int, syscall.Signal) error) { kill = old }(kill)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "read x; exit 7"},
+		&syscall.ProcAttr{Files: []uintptr{r.Fd(), 1, 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls, late atomic.Int32
+	kill = func(p int, s syscall.Signal) error {
+		if p != pid || s != syscall.SIGTERM {
+			t.Errorf("kill(%d, %v), the child is %d", p, s, pid)
+		}
+		calls.Add(1)
+		if unix.Waitid(unix.P_PID, pid, nil, unix.WEXITED|unix.WNOWAIT|unix.WNOHANG, nil) == unix.ECHILD {
+			late.Add(1)
+		}
+		return nil
+	}
+	c, stop, pumped := make(chan os.Signal), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(pumped)
+		for {
+			select {
+			case c <- syscall.SIGTERM:
+			case <-stop:
+				return
+			}
+		}
+	}()
+	// The child ends when its standard input does.
+	time.AfterFunc(50*time.Millisecond, func() { w.Close() })
+	ws, err := WaitRelay(pid, c)
+	time.Sleep(50 * time.Millisecond)
+	close(stop)
+	<-pumped
+	if err != nil || !ws.Exited() || ws.ExitStatus() != 7 {
+		t.Errorf("WaitRelay = %#x, %v; want exit status 7", ws, err)
+	}
+	if calls.Load() == 0 {
+		t.Error("no signal was passed on while the child ran")
+	}
+	if n := late.Load(); n != 0 {
+		t.Errorf("%d signals were sent to the pid of a child that was reaped", n)
 	}
 }

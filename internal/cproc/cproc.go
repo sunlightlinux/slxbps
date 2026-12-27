@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"unsafe"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -209,6 +211,30 @@ func Wait(pid int) (syscall.WaitStatus, error) {
 		_, err := syscall.Wait4(pid, &ws, 0, nil)
 		if err != syscall.EINTR {
 			return ws, err
+		}
+	}
+}
+
+// kill is the system call; a variable for the tests.
+var kill = syscall.Kill
+
+// WaitRelay is Wait, which meanwhile passes the signals that arrive on
+// c on to pid. The end of the child is seen without reaping it, and it
+// is reaped only when no signal is passed on any more: until then its
+// pid is its own, afterwards it may be that of any other process.
+func WaitRelay(pid int, c <-chan os.Signal) (syscall.WaitStatus, error) {
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		for unix.Waitid(unix.P_PID, pid, nil, unix.WEXITED|unix.WNOWAIT, nil) == unix.EINTR {
+		}
+	}()
+	for {
+		select {
+		case s := <-c:
+			kill(pid, s.(syscall.Signal))
+		case <-ended:
+			return Wait(pid)
 		}
 	}
 }

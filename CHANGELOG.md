@@ -362,6 +362,9 @@ All notable changes to slxbps are documented here. Format follows
   transaction failed before anything was unpacked (status 2). It is
   installed now, as an automatic installation.
   xbps 0.60.7 fails an assertion there; see doc/divergences.md.
+- `xbps-uunshare` passes a signal on to its command only as long as the
+  command has not been waited for. In the instant between the two the
+  number could already be that of another process, which got the signal.
 
 ### Tests
 

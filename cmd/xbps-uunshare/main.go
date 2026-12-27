@@ -296,15 +296,10 @@ func parent(uid, gid int) {
 		die(cproc.Errno(err), "failed to unshare from the current namespace")
 	}
 	go func() {
-		for {
-			select {
-			case <-drop:
-			case s := <-fwd:
-				syscall.Kill(pid, s.(syscall.Signal))
-			}
+		for range drop {
 		}
 	}()
-	ws, err := cproc.Wait(pid)
+	ws, err := cproc.WaitRelay(pid, fwd)
 	if err != nil {
 		os.Exit(1)
 	}
