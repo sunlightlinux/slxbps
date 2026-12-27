@@ -12,7 +12,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -249,23 +248,16 @@ func checkReinstall(e *env, pkgs []string) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	var pkgvers, names, held, locked []string
+	var pkgvers []string
 	builds := map[string]string{}
 	for _, name := range failed {
 		p, ok := cur[name]
 		if !ok {
 			continue
 		}
-		names = append(names, name)
 		pkgvers = append(pkgvers, p.Pkgver)
 		if p.Build != "" {
 			builds[p.Pkgver] = p.Build
-		}
-		if p.Hold {
-			held = append(held, name)
-		}
-		if p.Repolock {
-			locked = append(locked, name)
 		}
 	}
 	if len(pkgvers) == 0 {
@@ -278,18 +270,12 @@ func checkReinstall(e *env, pkgs []string) int {
 		return exitFailure
 	}
 	if len(src.unsigned) > 0 {
-		e.errorf("these cached packages have no signature by a repository key you trust:\n  %s\n"+
-			"Nothing was changed. --unverified installs them as they are.", strings.Join(src.unsigned, "\n  "))
-		return exitFailure
+		return src.refuseUnsigned(e)
 	}
 	e.printf("To be installed again:\n  %s\n", strings.Join(pkgvers, "\n  "))
 	if e.opts.has("dry-run") {
-		e.printf("Every version is available: %d from the cache, %d from the repositories",
-			len(src.fromCache), len(pkgvers)-len(src.fromCache)-len(src.fromKept))
-		if len(src.fromKept) > 0 {
-			e.printf(", %d from the package files slxbps kept", len(src.fromKept))
-		}
-		e.printf(".\nNothing was changed.\n")
+		src.sayAvailable(e, len(pkgvers))
+		e.printf("Nothing was changed.\n")
 		return rv
 	}
 	if !confirm(e, "Do you want to install them again?") {
@@ -299,25 +285,18 @@ func checkReinstall(e *env, pkgs []string) int {
 	return e.recorded("check", func() int {
 		// The packages are answered for above; the tools need not ask.
 		e.opts["yes"] = []string{""}
-		install := e.toolArgs("xbps-install", "-f")
-		if len(src.fromCache)+len(src.fromKept) > 0 {
-			repo, err := cacheRepository(e, src.fromCache, src.fromKept)
-			if repo != "" {
-				defer os.RemoveAll(repo)
-			}
-			if err != nil {
-				e.errorf("%v", err)
-				return exitFailure
-			}
-			install = append(install, "--repository="+repo)
+		install, clean, rv := src.installArgs(e, pkgvers)
+		defer clean()
+		if rv != exitOK {
+			return rv
 		}
-		install = append(append(install, "--"), pkgvers...)
 		// As for going back: XBPS does not install over a package
 		// on hold or locked to its repository. The marks come off
 		// for the run and are put back whatever comes of it.
-		putBack, _, mrv := liftMarks(e, h.Rootdir, held, locked)
-		if mrv != 0 {
-			return mrv
+		held, locked := marked(cur, pkgvers)
+		putBack, _, rv := liftMarks(e, h.Rootdir, held, locked)
+		if rv != 0 {
+			return rv
 		}
 		irv := runTransaction(e, "xbps-install", install)
 		hrv, lrv := putBack()
@@ -330,7 +309,7 @@ func checkReinstall(e *env, pkgs []string) int {
 		}
 		// Whether that put them right, and what else the check had
 		// to say: the status is that of the whole check, again.
-		_, rv := check(pkgs)
+		_, rv = check(pkgs)
 		// A version that came from the repositories is the build
 		// they have; where that is another than the one that was
 		// installed, the files are whole and are not those.
@@ -339,13 +318,7 @@ func checkReinstall(e *env, pkgs []string) int {
 			e.errorf("%v", err)
 			return exitFailure
 		}
-		var other []string
-		for i, pkgver := range pkgvers {
-			if p := now[names[i]]; p.Pkgver == pkgver && !p.SameBuild(history.Pkg{Build: builds[pkgver]}) {
-				other = append(other, pkgver)
-			}
-		}
-		if len(other) > 0 {
+		if other := otherBuilds(now, pkgvers, builds); len(other) > 0 {
 			e.errorf("installed again, but the repositories had another build of these than the one that was installed:\n  %s\n"+
 				"The history has the change (\"slxbps history\").", strings.Join(other, "\n  "))
 			if rv == 0 {

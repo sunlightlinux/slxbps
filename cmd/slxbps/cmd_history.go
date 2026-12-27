@@ -625,16 +625,13 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		return exitFailure
 	}
 	src := findSources(e, h, plan.Install, plan.Builds, true)
-	fromCache, fromKept, missing, unsigned := src.fromCache, src.fromKept, src.missing, src.unsigned
-	if len(missing) > 0 {
+	if len(src.missing) > 0 {
 		e.errorf("these versions are neither in the repositories nor in the cache (%s):\n  %s\nNothing was changed. (An operation given --repack keeps the versions it replaces.)",
-			h.Cachedir, strings.Join(missing, "\n  "))
+			h.Cachedir, strings.Join(src.missing, "\n  "))
 		return exitFailure
 	}
-	if len(unsigned) > 0 {
-		e.errorf("these cached packages have no signature by a repository key you trust:\n  %s\n"+
-			"Nothing was changed. --unverified installs them as they are.", strings.Join(unsigned, "\n  "))
-		return exitFailure
+	if len(src.unsigned) > 0 {
+		return src.refuseUnsigned(e)
 	}
 	// After what cannot be done at all: --ignore-safety would not
 	// help with that.
@@ -643,12 +640,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 	}
 	if e.opts.has("dry-run") {
 		if len(plan.Install) > 0 {
-			e.printf("Every version is available: %d from the cache, %d from the repositories",
-				len(fromCache), len(plan.Install)-len(fromCache)-len(fromKept))
-			if len(fromKept) > 0 {
-				e.printf(", %d from the package files slxbps kept", len(fromKept))
-			}
-			e.printf(".\n")
+			src.sayAvailable(e, len(plan.Install))
 		}
 		e.printf("Nothing was changed.\n")
 		return exitOK
@@ -664,23 +656,14 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 	return e.recorded(w.record, func() int {
 		// The packages are answered for above; the tools need not ask.
 		e.opts["yes"] = []string{""}
-		install := e.toolArgs("xbps-install", "-f")
-		if len(fromCache)+len(fromKept) > 0 {
-			repo, err := cacheRepository(e, fromCache, fromKept)
-			if repo != "" {
-				defer os.RemoveAll(repo)
-			}
-			if err != nil {
-				e.errorf("%v", err)
-				return exitFailure
-			}
-			install = append(install, "--repository="+repo)
+		install, clean, rv := src.installArgs(e, plan.Install)
+		defer clean()
+		if rv != exitOK {
+			return rv
 		}
-		install = append(append(install, "--"), plan.Install...)
 		remove := append(e.toolArgs("xbps-remove", "--"), plan.Remove...)
 		// An old version may replace a package, which XBPS then removes.
 		if len(plan.Install) > 0 {
-			var rv int
 			// EBUSY: the run says why it stops.
 			if install, rv = safeToInstall(e, install); rv != exitOK && rv != int(syscall.EBUSY) {
 				return rv
@@ -737,16 +720,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		// another version by XBPS. Those marks are taken off the ones
 		// whose version changes; the marks of the target are set at the
 		// end, and these are put back if the way there fails.
-		var held, locked []string
-		for _, pkgver := range plan.Install {
-			name, _ := xbps.PkgName(pkgver)
-			if cur[name].Hold {
-				held = append(held, name)
-			}
-			if cur[name].Repolock {
-				locked = append(locked, name)
-			}
-		}
+		held, locked := marked(cur, plan.Install)
 		// Noted first: killed from here on, slxbps leaves the names
 		// for the next operation to put the marks back.
 		putBack, marksSet, rv := liftMarks(e, h.Rootdir, held, locked)
@@ -779,13 +753,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		// A version taken from the repositories is the build they
 		// have. Where that is not the one recorded, it is said: the
 		// versions are back and the files of these are not.
-		var other []string
-		for _, pkgver := range plan.Install {
-			name, _ := xbps.PkgName(pkgver)
-			if p := now[name]; p.Pkgver == pkgver && !p.SameBuild(history.Pkg{Build: plan.Builds[pkgver]}) {
-				other = append(other, pkgver)
-			}
-		}
+		other := otherBuilds(now, plan.Install, plan.Builds)
 		modes := history.MakePlan(now, target).Modes
 		for _, m := range []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"} {
 			if rv := e.setMode(m, modes[m]); rv != 0 {
@@ -870,10 +838,16 @@ func cacheRepository(e *env, fromCache, fromKept []string) (string, error) {
 			return dir, err
 		}
 	}
+	return dir, indexFiles(e, files)
+}
+
+// indexFiles makes the index of a repository of package files, which
+// are in its directory.
+func indexFiles(e *env, files []string) error {
 	if out, rv := e.capture("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), files...)); rv != 0 {
-		return dir, fmt.Errorf("xbps-rindex failed with %d: %s", rv, strings.TrimSpace(out))
+		return fmt.Errorf("xbps-rindex failed with %d: %s", rv, strings.TrimSpace(out))
 	}
-	return dir, nil
+	return nil
 }
 
 // copyAs copies the file at path to dest, through a new file of dir.
@@ -907,10 +881,7 @@ func linkRepository(e *env, named [][2]string) (string, error) {
 		}
 		links = append(links, l)
 	}
-	if out, rv := e.capture("xbps-rindex", append(e.toolArgs("xbps-rindex", "-a", "--"), links...)); rv != 0 {
-		return dir, fmt.Errorf("xbps-rindex failed with %d: %s", rv, strings.TrimSpace(out))
-	}
-	return dir, nil
+	return dir, indexFiles(e, links)
 }
 
 // sources says where versions to install come from: package files of
@@ -967,4 +938,72 @@ func findSources(e *env, h *xbps.Handle, pkgvers []string, builds map[string]str
 		}
 	}
 	return src
+}
+
+// refuseUnsigned says which versions are only in the cache, and there
+// without a signature that stands.
+func (src sources) refuseUnsigned(e *env) int {
+	e.errorf("these cached packages have no signature by a repository key you trust:\n  %s\n"+
+		"Nothing was changed. --unverified installs them as they are.", strings.Join(src.unsigned, "\n  "))
+	return exitFailure
+}
+
+// sayAvailable says, for a dry run, where each of the n versions looked
+// for comes from.
+func (src sources) sayAvailable(e *env, n int) {
+	e.printf("Every version is available: %d from the cache, %d from the repositories",
+		len(src.fromCache), n-len(src.fromCache)-len(src.fromKept))
+	if len(src.fromKept) > 0 {
+		e.printf(", %d from the package files slxbps kept", len(src.fromKept))
+	}
+	e.printf(".\n")
+}
+
+// installArgs are the arguments of the xbps-install that puts pkgvers
+// there, over what is installed: from the repositories, and from one
+// made of the files of the cache and of those kept, which clean
+// removes. clean is to be called whatever the status is.
+func (src sources) installArgs(e *env, pkgvers []string) (args []string, clean func(), rv int) {
+	args, clean = e.toolArgs("xbps-install", "-f"), func() {}
+	if len(src.fromCache)+len(src.fromKept) > 0 {
+		repo, err := cacheRepository(e, src.fromCache, src.fromKept)
+		if repo != "" {
+			clean = func() { os.RemoveAll(repo) }
+		}
+		if err != nil {
+			e.errorf("%v", err)
+			return nil, clean, exitFailure
+		}
+		args = append(args, "--repository="+repo)
+	}
+	return append(append(args, "--"), pkgvers...), clean, exitOK
+}
+
+// marked are the packages of pkgvers that st has on hold, and those it
+// has locked to their repository, by their names.
+func marked(st history.State, pkgvers []string) (held, locked []string) {
+	for _, pkgver := range pkgvers {
+		name, _ := xbps.PkgName(pkgver)
+		if st[name].Hold {
+			held = append(held, name)
+		}
+		if st[name].Repolock {
+			locked = append(locked, name)
+		}
+	}
+	return held, locked
+}
+
+// otherBuilds are those of pkgvers that are installed now and are
+// another build of that version than the one wanted, where that is
+// known: a version taken from the repositories is the build they have.
+func otherBuilds(now history.State, pkgvers []string, builds map[string]string) []string {
+	var other []string
+	for _, pkgver := range pkgvers {
+		name, _ := xbps.PkgName(pkgver)
+		if p := now[name]; p.Pkgver == pkgver && !p.SameBuild(history.Pkg{Build: builds[pkgver]}) {
+			other = append(other, pkgver)
+		}
+	}
+	return other
 }
