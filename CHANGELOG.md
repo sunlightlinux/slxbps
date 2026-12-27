@@ -101,6 +101,8 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- A zstd frame with a window over 128 MiB is refused, as by xbps
+  0.60.7. One of up to 512 MiB was read, with that much memory.
 - Numbers in a property list are read as by xbps 0.60.7: `0b11` is 3,
   in `<integer>` and in the `size` of a `<data>`, and `-` behind a space
   takes a value over the signed range. Such a list was refused whole.

@@ -98,6 +98,11 @@ func (f closerFunc) Close() error { f(); return nil }
 // anew for every package of a repository.
 var zstdReaders sync.Pool
 
+// maxZstdWindow is the largest window of a zstd frame that libzstd, and
+// with it xbps, takes: ZSTD_WINDOWLOG_LIMIT_DEFAULT, and one byte. The
+// decoder holds the content of a frame of one segment against it too.
+const maxZstdWindow = 1<<27 + 1
+
 // NewArchive wraps r, sniffing the compression filter.
 func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 	a := &Archive{closers: closers}
@@ -130,7 +135,7 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 		zr, _ := zstdReaders.Get().(*zstd.Decoder)
 		var err error
 		if zr == nil {
-			zr, err = zstd.NewReader(br)
+			zr, err = zstd.NewReader(br, zstd.WithDecoderMaxWindow(maxZstdWindow))
 		} else {
 			err = zr.Reset(br)
 		}
