@@ -169,17 +169,31 @@ func upgradesBeside(e *env) func() ([][]string, int) {
 }
 
 func runStatus(e *env, _ []string) int {
+	s, rv := statusOf(e)
+	if rv != exitOK {
+		return rv
+	}
+	if e.opts.has("json") {
+		return e.jsonOut(s)
+	}
+	showStatus(e, s)
+	return exitOK
+}
+
+// statusOf finds out what status shows, and prints none of it: only, on
+// standard error, what could not be found out. rv is exitOK when s is
+// to be shown.
+func statusOf(e *env) (s jsonStatus, rv int) {
 	h, err := e.handle()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
+		return s, exitFailure
 	}
 	cur, _, err := e.snapshot()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
+		return s, exitFailure
 	}
-	var s jsonStatus
 	for _, p := range cur {
 		if p.State != "installed" {
 			s.Packages.Pending++
@@ -264,7 +278,7 @@ func runStatus(e *env, _ []string) int {
 	ids, err := st.IDs()
 	if err != nil {
 		e.errorf("history: %v", err)
-		return exitFailure
+		return s, exitFailure
 	}
 	s.History.Operations = len(ids)
 	for i := len(ids) - 1; i >= 0; i-- {
@@ -279,37 +293,44 @@ func runStatus(e *env, _ []string) int {
 		break
 	}
 	if en, err := undoTarget(st, cur); err == nil && en != nil {
-		u := jsonUndo{To: en.ID}
-		plan := history.MakePlan(cur, en.State)
-		for _, pkgver := range plan.Install {
-			u.Versions++
-			// As a takeback looks for them: a file of another
-			// build than the recorded one is not that version.
-			build := plan.Builds[pkgver]
-			usable := func(file string) bool {
-				return file != "" && (build == "" || buildOf(file) == build)
-			}
-			d, _ := h.RpoolGetPkg(pkgver)
-			if build != "" && repoHasInstalledBuild(h, pkgver) {
-				d = nil
-			}
-			file := cachedPackage(h, pkgver)
-			if (d == nil || d.Str("pkgver") != pkgver) && keptPackage(h, pkgver, build) == "" &&
-				(!usable(file) || !signedByTrustedKey(h, file)) {
-				u.Missing++
-			}
-		}
-		s.History.Undo = &u
+		s.History.Undo = undoStatus(h, cur, en)
 	}
 	if set, err := settings.Read(h.Rootdir); err != nil {
 		s.Settings.Error = err.Error()
 	} else {
 		s.Settings.Repack, s.Settings.HistoryKeep, s.Settings.DownloadRetries = set.Repack, set.HistoryKeep, set.DownloadRetries
 	}
-	if e.opts.has("json") {
-		return e.jsonOut(s)
-	}
+	return s, exitOK
+}
 
+// undoStatus says what an undo to the entry en would take, and whether
+// each version is to be had.
+func undoStatus(h *xbps.Handle, cur history.State, en *history.Entry) *jsonUndo {
+	u := jsonUndo{To: en.ID}
+	plan := history.MakePlan(cur, en.State)
+	for _, pkgver := range plan.Install {
+		u.Versions++
+		// As a takeback looks for them: a file of another
+		// build than the recorded one is not that version.
+		build := plan.Builds[pkgver]
+		usable := func(file string) bool {
+			return file != "" && (build == "" || buildOf(file) == build)
+		}
+		d, _ := h.RpoolGetPkg(pkgver)
+		if build != "" && repoHasInstalledBuild(h, pkgver) {
+			d = nil
+		}
+		file := cachedPackage(h, pkgver)
+		if (d == nil || d.Str("pkgver") != pkgver) && keptPackage(h, pkgver, build) == "" &&
+			(!usable(file) || !signedByTrustedKey(h, file)) {
+			u.Missing++
+		}
+	}
+	return &u
+}
+
+// showStatus prints s, a line for each thing there is to say.
+func showStatus(e *env, s jsonStatus) {
 	p := s.Packages
 	e.printf("Packages:      %d installed, %d of them on request", p.Installed, p.Requested)
 	if p.Hold > 0 {
@@ -335,26 +356,7 @@ func runStatus(e *env, _ []string) int {
 	default:
 		e.printf("Repositories:  %d in use\n", len(s.Repositories))
 		for _, r := range s.Repositories {
-			var what string
-			switch {
-			case !r.Indexed && r.Remote:
-				what = "its index was never fetched (\"slxbps update-repo\")"
-			case !r.Indexed:
-				what = "no index there"
-			// Of a local repository XBPS asks no signature.
-			case r.Signed && r.Remote && !r.KeyAccepted && s.Keys.Error == "":
-				what = plural(r.Packages, "package") + ", signed with a key that is NOT ACCEPTED: nothing can be installed from it (\"slxbps update-repo\" asks)"
-			case r.Signed:
-				what = plural(r.Packages, "package") + ", signed"
-			case r.Remote:
-				what = plural(r.Packages, "package") + ", NOT SIGNED: nothing can be installed from it"
-			default:
-				what = plural(r.Packages, "package") + ", local and unsigned"
-			}
-			if t, err := time.Parse(time.RFC3339, r.Dated); err == nil {
-				what += ", index of " + t.Local().Format("2006-01-02 15:04")
-			}
-			e.printf("  %s: %s\n", r.URL, what)
+			e.printf("  %s: %s\n", r.URL, r.text(s.Keys.Error == ""))
 		}
 		switch {
 		case s.Upgrades == nil:
@@ -433,7 +435,31 @@ func runStatus(e *env, _ []string) int {
 		e.printf("Undo:          not as things are: %d of the %s operation %d had %s nowhere (\"slxbps -n history --undo\")\n",
 			u.Missing, plural(u.Versions, "version"), u.To, map[bool]string{true: "is", false: "are"}[u.Missing == 1])
 	}
-	return exitOK
+}
+
+// text is the line of a repository. keysKnown says that the accepted
+// keys could be listed: KeyAccepted says nothing otherwise.
+func (r jsonStatusRepo) text(keysKnown bool) string {
+	var what string
+	switch {
+	case !r.Indexed && r.Remote:
+		what = "its index was never fetched (\"slxbps update-repo\")"
+	case !r.Indexed:
+		what = "no index there"
+	// Of a local repository XBPS asks no signature.
+	case r.Signed && r.Remote && !r.KeyAccepted && keysKnown:
+		what = plural(r.Packages, "package") + ", signed with a key that is NOT ACCEPTED: nothing can be installed from it (\"slxbps update-repo\" asks)"
+	case r.Signed:
+		what = plural(r.Packages, "package") + ", signed"
+	case r.Remote:
+		what = plural(r.Packages, "package") + ", NOT SIGNED: nothing can be installed from it"
+	default:
+		what = plural(r.Packages, "package") + ", local and unsigned"
+	}
+	if t, err := time.Parse(time.RFC3339, r.Dated); err == nil {
+		what += ", index of " + t.Local().Format("2006-01-02 15:04")
+	}
+	return what
 }
 
 func plural(n int, what string) string {
