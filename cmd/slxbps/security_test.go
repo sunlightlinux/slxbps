@@ -6,7 +6,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+
+	"github.com/sunlightlinux/slxbps/internal/settings"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // As root, slxbps writes nothing of its own through a symbolic link
@@ -71,6 +76,79 @@ func TestStateLinks(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(target); string(b) != "keep" {
 		t.Errorf("the target is %q", b)
+	}
+}
+
+// What root reads of a file that a person or xbps writes may be behind a
+// link, but not behind one another user may have made.
+func TestReadThroughLinks(t *testing.T) {
+	oldRoot, oldUID := asRoot, rootUID
+	t.Cleanup(func() { asRoot, rootUID = oldRoot, oldUID })
+	asRoot = func() bool { return true }
+	mine := t.TempDir()
+	os.MkdirAll(filepath.Join(mine, "etc"), 0o755)
+	os.WriteFile(filepath.Join(mine, settings.Path), []byte("history-keep=7\n"), 0o644)
+	for _, p := range []string{"etc", settings.Path} {
+		r := t.TempDir()
+		os.Chmod(r, 0o755)
+		os.MkdirAll(filepath.Dir(filepath.Join(r, p)), 0o755)
+		if err := os.Symlink(filepath.Join(mine, p), filepath.Join(r, p)); err != nil {
+			t.Fatal(err)
+		}
+		rootUID = uint32(os.Getuid()) + 1
+		if os.Getuid() != 0 {
+			if s, err := readSettings(r); err == nil || s.HistoryKeep != 0 || !strings.Contains(err.Error(), "another user than root may have made") {
+				t.Errorf("%s, a link of another user: %+v, %v", p, s, err)
+			}
+		}
+		rootUID = uint32(os.Getuid())
+		if s, err := readSettings(r); err != nil || s.HistoryKeep != 7 {
+			t.Errorf("%s, a link of root's: %+v, %v", p, s, err)
+		}
+		os.Chmod(filepath.Dir(filepath.Join(r, p)), 0o777)
+		if _, err := readSettings(r); err == nil {
+			t.Errorf("%s, a link where everybody writes: read", p)
+		}
+		asRoot = func() bool { return false }
+		if s, err := readSettings(r); err != nil || s.HistoryKeep != 7 {
+			t.Errorf("%s, not as root: %+v, %v", p, s, err)
+		}
+		asRoot = func() bool { return true }
+	}
+}
+
+// A FIFO that is an index or a notice is not waited on.
+func TestReadRegularFilesOnly(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	h := &xbps.Handle{Rootdir: r, Repositories: []string{"https://example.org/r"}}
+	if rv := h.Init(); rv != 0 {
+		t.Fatal(rv)
+	}
+	h.Repositories = []string{"https://example.org/r"}
+	index, notice := repodataPath(h, h.Repositories[0]), filepath.Join(r, "notice")
+	os.MkdirAll(filepath.Dir(index), 0o755)
+	for _, p := range []string{index, notice} {
+		if err := syscall.Mkfifo(p, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, read := range map[string]func() bool{
+		index:  func() bool { l := remoteIndexes(h); return len(l) != 1 || l[0].data != nil },
+		notice: func() bool { _, err := readStart(notice, 10); return err == nil },
+	} {
+		done := make(chan bool, 1)
+		go func() { done <- read() }()
+		select {
+		case was := <-done:
+			if was {
+				t.Errorf("%s was read", path)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s is waited on", path)
+			if f, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
+				defer f.Close()
+			}
+		}
 	}
 }
 

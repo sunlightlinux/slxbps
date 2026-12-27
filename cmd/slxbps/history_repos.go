@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/internal/statefile"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -19,6 +20,10 @@ import (
 // each has the whole list of packages, and a system may fetch its
 // indexes every night and change nothing else for months.
 const maxRepoUpdates = 50
+
+// maxIndex is the most that is read of an index: that of fifteen
+// thousand packages is two megabytes.
+const maxIndex = 1 << 30
 
 // repoIndex is the index of a repository as it was fetched.
 type repoIndex struct {
@@ -34,7 +39,7 @@ func remoteIndexes(h *xbps.Handle) []repoIndex {
 		if !xbps.IsRemote(uri) {
 			continue
 		}
-		data, _ := os.ReadFile(repodataPath(h, uri))
+		data, _ := statefile.ReadLinked(repodataPath(h, uri), maxIndex, linkIsOurs)
 		list = append(list, repoIndex{uri, data})
 	}
 	return list

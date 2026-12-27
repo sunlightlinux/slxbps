@@ -210,18 +210,28 @@ func (e *env) stateIsSafe() int {
 		return exitOK
 	}
 	for _, p := range stateLinks {
-		path := filepath.Join(h.Rootdir, p)
-		fi, err := os.Lstat(path)
-		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
-			continue
-		}
-		dir, derr := os.Stat(filepath.Dir(path))
-		if !rootsOnly(fi) || derr != nil || !rootsOnly(dir) {
+		if path := filepath.Join(h.Rootdir, p); !linkIsOurs(path) {
 			e.errorf("%s is a symbolic link that another user than root may have made: slxbps does not write its state through one; nothing was done", path)
 			return exitFailure
 		}
 	}
 	return exitOK
+}
+
+// linkIsOurs says whether what is read through path, when that is a
+// symbolic link, is what this user chose: to root, a link of root's own
+// where nobody else could have put one. To another user any is: what it
+// leads to is read with no more rights than theirs.
+func linkIsOurs(path string) bool {
+	if !asRoot() {
+		return true
+	}
+	fi, err := os.Lstat(path)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return true
+	}
+	dir, err := os.Stat(filepath.Dir(path))
+	return err == nil && rootsOnly(fi) && rootsOnly(dir)
 }
 
 // lockForChange takes the lock of the root directory this command

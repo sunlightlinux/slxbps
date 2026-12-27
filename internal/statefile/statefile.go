@@ -12,11 +12,24 @@ import (
 	"syscall"
 )
 
-// Open opens a regular file to read, and nothing else: a link is not
-// followed, and a FIFO, which nobody may ever write to, is not waited
-// on.
+// Open opens a regular file to read, and nothing else: a FIFO, which
+// nobody may ever write to, is not waited on. No link is followed, one
+// that root made neither: the files of the state are replaced whole, by
+// a new file of the same name, so that a link would be gone, and what
+// it led to left behind, with the first change. The directories may be
+// links of root's, to another disk say.
 func Open(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	return OpenLinked(path, func(string) bool { return false })
+}
+
+// OpenLinked is Open for a file that somebody else than slxbps writes,
+// and may keep elsewhere: it is read through a link that follow takes.
+func OpenLinked(path string, follow func(path string) bool) (*os.File, error) {
+	const flags = os.O_RDONLY | syscall.O_NONBLOCK
+	f, err := os.OpenFile(path, flags|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, syscall.ELOOP) && follow(path) {
+		f, err = os.OpenFile(path, flags, 0)
+	}
 	// The first is a link, the second a socket.
 	if errors.Is(err, syscall.ELOOP) || errors.Is(err, syscall.ENXIO) {
 		return nil, fmt.Errorf("%s: not a regular file", path)
@@ -38,6 +51,16 @@ func Open(path string) (*os.File, error) {
 // Read reads such a file, of at most max bytes.
 func Read(path string, max int64) ([]byte, error) {
 	f, err := Open(path)
+	return readAll(path, max, f, err)
+}
+
+// ReadLinked is Read of a file that OpenLinked opens.
+func ReadLinked(path string, max int64, follow func(path string) bool) ([]byte, error) {
+	f, err := OpenLinked(path, follow)
+	return readAll(path, max, f, err)
+}
+
+func readAll(path string, max int64, f *os.File, err error) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}

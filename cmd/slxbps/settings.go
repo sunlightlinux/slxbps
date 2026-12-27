@@ -1,6 +1,22 @@
 package main
 
-import "github.com/sunlightlinux/slxbps/internal/settings"
+import (
+	"fmt"
+	"path/filepath"
+
+	"github.com/sunlightlinux/slxbps/internal/settings"
+)
+
+// readSettings reads the settings of a root directory: not, as root,
+// through a symbolic link that another user may have made.
+func readSettings(rootdir string) (settings.Settings, error) {
+	for _, p := range []string{filepath.Dir(settings.Path), settings.Path} {
+		if path := filepath.Join(rootdir, p); !linkIsOurs(path) {
+			return settings.Settings{}, fmt.Errorf("%s is a symbolic link that another user than root may have made: the settings are not read through one", path)
+		}
+	}
+	return settings.Read(rootdir, linkIsOurs)
+}
 
 // settings reads the settings of the root directory. The status is
 // not exitOK when they cannot be read, after the reason was written.
@@ -12,7 +28,7 @@ func (e *env) settings() (settings.Settings, int) {
 		e.errorf("%v", err)
 		return settings.Settings{}, exitFailure
 	}
-	s, err := settings.Read(h.Rootdir)
+	s, err := readSettings(h.Rootdir)
 	if err != nil {
 		e.errorf("%v", err)
 		return settings.Settings{}, exitFailure
@@ -27,7 +43,7 @@ func (e *env) settingsQuiet() (settings.Settings, error) {
 	if err != nil {
 		return settings.Settings{}, err
 	}
-	return settings.Read(h.Rootdir)
+	return readSettings(h.Rootdir)
 }
 
 // wantRepack says whether this operation repacks what it replaces or

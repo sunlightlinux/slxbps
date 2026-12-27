@@ -1983,6 +1983,11 @@ As root, nothing of
 own state is written through a symbolic link that another user may have
 made: a command is refused when one of its paths under the root
 directory is such a link.
+Its directories may be links of root's own; its files may not, whoever made
+the link, for they are replaced whole, and are not read then.
+.Pa /etc/slxbps.conf
+is read through a link, but as root not through one that another user may
+have made.
 .Fl -purge
 removes nothing out of the root directory,
 .Cm merge-conf

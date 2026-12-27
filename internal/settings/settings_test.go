@@ -55,33 +55,33 @@ func TestParse(t *testing.T) {
 
 func TestRead(t *testing.T) {
 	r := t.TempDir()
-	if s, err := Read(r); err != nil || s != (Settings{}) {
+	if s, err := Read(r, anyLink); err != nil || s != (Settings{}) {
 		t.Fatalf("no file: %+v, %v", s, err)
 	}
 	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
 	path := filepath.Join(r, Path)
 	os.WriteFile(path, []byte("repack=true\n"), 0o644)
-	if s, err := Read(r); err != nil || !s.Repack {
+	if s, err := Read(r, anyLink); err != nil || !s.Repack {
 		t.Fatalf("%+v, %v", s, err)
 	}
 	os.WriteFile(path, []byte("x\n"), 0o644)
-	if _, err := Read(r); err == nil || err.Error() != path+`: line 1: not "key=value"` {
+	if _, err := Read(r, anyLink); err == nil || err.Error() != path+`: line 1: not "key=value"` {
 		t.Fatalf("%v", err)
 	}
 	// Larger than a settings file is: not read to the end.
 	os.WriteFile(path, []byte(strings.Repeat("# comment\n", 1<<17)), 0o644)
-	if _, err := Read(r); err == nil || !strings.Contains(err.Error(), "too large") {
+	if _, err := Read(r, anyLink); err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Fatalf("large: %v", err)
 	}
 	os.Remove(path)
 	os.Mkdir(path, 0o755)
-	if _, err := Read(r); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+	if _, err := Read(r, anyLink); err == nil || !strings.Contains(err.Error(), "not a regular file") {
 		t.Fatalf("a directory: %v", err)
 	}
 	// A link to nowhere is a file that cannot be read, not no file.
 	os.Remove(path)
 	os.Symlink(filepath.Join(r, "etc"), path)
-	if _, err := Read(r); err == nil {
+	if _, err := Read(r, anyLink); err == nil {
 		t.Fatal("a link to a directory was read")
 	}
 }
@@ -94,7 +94,7 @@ func TestReadFIFO(t *testing.T) {
 		t.Skip(err)
 	}
 	done := make(chan error, 1)
-	go func() { _, err := Read(r); done <- err }()
+	go func() { _, err := Read(r, anyLink); done <- err }()
 	select {
 	case err := <-done:
 		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
@@ -102,5 +102,23 @@ func TestReadFIFO(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Read waits on a FIFO")
+	}
+}
+
+func anyLink(string) bool { return true }
+
+// The file may be a link, where the caller takes that one.
+func TestReadLink(t *testing.T) {
+	r := t.TempDir()
+	path := filepath.Join(r, Path)
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(filepath.Join(r, "mine"), []byte("history-keep=7\n"), 0o644)
+	os.Symlink(filepath.Join(r, "mine"), path)
+	if s, err := Read(r, anyLink); err != nil || s.HistoryKeep != 7 {
+		t.Errorf("%+v, %v", s, err)
+	}
+	asked := ""
+	if s, err := Read(r, func(p string) bool { asked = p; return false }); err == nil || s.HistoryKeep != 0 || asked != path {
+		t.Errorf("a link that is not taken: %+v, %v, asked of %q", s, err, asked)
 	}
 }

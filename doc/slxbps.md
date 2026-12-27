@@ -652,7 +652,11 @@ no way in:
   away, after it was looked at is not what is installed.
 - Nothing of slxbps's own state is written through a symbolic link
   another user may have made under the root directory: the command is
-  refused. `--purge` removes nothing out of the root directory,
+  refused. Its directories may be links of root's own, `/var` to
+  another disk say; its files may not, whoever made the link, for they
+  are replaced whole, and are not read then. `etc/slxbps.conf`, which is
+  yours to write, is read through a link, but as root not through one
+  that another user may have made. `--purge` removes nothing out of the root directory,
   `merge-conf` merges nothing there, and a repository file that is a
   link out of it is not written through.
 - A tool in `SLXBPS_TOOLS` or found in `PATH` is run only when root

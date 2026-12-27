@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/sunlightlinux/slxbps/internal/statefile"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -79,7 +80,7 @@ func notices(e *env, root string, lines [][]string) []string {
 
 // readStart reads a file, but no more than its first n bytes.
 func readStart(path string, n int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := statefile.Open(path)
 	if err != nil {
 		return nil, err
 	}

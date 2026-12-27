@@ -82,6 +82,11 @@ All notable changes to slxbps are documented here. Format follows
   history, or of another file of `/var/db/slxbps`, in a root directory
   that others can write, is refused as no regular file. `history`,
   `status` and every operation waited on a FIFO for ever.
+  A notice (`/usr/share/slxbps/notices`) and the copy of an index are
+  not waited on either.
+- `slxbps`, as root, does not read `/etc/slxbps.conf` through a symbolic
+  link that another user may have made; a link of root's own is followed,
+  as before.
 - `slxbps history --undo` refuses when the entry of the state to go back
   to cannot be read. It took the entry before that one, and so back more
   than the last change, without a word.

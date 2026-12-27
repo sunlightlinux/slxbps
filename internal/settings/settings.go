@@ -8,12 +8,12 @@ package settings
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
+
+	"github.com/sunlightlinux/slxbps/internal/statefile"
 )
 
 // Path of the file under the root directory.
@@ -89,30 +89,25 @@ func Parse(text string) (Settings, error) {
 	return s, nil
 }
 
+// maxSize is the most a settings file has: it is a few lines, and more
+// than this is not one.
+const maxSize = 1 << 20
+
 // Read reads the settings of a root directory. No file means the
-// zero value. An error names the file.
-func Read(rootdir string) (Settings, error) {
+// zero value. An error names the file. The file may be a symbolic link
+// that follow takes: it is the administrator's, who may keep it
+// elsewhere.
+func Read(rootdir string, follow func(path string) bool) (Settings, error) {
 	path := filepath.Join(rootdir, Path)
-	// O_NONBLOCK: a FIFO put there is not waited on, only refused.
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	data, err := statefile.ReadLinked(path, maxSize, follow)
 	if errors.Is(err, os.ErrNotExist) {
-		return Settings{}, nil
+		// A link to nowhere is a file that cannot be read, not no file.
+		if _, lerr := os.Lstat(path); lerr != nil {
+			return Settings{}, nil
+		}
 	}
 	if err != nil {
 		return Settings{}, err
-	}
-	defer f.Close()
-	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
-		return Settings{}, fmt.Errorf("%s: not a regular file", path)
-	}
-	// A settings file is a few lines; more than this is not one.
-	const max = 1 << 20
-	data, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil {
-		return Settings{}, fmt.Errorf("%s: %v", path, err)
-	}
-	if len(data) > max {
-		return Settings{}, fmt.Errorf("%s: too large for a settings file", path)
 	}
 	s, err := Parse(string(data))
 	if err != nil {

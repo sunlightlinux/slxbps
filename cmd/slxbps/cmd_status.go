@@ -14,7 +14,6 @@ import (
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/internal/reponews"
-	"github.com/sunlightlinux/slxbps/internal/settings"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -314,7 +313,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 	} else if en != nil {
 		s.History.Undo = undoStatus(h, cur, en)
 	}
-	if set, err := settings.Read(h.Rootdir); err != nil {
+	if set, err := readSettings(h.Rootdir); err != nil {
 		s.Settings.Error = err.Error()
 	} else {
 		s.Settings.Repack, s.Settings.HistoryKeep, s.Settings.DownloadRetries = set.Repack, set.HistoryKeep, set.DownloadRetries
