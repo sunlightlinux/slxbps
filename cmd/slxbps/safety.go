@@ -215,22 +215,12 @@ func sameFile(fi os.FileInfo, path string) bool {
 	return err == nil && os.SameFile(fi, other)
 }
 
-// safeToRemove refuses, unless --ignore-safety was given, to remove
-// any of gone (pkgvers or names) that the system needs to work, as
-// eopkg refuses to remove what is in system.base. It says which and
-// why, and returns exitOK when nothing protected would go.
-func safeToRemove(e *env, h *xbps.Handle, gone []string) int {
-	if e.opts.has("ignore-safety") || len(gone) == 0 {
-		return exitOK
-	}
-	return refuseProtected(e, protected(e, h), gone)
-}
-
-// safeToGoBack is safeToRemove for a way back to target, a state the
-// system was in: there, the base meta packages it keeps needed none
-// of what goes, at the versions they had. A package needed by one of
-// them alone is let go; a base meta package, one of keptAlone and the
-// kernel that runs are refused as ever.
+// safeToGoBack refuses, unless --ignore-safety was given, to remove any
+// of gone (pkgvers or names) that the system needs to work, for a way
+// back to target, a state the system was in: there, the base meta
+// packages it keeps needed none of what goes, at the versions they had.
+// A package needed by one of them alone is let go; a base meta package,
+// one of keptAlone and the kernel that runs are refused as ever.
 func safeToGoBack(e *env, h *xbps.Handle, gone []string, target history.State) int {
 	if e.opts.has("ignore-safety") || len(gone) == 0 {
 		return exitOK
@@ -247,8 +237,9 @@ func safeToGoBack(e *env, h *xbps.Handle, gone []string, target history.State) i
 	return refuseProtected(e, p, gone)
 }
 
-// safeToInstall is safeToRemove for a run of xbps-install with args:
-// what a dry run of it says it removes, the packages a new one
+// safeToInstall refuses, unless --ignore-safety was given, a run of
+// xbps-install with args that would remove what the system needs to
+// work: what a dry run of it says it removes, the packages a new one
 // replaces. It is not asked when nothing is protected, nor for a dry
 // run, which removes nothing; it returns args then.
 //
@@ -310,7 +301,10 @@ func safeToInstall(e *env, args []string) ([]string, int) {
 	return args, refuseProtected(e, p, gone)
 }
 
-// refuseProtected is safeToRemove with what is protected known.
+// refuseProtected refuses to remove any of gone (pkgvers or names) that
+// p protects, as eopkg refuses to remove what is in system.base. It
+// says which and why, and returns exitOK when nothing protected would
+// go.
 func refuseProtected(e *env, p protection, gone []string) int {
 	going := map[string]bool{}
 	for _, g := range gone {
