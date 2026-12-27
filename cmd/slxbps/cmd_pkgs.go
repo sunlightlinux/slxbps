@@ -210,13 +210,11 @@ func runInstall(e *env, pkgs []string) int {
 		// then, which only the holder of the lock makes and
 		// clears.
 		if !e.opts.has("dry-run") && !e.opts.has("download-only") {
-			if h, err := e.handle(); err == nil {
-				unlock, rv := e.lock(h.Rootdir)
-				if rv != exitOK {
-					return rv
-				}
-				defer unlock()
+			unlock, rv := e.lockForChange()
+			if rv != exitOK {
+				return rv
 			}
+			defer unlock()
 			var ok bool
 			kept, ok = keepFiles(e, files)
 			defer func() {

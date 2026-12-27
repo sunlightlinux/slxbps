@@ -53,6 +53,13 @@ All notable changes to slxbps are documented here. Format follows
   written (a full disk), as the queries do; `slxbps export >FILE` left
   an empty or cut file with status 0. `search-file` said "cannot run
   xbps-query" there, with status 126.
+- `slxbps`: the notes of packages whose hold or repository lock an
+  operation has changed for its run (`upgrade --exclude`, a way back of
+  the history) are replaced whole and synced. Written over in place, the
+  names an earlier run had left in them were gone on a full disk. A note
+  that cannot be cleared is said; `install FILE.xbps` puts right what an
+  interrupted operation left, as every other operation does; and whoever
+  cannot take the lock leaves the notes alone.
 
 ## [1.55.0] - 2026-12-27
 

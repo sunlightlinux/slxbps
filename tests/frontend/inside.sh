@@ -1692,6 +1692,12 @@ is <<'X'
 v=mine
 v=2
 X
+# Installing a file puts right, as any operation, what one that was
+# killed had left.
+t 1 "$S --no-history hold Q && echo Q >root/var/db/slxbps/held-for-upgrade; $S --no-history -y install qc2/Q-1.1_1.noarch.xbps 2>&1 | grep interrupted; ls root/var/db/slxbps | grep held; $S list-installed --hold | grep '^Q-'"
+is <<'X'
+slxbps: releasing the packages an interrupted "upgrade --exclude" left on hold: Q
+X
 t 0 $S check --conf-files Q
 is <<'X'
 FILE  PACKAGE  STATE  TO MERGE

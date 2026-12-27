@@ -242,7 +242,9 @@ func (e *env) lockForChange() (unlock func(), rv int) {
 	if rv != exitOK {
 		return unlock, rv
 	}
-	if !had {
+	// Without the lock, somebody who may not take it, what is in the
+	// notes may be the doing of a slxbps that runs.
+	if !had && e.locked {
 		e.releaseLeftHeld(h.Rootdir)
 		e.putBackLifted(h.Rootdir)
 		// Only under the lock: a root directory shared with another

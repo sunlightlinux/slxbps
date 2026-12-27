@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,7 +67,7 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 	unhold := func() int {
 		rv := e.setMode("unhold", held)
 		if rv == 0 && note != "" {
-			writeNote(note, left)
+			e.settleNote(note, left)
 		}
 		return rv
 	}
@@ -120,7 +121,7 @@ func (e *env) releaseLeftHeld(rootdir string) {
 	if len(left) > 0 {
 		e.errorf("these packages are still on hold, from --exclude: %s\n\"slxbps unhold\" releases them.", strings.Join(left, " "))
 	}
-	writeNote(note, left)
+	e.settleNote(note, left)
 }
 
 // liftedNotes are, under the root directory, the lists of the packages
@@ -147,7 +148,7 @@ func liftMarks(e *env, rootdir string, held, locked []string) (putBack func() (h
 	var left [2][]string
 	clear := func(i int) {
 		if len(names[i]) > 0 {
-			writeNote(notes[i], left[i])
+			e.settleNote(notes[i], left[i])
 		}
 	}
 	done = func() { clear(0); clear(1) }
@@ -223,7 +224,7 @@ func (e *env) putBackLifted(rootdir string) {
 		if len(left) > 0 {
 			e.errorf("these packages are still without their %s: %s\n\"xbps-pkgdb -m %s\" sets it.", m.what, strings.Join(left, " "), m.mode)
 		}
-		writeNote(note, left)
+		e.settleNote(note, left)
 	}
 }
 
@@ -251,13 +252,59 @@ func writeNote(note string, names []string) error {
 	}
 	// Not through a link: under a root directory another user may
 	// write, it could point at any file root has.
-	f, err := os.OpenFile(note, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o644)
+	if fi, err := os.Lstat(note); err == nil && !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is no regular file", note)
+	}
+	// The note that is there stays until the new one is whole and on
+	// the disk: the names in it are of packages whose marks an earlier
+	// run could not set, and on a full disk nothing would be left of
+	// them. The mark is changed next, and the note is for the run that
+	// a power loss ends.
+	clearStale(filepath.Dir(note), noteTemp)
+	tmp, err := os.CreateTemp(filepath.Dir(note), noteTemp+"*")
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString(strings.Join(names, "\n") + "\n")
-	if cerr := f.Close(); err == nil {
+	_, err = tmp.WriteString(strings.Join(names, "\n") + "\n")
+	if err == nil {
+		err = tmp.Chmod(0o644)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
-	return err
+	if err == nil {
+		err = os.Rename(tmp.Name(), note)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	syncDir(filepath.Dir(note))
+	return nil
+}
+
+// noteTemp begins the name of a note that is being written. There is
+// one writer, the holder of the lock.
+const noteTemp = ".note-"
+
+// syncDir has the names in a directory written to the disk. One of a
+// file system that cannot do it fails nothing.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		d.Sync()
+		d.Close()
+	}
+}
+
+// settleNote leaves in the note the names that are still to be done,
+// after a run. One that cannot be written is said: with the names of
+// this run in it, the next operation would change marks that may have
+// been set since on purpose.
+func (e *env) settleNote(note string, left []string) {
+	if err := writeNote(note, left); err != nil {
+		e.errorf("%v\nThe next operation will change the marks of the packages in %s again; remove the file to prevent it.", err, note)
+	}
 }
