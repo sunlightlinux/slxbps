@@ -157,16 +157,22 @@ func copyInto(dir, path string) (string, error) {
 		return "", err
 	}
 	defer in.Close()
+	mode := os.FileMode(0o600)
+	if fi, serr := in.Stat(); serr == nil && fi.Mode().Perm()&0o004 != 0 {
+		mode = 0o644
+	}
+	return newFile(dir, in, mode)
+}
+
+// newFile writes what in has to a new file in dir, under a name that
+// nothing had, to be renamed to its own.
+func newFile(dir string, in io.Reader, mode os.FileMode) (string, error) {
 	out, err := os.CreateTemp(dir, ".new-*")
 	if err != nil {
 		return "", err
 	}
 	_, err = io.Copy(out, in)
 	if err == nil {
-		mode := os.FileMode(0o600)
-		if fi, serr := in.Stat(); serr == nil && fi.Mode().Perm()&0o004 != 0 {
-			mode = 0o644
-		}
 		err = out.Chmod(mode)
 	}
 	if err == nil {

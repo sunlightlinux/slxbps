@@ -57,6 +57,30 @@ func TestGraph(t *testing.T) {
 	if _, stderr, rv := slx(t, &fake{}, "-r", r, "graph", "-o", filepath.Join(r, "no", "g.dot"), "other"); rv != exitFailure || !strings.Contains(stderr, "no such file") {
 		t.Errorf("a file that cannot be made: status %d, %q", rv, stderr)
 	}
+	// Written over as a new file; what is no regular file is not, nor
+	// what a link leads to.
+	os.Remove(file)
+	os.WriteFile(file, []byte("old"), 0o600)
+	same := filepath.Join(filepath.Dir(file), "same")
+	os.Link(file, same)
+	slx(t, &fake{}, "-r", r, "graph", "-o", file, "other")
+	b, _ := os.ReadFile(file)
+	old, _ := os.ReadFile(same)
+	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 || string(b) != graphHead+other+"}\n" || string(old) != "old" {
+		t.Errorf("over a file: %v, the file has\n%s\nand the old one\n%s", err, b, old)
+	}
+	link := filepath.Join(filepath.Dir(file), "link")
+	os.Symlink(same, link)
+	for _, to := range []string{link, "/dev/null", filepath.Dir(file)} {
+		_, stderr, rv := slx(t, &fake{}, "-r", r, "graph", "-o", to, "other")
+		old, _ := os.ReadFile(same)
+		if rv != exitFailure || !strings.Contains(stderr, to+" is not a regular file") || string(old) != "old" {
+			t.Errorf("-o %s: status %d, %q, the file has %q", to, rv, stderr, old)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(file), ".new-*")); len(left) != 0 {
+		t.Errorf("left: %q", left)
+	}
 	for _, line := range []string{"graph --available", "graph --reverse", "-n graph -o x other", "graph ./other-1_1.noarch.xbps"} {
 		if _, stderr, rv := slx(t, &fake{}, append([]string{"-r", r}, strings.Fields(line)...)...); rv != exitUsage || stderr == "" {
 			t.Errorf("%s: status %d, %q", line, rv, stderr)

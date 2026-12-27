@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -176,11 +177,33 @@ func runGraph(e *env, pkgs []string) int {
 		e.printf("%s", b.String())
 		return exitOK
 	}
-	if err := os.WriteFile(e.opts.last("output", ""), []byte(b.String()), 0o644); err != nil {
+	if err := writeOver(e.opts.last("output", ""), b.String()); err != nil {
 		e.errorf("%v", err)
 		return exitFailure
 	}
 	return exitOK
+}
+
+// writeOver writes text to a file, whole or not at all, in place of the
+// one that is there. Root may run this in a directory of others: what a
+// link leads to is not written, and a device is not replaced.
+func writeOver(file, text string) error {
+	mode := os.FileMode(0o644)
+	if fi, err := os.Lstat(file); err == nil {
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", file)
+		}
+		mode = fi.Mode().Perm()
+	}
+	tmp, err := newFile(filepath.Dir(file), strings.NewReader(text), mode)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, file); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // dotName is a name as a quoted string of Graphviz. What an index has
