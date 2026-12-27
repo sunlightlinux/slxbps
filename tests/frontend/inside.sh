@@ -2980,6 +2980,29 @@ Try "slxbps help upgrade".
 X
 t 64 $F remove --ignore-dependency SZ
 has "--ignore-dependency is eopkg's; here it is \"--force-revdeps\""
+# What the check finds, for a program, with the status of the tool.
+mkdir -p ckd/usr && echo one >ckd/usr/one && echo two >ckd/usr/two && ln -s one ckd/usr/ln
+(mkdir -p ckr && cd ckr && /ref/xbps-create -q -A noarch -n CK-1.0_1 -s "to check" ../ckd && /ref/xbps-rindex -a CK-1.0_1.noarch.xbps >/dev/null 2>&1)
+CK="slxbps -r $d/ckroot --ignore-conf-repos -R $d/ckr"
+t 0 "$CK -y install CK >/dev/null 2>&1; $CK --json check"
+is <<'X'
+[]
+X
+t 1 "echo x >>ckroot/usr/one; rm ckroot/usr/two; ln -sf two ckroot/usr/ln; $CK --json -v check CK 2>&1 | grep -e kind -e file -e other; $CK --json check >/dev/null"
+is <<'X'
+    "kind": "changed",
+    "file": "/usr/one",
+    "kind": "missing",
+    "file": "/usr/two",
+    "message": "unexistent file /usr/two."
+    "kind": "link",
+    "file": "/usr/ln",
+X
+t 2 $CK --json check CJ
+is <<'X'
+slxbps: CJ is not installed
+slxbps: CJ: did you mean CK?
+X
 # check --config is eopkg's name of --conf-files, and the global option
 # here: the package after it is not taken for a directory.
 t 64 $F check --config SZ

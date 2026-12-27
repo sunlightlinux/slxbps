@@ -192,6 +192,7 @@ var examples = map[string][]example{
 	"check": {
 		{"slxbps check", "verify every installed package"},
 		{"slxbps check --only deps", "only that the dependencies are installed, which is quick"},
+		{"slxbps --json check | jq -r '.[].file // empty'", "the files that are missing or changed"},
 		{"slxbps check --conf-files", "the configuration files changed since installation"},
 		{"slxbps check --reinstall", "install again the packages whose files fail"},
 	},

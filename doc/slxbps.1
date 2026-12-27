@@ -254,10 +254,8 @@ and
 .Cm export
 and
 .Cm check
-(with
-.Fl -cache
-or
-.Fl -conf-files )
+(not with
+.Fl -reinstall )
 have it; with another command it is an error.
 An empty result is an empty list.
 .It Fl v , Fl -verbose
@@ -1732,6 +1730,26 @@ A package may be named by its pkgver, a pattern or a virtual package it
 provides.
 One that is not installed is said on standard error, and the status is
 then 2, or that of the check of the others when that fails.
+With
+.Fl -json ,
+what is found is a list of
+.Ql {package, pkgver, kind, file, dependency, group, message} ,
+empty when all is well;
+.Ql kind
+is
+.Ql missing ,
+.Ql changed
+or
+.Ql unreadable
+of a file,
+.Ql link ,
+.Ql dependency ,
+.Ql alternative ,
+.Ql metadata
+.Pq the list of files of the package
+or
+.Ql other .
+The exit status is the same.
 .Bl -tag -width Ds
 .It Fl -conf-files
 List instead the configuration files that are not as their package brought
@@ -2617,6 +2635,9 @@ Verify every installed package:
 .Pp
 Only that the dependencies are installed, which is quick:
 .Dl $ slxbps check --only deps
+.Pp
+The files that are missing or changed:
+.Dl $ slxbps --json check | jq -r '.[].file // empty'
 .Pp
 The configuration files changed since installation:
 .Dl $ slxbps check --conf-files

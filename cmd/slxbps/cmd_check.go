@@ -195,6 +195,107 @@ func (e *env) checkable(pkgs []string) (names []string, status int) {
 	return names, status
 }
 
+// jsonFault is one thing the check of the packages found: Kind says
+// what, File, Dependency or Group of what, where there is such a one,
+// and Message is the line of xbps-pkgdb. Whether the check failed is the
+// tool's to say, by its status: it goes on past some of what it writes.
+type jsonFault struct {
+	Package    string `json:"package"`
+	Pkgver     string `json:"pkgver"`
+	Kind       string `json:"kind"`
+	File       string `json:"file,omitempty"`
+	Dependency string `json:"dependency,omitempty"`
+	Group      string `json:"group,omitempty"`
+	Message    string `json:"message"`
+}
+
+// faultKinds are the messages of the checks of xbps-pkgdb, after the
+// name of the package, and what each is about. One that is none of them
+// is "other".
+var faultKinds = []struct {
+	kind string
+	re   *regexp.Regexp
+}{
+	{"missing", regexp.MustCompile(`^unexistent file (?P<file>.*?)\.?$`)},
+	{"changed", regexp.MustCompile(`^hash mismatch for (?P<file>.*)\.$`)},
+	{"unreadable", regexp.MustCompile("^can't check `(?P<file>.*)' \\(.*\\)$")},
+	{"link", regexp.MustCompile(`^(?:broken|modified) symlink (?P<file>.*?) (?:\(target: .*|points to .*)$`)},
+	{"link", regexp.MustCompile("^`(?P<file>.*)' symlink with empty target object!$")},
+	{"dependency", regexp.MustCompile(`^dependency not satisfied: (?P<dependency>.*)$`)},
+	{"alternative", regexp.MustCompile(`^alternatives group (?P<group>\S+) symlink .*$`)},
+	{"metadata", regexp.MustCompile(`^(?:cannot read .*, ignoring\.\.\.|unexistent metafile, .*|metadata file has been modified!)$`)},
+}
+
+// parseFaults reads what xbps-pkgdb wrote of the packages that pkgver
+// has, by name; the lines it does not take are given back. "NAME: files
+// check FAILED." sums up the lines before it, and is no fault of its
+// own.
+func parseFaults(out string, pkgver map[string]string) (faults []jsonFault, rest []string) {
+	faults = []jsonFault{}
+	for _, l := range strings.Split(out, "\n") {
+		name, message, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(l, "WARNING: "), "ERROR: "), ": ")
+		if message == "" || pkgver[name] == "" {
+			if l != "" {
+				rest = append(rest, l)
+			}
+			continue
+		}
+		if strings.HasSuffix(message, "files check FAILED.") {
+			continue
+		}
+		f := jsonFault{Package: name, Pkgver: pkgver[name], Kind: "other", Message: message}
+		for _, k := range faultKinds {
+			if m := k.re.FindStringSubmatch(message); m != nil {
+				f.Kind = k.kind
+				for i, what := range k.re.SubexpNames() {
+					switch what {
+					case "file":
+						f.File = m[i]
+					case "dependency":
+						f.Dependency = m[i]
+					case "group":
+						f.Group = m[i]
+					}
+				}
+				break
+			}
+		}
+		faults = append(faults, f)
+	}
+	sort.SliceStable(faults, func(i, j int) bool { return faults[i].Package < faults[j].Package })
+	return faults, rest
+}
+
+// jsonCheck is check --json: what xbps-pkgdb, run with args, finds
+// wrong, as a list. The status is the tool's.
+func jsonCheck(e *env, args []string) int {
+	h, err := e.database()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	pkgver := map[string]string{}
+	h.PkgdbForeach(func(d *plist.Dict, name string, _ *bool) int {
+		pkgver[name] = d.Str("pkgver")
+		return 0
+	})
+	var out both
+	rv := e.run("xbps-pkgdb", args, &out)
+	faults, rest := parseFaults(out.String(), pkgver)
+	for _, l := range rest {
+		if !strings.HasPrefix(l, "Checking ") {
+			if isTerminal(e.stderr) {
+				l = plain(l)
+			}
+			io.WriteString(e.stderr, l+"\n")
+		}
+	}
+	if jrv := e.jsonOut(faults); jrv != exitOK {
+		return jrv
+	}
+	return rv
+}
+
 // checkReinstall is check --reinstall: the check, then the packages
 // whose files failed it installed again as they are recorded, version
 // and build, and checked again.

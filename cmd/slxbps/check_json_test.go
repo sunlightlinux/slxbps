@@ -1,0 +1,63 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// check --json: each complaint of xbps-pkgdb as an object, what is about
+// no package on standard error, and the status of the tool.
+func TestCheckJSON(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-2.0_1")
+	for _, c := range []struct{ line, want string }{
+		{"ERROR: a: unexistent file /usr/bin/a.", `{"file":"/usr/bin/a","kind":"missing","message":"unexistent file /usr/bin/a.","package":"a","pkgver":"a-1.0_1"}`},
+		{"ERROR: a: unexistent file /etc/a.conf", `"file":"/etc/a.conf","kind":"missing"`},
+		{"ERROR: a: hash mismatch for /usr/x: y.", `"file":"/usr/x: y","kind":"changed"`},
+		{"ERROR: a: can't check `/etc/s' (Permission denied)", `"file":"/etc/s","kind":"unreadable"`},
+		{"ERROR: a: broken symlink /usr/l (target: /x)", `"file":"/usr/l","kind":"link"`},
+		{"WARNING: a: modified symlink /usr/l points to y (shall be x)", `"file":"/usr/l","kind":"link"`},
+		{"WARNING: a: `/usr/l' symlink with empty target object!", `"file":"/usr/l","kind":"link"`},
+		{"ERROR: a: dependency not satisfied: c>=1.0", `"dependency":"c\u003e=1.0","kind":"dependency"`},
+		{"ERROR: a: alternatives group vi symlink /usr/bin/vi has wrong target.", `"group":"vi","kind":"alternative"`},
+		{"ERROR: a: metadata file has been modified!", `"kind":"metadata"`},
+		{"ERROR: a: a new thing", `"kind":"other"`},
+	} {
+		f := &fake{answers: map[string]struct {
+			out string
+			rv  int
+		}{"xbps-pkgdb -r " + r + " -a": {"Checking a-1.0_1 ...\n" + c.line + "\nERROR: a: conf files check FAILED.\n", 1}}}
+		got := compact(jsonOf(t, f, 1, "-r", r, "check"))
+		if !strings.Contains(got, c.want) || strings.Count(got, `"kind"`) != 1 {
+			t.Errorf("%s\n got %s\nwant %s", c.line, got, c.want)
+		}
+	}
+	answer := func(call, out string, rv int) *fake {
+		return &fake{answers: map[string]struct {
+			out string
+			rv  int
+		}{"xbps-pkgdb -r " + r + call: {out, rv}}}
+	}
+	// By package, whatever the order they were checked in.
+	out, stderr, rv := slx(t, answer(" --checks files -a", "ERROR: b: hash mismatch for /b.\nERROR: a: hash mismatch for /a.\nWARNING: package database locked, waiting...\n", 1),
+		"-r", r, "--json", "check", "--only", "files")
+	if rv != 1 || strings.Index(out, `"/a"`) > strings.Index(out, `"/b"`) || stderr != "WARNING: package database locked, waiting...\n" {
+		t.Errorf("two packages: status %d, %q\n%s", rv, stderr, out)
+	}
+	if out, _, rv := slx(t, answer(" -- a", "", 0), "-r", r, "--json", "check", "a"); rv != 0 || out != "[]\n" {
+		t.Errorf("nothing wrong: status %d, %q", rv, out)
+	}
+	f := &fake{}
+	if out, stderr, rv := slx(t, f, "-r", r, "--json", "check", "c"); rv != 2 || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "c is not installed") {
+		t.Errorf("not installed: status %d, ran %q, %q %q", rv, f.calls, out, stderr)
+	}
+	// The others are checked all the same, by their names.
+	if out, stderr, rv := slx(t, answer(" -- b", "", 0), "-r", r, "--json", "check", "c", "b-2.0_1"); rv != 2 || out != "[]\n" || !strings.Contains(stderr, "c is not installed") {
+		t.Errorf("one not installed: status %d, %q %q", rv, out, stderr)
+	}
+	if out, _, rv := slx(t, answer(" -- b", "ERROR: b: hash mismatch for /b.\n", 1), "-r", r, "--json", "check", "c", "b"); rv != 1 || !strings.Contains(out, `"/b"`) {
+		t.Errorf("one not installed, one wrong: status %d, %q", rv, out)
+	}
+	if _, stderr, rv := slx(t, f, "-r", r, "--json", "check", "--reinstall"); rv != exitUsage || !strings.Contains(stderr, "not with --reinstall") {
+		t.Errorf("--reinstall: status %d, %q", rv, stderr)
+	}
+}

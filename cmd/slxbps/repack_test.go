@@ -330,7 +330,6 @@ func TestCheckConfFiles(t *testing.T) {
 		msg  string
 	}{
 		{"check --conf-files nothere", 2, "nothere is not installed"},
-		{"--json check", exitUsage, "--json is for --conf-files"},
 	} {
 		f := &fake{}
 		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...); rv != c.rv || !strings.Contains(stderr, c.msg) || len(f.calls) != 0 {

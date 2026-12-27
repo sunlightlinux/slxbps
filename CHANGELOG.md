@@ -62,6 +62,11 @@ All notable changes to slxbps are documented here. Format follows
   package database, which a dry run does not write; the tool is now
   shown a copy of the database that has them on hold. `list-upgrades`
   takes the two options too.
+- `check --json`, of all packages or of those named, with `--only` too:
+  a list of what is wrong, each with the package, the kind (`missing`,
+  `changed`, `unreadable`, `link`, `dependency`, `alternative`,
+  `metadata`) and the file, dependency or group. It was for
+  `--conf-files` and `--cache` only.
 
 ### Fixed
 

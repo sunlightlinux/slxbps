@@ -421,7 +421,10 @@ func init() {
 			"beside it, made with an accepted key of a configured repository, or\n" +
 			"else against the SHA-256 an index has for that version. Those that\n" +
 			"nothing vouches for are listed, with --verbose all; a file whose\n" +
-			"signature does not stand fails the check, as XBPS would refuse it.",
+			"signature does not stand fails the check, as XBPS would refuse it.\n" +
+			"\n" +
+			"--json gives what is found as a list, for a monitoring check: of the\n" +
+			"packages, of --conf-files and of --cache.",
 		runs: "xbps-pkgdb -a | xbps-pkgdb PACKAGE... [--checks CHECKS]; with --reinstall, then xbps-install -f PKGVER... and the check again",
 		flags: []flag{
 			{"conf-files", 0, "", "List the configuration files changed since they were installed"},
@@ -447,11 +450,11 @@ func init() {
 			if e.opts.has("conf-files") {
 				return checkConfFiles(e, pkgs)
 			}
-			if e.opts.has("json") {
-				e.errorf("check: --json is for --conf-files and --cache")
-				return exitUsage
-			}
 			if e.opts.has("reinstall") {
+				if e.opts.has("json") {
+					e.errorf("check: --json gives what the check finds; not with --reinstall")
+					return exitUsage
+				}
 				return checkReinstall(e, pkgs)
 			}
 			if e.opts.has("dry-run") || e.opts.has("unverified") {
@@ -466,14 +469,21 @@ func init() {
 				}
 				only = []string{"--checks", checks}
 			}
-			if len(pkgs) == 0 {
-				return e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", append(only, "-a")...), nil)
+			args, status := e.toolArgs("xbps-pkgdb", append(only, "-a")...), exitOK
+			if len(pkgs) > 0 {
+				var names []string
+				if names, status = e.checkable(pkgs); len(names) == 0 {
+					return status
+				}
+				args = append(e.toolArgs("xbps-pkgdb", append(only, "--")...), names...)
 			}
-			names, status := e.checkable(pkgs)
-			if len(names) == 0 {
-				return status
+			var rv int
+			if e.opts.has("json") {
+				rv = jsonCheck(e, args)
+			} else {
+				rv = e.run("xbps-pkgdb", args, nil)
 			}
-			if rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", append(only, "--")...), names...), nil); rv != 0 {
+			if rv != 0 {
 				return rv
 			}
 			return status
