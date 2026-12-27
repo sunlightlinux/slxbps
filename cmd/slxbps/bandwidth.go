@@ -40,9 +40,9 @@ var relay *bandwidthRelay
 // only their environment has.
 type bandwidthRelay struct {
 	rate int64 // bytes a second, over all connections
-	// failed is told of a host whose address was not found: SOCKS has
-	// no word for that, and the tool cannot say it.
-	failed func(host string, err error)
+	// failed is told why a host could not be connected to when SOCKS
+	// has no word for that, and the tool cannot say it.
+	failed func(host, why string)
 	// dial connects to a server.
 	dial func(ctx context.Context, addr string) (net.Conn, error)
 
@@ -72,7 +72,7 @@ const (
 
 const relayUser = "slxbps"
 
-func newRelay(rate int64, failed func(string, error)) *bandwidthRelay {
+func newRelay(rate int64, failed func(host, why string)) *bandwidthRelay {
 	r := &bandwidthRelay{rate: rate, failed: failed, dial: xbps.FetchDial, conns: map[net.Conn]bool{}, asking: make(chan struct{}, maxAsking)}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	return r
@@ -98,9 +98,15 @@ func (r *bandwidthRelay) environ(env []string) ([]string, error) {
 	if r.startErr != nil {
 		return nil, r.startErr
 	}
+	set := func(name string) bool {
+		return slices.ContainsFunc(env, func(v string) bool { return strings.HasPrefix(v, name+"=") })
+	}
+	// Both leave no address at all, that of the relay included: the
+	// tool then says so itself, in its own words.
+	neither := set("FORCE_IPV4") && set("FORCE_IPV6")
 	env = slices.DeleteFunc(slices.Clone(env), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
-		return slices.Contains(relayedEnv, name)
+		return slices.Contains(relayedEnv, name) && !(neither && strings.HasPrefix(name, "FORCE_"))
 	})
 	return append(env, "SOCKS_PROXY=socks5://"+relayUser+":"+r.password+"@"+r.ln.Addr().String()), nil
 }
@@ -177,11 +183,12 @@ func (r *bandwidthRelay) handle(client net.Conn) {
 	client.SetDeadline(time.Time{})
 	server, err := r.dial(r.ctx, addr)
 	if err != nil {
-		var dns *net.DNSError
-		if errors.As(err, &dns) && r.ctx.Err() == nil {
-			r.failed(dns.Name, err)
+		code, said := socksFault(err)
+		if why := xbps.FetchErrorString(err); !said && why != "(null)" && r.ctx.Err() == nil {
+			host, _, _ := net.SplitHostPort(addr)
+			r.failed(host, why)
 		}
-		client.Write(socksReply(socksFault(err)))
+		client.Write(socksReply(code))
 		return
 	}
 	if !r.keep(server) {
@@ -308,28 +315,32 @@ func (r *bandwidthRelay) accept(in *bufio.Reader, out io.Writer) (addr string, e
 func socksReply(code byte) []byte { return []byte{5, code, 0, 1, 0, 0, 0, 0, 0, 0} }
 
 // socksFault is the code of SOCKS 5 that libfetch reads as err, so that
-// a tool says of a server what it would say without the relay.
-func socksFault(err error) byte {
+// a tool says of a server what it would say without the relay. Where
+// there is none, said is false and the code is the nearest.
+func socksFault(err error) (code byte, said bool) {
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
 		switch errno {
 		case syscall.EACCES, syscall.EPERM:
-			return 2
+			return 2, errno == syscall.EACCES
 		case syscall.ENETUNREACH:
-			return 3
+			return 3, true
 		case syscall.EHOSTUNREACH:
-			return 4
+			return 4, true
 		case syscall.ECONNREFUSED:
-			return 5
+			return 5, true
 		case syscall.ETIMEDOUT:
-			return 6
+			return 6, true
 		}
 	}
 	var dns *net.DNSError
-	if errors.As(err, &dns) {
-		return 4
+	switch {
+	case errors.As(err, &dns):
+		return 4, false
+	case xbps.IsNoAddress(err):
+		return 3, false
 	}
-	return 1
+	return 1, false
 }
 
 // mayDownload says whether the command, with some options, may fetch
@@ -365,13 +376,16 @@ func (e *env) limitBandwidth(c *command) (stop func(), rv int) {
 	if kb == 0 {
 		return stop, exitOK
 	}
+	// Once for each host: a tool asks again for every file.
 	var mu sync.Mutex
-	r := newRelay(int64(kb)<<10, func(host string, err error) {
+	told := map[[2]string]bool{}
+	r := newRelay(int64(kb)<<10, func(host, why string) {
 		mu.Lock()
 		defer mu.Unlock()
-		var dns *net.DNSError
-		errors.As(err, &dns)
-		e.errorf("%s: %s", visible(host), dns.Err)
+		if !told[[2]string{host, why}] {
+			told[[2]string{host, why}] = true
+			e.errorf("%s: %s", visible(host), why)
+		}
 	})
 	relay = r
 	return func() { relay = nil; r.close() }, exitOK

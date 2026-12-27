@@ -2012,6 +2012,32 @@ t 0 "$B -L 0 update-repo >bw/without 2>&1; echo \$? >>bw/without; $B update-repo
 is <<'X'
 2
 X
+# What SOCKS has no word for slxbps says, in the words of the tool
+# without a limit; the status is the same.
+E="slxbps -r $d/bwroot2 --ignore-conf-repos"
+t 0 "FORCE_IPV4=1 FORCE_IPV6=1 $E -R http://127.0.0.1:18474 update-repo >bw/without 2>&1; echo \$? >>bw/without; FORCE_IPV4=1 FORCE_IPV6=1 $E -R http://127.0.0.1:18474 -L 200 update-repo >bw/with 2>&1; echo \$? >>bw/with; cmp bw/with bw/without && grep -c 'Non-recoverable resolver failure' bw/with"
+is <<'X'
+1
+X
+said() { "$@" -L 0 update-repo >bw/without 2>&1; a=$?; "$@" -L 200 update-repo >bw/with 2>&1; b=$?; [ $a = $b ] && echo same status; sed -n 's/.*repodata.: //p' bw/without bw/with; grep ^slxbps bw/with; }
+t 0 "said $E -R http://nowhere.invalid"
+is <<'X'
+same status
+No address record
+No route to host
+slxbps: nowhere.invalid: No address record
+X
+t 0 "said env FORCE_IPV6=1 $E -R http://127.0.0.1:18474; said env FETCH_BIND_ADDRESS=192.0.2.1 $E -R http://127.0.0.1:18474"
+is <<'X'
+same status
+Non-recoverable resolver failure
+Network is unreachable
+slxbps: 127.0.0.1: Non-recoverable resolver failure
+same status
+Non-recoverable resolver failure
+Network is unreachable
+slxbps: 127.0.0.1: Non-recoverable resolver failure
+X
 t 64 $B -L 200 hold S
 has "hold downloads nothing"
 unset SSL_CA_CERT_FILE

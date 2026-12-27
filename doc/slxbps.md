@@ -320,7 +320,13 @@ speed it was told. An `https` connection stays encrypted between the
 tool and the server; signatures and hashes are checked as ever; a proxy
 that the environment names (`HTTP_PROXY`, `SOCKS_PROXY`) is used as it
 would have been, and so are `FORCE_IPV4`, `FORCE_IPV6` and
-`FETCH_BIND_ADDRESS`. Two things to know: the scripts of the packages
+`FETCH_BIND_ADDRESS`. A server that cannot be reached is the same error
+and status as without the limit, but for two that SOCKS has no word for,
+whose reason slxbps gives, once for each host: of a name that has no
+address the tool says `No route to host`, and slxbps `HOST: No address
+record`; when `FORCE_IPV4`, `FORCE_IPV6` or `FETCH_BIND_ADDRESS` leave no
+address to try, the tool says `Network is unreachable`, and slxbps `HOST:
+Non-recoverable resolver failure`. Two things to know: the scripts of the packages
 inherit that `SOCKS_PROXY`, which is good for the time of the command
 only, and an index that `--memory-sync` has slxbps itself read is not
 limited.

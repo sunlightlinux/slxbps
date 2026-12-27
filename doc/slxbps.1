@@ -195,6 +195,17 @@ that download, and passes on what comes at that speed.
 What is encrypted stays so between the tool and the server, and
 signatures are checked as ever.
 A proxy the environment names is used as before.
+The proxy cannot tell the tool that a name has no address, or that
+.Ev FORCE_IPV4 , FORCE_IPV6
+or
+.Ev FETCH_BIND_ADDRESS
+leave none to try: the tool then says
+.Ql No route to host
+or
+.Ql Network is unreachable ,
+and
+.Nm
+gives the reason, once for each host.
 It is for the commands that may fetch an index or a package; with
 another it is an error.
 Not limited is an index that

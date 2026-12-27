@@ -165,6 +165,11 @@ func FetchDial(ctx context.Context, addr string) (net.Conn, error) {
 	return fetchDial(ctx, "tcp", addr)
 }
 
+// IsNoAddress says whether err, of FetchDial, is that there was no
+// address that could be tried: none of the family that FORCE_IPV4 or
+// FORCE_IPV6 leaves, or none that FETCH_BIND_ADDRESS can go with.
+func IsNoAddress(err error) bool { return errors.Is(err, errNoAddress) }
+
 // errNoReason is a failure libfetch has no error for.
 var errNoReason = &connectError{0}
 

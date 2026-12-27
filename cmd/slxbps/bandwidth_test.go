@@ -24,7 +24,7 @@ import (
 // takes the proxy from the environment.
 func testRelay(t *testing.T, rate int64) (*bandwidthRelay, func(addr string) (net.Conn, error)) {
 	t.Helper()
-	r := newRelay(rate, func(host string, err error) { t.Errorf("%s: %v", host, err) })
+	r := newRelay(rate, func(host, why string) { t.Errorf("%s: %s", host, why) })
 	r.dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, "tcp", addr)
 	}
@@ -184,15 +184,48 @@ func TestRelayFailures(t *testing.T) {
 		t.Errorf("a closed port: %v", err)
 	}
 	said := make(chan string, 1)
-	r.failed = func(host string, _ error) { said <- host }
+	r.failed = func(host, why string) { said <- host + ": " + why }
 	r.dial = func(context.Context, string) (net.Conn, error) {
 		return nil, &net.DNSError{Err: "no such host", Name: "nowhere.example"}
 	}
 	if _, err := dial("nowhere.example:80"); !errors.Is(err, syscall.EHOSTUNREACH) {
 		t.Errorf("a name nobody has: %v", err)
 	}
-	if host := <-said; host != "nowhere.example" {
-		t.Errorf("said of %q", host)
+	if got := <-said; got != "nowhere.example: No address record" {
+		t.Errorf("said %q", got)
+	}
+	// No address of the family asked for, or none to come from.
+	r.dial = xbps.FetchDial
+	for _, c := range [][2]string{{"FORCE_IPV6", "1"}, {"FETCH_BIND_ADDRESS", "192.0.2.1"}} {
+		r.dial = func(ctx context.Context, addr string) (net.Conn, error) {
+			t.Setenv("SOCKS_PROXY", "")
+			t.Setenv(c[0], c[1])
+			defer os.Unsetenv(c[0])
+			return xbps.FetchDial(ctx, addr)
+		}
+		if _, err := dial("127.0.0.1:9"); !errors.Is(err, syscall.ENETUNREACH) {
+			t.Errorf("%s: %v", c[0], err)
+		}
+		if got := <-said; got != "127.0.0.1: Non-recoverable resolver failure" {
+			t.Errorf("%s: said %q", c[0], got)
+		}
+	}
+}
+
+// What the relay says is said once a host, however often it is asked.
+func TestRelaySaysItOnce(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	var errb bytes.Buffer
+	e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: func(string, []string, io.Writer) int {
+		for range 2 {
+			relay.failed("e.org", "No address record")
+			relay.failed("f.org", "No address record")
+		}
+		return 0
+	}}
+	dispatch(e, []string{"-r", r, "-R", "/r", "-L", "9", "--no-history", "update-repo"})
+	if got := errb.String(); got != "slxbps: e.org: No address record\nslxbps: f.org: No address record\n" {
+		t.Errorf("said %q", got)
 	}
 }
 
@@ -224,6 +257,12 @@ func TestLimitedEnvironment(t *testing.T) {
 	defer func() { relay = nil }()
 	env := []string{"HOME=/root", "SOCKS_PROXY=socks5://office:1080", "FORCE_IPV4=", "HTTP_PROXY=http://p:3128", "FETCH_BIND_ADDRESS=10.0.0.1"}
 	want := []string{"HOME=/root", "HTTP_PROXY=http://p:3128", "SOCKS_PROXY=socks5://slxbps:" + r.password + "@" + r.ln.Addr().String()}
+	// Both families left out: the tool, told so, fails as without the
+	// limit, before it asks the relay.
+	both, err := limited("xbps-install", nil, []string{"FORCE_IPV4=", "FORCE_IPV6=1"})
+	if err != nil || len(both) != 3 || both[0] != "FORCE_IPV4=" || both[1] != "FORCE_IPV6=1" {
+		t.Errorf("both families: %q, %v", both, err)
+	}
 	for _, c := range []struct {
 		tool    string
 		args    []string
