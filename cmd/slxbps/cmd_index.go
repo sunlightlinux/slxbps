@@ -329,213 +329,242 @@ func init() {
 			{"compression", 0, "FORMAT", "Compress the index with none, gzip, bzip2, lz4, xz or zstd (default: zstd)"},
 		},
 		max: 1,
-		run: func(e *env, a []string) int {
-			dir := "."
-			if len(a) == 1 {
-				dir = a[0]
-			}
-			dir, err := filepath.Abs(dir)
-			if err != nil {
-				e.errorf("index: %v", err)
-				return exitFailure
-			}
-			key, by := e.opts.last("sign-key", ""), e.opts.last("signed-by", "")
-			if (key == "") != (by == "") {
-				e.errorf("index: --sign-key and --signed-by go together: the key, and who the repository says signed it")
-				return exitUsage
-			}
-			// xbps-rindex looks at the name when it writes, after it
-			// has read every package.
-			format := e.opts.last("compression", "")
-			if e.opts.has("compression") && !slices.ContainsFunc(compressions, func(c struct{ name, magic string }) bool { return c.name == format }) {
-				e.errorf("index: --compression %s: xbps-rindex writes none, gzip, bzip2, lz4, xz and zstd", format)
-				return exitUsage
-			}
-			// writing starts the arguments of a run that writes the index.
-			writing := func() []string {
-				args := e.toolArgs("xbps-rindex")
-				if format != "" {
-					args = append(args, "--compression", format)
-				}
-				return args
-			}
-			// Before anything is changed, not after.
-			if key != "" {
-				if problem := signKeyProblem(key); problem != "" {
-					e.errorf("index: --sign-key %s: %s", key, problem)
-					return exitFailure
-				}
-			}
-			// The handle xbps-rindex makes: it is not told of a root
-			// directory or a configuration, and the index is that of
-			// its architecture.
-			h := &xbps.Handle{}
-			if rv := h.Init(); rv != 0 {
-				e.errorf("index: cannot read the configuration: %s", xbps.Strerror(rv))
-				return exitFailure
-			}
-			before, err := lookAtDir(h, dir)
-			if err != nil {
-				e.errorf("index: %v", err)
-				return exitFailure
-			}
-			for _, f := range before.add {
-				e.printf("to add:    %s\n", e.shown(filepath.Base(f)))
-			}
-			for _, p := range before.gone {
-				e.printf("gone:      %s\n", e.shown(p))
-			}
-			for _, p := range before.changed {
-				e.printf("changed:   %s\n", e.shown(p))
-			}
-			if was := indexCompression(h, dir); format != "" && was != "" && was != format {
-				e.printf("compress:  the index, with %s (now %s)\n", format, was)
-			}
-			if e.opts.has("dry-run") {
-				if e.opts.has("remove-obsolete") {
-					for _, f := range before.obsolete {
-						e.printf("obsolete:  %s\n", e.shown(f))
-					}
-				}
-				rv := indexFaults(e, before, key != "")
-				e.printf("Nothing was changed: this was a dry run.\n")
-				return rv
-			}
-			// The order is xbps-rindex's own need: what is gone leaves
-			// the index before a file of the same package is added.
-			// A file replaced under the same version is dropped as one
-			// that is gone, by its hash (-C), and added again.
-			if len(before.gone) > 0 || len(before.changed) > 0 {
-				clean := []string{"-c", dir}
-				if len(before.changed) > 0 {
-					clean = []string{"-C", "-c", dir}
-				}
-				if rv := e.run("xbps-rindex", append(writing(), clean...), nil); rv != 0 {
-					return rv
-				}
-			}
-			if len(before.add) > 0 {
-				if rv := e.run("xbps-rindex", append(append(writing(), "-a", "--"), before.take...), nil); rv != 0 {
-					return rv
-				}
-			}
-			// What is removed is what the index, as it now is, does
-			// not name: looked at again, and each file said.
-			removed := 0
-			if e.opts.has("remove-obsolete") {
-				now, err := lookAtDir(h, dir)
-				if err != nil {
-					e.errorf("index: %v", err)
-					return exitFailure
-				}
-				for _, f := range now.obsolete {
-					e.printf("obsolete:  %s\n", e.shown(f))
-				}
-				if len(now.add) > 0 || len(now.gone) > 0 || len(now.changed) > 0 {
-					e.errorf("index: the index is not as it was to be after that; nothing is removed")
-				} else if len(now.obsolete) > 0 && confirm(e, "Remove "+plural(len(now.obsolete), "package file")+" the index does not name?") {
-					if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", "-r", dir), nil); rv != 0 {
-						return rv
-					}
-					for _, f := range now.obsolete {
-						if _, err := os.Lstat(filepath.Join(dir, f)); err != nil {
-							removed++
-						}
-					}
-				}
-			}
-			signed := 0
-			if key != "" {
-				if rv := e.run("xbps-rindex", append(writing(), "--privkey", key, "--signedby", by, "-s", dir), nil); rv != 0 {
-					return rv
-				}
-				now, err := lookAtDir(h, dir)
-				if err != nil {
-					e.errorf("index: %v", err)
-					return exitFailure
-				}
-				// A signature made with another key, or of a file that
-				// was replaced since, is made again: xbps-rindex leaves
-				// alone a file that has one, unless forced, and forced
-				// makes none where there is none.
-				missing, stale := now.unsigned, now.stale
-				for _, part := range []struct {
-					files []string
-					mode  []string
-				}{{missing, []string{"-S", "--"}}, {stale, []string{"-f", "-S", "--"}}} {
-					if len(part.files) == 0 {
-						continue
-					}
-					args := append(e.toolArgs("xbps-rindex", "--privkey", key, "--signedby", by), part.mode...)
-					if rv := e.run("xbps-rindex", append(args, part.files...), nil); rv != 0 {
-						return rv
-					}
-				}
-				signed = len(missing) + len(stale)
-			}
-			after, err := lookAtDir(h, dir)
-			if err != nil {
-				e.errorf("index: %v", err)
-				return exitFailure
-			}
-			// xbps-rindex writes an index that has something to add, drop
-			// or sign. With nothing of that, a package the index has is
-			// added to it again, which changes nothing in it.
-			if is := indexCompression(h, dir); format != "" && is != "" && is != format && len(after.named) > 0 {
-				if rv := e.run("xbps-rindex", append(writing(), "-f", "-a", "--", after.named[0]), nil); rv != 0 {
-					return rv
-				}
-				if after, err = lookAtDir(h, dir); err != nil {
-					e.errorf("index: %v", err)
-					return exitFailure
-				}
-			}
-			// What was done is what is different, not what was meant.
-			added, dropped := 0, 0
-			for _, is := range []map[string]string{after.index, after.stage} {
-				for name, pkgver := range is {
-					if !before.has(name, pkgver) {
-						added++
-					}
-				}
-			}
-			still := map[string]bool{}
-			for _, p := range append(after.changed, after.gone...) {
-				still[p] = true
-			}
-			for _, p := range append(before.gone, before.changed...) {
-				if !still[p] {
-					dropped++
-				}
-			}
-			sum := dir + ": " + plural(len(after.index), "package") + " in the index of " + h.Arch()
-			if added > 0 {
-				sum += "; " + plural(added, "package") + " added"
-			}
-			if dropped > 0 {
-				sum += "; " + plural(dropped, "package") + " dropped"
-			}
-			if removed > 0 {
-				sum += "; " + plural(removed, "file") + " removed"
-			}
-			if key != "" {
-				sum += "; signed by " + by
-				if signed > 0 {
-					sum += ", " + plural(signed, "package signature") + " made"
-				}
-			}
-			e.printf("%s\n", sum)
-			if n := len(after.stage); n > 0 {
-				e.printf("%s in the stage, not in the index yet: xbps-rindex holds back a package that changes a shared library until what needs the old one is there rebuilt.\n", plural(n, "package"))
-			}
-			rv := indexFaults(e, after, key != "")
-			if is := indexCompression(h, dir); format != "" && is != "" && is != format {
-				e.errorf("index: the index is still compressed with %s", is)
-				rv = exitFailure
-			}
-			return rv
-		},
+		run: runIndex,
 	})
+}
+
+func runIndex(e *env, a []string) int {
+	dir := "."
+	if len(a) == 1 {
+		dir = a[0]
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		e.errorf("index: %v", err)
+		return exitFailure
+	}
+	key, by := e.opts.last("sign-key", ""), e.opts.last("signed-by", "")
+	if (key == "") != (by == "") {
+		e.errorf("index: --sign-key and --signed-by go together: the key, and who the repository says signed it")
+		return exitUsage
+	}
+	// xbps-rindex looks at the name when it writes, after it
+	// has read every package.
+	format := e.opts.last("compression", "")
+	if e.opts.has("compression") && !slices.ContainsFunc(compressions, func(c struct{ name, magic string }) bool { return c.name == format }) {
+		e.errorf("index: --compression %s: xbps-rindex writes none, gzip, bzip2, lz4, xz and zstd", format)
+		return exitUsage
+	}
+	// writing starts the arguments of a run that writes the index.
+	writing := func() []string {
+		args := e.toolArgs("xbps-rindex")
+		if format != "" {
+			args = append(args, "--compression", format)
+		}
+		return args
+	}
+	// Before anything is changed, not after.
+	if key != "" {
+		if problem := signKeyProblem(key); problem != "" {
+			e.errorf("index: --sign-key %s: %s", key, problem)
+			return exitFailure
+		}
+	}
+	// The handle xbps-rindex makes: it is not told of a root
+	// directory or a configuration, and the index is that of
+	// its architecture.
+	h := &xbps.Handle{}
+	if rv := h.Init(); rv != 0 {
+		e.errorf("index: cannot read the configuration: %s", xbps.Strerror(rv))
+		return exitFailure
+	}
+	before, err := lookAtDir(h, dir)
+	if err != nil {
+		e.errorf("index: %v", err)
+		return exitFailure
+	}
+	for _, f := range before.add {
+		e.printf("to add:    %s\n", e.shown(filepath.Base(f)))
+	}
+	for _, p := range before.gone {
+		e.printf("gone:      %s\n", e.shown(p))
+	}
+	for _, p := range before.changed {
+		e.printf("changed:   %s\n", e.shown(p))
+	}
+	if was := indexCompression(h, dir); format != "" && was != "" && was != format {
+		e.printf("compress:  the index, with %s (now %s)\n", format, was)
+	}
+	if e.opts.has("dry-run") {
+		if e.opts.has("remove-obsolete") {
+			for _, f := range before.obsolete {
+				e.printf("obsolete:  %s\n", e.shown(f))
+			}
+		}
+		rv := indexFaults(e, before, key != "")
+		e.printf("Nothing was changed: this was a dry run.\n")
+		return rv
+	}
+	// The order is xbps-rindex's own need: what is gone leaves
+	// the index before a file of the same package is added.
+	// A file replaced under the same version is dropped as one
+	// that is gone, by its hash (-C), and added again.
+	if len(before.gone) > 0 || len(before.changed) > 0 {
+		clean := []string{"-c", dir}
+		if len(before.changed) > 0 {
+			clean = []string{"-C", "-c", dir}
+		}
+		if rv := e.run("xbps-rindex", append(writing(), clean...), nil); rv != 0 {
+			return rv
+		}
+	}
+	if len(before.add) > 0 {
+		if rv := e.run("xbps-rindex", append(append(writing(), "-a", "--"), before.take...), nil); rv != 0 {
+			return rv
+		}
+	}
+	removed := 0
+	if e.opts.has("remove-obsolete") {
+		var rv int
+		if removed, rv = removeObsolete(e, h, dir); rv != exitOK {
+			return rv
+		}
+	}
+	signed := 0
+	if key != "" {
+		if rv := e.run("xbps-rindex", append(writing(), "--privkey", key, "--signedby", by, "-s", dir), nil); rv != 0 {
+			return rv
+		}
+		var rv int
+		if signed, rv = signPackages(e, h, dir, key, by); rv != exitOK {
+			return rv
+		}
+	}
+	after, err := lookAtDir(h, dir)
+	if err != nil {
+		e.errorf("index: %v", err)
+		return exitFailure
+	}
+	// xbps-rindex writes an index that has something to add, drop
+	// or sign. With nothing of that, a package the index has is
+	// added to it again, which changes nothing in it.
+	if is := indexCompression(h, dir); format != "" && is != "" && is != format && len(after.named) > 0 {
+		if rv := e.run("xbps-rindex", append(writing(), "-f", "-a", "--", after.named[0]), nil); rv != 0 {
+			return rv
+		}
+		if after, err = lookAtDir(h, dir); err != nil {
+			e.errorf("index: %v", err)
+			return exitFailure
+		}
+	}
+	added, dropped := indexChanges(before, after)
+	sum := dir + ": " + plural(len(after.index), "package") + " in the index of " + h.Arch()
+	if added > 0 {
+		sum += "; " + plural(added, "package") + " added"
+	}
+	if dropped > 0 {
+		sum += "; " + plural(dropped, "package") + " dropped"
+	}
+	if removed > 0 {
+		sum += "; " + plural(removed, "file") + " removed"
+	}
+	if key != "" {
+		sum += "; signed by " + by
+		if signed > 0 {
+			sum += ", " + plural(signed, "package signature") + " made"
+		}
+	}
+	e.printf("%s\n", sum)
+	if n := len(after.stage); n > 0 {
+		e.printf("%s in the stage, not in the index yet: xbps-rindex holds back a package that changes a shared library until what needs the old one is there rebuilt.\n", plural(n, "package"))
+	}
+	rv := indexFaults(e, after, key != "")
+	if is := indexCompression(h, dir); format != "" && is != "" && is != format {
+		e.errorf("index: the index is still compressed with %s", is)
+		rv = exitFailure
+	}
+	return rv
+}
+
+// removeObsolete is index --remove-obsolete: it says how many files are
+// gone, and the status to end with when that is not to go on. What is
+// removed is what the index, as it now is, does not name: looked at
+// again, and each file said.
+func removeObsolete(e *env, h *xbps.Handle, dir string) (removed, rv int) {
+	now, err := lookAtDir(h, dir)
+	if err != nil {
+		e.errorf("index: %v", err)
+		return 0, exitFailure
+	}
+	for _, f := range now.obsolete {
+		e.printf("obsolete:  %s\n", e.shown(f))
+	}
+	if len(now.add) > 0 || len(now.gone) > 0 || len(now.changed) > 0 {
+		e.errorf("index: the index is not as it was to be after that; nothing is removed")
+		return 0, exitOK
+	}
+	if len(now.obsolete) == 0 || !confirm(e, "Remove "+plural(len(now.obsolete), "package file")+" the index does not name?") {
+		return 0, exitOK
+	}
+	if rv := e.run("xbps-rindex", e.toolArgs("xbps-rindex", "-r", dir), nil); rv != 0 {
+		return 0, rv
+	}
+	for _, f := range now.obsolete {
+		if _, err := os.Lstat(filepath.Join(dir, f)); err != nil {
+			removed++
+		}
+	}
+	return removed, exitOK
+}
+
+// signPackages signs, with key, the packages of dir that have no
+// signature made with it, and says how many those are.
+func signPackages(e *env, h *xbps.Handle, dir, key, by string) (signed, rv int) {
+	now, err := lookAtDir(h, dir)
+	if err != nil {
+		e.errorf("index: %v", err)
+		return 0, exitFailure
+	}
+	// A signature made with another key, or of a file that
+	// was replaced since, is made again: xbps-rindex leaves
+	// alone a file that has one, unless forced, and forced
+	// makes none where there is none.
+	missing, stale := now.unsigned, now.stale
+	for _, part := range []struct {
+		files []string
+		mode  []string
+	}{{missing, []string{"-S", "--"}}, {stale, []string{"-f", "-S", "--"}}} {
+		if len(part.files) == 0 {
+			continue
+		}
+		args := append(e.toolArgs("xbps-rindex", "--privkey", key, "--signedby", by), part.mode...)
+		if rv := e.run("xbps-rindex", append(args, part.files...), nil); rv != 0 {
+			return 0, rv
+		}
+	}
+	return len(missing) + len(stale), exitOK
+}
+
+// indexChanges counts the packages that came to the index and those
+// that left it: what was done is what is different, not what was meant.
+func indexChanges(before, after *repoDir) (added, dropped int) {
+	for _, is := range []map[string]string{after.index, after.stage} {
+		for name, pkgver := range is {
+			if !before.has(name, pkgver) {
+				added++
+			}
+		}
+	}
+	still := map[string]bool{}
+	for _, p := range append(after.changed, after.gone...) {
+		still[p] = true
+	}
+	for _, p := range append(before.gone, before.changed...) {
+		if !still[p] {
+			dropped++
+		}
+	}
+	return added, dropped
 }
 
 // indexFaults says what in a directory is not as it should be, and
