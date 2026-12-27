@@ -207,9 +207,11 @@ removes the file it finds there when its hash is the recorded one, and
 a symlink or an empty directory whatever it is: `xbps-remove -r DIR`
 as root deletes files of the system it runs on. slxbps removes no such
 path, and says so with `-d` only; the rest of the package is removed
-and the package leaves the database, as before. A symlink that stays
-inside the root directory is followed as before, and under the root
-directory `/` nothing is outside. Two cases in `remove.cases`, one in
+and the package leaves the database, as before. The path is asked
+again at the moment it is removed: a package unpacked earlier in the
+same transaction may have brought the symlink that leads out. A
+symlink that stays inside the root directory is followed as before,
+and under the root directory `/` nothing is outside. Two cases in `remove.cases`, two in
 `install.cases` for an update.
 
 ## A package whose name has a slash in it is not unpacked

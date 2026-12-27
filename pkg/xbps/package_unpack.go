@@ -194,6 +194,13 @@ func (h *Handle) unpackArchive(pkgRepod *plist.Dict, pkgver, fname string, ar *A
 	// What the transaction decided this package removes first.
 	if !preserve {
 		for _, obsolete := range h.transd.GetDict("obsolete_files").GetArray(pkgname).Strings() {
+			// It was inside the root directory when the files
+			// were collected; a package unpacked since may have
+			// brought a symlink that leads out.
+			if !h.underRoot(obsolete, false) {
+				Dbgf("%s: obsolete entry outside the root directory, not removed: %s\n", pkgver, obsolete)
+				continue
+			}
 			if err := cRemove(obsolete); err != nil {
 				h.setCbState(CbStateRemoveFileObsoleteFail, int(errno(err)), pkgver,
 					"%s: failed to remove obsolete entry `%s': %s", pkgver, obsolete, Strerror(errno(err)))
@@ -546,6 +553,11 @@ func (h *Handle) removePkg(pkgver string, update bool) (rv int) {
 			}
 		}
 		for _, file := range obsoletes {
+			// As in unpackArchive: asked again, now.
+			if !h.underRoot(file, false) {
+				Dbgf("[remove] %s: outside the root directory, not removed: %s\n", pkgver, file)
+				continue
+			}
 			if err := cRemove(file); err != nil {
 				h.setCbState(CbStateRemoveFileFail, int(errno(err)), pkgver,
 					"%s: failed to remove `%s': %s", pkgver, file, Strerror(errno(err)))

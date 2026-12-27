@@ -25,6 +25,13 @@ func unpackMembers(t *testing.T, files, conf map[string]os.FileMode, data string
 // unpackMembersAs is unpackMembers for a package of another name.
 func unpackMembersAs(t *testing.T, pkgname string, files, conf map[string]os.FileMode, data string) int {
 	t.Helper()
+	return unpackMembersRemoving(t, pkgname, nil, files, conf, data)
+}
+
+// unpackMembersRemoving is unpackMembersAs in a transaction that
+// decided the package removes obsoletes first.
+func unpackMembersRemoving(t *testing.T, pkgname string, obsoletes []string, files, conf map[string]os.FileMode, data string) int {
+	t.Helper()
 	root, _ := os.Getwd()
 	sum := sha256.Sum256([]byte(data))
 	filesd, list := plist.NewDict(), plist.NewArray()
@@ -71,6 +78,12 @@ func unpackMembersAs(t *testing.T, pkgname string, files, conf map[string]os.Fil
 	if err := os.MkdirAll(h.Metadir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	obsd, list := plist.NewDict(), plist.NewArray()
+	for _, o := range obsoletes {
+		list.AddString(o)
+	}
+	obsd.Set(pkgname, list)
+	h.transd.Set("obsolete_files", obsd)
 	repod := plist.NewDict()
 	repod.SetString("pkgname", pkgname)
 	return h.unpackArchive(repod, pkgname+"-1.0_1", pkgname+"-1.0_1.noarch.xbps", ar)
@@ -121,5 +134,76 @@ func TestUnpackRefusesANameWithASlash(t *testing.T) {
 	empty(t, outside)
 	if _, err := os.Lstat("var/db/xbps/.x"); err == nil {
 		t.Error("the package was unpacked")
+	}
+}
+
+// outsideWithThree makes, in the directory outside the root, a file, a
+// symlink and an empty directory, and says whether all are still there.
+func outsideWithThree(t *testing.T, outside string) func() {
+	t.Helper()
+	os.WriteFile(filepath.Join(outside, "file"), []byte("precious"), 0o644)
+	os.Symlink("q", filepath.Join(outside, "lnk"))
+	os.Mkdir(filepath.Join(outside, "empty"), 0o755)
+	return func() {
+		t.Helper()
+		for _, n := range []string{"file", "lnk", "empty"} {
+			if _, err := os.Lstat(filepath.Join(outside, n)); err != nil {
+				t.Errorf("removed outside the root directory: %v", err)
+			}
+		}
+	}
+}
+
+// What a package removes was found inside the root directory when the
+// transaction collected its files. A package unpacked since then may
+// have brought the symlink that leads out: the path is asked again
+// when it is removed.
+func TestUnpackObsoletesAreAskedAgain(t *testing.T) {
+	outside := inRoot(t)
+	check := outsideWithThree(t, outside)
+	os.MkdirAll("usr/share/in", 0o755)
+	os.WriteFile("usr/share/in/old", nil, 0o644)
+	if err := os.Symlink(outside, "usr/share/z"); err != nil {
+		t.Fatal(err)
+	}
+	obs := []string{"./usr/share/z/file", "./usr/share/z/lnk", "./usr/share/z/empty", "./usr/share/in/old"}
+	if rv := unpackMembersRemoving(t, "T", obs, map[string]os.FileMode{"/usr/share/b/x": 0o644}, nil, "b"); rv != 0 {
+		t.Fatalf("unpackArchive = %d", rv)
+	}
+	check()
+	if _, err := os.Lstat("usr/share/in/old"); err == nil {
+		t.Error("the obsolete file inside the root directory is still there")
+	}
+}
+
+// The same when a package is removed.
+func TestRemoveObsoletesAreAskedAgain(t *testing.T) {
+	outside := inRoot(t)
+	root, _ := os.Getwd()
+	check := outsideWithThree(t, outside)
+	os.MkdirAll("usr/share/in", 0o755)
+	os.WriteFile("usr/share/in/old", nil, 0o644)
+	if err := os.Symlink(outside, "usr/share/z"); err != nil {
+		t.Fatal(err)
+	}
+	h := &Handle{Rootdir: root, Metadir: filepath.Join(root, "var/db/xbps"), transd: plist.NewDict(), pkgdb: plist.NewDict()}
+	os.MkdirAll(h.Metadir, 0o755)
+	pkgd := plist.NewDict()
+	pkgd.SetString("pkgver", "T-1.0_1")
+	pkgd.SetString("pkgname", "T")
+	SetPkgState(pkgd, StateInstalled)
+	h.pkgdb.Set("T", pkgd)
+	obsd, list := plist.NewDict(), plist.NewArray()
+	for _, o := range []string{"./usr/share/z/file", "./usr/share/z/lnk", "./usr/share/z/empty", "./usr/share/in/old"} {
+		list.AddString(o)
+	}
+	obsd.Set("T", list)
+	h.transd.Set("obsolete_files", obsd)
+	if rv := h.removePkg("T-1.0_1", false); rv != 0 {
+		t.Fatalf("removePkg = %d", rv)
+	}
+	check()
+	if _, err := os.Lstat("usr/share/in/old"); err == nil {
+		t.Error("the file inside the root directory is still there")
 	}
 }
