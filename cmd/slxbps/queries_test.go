@@ -546,7 +546,7 @@ func TestSearchPropertyRepeated(t *testing.T) {
 // the name, installed or in a repository, before one that provides it,
 // and an installed provider before one of the repositories.
 func TestNameIsOnePackage(t *testing.T) {
-	fixtureProvides = map[string][]string{"tool-2.0_1": {"virt-2_1"}}
+	fixtureProvides = map[string][]string{"tool-2.0_1": {"virt-2_1"}, "prov2-1.0_1": {"virt-2_1"}}
 	fixtureDepends = map[string][]string{"user-1_1": {"virt>=0"}}
 	defer func() { fixtureProvides, fixtureDepends = nil, nil }()
 	r := root(t, "tool-1.0_1")
@@ -560,9 +560,23 @@ func TestNameIsOnePackage(t *testing.T) {
 	real, provider := filepath.Join(t.TempDir(), "real"), filepath.Join(t.TempDir(), "provider")
 	writeRepo(t, real, "virt-1.0_1", "user-1_1")
 	writeRepo(t, provider, "tool-2.0_1", "user-1_1")
+	// The first that provides it there is not the one installed.
+	two := filepath.Join(t.TempDir(), "two")
+	writeRepo(t, two, "tool-2.0_1", "prov2-1.0_1", "user-1_1")
 	conf := filepath.Join(r, "etc/xbps.d")
 	os.MkdirAll(conf, 0o755)
-	for _, c := range []struct{ repo, want string }{{real, "virt-1.0_1"}, {provider, "tool-1.0_1"}} {
+	for _, c := range []struct{ repo, pkg, want string }{
+		{real, "virt", "virt-1.0_1"},
+		{provider, "virt", "tool-1.0_1"},
+		{provider, "virt-1_1", "tool-1.0_1"},
+		{two, "-a virt", "prov2-1.0_1"},
+		{two, "-a virt-2_1", "prov2-1.0_1"},
+		{two, "virt-2_1", "prov2-1.0_1"},
+		// A version of it that nothing provides.
+		// (That there is none is for xbps-dgraph to say.)
+		{provider, "virt-9.9_9", ""},
+		{provider, "-a virt-9.9_9", ""},
+	} {
 		os.WriteFile(filepath.Join(conf, "r.conf"), []byte("repository="+c.repo+"\n"), 0o644)
 		// The tool, which finds an installed package by its name alone,
 		// and answers with the package it was asked for.
@@ -605,12 +619,19 @@ func TestNameIsOnePackage(t *testing.T) {
 			"depends virt", "--json depends virt", "depends --tree virt", "depends --graph virt",
 			"rdepends virt", "rdepends --tree virt", "graph virt",
 		} {
+			line = strings.Replace(line, "virt", c.pkg, 1)
 			var out, errb strings.Builder
 			e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run(&out)}
 			rv := dispatch(e, append([]string{"-r", r}, strings.Fields(line)...))
 			other := "tool-"
 			if strings.HasPrefix(c.want, "tool-") {
 				other = "tool-2.0_1"
+			}
+			if c.want == "" {
+				if rv != 2 || strings.Contains(out.String(), "tool") || (!strings.Contains(errb.String(), "virt-9.9_9") && !strings.Contains(line, "--graph")) {
+					t.Errorf("%s, want no package: status %d, %q, %q", line, rv, out.String(), errb.String())
+				}
+				continue
 			}
 			if rv != 0 || !strings.Contains(out.String(), c.want) || strings.Contains(out.String(), other) {
 				t.Errorf("%s, want %s: status %d, %q, %q", line, c.want, rv, out.String(), errb.String())

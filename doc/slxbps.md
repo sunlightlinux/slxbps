@@ -440,7 +440,9 @@ A name is the same package to every command that shows one: the
 installed package of that name; else the one of the repositories, as
 `xbps-query -R` finds it; else, for a virtual package (`awk`), the
 installed package that provides it, and then one of the repositories
-that does. With `--available` the installed ones are left out.
+that does. With `--available` the installed ones are left out. A
+version of a virtual package (`awk-1.0_1`) is one that a package
+provides, as it is written.
 
 A package name that is not found, by `install`, `remove`, `info`,
 `depends`, `why`, `check` and the others that take one, gets after

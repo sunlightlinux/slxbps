@@ -2411,6 +2411,26 @@ ${w#* }
 Package:    ${w#* }
 X
 done
+# With --available the one xbps-query -R finds, which is not that of the
+# provider installed; and a version that nothing provides is no package.
+mkdir p5
+(cd p5 && /ref/xbps-create -q -A noarch -n myawk-2.0_1 -s "awk" --provides "awk-0_1" ../empty &&
+    /ref/xbps-create -q -A noarch -n aawk-1.0_1 -s "awk" --provides "awk-0_1" ../empty)
+/ref/xbps-rindex -a "$d"/p5/*.xbps >/dev/null 2>&1
+A="slxbps -r $d/root --ignore-conf-repos -R $d/p5"
+t 0 "$A info -a -p pkgver awk; $A --json info -a awk | grep '\"pkgver\": \"[^\"]*\",\$' | tr -d ' ' | sort -u; $A depends -a -t awk; $A rdepends -a -t awk; $A graph -a awk | grep _1; $A blame -a awk | grep Package"
+is <<'X'
+aawk-1.0_1
+"pkgver":"aawk-1.0_1",
+aawk-1.0_1
+aawk-1.0_1
+	"aawk-1.0_1";
+Package:    aawk-1.0_1
+X
+for q in info files "depends -t" "rdepends -t" graph blame "info -a" "graph -a" "depends -t -a"; do
+    t 2 "$A $q awk-9.9_9"
+    has "no package awk-9.9_9"
+done
 
 # The hook of a shell for a command it does not find: what has it, as
 # the indexes say; the shell's own message when nothing does, or the

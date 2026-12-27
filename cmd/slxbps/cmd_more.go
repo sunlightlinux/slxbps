@@ -82,8 +82,23 @@ func (e *env) packageOf(h *xbps.Handle, pkg string) (d *plist.Dict, installed, v
 	if d, _ := h.RpoolGetPkg(pkg); d != nil {
 		return d, false, false
 	}
-	d, _ = h.RpoolGetVirtualpkg(pkg)
+	d, _ = e.repositories(h).RpoolGetVirtualpkg(pkg)
 	return d, false, d != nil
+}
+
+// repositories is h for what is asked of the repositories as xbps-query
+// -R asks it, which does not read the package database: once h has read
+// it, it takes for a virtual package the provider that is installed,
+// before the one the repositories have first. With --available no
+// command reads it.
+func (e *env) repositories(h *xbps.Handle) *xbps.Handle {
+	if e.opts.has("available") {
+		return h
+	}
+	if r, err := e.handle(); err == nil {
+		return r
+	}
+	return h
 }
 
 // installedProvider is the installed package that provides pkg, when no
@@ -93,7 +108,7 @@ func installedProvider(h *xbps.Handle, pkg string) *plist.Dict {
 	if h.PkgdbGetPkg(pkg) != nil {
 		return nil
 	}
-	d := h.PkgdbGetVirtualpkg(pkg)
+	d := providerOf(h, pkg)
 	if d == nil {
 		return nil
 	}
@@ -101,6 +116,23 @@ func installedProvider(h *xbps.Handle, pkg string) *plist.Dict {
 		return nil
 	}
 	return d
+}
+
+// providerOf is the installed package that provides pkg; nil for none.
+// Of a pkgver ("awk-1.0_1") the library looks at the name alone, as
+// upstream's does, and has a provider of any version for it: here it is
+// the one that provides that very version.
+func providerOf(h *xbps.Handle, pkg string) *plist.Dict {
+	d := h.PkgdbGetVirtualpkg(pkg)
+	if d == nil || !xbps.IsPkgver(pkg) || xbps.MatchVirtualPkgInDict(d, pkg) {
+		return d
+	}
+	for _, o := range h.Pkgdb().All() {
+		if d, _ := o.(*plist.Dict); d != nil && xbps.MatchVirtualPkgInDict(d, pkg) {
+			return d
+		}
+	}
+	return nil
 }
 
 // askQuery runs xbps-query, with run, in a mode for the package that

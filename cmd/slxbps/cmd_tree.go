@@ -141,6 +141,15 @@ func availablePkg(h *xbps.Handle, p string) *plist.Dict {
 	return d
 }
 
+// packages is a handle for a command that shows packages, with the
+// package database read, unless --available leaves it out.
+func (e *env) packages() (*xbps.Handle, error) {
+	if e.opts.has("available") {
+		return e.handle()
+	}
+	return e.database()
+}
+
 // sayUnsatisfied says which dependencies, of pkg and of what it needs
 // in turn, no package of the repositories satisfies: xbps-query ends
 // the full list of such a package with ENODEV and no word.
@@ -173,18 +182,17 @@ func (e *env) sayUnsatisfied(pkg string) {
 // reverse it is rdepends --tree: what depends on the package, and on
 // those, as xbps_pkgdb_get_pkg_revdeps() and its rpool twin say.
 func dependencyTree(e *env, pkg string, reverse bool) int {
-	h, err := e.database()
+	h, err := e.packages()
 	if err != nil {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	installed := func(p string) *plist.Dict { return pkgdbPkg(h, p) }
-	available := func(p string) *plist.Dict { return availablePkg(h, p) }
-	get := installed
+	get := func(p string) *plist.Dict { return pkgdbPkg(h, p) }
 	_, isInstalled, _ := e.packageOf(h, pkg)
 	fromRepos := !isInstalled
 	if fromRepos {
-		get = available
+		h = e.repositories(h)
+		get = func(p string) *plist.Dict { return availablePkg(h, p) }
 	}
 	var ri revIndex
 	lookup := func(p string) (string, []string) {

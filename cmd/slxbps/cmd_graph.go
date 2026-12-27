@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 func init() {
@@ -52,7 +53,7 @@ func runGraph(e *env, pkgs []string) int {
 			return exitUsage
 		}
 	}
-	h, err := e.database()
+	h, err := e.packages()
 	if err != nil {
 		e.errorf("%v", err)
 		return exitFailure
@@ -71,6 +72,7 @@ func runGraph(e *env, pkgs []string) int {
 	nodes := map[string]string{}
 	edges := map[string][]string{}
 	var ri revIndex
+	var repos *xbps.Handle
 	missing := false
 	for _, p := range pkgs {
 		d, isInstalled, _ := e.packageOf(h, p)
@@ -82,13 +84,16 @@ func runGraph(e *env, pkgs []string) int {
 		}
 		get := installed
 		if fromRepos {
+			if repos == nil {
+				repos = e.repositories(h)
+			}
 			// A dependency is asked of the repositories for each
 			// package that has it.
 			had := map[string]*plist.Dict{}
 			get = func(p string) *plist.Dict {
 				d, ok := had[p]
 				if !ok {
-					d = availablePkg(h, p)
+					d = availablePkg(repos, p)
 					had[p] = d
 				}
 				return d
@@ -110,9 +115,9 @@ func runGraph(e *env, pkgs []string) int {
 				next = d.GetArray("run_depends").Strings()
 			case fromRepos:
 				if ri == nil {
-					ri = newRevIndex(h)
+					ri = newRevIndex(repos)
 				}
-				next = ri.revdeps(h, pkgver)
+				next = ri.revdeps(repos, pkgver)
 			default:
 				next = h.PkgdbGetPkgRevdeps(pkgver).Strings()
 			}

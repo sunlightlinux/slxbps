@@ -39,6 +39,11 @@ All notable changes to slxbps are documented here. Format follows
   installed. A package that has the name comes first, installed or in a
   repository, as `xbps-query` and `xbps-query -R` find it, then the
   installed package that provides it, then one of the repositories.
+  With `--available` it is the provider `xbps-query -R` finds: `depends
+  --tree`, `rdepends --tree` and `graph` took that of the name of the
+  installed one. A version of a virtual package that nothing provides
+  (`info awk-9.9_9`) is no package, as to `xbps-query -R`; an installed
+  provider of any version was shown for it.
 - `slxbps status` counts under "To merge", and in `to_merge`, the files
   that `merge-conf` lists: one that two packages have was counted twice,
   and so was a path that is not a clean one, which `merge-conf` leaves
