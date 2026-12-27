@@ -182,8 +182,12 @@ All notable changes to slxbps are documented here. Format follows
 
 - The tools read package databases and repository indexes faster and in
   less memory: with the index of Void Linux, `xbps-query -Rs` and
-  `xbps-install -un` take about a fifth to a third less time than
-  before. Their output is the same.
+  `xbps-install -un` take about half the time they took, and
+  `xbps-query -Ro FILE` on a local repository and `xbps-query -RX` too.
+  Their output is the same.
+- `status` reads the indexes while `xbps-install -un` works out the
+  upgrades, not before it, and `depends --tree` and `rdepends --tree`
+  look each package up once: about half the time, and the same output.
 - `history` reads each entry of the record once to list them, not twice:
   with the faster parsing, a list of 500 operations takes about a third
   of the time.
