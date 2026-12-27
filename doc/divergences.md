@@ -141,7 +141,11 @@ has the lock, whether the file it locked is still the one in the
 repository, and otherwise waits for the new one. Its own lock file is
 the only one it removes.
 
-One case in `rindex.cases`.
+`xbps-rindex -s` of xbps 0.60.7 writes the index it read before it had
+the lock, and what was added while it waited, or while it asked for the
+passphrase, is gone. slxbps reads the index again under the lock.
+
+Two cases in `rindex.cases`.
 
 ## `xbps-checkvers`: the reason a `$(command)` failed
 

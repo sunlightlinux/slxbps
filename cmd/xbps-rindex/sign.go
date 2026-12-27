@@ -124,6 +124,15 @@ func signRepo(h *xbps.Handle, repodir string, privkey, signedby *string, compres
 		xbps.Errorf("cannot lock repository: %s\n", xbps.Strerror(e))
 		return int(e)
 	}
+	// What is written back is the index as it is now that nobody else
+	// writes it. Upstream writes the one it read before it had the lock,
+	// and the packages another xbps-rindex added while it waited, or
+	// while it asked for the passphrase, are gone from the repository.
+	if repo, e = h.RepoOpen(repodir); repo == nil {
+		xbps.Errorf("%s: cannot read repository data: %s\n", progname, xbps.Strerror(e))
+		xbps.RepoUnlock(repodir, repoarch, lock)
+		return -int(e)
+	}
 	r := repodataFlush(repodir, repoarch, repo.Index, repo.Stage, meta, compression)
 	xbps.RepoUnlock(repodir, repoarch, lock)
 	if r < 0 {

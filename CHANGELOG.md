@@ -121,6 +121,11 @@ All notable changes to slxbps are documented here. Format follows
   index, and what one of them added was lost. The lock is taken again
   until it is of the file that is there, and a lock file made by
   another `xbps-rindex` is not removed. See doc/divergences.md.
+- `xbps-rindex -s` wrote back the index as it was before it had the
+  lock, as xbps 0.60.7 does: packages that were added while it waited,
+  or while it asked for the passphrase, were gone from the repository.
+  It reads the index again once it has the lock. See
+  doc/divergences.md.
 
 ## [1.55.0] - 2026-12-27
 
