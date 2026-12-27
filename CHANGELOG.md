@@ -101,6 +101,9 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- Numbers in a property list are read as by xbps 0.60.7: `0b11` is 3,
+  in `<integer>` and in the `size` of a `<data>`, and `-` behind a space
+  takes a value over the signed range. Such a list was refused whole.
 - A `<data>` with a `size` attribute, which proplib reads, is read; the
   repository index or package database that had one was refused whole.
 - `xbps-remove -Oo` ends on a damaged package database with a `pkgver`

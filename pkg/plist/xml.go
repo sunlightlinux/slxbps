@@ -522,6 +522,8 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 // way strtoll(s, &end, 0) reads them, so a leading 0 selects octal.
 func (p *parser) parseNumber() (Number, bool) {
 	i := p.pos
+	// What proplib looks at before strtoll(), space included.
+	minus := p.at(i) == '-'
 	forceUnsigned := p.at(i) == '0' && p.at(i+1) == 'x'
 	for c := p.at(i); c == ' ' || (c >= '\t' && c <= '\r'); c = p.at(i) {
 		i++
@@ -536,10 +538,15 @@ func (p *parser) parseNumber() (Number, bool) {
 		return (c >= '0' && c <= '9') || (c|0x20 >= 'a' && c|0x20 <= 'f')
 	}
 	if p.at(i) == '0' {
-		if (p.at(i+1)|0x20) == 'x' && isHex(p.at(i+2)) {
+		switch {
+		case (p.at(i+1)|0x20) == 'x' && isHex(p.at(i+2)):
 			base = 16
 			i += 2
-		} else {
+		case (p.at(i+1)|0x20) == 'b' && (p.at(i+2) == '0' || p.at(i+2) == '1'):
+			// As the strtoll() of C23, with which xbps is built.
+			base = 2
+			i += 2
+		default:
 			base = 8
 		}
 	}
@@ -585,9 +592,14 @@ func (p *parser) parseNumber() (Number, bool) {
 	}
 	if neg {
 		if v > 1<<63 {
-			// proplib only tries signed for a leading '-'.
-			p.outOfRange = true
-			return Number{}, false
+			// proplib only tries signed when '-' is the first
+			// character; behind a space it goes on to
+			// strtoull(), which negates.
+			if minus {
+				p.outOfRange = true
+				return Number{}, false
+			}
+			return Uint(-v), true
 		}
 		return Int(-int64(v)), true
 	}
@@ -598,7 +610,8 @@ func (p *parser) parseNumber() (Number, bool) {
 }
 
 // dataSize reads the size attribute of <data> as proplib does, which is
-// with strtoul(s, &end, 0) taking all of s.
+// with the strtoul(s, &end, 0) of C23, which knows "0b", taking all
+// of s.
 func dataSize(s string) (uint64, bool) {
 	s = strings.TrimLeft(s, " \t\n\v\f\r")
 	neg := false
@@ -609,6 +622,8 @@ func dataSize(s string) (uint64, bool) {
 	switch {
 	case len(s) > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'):
 		base, s = 16, s[2:]
+	case len(s) > 2 && s[0] == '0' && (s[1] == 'b' || s[1] == 'B'):
+		base, s = 2, s[2:]
 	case len(s) > 1 && s[0] == '0':
 		base, s = 8, s[1:]
 	}

@@ -143,7 +143,9 @@ func TestInternalizeAsProplib(t *testing.T) {
 		`<data size="3">YWJj</data>`: true, `<data size="0"></data>`: true, `<data size=" +0x3">YWJj</data>`: true,
 		`<data size="03">YWJj</data>`: true, `<data size="-1">YQ==</data>`: true,
 		`<data size="2">YWJj</data>`: false, `<data size="">YWJj</data>`: false, `<data size="3 ">YWJj</data>`: false,
-		`<data size="0x">YWJj</data>`: false, `<data size="0b11">YWJj</data>`: false, `<data size="1_0">YWJj</data>`: false,
+		`<data size="0x">YWJj</data>`: false, `<data size="0b11">YWJj</data>`: true, `<data size="0B11">YWJj</data>`: true,
+		`<data size="0b">YWJj</data>`: false, `<data size="0b2">YWJj</data>`: false,
+		"<integer>0b</integer>": false, "<integer>0b2</integer>": false, `<data size="1_0">YWJj</data>`: false,
 		`<data sizes="3">YWJj</data>`: false, `<data size="3"/>`: false,
 		`<data size="18446744073709551616">YWJj</data>`: false,
 		"<integer></integer>":                           true, "<integer> \n </integer>": true, "<integer>+1</integer>": true,
@@ -152,6 +154,27 @@ func TestInternalizeAsProplib(t *testing.T) {
 	} {
 		if _, err := InternalizeDict(dict("<key>a</key>" + in)); (err == nil) != ok {
 			t.Errorf("%q: accepted %v, want %v", in, err == nil, ok)
+		}
+	}
+}
+
+// The values of numbers as proplib makes them: "0b" is binary, and a
+// '-' behind a space takes what is over the signed range.
+func TestInternalizeNumberValues(t *testing.T) {
+	for in, want := range map[string]string{
+		"0b11": "3", "0B101": "5", " 0b1": "1", "+0b10": "2", "-0b11": "-3",
+		" -18446744073709551615": "1", "\n-9223372036854775809": "9223372036854775807",
+		"-9223372036854775808": "-9223372036854775808", " -9223372036854775808": "-9223372036854775808",
+		"-9223372036854775809": "", "-18446744073709551615": "", " -18446744073709551616": "",
+	} {
+		d, err := InternalizeDict("<plist><dict><key>a</key><integer>" + in + "</integer></dict></plist>")
+		got := ""
+		if err == nil {
+			_, got, _ = strings.Cut(string(Externalize(d)), "<integer>")
+			got, _, _ = strings.Cut(got, "</integer>")
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
 }
