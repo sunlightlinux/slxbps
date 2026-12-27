@@ -56,12 +56,24 @@ type bandwidthRelay struct {
 	mu    sync.Mutex
 	next  time.Time // when what was let through so far is paid for
 	conns map[net.Conn]bool
+
+	// asking has a place for each connection that has not said the
+	// password yet.
+	asking chan struct{}
 }
+
+// Another user's process can connect too, and hold what it connects: a
+// connection that has not said the password is one of a few, and has not
+// long to say it. A tool, on the same machine, does so at once.
+const (
+	maxAsking = 32
+	askingFor = 5 * time.Second
+)
 
 const relayUser = "slxbps"
 
 func newRelay(rate int64, failed func(string, error)) *bandwidthRelay {
-	r := &bandwidthRelay{rate: rate, failed: failed, dial: xbps.FetchDial, conns: map[net.Conn]bool{}}
+	r := &bandwidthRelay{rate: rate, failed: failed, dial: xbps.FetchDial, conns: map[net.Conn]bool{}, asking: make(chan struct{}, maxAsking)}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	return r
 }
@@ -138,9 +150,16 @@ func (r *bandwidthRelay) serve() {
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
-		if r.keep(c) {
-			go r.handle(c)
+		select {
+		case r.asking <- struct{}{}:
+		default:
+			c.Close()
+			continue
 		}
+		if !r.keep(c) {
+			return
+		}
+		go r.handle(c)
 	}
 }
 
@@ -148,10 +167,10 @@ func (r *bandwidthRelay) serve() {
 // for, and then what the two have to say.
 func (r *bandwidthRelay) handle(client net.Conn) {
 	defer r.drop(client)
-	// Another user's process can connect too, and is not waited for.
-	client.SetDeadline(time.Now().Add(30 * time.Second))
+	client.SetDeadline(time.Now().Add(askingFor))
 	in := bufio.NewReader(client)
 	addr, err := r.accept(in, client)
+	<-r.asking
 	if err != nil {
 		return
 	}

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -112,6 +113,59 @@ func TestRelayAsksForThePassword(t *testing.T) {
 		t.Setenv("SOCKS_PROXY", url)
 		if c, err := xbps.FetchDial(context.Background(), addr); !errors.Is(err, syscall.EPERM) {
 			t.Errorf("%s: %v, %v", name, c, err)
+		}
+	}
+}
+
+// Those that connect and do not say the password hold no more than a few
+// connections, and not for long; the tools are served beside them, and
+// a connection that is served has no place among them.
+func TestRelayHoldsFewStrangers(t *testing.T) {
+	addr := server(t, []byte("x"))
+	r, dial := testRelay(t, 1<<20)
+	for range maxAsking {
+		c, err := dial(addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+	}
+	var strangers []net.Conn
+	begin := time.Now()
+	for i := range 3 * maxAsking {
+		if i == maxAsking-1 {
+			if c, err := dial(addr); err != nil {
+				t.Errorf("a tool beside the strangers: %v", err)
+			} else {
+				defer c.Close()
+			}
+		}
+		c, err := net.Dial("tcp4", r.ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		strangers = append(strangers, c)
+	}
+	// What is over the few is closed at once, the few a little later.
+	var atOnce atomic.Int32
+	var wg sync.WaitGroup
+	for _, c := range strangers {
+		c.SetReadDeadline(begin.Add(askingFor / 2))
+		wg.Go(func() {
+			if _, err := c.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+				atOnce.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if want := 2 * maxAsking; int(atOnce.Load()) != want {
+		t.Errorf("%d of %d were closed at once, not %d", atOnce.Load(), len(strangers), want)
+	}
+	for i, c := range strangers {
+		c.SetReadDeadline(begin.Add(2 * askingFor))
+		if _, err := c.Read(make([]byte, 1)); errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("stranger %d is still connected after %s", i, time.Since(begin))
 		}
 	}
 }
