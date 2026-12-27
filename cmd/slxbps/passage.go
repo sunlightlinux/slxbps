@@ -13,7 +13,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/internal/term"
+	"github.com/sunlightlinux/slxbps/internal/txn"
 )
 
 // passage passes on what a tool writes to places it does not have itself,
@@ -301,11 +303,22 @@ const (
 
 // mayAsk says whether the tool asks before it changes something. With
 // "-y" it does not; it asks about a key then too, but what a script
-// writes could not be told from that by the order.
+// writes could not be told from that by the order. A run that fetches the
+// indexes and does nothing else runs no script, and asks about keys only.
 func mayAsk(tool string, args []string) bool {
-	return (tool == "xbps-install" || tool == "xbps-remove") && !slices.ContainsFunc(args, func(a string) bool {
-		return a == "--yes" || len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.Contains(a, "y")
-	})
+	options := map[string]txn.Options{"xbps-install": txn.InstallOptions, "xbps-remove": txn.RemoveOptions}
+	o, ok := options[tool]
+	if !ok {
+		return false
+	}
+	p := getopt.New(append([]string{tool}, args...), o.Short, o.Long)
+	p.Err = io.Discard
+	given := map[int]bool{}
+	c, _ := p.Next()
+	for ; c != -1; c, _ = p.Next() {
+		given[c] = true
+	}
+	return !given['y'] || given['S'] && !given['u'] && len(p.Args()) == 0
 }
 
 // onePlace reports whether two open files are one, the same terminal

@@ -187,22 +187,7 @@ func cleanCachedir(h *xbps.Handle, uninstalled, drun bool) int {
 
 func main() {
 	ccrash.LikeC()
-	p := getopt.New(os.Args, "C:c:dFfhnOoRr:vVy", []getopt.Option{
-		{Name: "config", HasArg: true, Val: 'C'},
-		{Name: "cachedir", HasArg: true, Val: 'c'},
-		{Name: "debug", Val: 'd'},
-		{Name: "force-revdeps", Val: 'F'},
-		{Name: "force", Val: 'f'},
-		{Name: "help", Val: 'h'},
-		{Name: "dry-run", Val: 'n'},
-		{Name: "clean-cache", Val: 'O'},
-		{Name: "remove-orphans", Val: 'o'},
-		{Name: "recursive", Val: 'R'},
-		{Name: "rootdir", HasArg: true, Val: 'r'},
-		{Name: "verbose", Val: 'v'},
-		{Name: "version", Val: 'V'},
-		{Name: "yes", Val: 'y'},
-	})
+	p := getopt.New(os.Args, txn.RemoveOptions.Short, txn.RemoveOptions.Long)
 	var h xbps.Handle
 	yes, drun, recursive, orphans := false, false, false, false
 	cleanCache := 0

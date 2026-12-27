@@ -164,9 +164,24 @@ func TestScriptThatAsks(t *testing.T) {
 			}
 		})
 	}
-	if mayAsk("xbps-reconfigure", []string{"foo"}) {
-		t.Error("xbps-reconfigure asks nothing")
+	for args, want := range map[string]bool{
+		"xbps-reconfigure foo": false, "xbps-install foo": true, "xbps-install -y foo": false, "xbps-install --yes foo": false,
+		"xbps-install -Suy": false, "xbps-install foo -Sy": false, "xbps-remove -Ry foo": false, "xbps-remove -R foo": true,
+		// A "y" that is not the option.
+		"xbps-install -r/my foo": true, "xbps-install -r -y foo": true, "xbps-install -Sc/y/z foo": true, "xbps-remove -- -y": true,
+		// Nothing but the indexes is fetched.
+		"xbps-install -y -S": true, "xbps-install -r /my -iy --repository=/x --sync": true, "xbps-install -yS -- foo": false,
+	} {
+		if a := strings.Fields(args); mayAsk(a[0], a[1:]) != want {
+			t.Errorf("%s: asks %v, want %v", args, !want, want)
+		}
 	}
+	fakeTool(t, "printf 'Do you want to import this public key? [Y/n] ' >&2; exec sleep 5\n")
+	nobodyReads(t, func() {
+		if rv := runFiltered("xbps-install", []string{"-y", "-S"}, &teeErr{}, same); rv != 128+int(syscall.SIGTERM) {
+			t.Errorf("a key nobody is asked about, with -y -S: status %d", rv)
+		}
+	})
 
 	// The reader goes when it has seen the question.
 	left := filepath.Join(t.TempDir(), "left")

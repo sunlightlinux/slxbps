@@ -231,29 +231,7 @@ func updatePkg(h *xbps.Handle, pkg string, force bool) int {
 
 func main() {
 	ccrash.LikeC()
-	p := getopt.New(os.Args, "AC:c:DdfhIiMnR:r:SuUVvy", []getopt.Option{
-		{Name: "automatic", Val: 'A'},
-		{Name: "config", HasArg: true, Val: 'C'},
-		{Name: "cachedir", HasArg: true, Val: 'c'},
-		{Name: "debug", Val: 'd'},
-		{Name: "download-only", Val: 'D'},
-		{Name: "force", Val: 'f'},
-		{Name: "help", Val: 'h'},
-		{Name: "ignore-conf-repos", Val: 'i'},
-		{Name: "ignore-file-conflicts", Val: 'I'},
-		{Name: "memory-sync", Val: 'M'},
-		{Name: "dry-run", Val: 'n'},
-		{Name: "repository", HasArg: true, Val: 'R'},
-		{Name: "rootdir", HasArg: true, Val: 'r'},
-		{Name: "sync", Val: 'S'},
-		{Name: "unpack-only", Val: 'U'},
-		{Name: "update", Val: 'u'},
-		{Name: "verbose", Val: 'v'},
-		{Name: "version", Val: 'V'},
-		{Name: "yes", Val: 'y'},
-		{Name: "reproducible", Val: 1},
-		{Name: "staging", Val: 2},
-	})
+	p := getopt.New(os.Args, txn.InstallOptions.Short, txn.InstallOptions.Long)
 	var h xbps.Handle
 	syncf, yes, force, drun, update := false, false, false, false, false
 	fflag := 0
