@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
@@ -83,6 +84,23 @@ func (h *Handle) RpoolSync(uri string) int {
 	return 0
 }
 
+// printable says whether s can be shown on a terminal as it is: no
+// control character of ASCII (escape, carriage return, newline,
+// backspace, ...) or of the C1 set, in UTF-8 or as a byte of its own.
+func printable(s string) bool {
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && n == 1 {
+			r = rune(s[i])
+		}
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
+			return false
+		}
+		i += n
+	}
+	return true
+}
+
 // KeyImport is xbps_repo_key_import(): store the public key a signed
 // repository declares, if the user agrees.
 //
@@ -118,6 +136,14 @@ func (r *Repo) KeyImport() syscall.Errno {
 	if _, err := plist.DictFromFile(rkeyfile); err == nil {
 		Dbgf("[repo] `%s' public key already stored.\n", r.URI)
 		return 0
+	}
+	// The name is shown to the user above the fingerprint, in the one
+	// question that decides what is trusted, and it is the index's to
+	// choose: with control characters in it a terminal would show
+	// another fingerprint and another question than the ones asked.
+	if !printable(signedby) {
+		Dbgf("[repo] `%s': signature-by has control characters\n", r.URI)
+		return syscall.EINVAL
 	}
 	if r.h.setCbState(CbStateRepoKeyImport, 0, hexfp,
 		"`%s' repository has been RSA signed by \"%s\"", r.URI, signedby) <= 0 {

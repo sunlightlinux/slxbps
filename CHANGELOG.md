@@ -19,6 +19,13 @@ All notable changes to slxbps are documented here. Format follows
   before it was looked at, however large: a file of some gigabytes
   under that name took as much memory of `xbps-install` before it was
   found not to be a signature.
+- The key of a repository whose signer's name has control characters
+  is not offered for import. The name comes from the index, which is
+  not signed, and is printed above the fingerprint when the user is
+  asked: as in xbps 0.60.7, a name with a line break, a made-up
+  fingerprint and an escape sequence that hides what follows showed
+  the user another fingerprint than that of the key imported. See
+  doc/divergences.md.
 
 ## [1.55.0] - 2026-12-27
 

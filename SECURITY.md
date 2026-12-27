@@ -51,7 +51,11 @@ can propose a key. What makes a key trusted is the user:
 - `Repo.KeyImport` stores a key under `<metadir>/keys` only after the
   state callback has been shown its fingerprint and the signer's name
   and has answered yes. No callback, or any other answer, stores
-  nothing. A stored key is never replaced.
+  nothing. A stored key is never replaced. The signer's name is the
+  index's to choose: one with control characters, which could draw
+  another fingerprint on the terminal than the one asked about, is not
+  shown and its key not offered
+  ([doc/divergences.md](doc/divergences.md)).
 - `Repo.VerifyFileSignature` checks a package against its `.sig2` with
   the stored key for the fingerprint the index declares, never with the
   key in the index. An unsigned repository, a key that was not

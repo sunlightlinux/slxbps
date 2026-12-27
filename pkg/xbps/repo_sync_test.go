@@ -214,3 +214,55 @@ func keepCwd(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chdir(wd) })
 }
+
+// The signer's name is the index's to choose and is shown above the
+// fingerprint: with control characters in it the user is not asked and
+// nothing is stored.
+func TestKeyImportRefusesControlCharactersInTheName(t *testing.T) {
+	for _, name := range []string{
+		"Void\x1b[8m",
+		"Void\"\nFingerprint: 00:11\nDo you want to import this public key? [Y/n] \x1b[30;40m",
+		"Void\r",
+		"Void\b\b\b\bEvil",
+		"Void\x7f",
+		"Void\u009b8m",  // CSI of the C1 set, in UTF-8
+		"Void\x9b8m",    // and as a byte
+		"Void\x00Linux", // cut short by C
+		"\t",
+	} {
+		asked := 0
+		h := &Handle{Metadir: t.TempDir(), StateCb: func(StateCbData) int { asked++; return 1 }}
+		r := voidRepo(t, h)
+		r.Idxmeta.SetString("signature-by", name)
+		if rv := r.KeyImport(); rv != syscall.EINVAL {
+			t.Errorf("%q: rv = %v, want EINVAL", name, rv)
+		}
+		if asked != 0 {
+			t.Errorf("%q: the user was asked", name)
+		}
+		if ents, _ := os.ReadDir(h.Metadir); len(ents) != 0 {
+			t.Errorf("%q: written: %v", name, ents)
+		}
+	}
+	// A key that was accepted before is not asked about, whatever
+	// the index calls its signer now: nothing is shown.
+	h := &Handle{Metadir: t.TempDir(), StateCb: func(StateCbData) int { return 1 }}
+	r := voidRepo(t, h)
+	if rv := r.KeyImport(); rv != 0 {
+		t.Fatalf("KeyImport: %v", rv)
+	}
+	r.Idxmeta.SetString("signature-by", "Void\x1b[8m")
+	h.StateCb = func(StateCbData) int { t.Error("asked about a stored key"); return 0 }
+	if rv := r.KeyImport(); rv != 0 {
+		t.Errorf("a stored key, signer renamed: rv = %v", rv)
+	}
+	for _, name := range []string{"Void Linux", "Ionuț Șerban <i@example.org>", "Jos\xe9 (Latin-1)", "名前", ""} {
+		asked := 0
+		h := &Handle{Metadir: t.TempDir(), StateCb: func(StateCbData) int { asked++; return 1 }}
+		r := voidRepo(t, h)
+		r.Idxmeta.SetString("signature-by", name)
+		if rv := r.KeyImport(); rv != 0 || asked != 1 {
+			t.Errorf("%q: rv = %v, asked %d times", name, rv, asked)
+		}
+	}
+}

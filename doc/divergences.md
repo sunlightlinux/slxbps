@@ -432,6 +432,38 @@ take the limit away; here the limit is the tool's own. `xbps-rindex`
 still signs with any key, as upstream does: what a signature is worth
 is decided where it is checked. One case in `install.cases`.
 
+## A signer's name with control characters is not asked about
+
+The index of a remote repository names a key and who signed
+(`signature-by`), and the name has an escape sequence, a newline, a
+carriage return or another control character in it.
+
+- C xbps 0.60.7: prints the name as it is in the question about the
+  key, above the fingerprint. A name that ends in
+
+  ```
+  "
+  Fingerprint: 00:11:...
+  Do you want to import this public key? [Y/n] <ESC>[8m
+  ```
+
+  shows the user a fingerprint of the index's choosing and the
+  question, and hides the true fingerprint and the true question that
+  follow it; `y` imports the key.
+- slxbps: the repository is treated as one with incomplete signing
+  data. `xbps-install -S` prints "Failed to import pubkey from ...:
+  Invalid argument" and fails; nothing is asked or stored, and no
+  package of that repository verifies. A key that was accepted before
+  is not asked about and stays accepted, whatever the index calls its
+  signer now.
+
+Reason: the index is not signed, and the fingerprint shown at this
+question is the only thing that ties a key to what the user knows.
+Text in UTF-8, and the letters of ISO 8859, are kept: only the control
+characters of ASCII and the C1 set are refused. A byte 0x80-0x9F that is
+not part of a UTF-8 character counts as a C1 control, so a name written
+in Windows-1252 or Shift-JIS can be refused. One case in `install.cases`.
+
 ## An alternative's link outside the root directory is refused
 
 The path of a link is the root directory, the directory of the target
