@@ -412,6 +412,26 @@ entries of Void's index have a `build-date` that their packages have
 not. Ten cases in `install.cases`, and one that an honest index is
 used as before.
 
+## A key of less than 1024 bits verifies nothing
+
+A remote repository is signed with an RSA key of 512 bits; the user
+accepted the key.
+
+- C xbps 0.60.7: OpenSSL's `RSA_verify()` takes a key of any size. The
+  packages verify and are installed.
+- slxbps: "the RSA signature is not valid!", the downloaded package and
+  its signature are removed and the transaction fails with EPERM, as
+  for any signature that does not verify. The question about the key is
+  still asked, and the key stored, as upstream does.
+
+Reason: a modulus of 512 bits was first factored in 1999 and one of
+768 bits in 2009; a signature made with such a key does not say who
+made it. The Go library refuses them
+by default too, but lets `GODEBUG=rsa1024min=0` in the environment
+take the limit away; here the limit is the tool's own. `xbps-rindex`
+still signs with any key, as upstream does: what a signature is worth
+is decided where it is checked. One case in `install.cases`.
+
 ## An alternative's link outside the root directory is refused
 
 The path of a link is the root directory, the directory of the target

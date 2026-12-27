@@ -24,6 +24,14 @@ import (
 // repository, a key the user never imported, an unreadable or malformed
 // key or signature all give false, as they do upstream.
 
+// minRSABits is the smallest key a signature is checked with. OpenSSL,
+// and so upstream, takes any; a modulus of 512 bits was first factored
+// in 1999, and a signature made with such a key says nothing about who
+// made it. crypto/rsa has the same limit, but as a default that the
+// GODEBUG variable takes away (rsa1024min=0): what is trusted is not
+// left to the environment.
+const minRSABits = 1024
+
 // rsaVerifyHash is rsa_verify_hash(): the key is a PEM
 // SubjectPublicKeyInfo ("PUBLIC KEY"), as PEM_read_bio_RSA_PUBKEY reads.
 func rsaVerifyHash(uri string, pubkey, sig []byte, digest *[sha256.Size]byte) bool {
@@ -40,6 +48,10 @@ func rsaVerifyHash(uri string, pubkey, sig []byte, digest *[sha256.Size]byte) bo
 	key, ok := pub.(*rsa.PublicKey)
 	if !ok {
 		Dbgf("`%s' error reading public key: not an RSA key\n", uri)
+		return false
+	}
+	if key.N.BitLen() < minRSABits {
+		Dbgf("`%s' public key of %d bits: nothing is verified with less than %d\n", uri, key.N.BitLen(), minRSABits)
 		return false
 	}
 	return rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], sig) == nil

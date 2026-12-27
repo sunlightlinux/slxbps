@@ -6,6 +6,15 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Security
+
+- A package is not verified with an RSA key of less than 1024 bits.
+  xbps 0.60.7 verifies with a key of any size, 512 bits included, which
+  can be factored by anybody. slxbps already refused such keys, but
+  only because the Go library does by default, and
+  `GODEBUG=rsa1024min=0` in the environment of `xbps-install` made it
+  accept them again. See doc/divergences.md.
+
 ## [1.55.0] - 2026-12-27
 
 What the repository index says, which is not signed, no longer decides

@@ -197,3 +197,44 @@ func TestVerifyFileSignatureFailsClosed(t *testing.T) {
 		})
 	}
 }
+
+// keyPEM is a public key as a repository declares it.
+func keyPEM(t *testing.T, pub any, typ string) []byte {
+	t.Helper()
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: typ, Bytes: der})
+}
+
+// A key of less than 1024 bits verifies nothing, and that does not
+// depend on the environment: crypto/rsa refuses such keys by default
+// but takes them with GODEBUG=rsa1024min=0.
+func TestVerifySignatureSmallKey(t *testing.T) {
+	t.Setenv("GODEBUG", "rsa1024min=0")
+	content := []byte("a binary package")
+	digest := sha256.Sum256(content)
+	for _, bits := range []int{512, 768, 1023} {
+		key, err := rsa.GenerateKey(rand.Reader, bits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := signer{key, keyPEM(t, &key.PublicKey, "PUBLIC KEY")}
+		sig := s.sign(t, content)
+		if err := rsa.VerifyPKCS1v15(&key.PublicKey, crypto.SHA256, digest[:], sig); err != nil {
+			t.Fatalf("%d bits: the signature this test made is not one: %v", bits, err)
+		}
+		if rsaVerifyHash("test", s.pem, sig, &digest) {
+			t.Errorf("a signature made with a key of %d bits was accepted", bits)
+		}
+	}
+	key, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := signer{key, keyPEM(t, &key.PublicKey, "PUBLIC KEY")}
+	if !rsaVerifyHash("test", s.pem, s.sign(t, content), &digest) {
+		t.Errorf("a signature made with a key of 1024 bits was refused")
+	}
+}

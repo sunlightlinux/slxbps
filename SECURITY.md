@@ -56,7 +56,8 @@ can propose a key. What makes a key trusted is the user:
   the stored key for the fingerprint the index declares, never with the
   key in the index. An unsigned repository, a key that was not
   imported, a missing or malformed key or signature all count as not
-  verified.
+  verified. So does a key of less than 1024 bits, which OpenSSL and
+  upstream verify with ([doc/divergences.md](doc/divergences.md)).
 - A repository that starts serving another key gets a new question with
   the new fingerprint, and verifies nothing until it is answered.
 
@@ -235,8 +236,8 @@ without it, from the terminal with echo off. Neither the key, the
 passphrase nor anything parsed from the key file is printed or logged:
 every failure is the one message "failed to read the RSA privkey".
 Signatures are RSASSA-PKCS1-v1_5 over SHA-256, as upstream. Keys of any
-size are accepted, as OpenSSL accepts them, so a signature is as strong
-as the key chosen. Repository data is written to a temporary file (mode
+size are accepted for signing, as OpenSSL accepts them; the tools that
+install verify nothing with a key of less than 1024 bits. Repository data is written to a temporary file (mode
 0600) beside the target, set to 0664 and renamed over it, under an
 exclusive lock that the C `xbps-rindex` honours too. `xbps-create`
 archives symbolic links as links and does not follow them.
