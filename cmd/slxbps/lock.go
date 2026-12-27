@@ -14,13 +14,22 @@ import (
 	"github.com/sunlightlinux/slxbps/internal/reponews"
 )
 
+// statePath is, under the root directory, where slxbps keeps what is
+// its own: the history, the files kept, the lock and the notes.
+const statePath = "var/db/slxbps"
+
+// tempRepoPrefix begins the names of the repositories a run makes in
+// statePath, followed by its process id and "-": cacheRepository makes
+// them, and removeLeftRepos removes those of a run that is gone.
+const tempRepoPrefix = "tmp-repo-"
+
 // lockPath is, under the root directory, the file one slxbps holds a
 // lock on while it changes the packages. The tools lock the package
 // database for one run each; an operation of slxbps is several runs,
 // a takeback above all, and its record is made from the state before
 // and after: two at once would each record the other's change as
 // their own.
-const lockPath = "var/db/slxbps/lock"
+const lockPath = statePath + "/lock"
 
 // lock takes the lock for rootdir, waiting when another slxbps has
 // it, and returns what releases it, and the status to end with when
@@ -177,7 +186,7 @@ var asRoot = func() bool { return os.Geteuid() == 0 }
 // directory, from the directories down: none may be a symbolic link
 // that another user than root could have put there.
 var stateLinks = []string{
-	"var", "var/db", "var/db/slxbps",
+	"var", "var/db", statePath,
 	history.Path, keptPath, lockPath, heldNotePath, reponews.StatePath, reponews.NewsPath,
 	liftedNotes[0].path, liftedNotes[1].path,
 }
@@ -252,10 +261,10 @@ func removeLeftRepos(rootdir string) {
 	// The directory is read, not matched as a pattern: a root
 	// directory with "*", "?" or "[" in its name is a pattern of
 	// other directories, or of none.
-	state := filepath.Join(rootdir, "var/db/slxbps")
+	state := filepath.Join(rootdir, statePath)
 	ents, _ := os.ReadDir(state)
 	for _, de := range ents {
-		rest, ok := strings.CutPrefix(de.Name(), "tmp-repo-")
+		rest, ok := strings.CutPrefix(de.Name(), tempRepoPrefix)
 		if !ok || !strings.Contains(rest, "-") {
 			continue
 		}

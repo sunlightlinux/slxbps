@@ -972,7 +972,7 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 
 // heldNotePath is, under the root directory, the list of the packages
 // an "upgrade --exclude" has put on hold and not yet released.
-const heldNotePath = "var/db/slxbps/held-for-upgrade"
+const heldNotePath = statePath + "/held-for-upgrade"
 
 // releaseLeftHeld releases the packages that an upgrade --exclude put
 // on hold and, having been killed, never released. The caller holds
@@ -1015,8 +1015,8 @@ func (e *env) releaseLeftHeld(rootdir string) {
 // check that installs again. mode is the xbps-pkgdb mode that puts the
 // mark back.
 var liftedNotes = [2]struct{ mode, path, what string }{
-	{"hold", "var/db/slxbps/hold-lifted", "hold"},
-	{"repolock", "var/db/slxbps/repolock-lifted", "repository lock"},
+	{"hold", statePath + "/hold-lifted", "hold"},
+	{"repolock", statePath + "/repolock-lifted", "repository lock"},
 }
 
 // liftMarks takes the hold off the packages held and the repository

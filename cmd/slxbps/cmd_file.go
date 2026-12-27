@@ -17,7 +17,7 @@ import (
 // them the history could not go back to their versions. They are
 // beside the history, which is what they are for, and out of the
 // cache, where XBPS expects only what it downloaded.
-const keptPath = "var/db/slxbps/files"
+const keptPath = statePath + "/files"
 
 func keptDir(h *xbps.Handle) string { return filepath.Join(h.Rootdir, keptPath) }
 

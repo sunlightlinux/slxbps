@@ -792,11 +792,11 @@ func cacheRepository(e *env, fromCache, fromKept []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	state := filepath.Join(h.Rootdir, "var/db/slxbps")
+	state := filepath.Join(h.Rootdir, statePath)
 	if err := os.MkdirAll(state, 0o755); err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp(state, fmt.Sprintf("tmp-repo-%d-", os.Getpid()))
+	dir, err := os.MkdirTemp(state, fmt.Sprintf("%s%d-", tempRepoPrefix, os.Getpid()))
 	if err != nil {
 		return "", err
 	}
