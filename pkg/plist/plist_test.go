@@ -128,6 +128,28 @@ func TestExternalizeFormat(t *testing.T) {
 	}
 }
 
+// What proplib 0.60.7 does at the edges, found by giving it and this
+// parser the same input: the base64 of <data> has whole groups of four,
+// and a sign without digits is no integer. <data/> is read here though
+// not there, see doc/divergences.md.
+func TestInternalizeAsProplib(t *testing.T) {
+	dict := func(body string) string { return "<plist><dict>" + body + "</dict></plist>" }
+	for in, ok := range map[string]bool{
+		"<data></data>": true, "<data>YQ==</data>": true, "<data>YWI=</data>": true,
+		"<data>YWJj</data>": true, "<data> YQ= =\n</data>": true,
+		"<data/>": true, "<data>YQ</data>": false, "<data>YWI</data>": false, "<data>YQ=</data>": false,
+		"<data>YQ===</data>": false, "<data>YWJj=</data>": false, "<data>YWJj====</data>": false,
+		"<data>=</data>": false, "<data>Y===</data>": false,
+		"<integer></integer>": true, "<integer> \n </integer>": true, "<integer>+1</integer>": true,
+		"<integer>+</integer>": false, "<integer>-</integer>": false, "<integer> -</integer>": false,
+		"<integer>\v</integer>": false,
+	} {
+		if _, err := InternalizeDict(dict("<key>a</key>" + in)); (err == nil) != ok {
+			t.Errorf("%q: accepted %v, want %v", in, err == nil, ok)
+		}
+	}
+}
+
 // Keys iterate in byte order whatever order they were set in: every
 // listing the tools print depends on it.
 func TestDictOrder(t *testing.T) {

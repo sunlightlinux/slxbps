@@ -534,6 +534,7 @@ func (p *parser) parseNumber() (Number, bool) {
 	}
 	var v uint64
 	overflow := false
+	first := i
 	for {
 		c := p.at(i)
 		var dgt uint64
@@ -555,9 +556,12 @@ func (p *parser) parseNumber() (Number, bool) {
 		}
 		i++
 	}
-	// With no digits strtoll consumes nothing and yields 0; proplib
-	// then stores 0 and lets the end-tag search decide.
-	p.pos = i
+	// With no digits strtoll consumes nothing, neither space nor
+	// sign, and yields 0; proplib then stores 0 and lets the end-tag
+	// search decide.
+	if i > first {
+		p.pos = i
+	}
 	if overflow {
 		p.outOfRange = true
 		return Number{}, false
@@ -602,9 +606,13 @@ func (p *parser) parseData() (Data, bool) {
 		enc = append(enc, c)
 	}
 	p.pos = i
-	// Padding is optional in what proplib accepts once the quantum is
-	// complete; normalise before handing to the strict decoder.
+	// As proplib: the last group of four is complete, made so with
+	// "=". The decoder below wants them away.
+	n := len(enc)
 	enc = bytes.TrimRight(enc, "=")
+	if pad := n - len(enc); pad > 2 || n%4 != 0 {
+		return nil, false
+	}
 	out, err := base64.RawStdEncoding.DecodeString(string(enc))
 	if err != nil {
 		return nil, false

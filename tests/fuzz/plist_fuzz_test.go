@@ -15,6 +15,16 @@ func FuzzPlist(f *testing.F) {
 	f.Add([]byte(`<?xml version="1.0"?><!DOCTYPE plist><!-- c --><plist><dict><key>k</key><integer>-1</integer></dict></plist>`))
 	f.Fuzz(func(t *testing.T, in []byte) {
 		o, err := plist.Internalize(in)
+		// The index of a repository is read without copies: the
+		// same, or refused the same.
+		whole, werr := plist.InternalizeWhole(string(in))
+		if d, ok := o.(*plist.Dict); ok && err == nil {
+			if werr != nil || !plist.Equal(d, whole) {
+				t.Fatalf("InternalizeWhole differs: %v", werr)
+			}
+		} else if werr == nil {
+			t.Fatalf("only InternalizeWhole takes it")
+		}
 		if err != nil {
 			return
 		}

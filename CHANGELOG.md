@@ -101,6 +101,10 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- Property lists are read at their edges as proplib reads them, found
+  by giving both the same input. What proplib refuses is refused too: a
+  `<data>` whose base64 is not made of whole groups of four (unpadded or
+  over-padded), and an `<integer>` of a sign without digits.
 - `slxbps`: a name is the same package to every command. Where an
   installed package provides what is asked for and a repository has a
   package of that very name, `info` and `files` showed the
