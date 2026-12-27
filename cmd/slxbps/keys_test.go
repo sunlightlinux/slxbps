@@ -106,6 +106,35 @@ func TestListKeys(t *testing.T) {
 	}
 }
 
+// list-keys: a key of less than 1024 bits is not ok, for nothing is
+// verified with it; status says so of a repository signed with it, and
+// not that update-repo asks for the key, which it has.
+func TestListKeysTooShort(t *testing.T) {
+	t.Setenv("GODEBUG", "rsa1024min=0")
+	r := root(t, "a-1.0_1")
+	fp := acceptKey(t, r, "", "Small", 512)
+	out, _, rv := slx(t, &fake{}, "-r", r, "list-keys")
+	if rv != exitFailure || !strings.Contains(out, fp+"  512   too-short  Small ") {
+		t.Errorf("status %d\n%s", rv, out)
+	}
+	k := jsonOf(t, &fake{}, exitFailure, "-r", r, "list-keys").([]any)[0].(map[string]any)
+	if k["state"] != "too-short" || compact(k["bits"]) != "512" {
+		t.Errorf("%v", k)
+	}
+	if out, _, _ := slx(t, &fake{}, "-r", r, "status"); !strings.Contains(out, "1 of the 1 repository key accepted is not the key its file is named for, too short, or cannot be read") {
+		t.Errorf("status:\n%s", out)
+	}
+	stored, err := os.ReadFile(filepath.Join(r, "var/db/xbps/keys", fp+".plist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRepoMeta(t, filepath.Join(r, "var/db/xbps/https___repo_example_x"), stored, "a-1.0_1")
+	out, _, _ = slx(t, &fake{}, "-r", r, "--ignore-conf-repos", "-R", "https://repo.example/x", "status")
+	if !strings.Contains(out, "https://repo.example/x: 1 package, signed with a key that is TOO SHORT") {
+		t.Errorf("status of the repository:\n%s", out)
+	}
+}
+
 // remove-key: by fingerprint, asked first; what is not one is not
 // looked for among the files.
 func TestRemoveKey(t *testing.T) {
@@ -158,7 +187,7 @@ func TestStatusKeys(t *testing.T) {
 	}
 	acceptKey(t, r, "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff", "someone", 1024)
 	out, _, rv := slx(t, &fake{}, "-r", r, "status")
-	if rv != 0 || !strings.Contains(out, "Keys:          1 of the 2 repository keys accepted is not the key its file is named for, or cannot be read (\"slxbps list-keys\")\n") {
+	if rv != 0 || !strings.Contains(out, "Keys:          1 of the 2 repository keys accepted is not the key its file is named for, too short, or cannot be read (\"slxbps list-keys\")\n") {
 		t.Fatalf("status %d\n%s", rv, out)
 	}
 	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"keys":{"accepted":2,"faulty":1}`) {

@@ -85,7 +85,7 @@ var cellColors = map[string]map[string]string{
 	"STATE": {
 		"ok": sgrGreen, "unchanged": sgrGreen, "verified": sgrGreen, "matches": sgrGreen,
 		"changed": sgrYellow, "unknown": sgrYellow,
-		"missing": sgrRed, "failed": sgrRed, "unreadable": sgrRed, "mismatch": sgrRed,
+		"missing": sgrRed, "failed": sgrRed, "unreadable": sgrRed, "mismatch": sgrRed, "too-short": sgrRed,
 		"unpacked": sgrYellow, "half-removed": sgrYellow,
 	},
 }

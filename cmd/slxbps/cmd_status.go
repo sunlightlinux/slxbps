@@ -94,6 +94,7 @@ type jsonStatusRepo struct {
 	// KeyAccepted says, of a signed one, that its key is among the
 	// accepted ones: without that nothing of it is installed.
 	KeyAccepted bool `json:"key_accepted"`
+	keyShort    bool // accepted, and of too few bits to verify anything
 	Remote      bool `json:"remote"`
 	Packages    int  `json:"packages"`
 	// Dated is when a remote repository last changed its index, as
@@ -240,7 +241,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 	uris := append([]string{}, h.Repositories...)
 	h.RpoolForeach(func(*xbps.Repo, *bool) int { return 0 })
 	s.Repositories = []jsonStatusRepo{}
-	good := map[string]bool{}
+	good, short := map[string]bool{}, map[string]bool{}
 	if _, err := reponews.News(h.Rootdir); err != nil {
 		s.NewsError = err.Error()
 	}
@@ -253,7 +254,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 			if k.State != "ok" {
 				s.Keys.Faulty++
 			}
-			good[k.Fingerprint] = k.State == "ok"
+			good[k.Fingerprint], short[k.Fingerprint] = k.State == "ok", k.State == "too-short"
 		}
 	}
 	for _, uri := range uris {
@@ -264,7 +265,8 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 				jr.Dated = fi.ModTime().UTC().Format(time.RFC3339)
 			}
 			if declared, ok := r.Idxmeta.Get("public-key").(plist.Data); ok && r.IsSigned {
-				jr.KeyAccepted = good[xbps.Pubkey2fp(declared)]
+				fp := xbps.Pubkey2fp(declared)
+				jr.KeyAccepted, jr.keyShort = good[fp], short[fp]
 			}
 		}
 		s.Repositories = append(s.Repositories, jr)
@@ -406,7 +408,7 @@ func showStatus(e *env, s jsonStatus) {
 		e.sayf("News:          what came new to the repositories is no longer written down: %s (removing the file starts the list anew)\n", s.NewsError)
 	}
 	if s.Keys.Faulty > 0 {
-		e.printf("Keys:          %d of the %s accepted %s not the key its file is named for, or cannot be read (\"slxbps list-keys\")\n",
+		e.printf("Keys:          %d of the %s accepted %s not the key its file is named for, too short, or cannot be read (\"slxbps list-keys\")\n",
 			s.Keys.Faulty, plural(s.Keys.Accepted, "repository key"), map[bool]string{true: "is", false: "are"}[s.Keys.Faulty == 1])
 	}
 	e.printf("Cache:         %s, %s", plural(s.Cache.Packages, "package"), size(s.Cache.Bytes))
@@ -465,6 +467,8 @@ func (r jsonStatusRepo) text(keysKnown bool) string {
 	case !r.Indexed:
 		what = "no index there"
 	// Of a local repository XBPS asks no signature.
+	case r.Signed && r.Remote && r.keyShort:
+		what = plural(r.Packages, "package") + ", signed with a key that is TOO SHORT: nothing can be installed from it (\"slxbps list-keys\")"
 	case r.Signed && r.Remote && !r.KeyAccepted && keysKnown:
 		what = plural(r.Packages, "package") + ", signed with a key that is NOT ACCEPTED: nothing can be installed from it (\"slxbps update-repo\" asks)"
 	case r.Signed:

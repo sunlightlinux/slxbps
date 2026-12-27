@@ -32,7 +32,8 @@ type jsonKey struct {
 	Bits        int    `json:"bits"`
 	SignedBy    string `json:"signed_by"`
 	// State is "ok"; "mismatch" when the key in the file is not the
-	// one its name says, which XBPS does not look at; "unreadable".
+	// one its name says, which XBPS does not look at; "too-short", of
+	// less than 1024 bits, which verifies nothing; "unreadable".
 	State        string   `json:"state"`
 	Repositories []string `json:"repositories"` // those enabled whose index declares it
 }
@@ -74,6 +75,9 @@ func readKey(dir, fp string) jsonKey {
 	sum := sha256.Sum256(block.Bytes)
 	k.SHA256, k.Bits = hex.EncodeToString(sum[:]), key.N.BitLen()
 	k.State = "ok"
+	if k.Bits < xbps.MinRSABits {
+		k.State = "too-short"
+	}
 	if xbps.Pubkey2fp(pemKey) != fp {
 		k.State = "mismatch"
 	}
@@ -126,7 +130,9 @@ func init() {
 			"\n" +
 			"A key whose file holds another key than its name says is marked\n" +
 			"\"mismatch\", and the command fails: XBPS does not look, and would verify\n" +
-			"packages with whatever key the file has.",
+			"packages with whatever key the file has. So it does for one of less than\n" +
+			"1024 bits, marked \"too-short\": xbps-install verifies nothing with it (that\n" +
+			"of the C xbps does), and no package signed with it is installed.",
 		json: true, reads: true,
 		run: func(e *env, _ []string) int {
 			h, err := e.handle()

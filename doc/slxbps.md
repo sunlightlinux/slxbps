@@ -519,7 +519,7 @@ removed once released; new ones may be added.
 | `files --size PACKAGE` | list of `{path, size}`, the largest first: the size in bytes the file has in the package; links are left out |
 | `config` | `{rootdir, confdir, sysconfdir, cachedir, metadir, architecture, native_architecture, syslog, bestmatching, keepconf, repositories, ignorepkg, noextract, preserve}`, the last four lists of strings |
 | `list-newest` | list of `{name, version, pkgver, was, repository, noticed}`: `was` is the version before, empty for a package that was not there; `noticed` the time in UTC as RFC 3339 |
-| `list-keys` | list of `{fingerprint, sha256, bits, signed_by, state, repositories}`; `state` is `ok`, `mismatch` or `unreadable` |
+| `list-keys` | list of `{fingerprint, sha256, bits, signed_by, state, repositories}`; `state` is `ok`, `mismatch`, `too-short` or `unreadable` |
 | `why PACKAGE...` | list of `{pkgver, requested, needed_by}`, `needed_by` being chains from a requested package down to this one |
 
 The other commands refuse `--json` with status 64: what they print is
@@ -630,7 +630,9 @@ declares the key; a key that signs none is one to ask about. `-v`
 adds the SHA-256 of the key, the fingerprint XBPS shows being an MD5.
 XBPS takes the key from the file named by the fingerprint and does
 not check that it is that key: `list-keys` does, marks a file that
-holds another one `mismatch`, and ends with status 1.
+holds another one `mismatch`, and ends with status 1. So it does for
+a key of less than 1024 bits, `too-short`: `xbps-install` stores such a
+key when it is accepted, as the C one does, and verifies nothing with it.
 
 `slxbps status` says of each signed repository whether its key is
 among the accepted ones, and when a key file is not what it should be.

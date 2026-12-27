@@ -1381,6 +1381,10 @@ the SHA-256 of the key is shown too.
 .Pp
 A file that holds another key than its name says is marked
 .Ql mismatch ,
+a key of less than 1024 bits, with which
+.Xr xbps-install 1
+verifies nothing,
+.Ql too-short ,
 one that cannot be read
 .Ql unreadable ,
 and the command then ends with status 1.

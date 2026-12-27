@@ -210,6 +210,10 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-alternatives -s` on a package database whose groups are no
   dictionary does nothing and ends with status 0, as with xbps 0.60.7;
   it failed with "No such file or directory" and 1.
+- `slxbps list-keys` marks an accepted key of less than 1024 bits
+  `too-short` and ends with status 1; it was `ok`, though nothing is
+  verified with it. `slxbps status` says the same of a repository signed
+  with one, in place of "NOT ACCEPTED".
 
 - `slxbps` run under `nohup`, or as a background job of a script, no
   longer makes its tools end on the hangup or the interrupt (SIGHUP,
