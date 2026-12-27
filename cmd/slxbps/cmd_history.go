@@ -301,7 +301,9 @@ func keepNewest(e *env, st *history.Store) int {
 // undoTarget is the entry "history --undo" goes back to: the newest
 // whose state is not the present one, or nil. One that differs only
 // in what going back does not touch, a package unpacked then and
-// configured now, is not a state to go back to.
+// configured now, is not a state to go back to. An entry that cannot
+// be read may be the one: what is before it is more than the last
+// change, and is gone back to by its number only.
 func undoTarget(st *history.Store, cur history.State) (*history.Entry, error) {
 	ids, err := st.IDs()
 	if err != nil {
@@ -310,7 +312,7 @@ func undoTarget(st *history.Store, cur history.State) (*history.Entry, error) {
 	for i := len(ids) - 1; i >= 0; i-- {
 		en, err := st.Load(ids[i])
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("operation %d cannot be read, so the state before the last change is not known (\"slxbps history --takeback N\" goes back to another): %w", ids[i], err)
 		}
 		// The operation before an update of repositories has its state.
 		if en.Type != history.UpdateRepo && !history.MakePlan(cur, en.State).Empty() {

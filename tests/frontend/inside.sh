@@ -1698,6 +1698,9 @@ t 1 "$S --no-history hold Q && echo Q >root/var/db/slxbps/held-for-upgrade; $S -
 is <<'X'
 slxbps: releasing the packages an interrupted "upgrade --exclude" left on hold: Q
 X
+# An entry that cannot be read may be what --undo is to go back to.
+t 1 "(l=root/var/db/slxbps/history/\$(ls root/var/db/slxbps/history | tail -1); cp \$l entry.saved; : >\$l; $S -n history --undo; rv=\$?; cp entry.saved \$l; exit \$rv)"
+has "cannot be read, so the state before the last change is not known"
 t 0 $S check --conf-files Q
 is <<'X'
 FILE  PACKAGE  STATE  TO MERGE

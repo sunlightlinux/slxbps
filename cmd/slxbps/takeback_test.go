@@ -478,3 +478,30 @@ func TestTakebackNotesTheMarksItLifts(t *testing.T) {
 		t.Errorf("a hold that cannot be set: notes %q, stderr %q", notes(r), stderr)
 	}
 }
+
+// --undo is of the last change: with the state before it unreadable it
+// does not go back further, to a state nobody asked for.
+func TestUndoPastUnreadable(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	for _, v := range []string{"a-1.0_1", "a-1.1_1", "a-1.2_1"} {
+		setPkgdb(t, r, v)
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv != 0 {
+			t.Fatal(stderr)
+		}
+	}
+	// 1 is a-1.0_1; each snapshot after a change nobody recorded has
+	// an "external" before it.
+	ids, err := history.Open(r).IDs()
+	if err != nil || len(ids) != 5 {
+		t.Fatalf("entries %v, %v", ids, err)
+	}
+	os.WriteFile(filepath.Join(r, "var/db/slxbps/history/00000003.plist"), nil, 0o644)
+	f := &fake{}
+	out, stderr, rv := slx(t, f, "-r", r, "-n", "history", "--undo")
+	if rv != exitFailure || strings.Contains(out, "Going back") || !strings.Contains(stderr, "operation 3 cannot be read") {
+		t.Errorf("status %d, ran %q, %q, %q", rv, f.calls, out, stderr)
+	}
+	if out, stderr, rv := slx(t, &fake{}, "-r", r, "status"); rv != 0 || strings.Contains(out, "Undo:") || !strings.Contains(stderr, "operation 3 cannot be read") {
+		t.Errorf("status: %d, %q, %q", rv, out, stderr)
+	}
+}

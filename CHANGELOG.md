@@ -60,6 +60,9 @@ All notable changes to slxbps are documented here. Format follows
   that cannot be cleared is said; `install FILE.xbps` puts right what an
   interrupted operation left, as every other operation does; and whoever
   cannot take the lock leaves the notes alone.
+- `slxbps history --undo` refuses when the entry of the state to go back
+  to cannot be read. It took the entry before that one, and so back more
+  than the last change, without a word.
 
 ## [1.55.0] - 2026-12-27
 

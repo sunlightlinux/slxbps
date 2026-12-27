@@ -292,7 +292,9 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 		s.History.Unrecorded = !en.State.Equal(cur)
 		break
 	}
-	if en, err := undoTarget(st, cur); err == nil && en != nil {
+	if en, err := undoTarget(st, cur); err != nil {
+		e.errorf("history: %v", err)
+	} else if en != nil {
 		s.History.Undo = undoStatus(h, cur, en)
 	}
 	if set, err := settings.Read(h.Rootdir); err != nil {
