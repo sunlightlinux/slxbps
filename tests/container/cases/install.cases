@@ -307,3 +307,6 @@ d=$(mktemp -d) && cd $d && ( mkdir -p p/usr; for i in a b c; do head -c 300000 /
 
 # with no standard output or input, the database that is written is a database
 rm -rf cfd; xbps-install -y -r "$PWD/cfd" -i --repository=/repo which <&- >&- 2>&-; echo $?; xbps-query -r "$PWD/cfd" -l; xbps-pkgdb -r "$PWD/cfd" -m hold which <&- >&- 2>&-; echo $?; xbps-query -r "$PWD/cfd" -H; rm -rf cfd
+
+# a large gzip package with bytes changed that can still be decompressed: the wrong checksum at its end
+! d=$(mktemp -d) && cd $d && ( mkdir -p p/usr; for i in a b c; do head -c 300000 /dev/zero | openssl enc -aes-128-ctr -K 0$i -iv 00 2>/dev/null > p/usr/$i; done; /ref/xbps-create -q -A noarch -s d -n big-1_1 --compression gzip p; f=big-1_1.noarch.xbps; printf "\125\252\125\252" | dd of=$f bs=1 seek=$(($(stat -c %s $f) - 300000)) conv=notrunc 2>/dev/null; mkdir r; XBPS_ARCH=x86_64 xbps-rindex -a $f; echo $?; XBPS_ARCH=x86_64 xbps-query -C /dev/null -r r --repository=$d --cat /usr/nope big; echo $?; XBPS_ARCH=x86_64 xbps-install -r r -C /dev/null --repository=$d -y big > out 2>&1; e=$?; grep -v "^$\|^\[\|Size\|Space\|will be\|: verifying\|: collecting" out; echo $e; XBPS_ARCH=x86_64 xbps-query -r r -l ) 2>&1 | sed "s#$d#DIR#g"

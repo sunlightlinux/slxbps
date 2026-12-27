@@ -566,6 +566,16 @@ damaged in a way that can still be decompressed. slxbps says
 "failed to open archive: ... Invalid argument", as both do for the
 other compressions. One case in `rindex.cases`.
 
+That is what a small package gives, which is decompressed whole when it
+is opened. A large one is opened and indexed by both, and slxbps finds
+the wrong checksum when it reads the last block: `xbps-query --cat` of
+a file that is not found before it ends with "Truncated input file" and
+status 22, and `xbps-install` fails to unpack it. xbps 0.60.7 installs
+it, with whatever the damaged data decompresses to. This is about a
+package that was damaged before it was indexed or signed: with another
+sha256 than the index has, or another signature, both refuse it before
+they unpack it. One case in `install.cases`.
+
 The same holds for the checksum that the header of a gzip member may
 have, and a file name or comment of more than 511 bytes in a header is
 refused as well. No package has either.
