@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -35,20 +36,33 @@ func (u *upperWriter) Write(p []byte) (int, error) {
 // terminal from the tool, or gets into what slxbps reads.
 func TestFilteredOutputInOrder(t *testing.T) {
 	fakeTool(t, "[ -t 1 ] && echo terminal\ni=0; while [ $i -lt 200 ]; do echo out; echo err >&2; i=$((i+1)); done\n")
-	want := strings.Repeat("OUT\nERR\n", 200)
+	all := strings.Repeat("OUT\nERR\n", 200)
+	sorted := func(s string) string {
+		b := []byte(s)
+		slices.Sort(b)
+		return string(b)
+	}
 	for _, terminal := range []bool{true, false} {
 		for _, out := range []io.Writer{nil, &teeErr{}} {
+			want := all
 			got := shownIn(t, terminal, func() { runFiltered("xbps-install", nil, out, upper) })
-			if rest, ok := strings.CutPrefix(got, "TERMINAL\n"); ok != terminal || rest != want {
+			rest, ok := strings.CutPrefix(got, "TERMINAL\n")
+			if !terminal {
+				// Two streams, all of each.
+				rest, want = sorted(rest), sorted(want)
+			}
+			if ok != terminal || rest != want {
 				t.Errorf("terminal %v, %T: %.300q", terminal, out, got)
 			}
-			if b, ok := out.(*teeErr); ok && !strings.Contains(b.String(), "out\nerr\n") {
+			// Off a terminal the tools hold back standard output, and it
+			// would come in the middle of an error.
+			if b, ok := out.(*teeErr); ok && !(terminal && strings.Contains(b.String(), "out\nerr\n") || b.String() == strings.Repeat("err\n", 200)) {
 				t.Errorf("terminal %v: the copy: %.300q", terminal, b.String())
 			}
 		}
 	}
 	var both both
-	if got := shownIn(t, false, func() { runFiltered("xbps-install", nil, &both, upper) }); got != "" || both.String() != strings.ToLower(want) {
+	if got := shownIn(t, false, func() { runFiltered("xbps-install", nil, &both, upper) }); got != "" || both.String() != strings.ToLower(all) {
 		t.Errorf("read, not shown: %q, %.300q", got, both.String())
 	}
 	// Held back, to be shown later: what is read is as it was written.
@@ -114,13 +128,13 @@ func nobodyReads(t *testing.T, f func()) {
 // slxbps that does: the tool is not stopped in the middle of what it
 // does, but does not get to ask what nobody sees.
 func TestOutputNobodyReads(t *testing.T) {
-	fakeTool(t, "i=0; while [ $i -lt 20000 ]; do echo out; i=$((i+1)); done; exit 5\n")
+	fakeTool(t, "i=0; while [ $i -lt 20000 ]; do echo out; echo err >&2; i=$((i+1)); done; exit 5\n")
 	nobodyReads(t, func() {
 		if rv := runTool("xbps-install", nil, &teeErr{}); rv != 141 {
 			t.Errorf("no filter: status %d, want that of SIGPIPE", rv)
 		}
 		var w teeErr
-		if rv := runFiltered("xbps-install", nil, &w, upper); rv != 5 || strings.Count(w.String(), "out\n") != 20000 {
+		if rv := runFiltered("xbps-install", nil, &w, upper); rv != 5 || strings.Count(w.String(), "err\n") != 20000 {
 			t.Errorf("a filter: status %d, %d bytes read", rv, w.Len())
 		}
 	})

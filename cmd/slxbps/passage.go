@@ -17,8 +17,8 @@ import (
 // what the tool wrote to a hop comes out before what it wrote after that
 // to a later one, so that no question is shown before the list it is
 // about, which went to standard output, the first hop. Where both
-// outputs are one place there is to be one hop for the two, and all of
-// it is in order.
+// outputs are one terminal there is to be one hop for the two, and all
+// of it is in order.
 //
 // The tool then depends on this process: see keep.
 type passage struct {

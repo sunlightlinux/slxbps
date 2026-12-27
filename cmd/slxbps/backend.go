@@ -269,7 +269,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 // output and standard error of this command, now or later (apart), passed
 // through f, when there is one. What this command reads itself is as the
 // tool wrote it; of a teeErr, with a filter, that is both outputs where
-// they are one place.
+// they are one terminal.
 func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	var stderr io.Writer = os.Stderr
 	through := &passage{}
@@ -430,15 +430,19 @@ func connect(cmd *exec.Cmd, r *passage, out io.Writer, f filter) error {
 		return nil
 	}
 	stdout, stderr := cmd.Stdout == os.Stdout, cmd.Stderr == os.Stderr
-	// To one place the tool writes in one stream. Two would come out in
-	// an order of their own: the question before the list it is about.
-	together := stdout && stderr && onePlace(os.Stdout, os.Stderr)
+	// To one terminal the tool writes in one stream, as it would there.
+	// Elsewhere it holds its standard output back until it has a block of
+	// it: in one stream an error would come out in the middle of a line,
+	// and not be found by what reads it here. The order of the two in a
+	// file is then no more certain than without a filter.
+	terminal := term.IsTTY(os.Stdout)
+	together := stdout && stderr && terminal && onePlace(os.Stdout, os.Stderr)
 	if stdout {
 		h := shown(os.Stdout, nil)
 		if together {
 			h.copy = copied
 		}
-		end, err := r.add(h, term.IsTTY(os.Stdout))
+		end, err := r.add(h, terminal)
 		if err != nil {
 			end, err = r.add(h, false)
 		}
