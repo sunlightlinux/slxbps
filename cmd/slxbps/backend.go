@@ -345,7 +345,9 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 		defer signal.Stop(winch)
 	}
 	err = cmd.Start()
-	through.unseen = func() { cmd.Process.Signal(syscall.SIGTERM) }
+	if mayAsk(tool, args) {
+		through.unseen = func() { cmd.Process.Signal(syscall.SIGTERM) }
+	}
 	through.start()
 	if err == nil {
 		done, ended := make(chan struct{}), make(chan struct{})

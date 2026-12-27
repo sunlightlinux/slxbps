@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -29,7 +31,7 @@ type passage struct {
 	wake [2]*os.File
 
 	flush  []func() // of the filters
-	unseen func()   // called when the tool asks what nobody can see
+	unseen func()   // called when the tool asks what nobody can see, or nil
 }
 
 type hop struct {
@@ -240,14 +242,35 @@ func (r *passage) give(i int, b []byte) bool {
 		_, err := h.to.Write(b)
 		h.gone = err != nil
 	}
-	if h.gone {
+	if r.unseen != nil {
 		h.last = append(h.last, b...)
-		h.last = h.last[max(0, len(h.last)-6):]
-		if s := string(h.last); r.unseen != nil && (s == "[Y/n] " || s == "[y/N] ") {
+		if h.gone && (bytes.HasSuffix(h.last, []byte(askImport)) || bytes.HasSuffix(h.last, []byte(askContinue))) {
 			r.unseen()
 		}
+		if bytes.Contains(h.last, []byte(askContinue)) {
+			r.unseen = nil
+		}
+		h.last = h.last[max(0, len(h.last)-len(askImport)):]
 	}
 	return true
+}
+
+// The questions of the tools, both those in C and those of slxbps. The
+// second is asked once, and nothing is changed before it is answered:
+// what looks like a question after it is a script's of a package, for
+// which the tool is not stopped.
+const (
+	askImport   = "Do you want to import this public key? [Y/n] "
+	askContinue = "Do you want to continue? [Y/n] "
+)
+
+// mayAsk says whether the tool asks before it changes something. With
+// "-y" it does not; it asks about a key then too, but what a script
+// writes could not be told from that by the order.
+func mayAsk(tool string, args []string) bool {
+	return (tool == "xbps-install" || tool == "xbps-remove") && !slices.ContainsFunc(args, func(a string) bool {
+		return a == "--yes" || len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.Contains(a, "y")
+	})
 }
 
 // onePlace reports whether two open files are one, the same terminal

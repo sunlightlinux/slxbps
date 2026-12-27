@@ -147,6 +147,55 @@ func TestOutputNobodyReads(t *testing.T) {
 	})
 }
 
+// What a script of a package writes, or the tool after its question was
+// answered, does not stop it, whatever it looks like.
+func TestScriptThatAsks(t *testing.T) {
+	const asks = "printf 'Do you want to continue? [Y/n] ' >&2; sleep 0.3"
+	same := func(w io.Writer) (io.Writer, func()) { return w, func() {} }
+	for script, args := range map[string][]string{
+		asks:                                {"-y", "foo"},
+		asks + "; :":                        {"-uy"},
+		"printf 'Go on? [Y/n] '; sleep 0.3": nil,
+	} {
+		fakeTool(t, script+"; exit 5\n")
+		nobodyReads(t, func() {
+			if rv := runFiltered("xbps-install", args, &teeErr{}, same); rv != 5 {
+				t.Errorf("%s, %q: status %d", script, args, rv)
+			}
+		})
+	}
+	if mayAsk("xbps-reconfigure", []string{"foo"}) {
+		t.Error("xbps-reconfigure asks nothing")
+	}
+
+	// The reader goes when it has seen the question.
+	left := filepath.Join(t.TempDir(), "left")
+	fakeTool(t, "printf 'Do you want to continue? [Y/n] ' >&2; while [ ! -e "+left+" ]; do sleep 0.02; done; "+asks+"; exit 5\n")
+	here, ours, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ours.Close()
+	go func() {
+		var got []byte
+		for buf := make([]byte, 100); !bytes.HasSuffix(got, []byte("[Y/n] ")); {
+			n, err := here.Read(buf)
+			if err != nil {
+				break
+			}
+			got = append(got, buf[:n]...)
+		}
+		here.Close()
+		os.WriteFile(left, nil, 0o644)
+	}()
+	stdout, stderr := os.Stdout, os.Stderr
+	defer func() { os.Stdout, os.Stderr = stdout, stderr }()
+	os.Stdout, os.Stderr = ours, ours
+	if rv := runFiltered("xbps-install", nil, &teeErr{}, same); rv != 5 {
+		t.Errorf("after the question: status %d", rv)
+	}
+}
+
 // A tool whose output is passed on finishes what it does when slxbps is
 // killed, and its writes do not fail: a script of a package would. This
 // test runs itself, to be killed.
