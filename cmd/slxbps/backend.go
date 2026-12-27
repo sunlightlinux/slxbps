@@ -350,13 +350,8 @@ func (e *env) toolArgs(tool string, more ...string) []string {
 	// xbps-query takes a --repository as the request to look in the
 	// repositories and not at what is installed: it gets them only
 	// where that is what is asked.
-	repos := tool != "xbps-query"
-	for _, m := range more {
-		if m == "--" {
-			break
-		}
-		repos = repos || strings.HasPrefix(m, "-R")
-	}
+	repos := tool != "xbps-query" ||
+		slices.ContainsFunc(toolOptions(more), func(m string) bool { return strings.HasPrefix(m, "-R") })
 	var args []string
 	for _, f := range globalFlags {
 		// An option that has no letter here has the tool's.
@@ -381,6 +376,30 @@ func (e *env) toolArgs(tool string, more ...string) []string {
 		}
 	}
 	return append(args, more...)
+}
+
+// toolOptions are the options among the arguments of a tool: what is
+// ahead of the "--" that slxbps puts before the names it was given, one
+// of which may look like an option.
+func toolOptions(args []string) []string {
+	if i := slices.Index(args, "--"); i >= 0 {
+		return args[:i]
+	}
+	return args
+}
+
+// withoutSync are the arguments of a run of xbps-install without the
+// option to fetch the indexes first: for a dry run, which fetches none.
+func withoutSync(args []string) []string {
+	options := toolOptions(args)
+	rest := slices.DeleteFunc(slices.Clone(options), func(a string) bool { return a == "-S" })
+	return append(rest, args[len(options):]...)
+}
+
+// fetchIndexes fetches the repository indexes and does nothing else.
+// What the tool prints goes to out, as run has it.
+func (e *env) fetchIndexes(out io.Writer) int {
+	return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), out)
 }
 
 // noRepositories says so, when there is none to ask: XBPS then finds

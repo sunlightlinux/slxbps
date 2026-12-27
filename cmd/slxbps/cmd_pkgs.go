@@ -214,15 +214,7 @@ func purgeLeftover(e *env, leftover map[string][]string) int {
 // downloadOnly says whether the arguments of xbps-install have the
 // option to download and install nothing.
 func downloadOnly(args []string) bool {
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		if a == "-D" {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(toolOptions(args), "-D")
 }
 
 // runChange runs a tool that installs or removes packages. In a dry
@@ -324,10 +316,7 @@ func runTransaction(e *env, tool string, args []string) int {
 // how packages are installed holds for this one.
 func selfUpdateArgs(e *env, args []string) []string {
 	self := e.toolArgs("xbps-install", "-u")
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
+	for _, a := range toolOptions(args) {
 		switch a {
 		case "-I", "-U", "--staging", "--reproducible":
 			self = append(self, a)
@@ -442,7 +431,7 @@ func init() {
 					before = func(args []string) { repackBefore(e, "xbps-install", args) }
 				}
 				if syncFirst {
-					if rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil); rv != 0 {
+					if rv := e.fetchIndexes(nil); rv != 0 {
 						return rv
 					}
 				}
@@ -696,7 +685,7 @@ func init() {
 					before = func(args []string) { repackBefore(e, "xbps-install", args) }
 				}
 				if syncFirst {
-					if rv = e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil); rv != 0 {
+					if rv = e.fetchIndexes(nil); rv != 0 {
 						release()
 						return rv
 					}

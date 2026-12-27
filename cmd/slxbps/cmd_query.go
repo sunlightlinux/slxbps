@@ -48,7 +48,7 @@ func upgrades(e *env) ([][]string, int) {
 		// a dry run, whatever -S says, and would list what the old ones
 		// have. What it prints is not part of the list and goes to
 		// standard error, where a question about a new key is seen.
-		if rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), e.stderr); rv != 0 {
+		if rv := e.fetchIndexes(e.stderr); rv != 0 {
 			return nil, rv
 		}
 	}
@@ -673,11 +673,11 @@ func init() {
 			return e.recordedUpdate(h, func() int {
 				if e.opts.has("force") && !e.opts.has("memory-sync") {
 					restore := dateIndexesToEpoch(e, h)
-					rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
+					rv := e.fetchIndexes(nil)
 					restore(rv)
 					return rv
 				}
-				return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
+				return e.fetchIndexes(nil)
 			})
 		},
 	})

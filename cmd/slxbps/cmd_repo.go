@@ -350,7 +350,7 @@ func init() {
 			if rv := e.writable(h.Metadir); rv != exitOK {
 				return rv
 			}
-			return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
+			return e.fetchIndexes(nil)
 		},
 	}, &command{
 		name: "remove-repo", alias: "rr", group: "Repositories", operand: "NAME|URL...",

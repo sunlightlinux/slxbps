@@ -263,18 +263,8 @@ func safeToInstall(e *env, args []string) ([]string, int) {
 	if len(p.why) == 0 {
 		return args, exitOK
 	}
-	var rest []string
-	for i, a := range args {
-		if a == "--" {
-			rest = append(rest, args[i:]...)
-			break
-		}
-		if a != "-S" {
-			rest = append(rest, a)
-		}
-	}
-	if len(rest) != len(args) {
-		if rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil); rv != 0 {
+	if rest := withoutSync(args); len(rest) != len(args) {
+		if rv := e.fetchIndexes(nil); rv != 0 {
 			return args, rv
 		}
 		args = rest

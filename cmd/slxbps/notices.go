@@ -102,17 +102,7 @@ func showNotices(e *env, args []string) {
 	if len(noticesUnder(h.Rootdir)) == 0 {
 		return
 	}
-	dry := []string{"-n"}
-	for i, a := range args {
-		if a == "--" {
-			dry = append(dry, args[i:]...)
-			break
-		}
-		if a != "-S" {
-			dry = append(dry, a)
-		}
-	}
-	out, rv := e.capture("xbps-install", dry)
+	out, rv := e.capture("xbps-install", append([]string{"-n"}, withoutSync(args)...))
 	if rv != 0 {
 		// The run says why, itself.
 		return
