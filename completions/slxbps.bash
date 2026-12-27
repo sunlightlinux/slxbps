@@ -107,6 +107,12 @@ _slxbps() {
 	--only)
 		[[ $cmd == check ]] && COMPREPLY=($(compgen -W 'files dependencies alternatives pkgdb' -- "${cur##*,}"))
 		return ;;
+	-x|--exclude)
+		# -x is a switch of info and others.
+		case $cmd in upgrade|up|list-upgrades|lu)
+			COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
+			return ;;
+		esac ;;
 	--package|--ignore)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur"))
 		return ;;
@@ -146,7 +152,7 @@ _slxbps() {
 		blame|bl) opts='-a --available' ;;
 		info) opts='-a --available -p --property -f --files -x --deps -X --revdeps -s --short --from' ;;
 		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked -s --size --date --needed-by -l --long -i --install-info' ;;
-		list-upgrades|lu) opts='-S --sync -l --long -i --install-info --from' ;;
+		list-upgrades|lu) opts='-S --sync -l --long -i --install-info --from -x --exclude --exclude-from' ;;
 		list-newest|ln) opts='-l --last --since --new' ;;
 		search|sr) opts='--name -i --installed -e --regex -p --property --from' ;;
 		provides|pv) opts='-i --installed --hint' ;;

@@ -43,8 +43,7 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 	for _, n := range names {
 		p, ok := cur[n]
 		if !ok {
-			e.errorf("upgrade: --exclude %s: no such installed package; nothing was changed", n)
-			return release, int(syscall.ENOENT)
+			return release, e.excludesNoPackage(n)
 		}
 		if !p.Hold {
 			held = append(held, n)
@@ -85,6 +84,14 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 		}
 		return rv
 	}, exitOK
+}
+
+// excludesNoPackage says that a name of --exclude is no installed
+// package, and returns the status for it.
+func (e *env) excludesNoPackage(name string) int {
+	e.errorf("%s: --exclude %s: no such installed package; nothing was changed", e.name, name)
+	e.didYouMean([]string{name}, true)
+	return int(syscall.ENOENT)
 }
 
 // heldNotePath is, under the root directory, the list of the packages

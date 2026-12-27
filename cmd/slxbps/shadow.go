@@ -1,0 +1,143 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+// asIfHeld has the tools and this command look, until back is called, at
+// a system that is this one with the packages named on hold: what an
+// upgrade that leaves them out would do is then what a dry run says,
+// with nothing changed. XBPS knows no other way to leave a package at
+// its version than its mark in the package database.
+//
+// That system is a directory with a package database of its own and
+// links to all else a dry run reads: the indexes and the lists of files
+// beside the database, and /usr with its xbps.d. The configuration and
+// the cache are named to the tools where they are.
+func (e *env) asIfHeld(names []string) (back func(), rv int) {
+	back = func() {}
+	if len(names) == 0 {
+		return back, exitOK
+	}
+	h, err := e.database()
+	if err != nil {
+		e.errorf("%v", err)
+		return back, exitFailure
+	}
+	root, err := shadowRoot(h, names)
+	if root != "" {
+		back = func() { os.RemoveAll(root) }
+	}
+	if err != nil {
+		back()
+		e.errorf("%v", err)
+		return func() {}, exitFailure
+	}
+	// What is asked of the repositories there is not of the handle of
+	// this system, nor the other way round.
+	opts, repos := e.opts, e.repos
+	e.repos = nil
+	e.opts = options{}
+	for k, v := range opts {
+		e.opts[k] = v
+	}
+	e.opts["rootdir"], e.opts["config"], e.opts["cachedir"] = []string{root}, []string{h.Confdir}, []string{h.Cachedir}
+	back = func() {
+		e.opts, e.repos = opts, repos
+		os.RemoveAll(root)
+	}
+	// A "rootdir" in the configuration goes before the option: the
+	// tools would then look at the system itself.
+	if s, err := e.handle(); err != nil || s.Rootdir != root {
+		back()
+		e.errorf("the configuration names the root directory: what an upgrade without some packages would do cannot be shown there")
+		return func() {}, exitFailure
+	}
+	return back, exitOK
+}
+
+// shadowRoot makes the directory of asIfHeld, and returns it when it was
+// made, with an error or none.
+func shadowRoot(h *xbps.Handle, names []string) (root string, err error) {
+	// On the disk of the system where that can be: XBPS asks how much
+	// room there is where the root directory is.
+	// (As root, not in a directory that another user may replace.)
+	if dir := filepath.Join(h.Rootdir, "var/tmp"); !asRoot() || rootsAlone(dir) == nil {
+		root, _ = os.MkdirTemp(dir, "slxbps-")
+	}
+	if root == "" {
+		if root, err = os.MkdirTemp("", "slxbps-"); err != nil {
+			return "", err
+		}
+	}
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	meta := filepath.Join(root, "var/db/xbps")
+	if err := os.MkdirAll(meta, 0o700); err != nil {
+		return root, err
+	}
+	ents, err := os.ReadDir(h.Metadir)
+	if err != nil && !os.IsNotExist(err) {
+		return root, err
+	}
+	for _, de := range ents {
+		if de.Name() == xbps.PkgdbFile {
+			continue
+		}
+		if err := os.Symlink(filepath.Join(h.Metadir, de.Name()), filepath.Join(meta, de.Name())); err != nil {
+			return root, err
+		}
+	}
+	if err := os.Symlink(filepath.Join(h.Rootdir, "usr"), filepath.Join(root, "usr")); err != nil {
+		return root, err
+	}
+	db := h.Pkgdb()
+	if db == nil {
+		return root, fmt.Errorf("cannot read the package database")
+	}
+	db = db.Copy()
+	for _, n := range names {
+		if d, ok := db.Get(n).(*plist.Dict); ok {
+			d = d.Copy()
+			d.SetBool("hold", true)
+			db.Set(n, d)
+		}
+	}
+	return root, plist.WriteFile(filepath.Join(meta, xbps.PkgdbFile), db)
+}
+
+// excluded are the installed packages that --exclude names and those
+// that match a line of the files of --exclude-from. A name that is no
+// installed package is an error.
+func (e *env) excluded() (names []string, rv int) {
+	names = append(names, e.opts["exclude"]...)
+	var patterns []string
+	for _, file := range e.opts["exclude-from"] {
+		p, err := readExcludes(file)
+		if err != nil {
+			e.errorf("%s: --exclude-from: %v; nothing was changed", e.name, err)
+			return nil, exitFailure
+		}
+		patterns = append(patterns, p...)
+	}
+	if len(names)+len(patterns) == 0 {
+		return nil, exitOK
+	}
+	cur, _, err := e.snapshot()
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, exitFailure
+	}
+	for _, n := range names {
+		if _, ok := cur[n]; !ok {
+			return nil, e.excludesNoPackage(n)
+		}
+	}
+	return append(names, matching(cur, patterns, names)...), exitOK
+}

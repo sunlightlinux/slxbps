@@ -246,13 +246,16 @@ func init() {
 			"package database says of the version installed: why it was installed,\n" +
 			"hold and lock, when, and from which repository, as eopkg's\n" +
 			"\"list-upgrades --install-info\". With --from, what \"upgrade --from\" of\n" +
-			"that repository would do.",
+			"that repository would do, and with --exclude or --exclude-from what\n" +
+			"\"upgrade\" with them would do.",
 		runs: "xbps-install -un [-i --repository=URL], after xbps-install -S with --sync",
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
 			{"long", 'l', "", "Describe each package: what it is, its homepage, its changes"},
 			{"install-info", 'i', "", "With why, when and from where the version installed came, as eopkg's --install-info"},
 			{"from", 0, "REPOSITORY", "What this repository alone has, by its name in list-repo or its URL; may be repeated"},
+			{"exclude", 'x', "PACKAGE", "As if this installed package stayed at its version; may be repeated"},
+			{"exclude-from", 0, "FILE", "As if the installed packages that match a line of FILE stayed"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {

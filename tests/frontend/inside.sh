@@ -1308,7 +1308,20 @@ slxbps: putting back the hold that an interrupted slxbps had taken off for its r
 X
 t 2 $S -y upgrade -x nothere
 has "--exclude nothere: no such installed package"
-t 64 $S -n upgrade -x A
+# What an upgrade without some packages would do, with nothing held:
+# the same answer as the upgrade gives, its failure too.
+t 19 $S -n upgrade --no-sync -x A
+has "MISSING: A>=1.1"
+t 0 "$S -n upgrade --no-sync -x A -x B >out1; $S list-upgrades -x A -x B >out2; grep -v dry out1 | cmp - out2 && cat out1; $S list-installed --hold; ls -d root/var/tmp/slxbps-* 2>/dev/null | wc -l"
+is <<'X'
+PACKAGE  INSTALLED  NEW  ACTION  REPOSITORY
+A  1.0_1  1.1_1  hold  URL/repo
+B  1.0_1  1.1_1  hold  URL/repo
+
+2 packages; 0 B to download
+Nothing was changed: this was a dry run.
+0
+X
 t 0 $S list-installed --automatic
 is <<'X'
 A-1.0_1

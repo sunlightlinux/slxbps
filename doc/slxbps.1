@@ -693,8 +693,10 @@ The packages held are noted in
 .Pa /var/db/slxbps/held-for-upgrade
 for the run: when it is killed before it releases them, the next operation
 that changes packages releases them and says so.
-Not with
-.Fl -dry-run .
+With
+.Fl -dry-run
+nothing is held: the plan is made of a copy of the package database that
+has them on hold.
 .It Fl -download-only
 Download the packages to the cache and install nothing.
 .It Fl -ignore-file-conflicts
@@ -1156,6 +1158,21 @@ What
 .Cm upgrade Fl -from
 of this repository would do: only what it has.
 May be repeated: those repositories, the first asked first.
+.It Fl x , Fl -exclude Ar PACKAGE
+What
+.Cm upgrade Fl -exclude
+of this installed package would do: it is listed with the action
+.Ql hold ,
+and when the others need a newer version of it the list ends with what
+is missing, as the upgrade would.
+Nothing is put on hold.
+May be repeated.
+.It Fl -exclude-from Ar FILE
+The same for the installed packages whose name matches a line of
+.Ar FILE ,
+as
+.Cm upgrade Fl -exclude-from
+reads it.
 .El
 .Pp
 Runs
@@ -2468,6 +2485,9 @@ The packages a run left half done; "configure-pending" ends them:
 .Pp
 Fetch the indexes, then list what an upgrade would change:
 .Dl $ slxbps list-upgrades -S
+.Pp
+What an upgrade that leaves the kernel out would do:
+.Dl $ slxbps list-upgrades -x linux
 .Pp
 With why each package installed is there, when it came and from where:
 .Dl $ slxbps list-upgrades -i

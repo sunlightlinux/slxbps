@@ -24,6 +24,17 @@ func upgrades(e *env) ([][]string, int) {
 			return nil, rv
 		}
 	}
+	// What is left out is on hold for the upgrade; here, for what the
+	// dry run is shown.
+	names, rv := e.excluded()
+	if rv != exitOK {
+		return nil, rv
+	}
+	back, rv := e.asIfHeld(names)
+	if rv != exitOK {
+		return nil, rv
+	}
+	defer back()
 	args := e.toolArgs("xbps-install", "-u", "-n")
 	out, rv := e.capture("xbps-install", args)
 	if rv == int(syscall.EBUSY) {

@@ -125,6 +125,7 @@ var examples = map[string][]example{
 	},
 	"list-upgrades": {
 		{"slxbps list-upgrades -S", "fetch the indexes, then list what an upgrade would change"},
+		{"slxbps list-upgrades -x linux", "what an upgrade that leaves the kernel out would do"},
 		{"slxbps list-upgrades -i", "with why each package installed is there, when it came and from where"},
 	},
 	"list-newest": {

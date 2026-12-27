@@ -119,7 +119,8 @@ func init() {
 			"--exclude leaves packages at their version for this upgrade: they are put\n" +
 			"on hold for the run and released after it, however it ends (by the next\n" +
 			"operation, when the run was killed). A package that needs a newer version\n" +
-			"of an excluded one stops the upgrade, as a package on hold does.\n" +
+			"of an excluded one stops the upgrade, as a package on hold does. A dry\n" +
+			"run holds nothing, and shows what the upgrade without them would do.\n" +
 			"\n" +
 			"--repack makes, before the upgrade, a package file of every installed\n" +
 			"version it is about to replace or remove that neither a kept file nor a\n" +
@@ -367,17 +368,24 @@ func runUpgrade(e *env, pkgs []string) int {
 	}
 	repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
 	syncFirst := repacking && !e.opts.has("no-sync")
-	args := e.toolArgs("xbps-install", "-u")
-	if !e.opts.has("no-sync") && !syncFirst {
-		args = append(args, "-S")
-	}
-	args = passSwitches(e, args, "download-only", "-D", "ignore-file-conflicts", "-I",
-		"unpack-only", "-U", "staging", "--staging", "reproducible", "--reproducible")
-	if len(pkgs) > 0 {
-		args = append(append(args, "--"), pkgs...)
-	}
+	args := upgradeArgs(e, pkgs, !e.opts.has("no-sync") && !syncFirst)
 	if e.noRepositories() {
 		return exitFailure
+	}
+	if !e.opts.has("no-sync") {
+		e.dryRunFetchesNothing()
+	}
+	if e.opts.has("dry-run") && (e.opts.has("exclude") || e.opts.has("exclude-from")) {
+		names, rv := e.excluded()
+		if rv != exitOK {
+			return rv
+		}
+		back, rv := e.asIfHeld(names)
+		if rv != exitOK {
+			return rv
+		}
+		defer back()
+		return installRepacking(e, upgradeArgs(e, pkgs, false), false, false)
 	}
 	exclude := e.opts["exclude"]
 	var patterns []string
@@ -388,13 +396,6 @@ func runUpgrade(e *env, pkgs []string) int {
 			return exitFailure
 		}
 		patterns = append(patterns, p...)
-	}
-	if (len(exclude) > 0 || e.opts.has("exclude-from")) && e.opts.has("dry-run") {
-		e.errorf("upgrade: --exclude puts packages on hold for the run, which a dry run does not do; nothing was changed")
-		return exitUsage
-	}
-	if !e.opts.has("no-sync") {
-		e.dryRunFetchesNothing()
 	}
 	return e.recorded("upgrade", func() int {
 		if len(patterns) > 0 {
@@ -415,6 +416,21 @@ func runUpgrade(e *env, pkgs []string) int {
 		}
 		return rv
 	})
+}
+
+// upgradeArgs are the arguments of xbps-install for an upgrade of pkgs,
+// or of all: with sync it fetches the indexes first.
+func upgradeArgs(e *env, pkgs []string, sync bool) []string {
+	args := e.toolArgs("xbps-install", "-u")
+	if sync {
+		args = append(args, "-S")
+	}
+	args = passSwitches(e, args, "download-only", "-D", "ignore-file-conflicts", "-I",
+		"unpack-only", "-U", "staging", "--staging", "reproducible", "--reproducible")
+	if len(pkgs) > 0 {
+		args = append(append(args, "--"), pkgs...)
+	}
+	return args
 }
 
 func runFetch(e *env, pkgs []string) int {

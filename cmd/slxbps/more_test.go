@@ -302,21 +302,89 @@ func TestUpgradeExclude(t *testing.T) {
 		t.Errorf("partly released: note %q, during %q, stderr %q\n ran %q\nwant %q", data, during, stderr, f.calls, want)
 	}
 	os.Remove(note)
-	// A name that is no installed package, and a dry run: refused
-	// before anything.
+	// A name that is no installed package: refused before anything.
 	for _, c := range []struct {
 		args string
 		rv   int
 		msg  string
 	}{
 		{"-y upgrade -x a -x nothere", 2, "--exclude nothere: no such installed package"},
-		{"-n upgrade -x a", exitUsage, "a dry run does not do"},
+		{"-n upgrade -x a -x nothere", 2, "--exclude nothere: no such installed package"},
+		{"list-upgrades -x nothere", 2, "list-upgrades: --exclude nothere: no such installed package"},
 	} {
 		f := &fake{}
 		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/repo"}, strings.Fields(c.args)...)...)
 		if rv != c.rv || len(f.calls) != 0 || !strings.Contains(stderr, c.msg) {
 			t.Errorf("%s: status %d, ran %q, stderr %q", c.args, rv, f.calls, stderr)
 		}
+	}
+}
+
+// A dry run of upgrade --exclude, and list-upgrades --exclude, hold
+// nothing: the tool is shown a root directory that has the packages on
+// hold, with the configuration, the cache and the indexes of the real
+// one, and that is gone afterwards.
+func TestExcludeInADryRun(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1", "linux6.6-6.6_1")
+	for _, dir := range []string{"var/tmp", "usr/share/xbps.d", "var/db/xbps/https___e_org_r"} {
+		os.MkdirAll(filepath.Join(r, dir), 0o755)
+	}
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	before, _ := os.ReadFile(db)
+	excl := filepath.Join(t.TempDir(), "excl")
+	os.WriteFile(excl, []byte("linux*\n"), 0o644)
+	for _, line := range [][]string{
+		{"-n", "upgrade", "--no-sync", "-x", "a", "--exclude-from", excl},
+		{"list-upgrades", "-x", "a", "--exclude-from", excl},
+	} {
+		shown := ""
+		var errb, out bytes.Buffer
+		var e *env
+		e = &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+			if tool != "xbps-install" || shown != "" || args[0] != "-r" || args[2] != "-C" || args[3] != filepath.Join(r, "etc/xbps.d") ||
+				args[4] != "-c" || args[5] != filepath.Join(r, "var/cache/xbps") || !slices.Contains(args, "-n") || !slices.Contains(args, "--repository=/repo") {
+				t.Errorf("%q: ran %s %q", line, tool, args)
+				return 1
+			}
+			shown = args[1]
+			h := &xbps.Handle{Rootdir: shown, Confdir: args[3]}
+			if rv := h.Init(); rv != 0 {
+				t.Fatal(rv)
+			}
+			held := ""
+			for name, p := range history.FromPkgdb(h.Pkgdb()) {
+				if p.Hold != (name != "b") {
+					held += name
+				}
+			}
+			if held != "" || !exists(filepath.Join(shown, "usr/share/xbps.d")) || !exists(filepath.Join(h.Metadir, "https___e_org_r")) {
+				t.Errorf("%q: wrong of %q, or the links are not there", line, held)
+			}
+			e.repositories(h)
+			io.WriteString(w, "a-1.1_1 hold noarch /repo 10 5\nb-1.1_1 update noarch /repo 10 5\n")
+			return 0
+		}}
+		rv := dispatch(e, append([]string{"-r", r, "-R", "/repo"}, line...))
+		if rv != 0 || errb.Len() != 0 || !strings.Contains(out.String(), "a        1.0_1      1.1_1  hold ") {
+			t.Errorf("%q: status %d, %q\n%s", line, rv, &errb, &out)
+		}
+		if e.repos != nil && e.repos.Rootdir == shown {
+			t.Errorf("%q: the repositories are asked in the root shown after it", line)
+		}
+		if !strings.HasPrefix(shown, r+"/var/tmp/slxbps-") || exists(shown) {
+			t.Errorf("%q: the root shown is %q, and is there after it: %v", line, shown, exists(shown))
+		}
+	}
+	if after, _ := os.ReadFile(db); !bytes.Equal(before, after) || exists(filepath.Join(r, "var/db/slxbps")) {
+		t.Error("the system was changed")
+	}
+	// A configuration that names the root directory has the tools look
+	// there whatever they are told.
+	os.MkdirAll(filepath.Join(r, "etc/xbps.d"), 0o755)
+	os.WriteFile(filepath.Join(r, "etc/xbps.d/r.conf"), []byte("rootdir="+r+"\n"), 0o644)
+	f := &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "list-upgrades", "-x", "a"); rv != exitFailure || len(f.calls) != 0 || !strings.Contains(stderr, "the configuration names the root directory") {
+		t.Errorf("rootdir in the configuration: status %d, ran %q, %q", rv, f.calls, stderr)
 	}
 }
 
@@ -447,8 +515,7 @@ func TestUpgradeExcludeFrom(t *testing.T) {
 	if _, _, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "--no-history", "upgrade", "--no-sync", "--exclude-from="+file); rv != 0 || len(f.calls) != 1 {
 		t.Errorf("no match: status %d, ran %q", rv, f.calls)
 	}
-	// What cannot be read or understood, and a dry run: refused
-	// before anything.
+	// What cannot be read or understood: refused before anything.
 	bad := filepath.Join(t.TempDir(), "bad")
 	os.WriteFile(bad, []byte("a\n[b\n"), 0o644)
 	// A FIFO is refused, not waited on.
@@ -468,7 +535,7 @@ func TestUpgradeExcludeFrom(t *testing.T) {
 		{[]string{"-y", "upgrade", "--exclude-from", filepath.Dir(bad)}, exitFailure, "not a regular file"},
 		{[]string{"-y", "upgrade", "--exclude-from", fifo}, exitFailure, "fifo: not a regular file"},
 		{[]string{"-y", "upgrade", "--exclude-from", big}, exitFailure, "larger than 1048576 bytes"},
-		{[]string{"-n", "upgrade", "--exclude-from", file}, exitUsage, "a dry run does not do"},
+		{[]string{"-n", "upgrade", "--exclude-from", bad}, exitFailure, "bad: line 2: \"[b\" is not a pattern; nothing was changed"},
 	} {
 		f := &fake{}
 		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/repo"}, c.args...)...)

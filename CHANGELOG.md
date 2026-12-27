@@ -56,6 +56,12 @@ All notable changes to slxbps are documented here. Format follows
   and the tools are not changed: slxbps is the SOCKS proxy of the tools
   it runs, on 127.0.0.1 and with a password, and passes on what comes at
   that speed. It works over the C tools too.
+- `upgrade --dry-run` with `--exclude` and `--exclude-from`, as eopkg's:
+  the plan of the upgrade without those packages, or what would stop it.
+  It was refused, since XBPS leaves a package out by a hold in the
+  package database, which a dry run does not write; the tool is now
+  shown a copy of the database that has them on hold. `list-upgrades`
+  takes the two options too.
 
 ### Fixed
 

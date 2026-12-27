@@ -317,7 +317,9 @@ _slxbps() {
 				'(-S --sync)'{-S,--sync}'[fetch the repository indexes first]' \
 				'(-l --long -i --install-info)'{-l,--long}'[describe each package: what it is, its homepage, its changes]' \
 				'(-i --install-info -l --long)'{-i,--install-info}'[with why, when and from where the version installed came]' \
-				'*--from[what this repository alone has]:repository:_slxbps_repos' ;;
+				'*--from[what this repository alone has]:repository:_slxbps_repos' \
+				'*'{-x,--exclude}'[as if this installed package stayed at its version]:package:_slxbps_installed' \
+				'*--exclude-from[as if the installed packages that match a line of this file stayed]:file:_files' ;;
 		search|sr)
 			_arguments $global \
 				'(-i --installed)'{-i,--installed}'[search the installed packages]' \
