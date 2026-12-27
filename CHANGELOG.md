@@ -365,6 +365,13 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-uunshare` passes a signal on to its command only as long as the
   command has not been waited for. In the instant between the two the
   number could already be that of another process, which got the signal.
+- On a terminal the percentage in front of a download of `xbps-install`
+  is that of all that the transaction downloads, as with xbps 0.60.7. It
+  was that of the file, which the second percentage of the line is
+  already. When the server does not say how large a file is, it is 0 and
+  not a large negative number. The time comes from the clock that nobody
+  sets: when the time of day was set back during a download, no progress
+  was shown until it had caught up.
 
 ### Tests
 

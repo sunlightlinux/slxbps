@@ -316,7 +316,7 @@ func main() {
 		usage(true)
 	}
 	h.StateCb = stateCb(&h)
-	xfer := fetchcb.Xferstat{Out: cstdio.Out, Flush: cstdio.Flush}
+	xfer := fetchcb.Xferstat{Transd: h.Transd, Out: cstdio.Out, Flush: cstdio.Flush}
 	h.FetchCb = xfer.Callback
 	if h.Flags&xbps.FlagVerbose != 0 {
 		// unpack_progress_cb()

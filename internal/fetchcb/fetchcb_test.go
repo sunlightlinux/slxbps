@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"os"
 	"testing"
-	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -29,8 +31,8 @@ func TestFname(t *testing.T) {
 
 // The texts of the running line, with the clock held still.
 func TestStats(t *testing.T) {
-	start := time.Unix(1000, 0)
-	x := &Xferstat{start: start, last: start.Add(10 * time.Second)}
+	start := unix.Timeval{Sec: 1000}
+	x := &Xferstat{start: start, last: unix.Timeval{Sec: 1010}}
 	d := xbps.FetchCbData{FileSize: 4000, FileOffset: 1000, FileDloaded: 2000}
 	// 1000 bytes in 10 s; 2000 to go.
 	if got := x.bps(d); got != "100B/s" {
@@ -39,10 +41,10 @@ func TestStats(t *testing.T) {
 	if got := x.eta(d); got != "00m20s" {
 		t.Errorf("eta = %q", got)
 	}
-	if got := progress(d); got != "[50%]" {
+	if got := x.progress(d); got != "[50%]" {
 		t.Errorf("progress = %q", got)
 	}
-	x.last = start.Add(2 * time.Hour)
+	x.last.Sec = 1000 + 2*3600
 	if got := x.eta(xbps.FetchCbData{FileSize: 3000, FileDloaded: 1000}); got != "04h00m" {
 		t.Errorf("long eta = %q", got)
 	}
@@ -86,7 +88,31 @@ func TestCallbackFlushes(t *testing.T) {
 	update := func(c *xbps.FetchCbData) { c.Update = true }
 	step(func(c *xbps.FetchCbData) { c.Start = true }, 0)
 	step(update, 1)
-	x.last = x.last.Add(-2 * time.Second) // the next second
+	x.last.Sec -= 2 // the next second
 	step(update, 2)
 	step(func(c *xbps.FetchCbData) { c.End = true }, 3)
+}
+
+// The percentage of the running line is of all that the transaction
+// downloads, with the files that are done; outside of one it is of the
+// file. The numbers of the C tool, which casts to int whatever it gets.
+func TestProgress(t *testing.T) {
+	var transd *plist.Dict
+	x := &Xferstat{Transd: func() *plist.Dict { return transd }}
+	step := func(d xbps.FetchCbData, want string) {
+		t.Helper()
+		if got := x.progress(d); got != want {
+			t.Errorf("progress(%+v) = %q, want %q", d, got, want)
+		}
+	}
+	step(xbps.FetchCbData{FileSize: 200, FileDloaded: 50}, "[25%]")
+	step(xbps.FetchCbData{FileSize: 200, FileDloaded: 200, End: true}, "[100%]")
+	step(xbps.FetchCbData{FileSize: -1, FileDloaded: 200}, "[ 0%]")
+	transd = plist.NewDict()
+	transd.Set("total-download-size", plist.Uint(1000))
+	step(xbps.FetchCbData{FileSize: 200, FileDloaded: 50}, "[ 5%]")
+	step(xbps.FetchCbData{FileSize: 200, FileDloaded: 200, End: true}, "[20%]")
+	step(xbps.FetchCbData{FileSize: 800, FileDloaded: 400}, "[60%]")
+	transd.Set("total-download-size", plist.Uint(0))
+	step(xbps.FetchCbData{FileSize: 800, FileDloaded: 400}, "[-2147483648%]")
 }

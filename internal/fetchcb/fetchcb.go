@@ -6,11 +6,14 @@ package fetchcb
 import (
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
-	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/sunlightlinux/slxbps/internal/term"
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -30,9 +33,14 @@ func Fname(url string) (rest, name string, ok bool) {
 // Xferstat is struct xferstat: when the transfer started and when the
 // display was last updated.
 type Xferstat struct {
-	start, last time.Time
+	start, last unix.Timeval
 	tty         bool
+	// The sizes of the files of the transaction that were downloaded.
+	dlsize uint64
 
+	// Transd, for a tool that runs transactions, is the transaction:
+	// it has the size of all that is downloaded.
+	Transd func() *plist.Dict
 	// Out is where the lines go when standard output is not a
 	// terminal: standard output itself when nil. A tool that buffers
 	// its standard output as C does gives that buffer.
@@ -42,11 +50,21 @@ type Xferstat struct {
 	Flush func()
 }
 
+// now is get_time(): the monotonic clock, which nobody sets, in
+// microseconds. A variable for the tests.
+var now = func() unix.Timeval {
+	var ts unix.Timespec
+	unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts)
+	return unix.NsecToTimeval(ts.Nano())
+}
+
+func seconds(t unix.Timeval) float64 { return float64(t.Sec) + float64(t.Usec)/1e6 }
+
 func (x *Xferstat) eta(d xbps.FetchCbData) string {
 	if d.FileSize == -1 {
 		return "unknown"
 	}
-	elapsed := x.last.Unix() - x.start.Unix()
+	elapsed := int64(x.last.Sec) - int64(x.start.Sec)
 	received := d.FileDloaded - d.FileOffset
 	expected := d.FileSize - d.FileDloaded
 	if received == 0 {
@@ -60,15 +78,33 @@ func (x *Xferstat) eta(d xbps.FetchCbData) string {
 }
 
 func (x *Xferstat) bps(d xbps.FetchCbData) string {
-	delta := x.last.Sub(x.start).Seconds()
+	delta := seconds(x.last) - seconds(x.start)
 	if delta-0.00001 < 0.0001 && delta+0.00001 > 0.0001 {
 		return "-- stalled --"
 	}
 	return xbps.HumanizeNumber(int64(float64(d.FileDloaded-d.FileOffset)/delta)) + "/s"
 }
 
-func progress(d xbps.FetchCbData) string {
-	return fmt.Sprintf("[%2d%%]", int(float64(d.FileDloaded)/float64(d.FileSize)*100))
+// progress is stat_progress(): how much there is of all that the
+// transaction downloads, or of this file outside of one.
+func (x *Xferstat) progress(d xbps.FetchCbData) string {
+	total, exists := uint64(d.FileSize), false
+	if x.Transd != nil {
+		if n, ok := x.Transd().GetNumber("total-download-size"); ok {
+			total, exists = n.Uint64(), true
+		}
+	}
+	ratio := float64(x.dlsize+uint64(d.FileDloaded)) / float64(total) * 100
+	// What does not fit in an int: a signature is downloaded, and the
+	// packages, all in the cache, make 0 bytes.
+	percent := int32(math.MinInt32)
+	if ratio > math.MinInt32-1 && ratio < math.MaxInt32+1 {
+		percent = int32(ratio)
+	}
+	if d.End && exists {
+		x.dlsize += uint64(d.FileSize)
+	}
+	return fmt.Sprintf("[%2d%%]", percent)
 }
 
 func (x *Xferstat) out() io.Writer {
@@ -85,14 +121,14 @@ func (x *Xferstat) Callback(d xbps.FetchCbData) {
 	switch {
 	case d.Start:
 		x.tty = term.IsTTY(os.Stdout)
-		x.start = time.Now()
-		x.last = time.Time{}
+		x.start = now()
+		x.last = unix.Timeval{}
 	case d.Update:
-		now := time.Now()
-		if !x.last.IsZero() && now.Unix() <= x.last.Unix() {
+		t := now()
+		if t.Sec <= x.last.Sec {
 			return
 		}
-		x.last = now
+		x.last = t
 		totsize, percentage := "0B", 0
 		if d.FileSize != -1 {
 			percentage = int(100.0 * float64(d.FileDloaded) / float64(d.FileSize))
@@ -100,7 +136,7 @@ func (x *Xferstat) Callback(d xbps.FetchCbData) {
 		}
 		if x.tty {
 			fmt.Fprintf(os.Stderr, "%s %s: [%s %d%%] %s ETA: %s\033[K\r",
-				progress(d), d.Name, totsize, percentage, x.bps(d), x.eta(d))
+				x.progress(d), d.Name, totsize, percentage, x.bps(d), x.eta(d))
 		} else {
 			fmt.Fprintf(x.out(), "%s: [%s %d%%] %s ETA: %s\n", d.Name, totsize, percentage, x.bps(d), x.eta(d))
 			if x.Flush != nil {
@@ -110,6 +146,7 @@ func (x *Xferstat) Callback(d xbps.FetchCbData) {
 	case d.End:
 		size := xbps.HumanizeNumber(d.FileDloaded)
 		if x.tty {
+			x.progress(d) // counts the file
 			fmt.Fprintf(os.Stderr, "%s: %s [avg rate: %s]\033[K\n", d.Name, size, x.bps(d))
 		} else {
 			fmt.Fprintf(x.out(), "%s: %s [avg rate: %s]\n", d.Name, size, x.bps(d))
