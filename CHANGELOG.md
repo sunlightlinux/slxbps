@@ -400,6 +400,11 @@ All notable changes to slxbps are documented here. Format follows
   it had put it there; the next operation takes it off.
 - Ctrl-\ at a question of `slxbps`, or a fault in it, ends it in the same
   way as the tools; it printed the same dump.
+- A tool killed while it wrote the package database or a files list left
+  its temporary file (`.plist.NUMBER`) in `/var/db/xbps` for ever. The
+  next tool that takes the lock of the package database removes such
+  files, those of the C tools (`.plistXXXXXX`) too, and a kill leaves one
+  less often.
 
 ### Tests
 

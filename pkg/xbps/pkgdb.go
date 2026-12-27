@@ -68,7 +68,35 @@ func (h *Handle) PkgdbLock() error {
 		}
 	}
 	h.lockFile = f
+	removeLeftPlists(h.Metadir)
 	return nil
+}
+
+// removeLeftPlists removes from the metadir the temporary files that a
+// tool, C or Go, was killed over while it wrote the package database or
+// a files list, and that nobody else removes. Everybody who writes there
+// holds the lock, so with it taken nothing of the kind is in use.
+func removeLeftPlists(metadir string) {
+	ents, _ := os.ReadDir(metadir)
+	for _, de := range ents {
+		if de.Type().IsRegular() && leftPlist(de.Name()) {
+			os.Remove(PathJoin(metadir, de.Name()))
+		}
+	}
+}
+
+// leftPlist says whether name is one of plist.WriteFile (".plist." and a
+// number) or of proplib (".plist" and the six characters of mkstemp).
+// The files list of a package has "-files.plist" at its end and is
+// neither, whatever the package is called.
+func leftPlist(name string) bool {
+	rest, ok := strings.CutPrefix(name, ".plist")
+	if num, dot := strings.CutPrefix(rest, "."); ok && dot {
+		return num != "" && strings.Trim(num, "0123456789") == ""
+	}
+	return ok && len(rest) == 6 && !strings.ContainsFunc(rest, func(r rune) bool {
+		return (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z')
+	})
 }
 
 // PkgdbUnlock is xbps_pkgdb_unlock().

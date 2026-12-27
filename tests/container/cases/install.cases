@@ -111,6 +111,8 @@ d=$(sh /ct/fixtures/txn-repo.sh) && for s in SIGSEGV SIGBUS SIGFPE; do python3 /
 d=$(sh /ct/fixtures/txn-repo.sh) && for s in SIGHUP SIGINT SIGUSR1 SIGALRM; do python3 /ct/fixtures/sig-question.py $s ignored xbps-install -r $d/root -i -R $d/repo A; done
 ! d=$(sh /ct/fixtures/txn-repo.sh) && python3 /ct/fixtures/sig-question.py SIGQUIT ignored xbps-install -r $d/root -i -R $d/repo A
 ! d=$(sh /ct/fixtures/txn-repo.sh) && python3 /ct/fixtures/sig-question.py SIGUSR1 default xbps-install -r $d/root -i -R $d/repo A
+# what a killed tool, C or Go, was writing in the metadir goes with the next transaction
+! d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && (mkdir -p root/var/db/xbps; touch root/var/db/xbps/.plistXaWbBK root/var/db/xbps/.plist.3026980438; xbps-install -r root -i -R $d/repo -y A >/dev/null; echo $?; ls -A root/var/db/xbps)
 # on a terminal: the percentage in front is of all that the transaction downloads
 d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && echo y | xbps-install -r root -i -R $U -S >/dev/null 2>&1; script -qec "stty cols 200; xbps-install -r root -i -R $U -y C; rm root/var/cache/xbps/*.sig2; xbps-install -r root -i -R $U -yf C B; xbps-install -r root -i -R $U -yD F1 D" /dev/null </dev/null | tr "\r" "\n" | grep -a "%\]\|avg" | sed -E "s#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g; s#\x1b\[K##"
 d=$(sh /ct/fixtures/txn-remote.sh tampered) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; xbps-install -r root -i -R $U -y B; echo $?; xbps-install -r root -i -R $U -y E; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh

@@ -62,6 +62,19 @@ own steps; slxbps uses neither, and a look-alike would report things
 that did not happen. The `! ` case is a failing `xbps-uhelper fetch`,
 whose stderr has the trace before the error.
 
+## What a killed tool was writing is removed
+
+Both write the package database and the files list of a package into a
+temporary file in `/var/db/xbps`, `.plistXXXXXX` in C and `.plist.NUMBER`
+here, and rename it. A tool killed in between leaves that file.
+
+- C xbps 0.60.7: it stays for ever, and each such kill adds one.
+- slxbps: the next tool that takes the lock of the package database
+  removes those of both. Whoever writes there holds the lock, so none is
+  in use.
+
+One case in `install.cases`.
+
 ## `xbps-pkgdb -a` reports in the database's order
 
 The C tool checks all packages on several threads and prints from each

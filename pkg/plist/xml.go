@@ -824,6 +824,8 @@ func ArrayFromFile(path string) (*Array, error) {
 // destination, so a crash leaves either the old file or the new one.
 // The mode is 0666 filtered by the process umask, as in proplib.
 func WriteFile(path string, o Object) error {
+	// Before there is a temporary file, which a signal would leave.
+	data := Externalize(o)
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".plist.")
 	if err != nil {
@@ -835,7 +837,7 @@ func WriteFile(path string, o Object) error {
 		os.Remove(name)
 		return err
 	}
-	if _, err := tmp.Write(Externalize(o)); err != nil {
+	if _, err := tmp.Write(data); err != nil {
 		return fail(err)
 	}
 	if err := tmp.Sync(); err != nil {
