@@ -521,7 +521,7 @@ The name of who signed has one of these in it:
 It is looked for in any case, without the characters that do not show and
 the marks over and under letters, and with the wide forms and some letters
 that look like those of ASCII (a dotless i, an accented one, a Cyrillic
-one) taken for what they look like.
+one, `1`, `l` or `|` for an i) taken for what they look like.
 
 - C xbps 0.60.7: prints it whole. The terminal breaks a long line, and
   where the text before the name fills whole lines, or blanks in the
@@ -534,7 +534,8 @@ one) taken for what they look like.
 
 A time (`12:30:45`), a date (`2026-12-27 12:30`) and an IPv6 address in
 groups of three or four digits are left as they are. A MAC address has six
-pairs, and is cut; so may be a date written otherwise (`27.12.26 12:30`).
+pairs, and is cut; so are a version or an address of four two-digit parts
+(`10.20.30.40`), and maybe a date written otherwise (`27.12.26 12:30`).
 
 Reason: that of the entry before. This is a filter, not a guarantee. A name
 can still say anything else, a sentence about a key among it, and there are

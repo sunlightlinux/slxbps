@@ -112,9 +112,10 @@ const maxSignerShown = len("Fingerprint: ") + 16*3 - 1 - 1
 // signerSearched makes of it: the word "fingerprint"; one of the others
 // that a digest goes by, with two or many hexadecimal digits after it; and three
 // blanks, of any kind, which move what follows them. More than three
-// pairs of digits are pairsIn's.
-var notInSigner = regexp.MustCompile(`finger[^0-9a-z]*print` +
-	`|\b(?:key[^0-9a-z]*id|sha[^0-9a-z]*(?:256|1)|md5|digest|hash)[^0-9a-z]+(?:[0-9a-f]{2}|[0-9a-f]{8,})\b` +
+// pairs of digits are pairsIn's. What stands for an i is asked for here
+// and not in looksLike: a 1 is a digit of those pairs too.
+var notInSigner = regexp.MustCompile(`f[i1l|]nger[^0-9a-z]*pr[i1l|]nt` +
+	`|\b(?:key[^0-9a-z]*[i1l|]d|sha[^0-9a-z]*(?:256|1)|md5|d[i1l|]gest|hash)[^0-9a-z]+(?:[0-9a-f]{2}|[0-9a-f]{8,})\b` +
 	`|[\s\pZ\x{2800}\x{3164}\x{ffa0}\x{115f}\x{1160}]{3}`)
 
 var (
@@ -196,7 +197,12 @@ func pairsIn(text string) int {
 //
 // This is a filter and no guarantee: there is more that looks like a
 // fingerprint than is known here. See doc/divergences.md.
+//
+// The name may be as long as an index may be, and it is asked about before
+// anything vouches for it: only its beginning is looked at, as far as it
+// can be shown and signerAhead beyond, for what begins there.
 func SignerShown(name string) string {
+	name, whole := signerStart(name)
 	end := len(name)
 	if i := strings.IndexFunc(name, func(r rune) bool { return unicode.Is(unicode.Bidi_Control, r) }); i >= 0 {
 		end = i
@@ -211,10 +217,35 @@ func SignerShown(name string) string {
 	cut := name[:end]
 	if utf8.RuneCountInString(cut) > maxSignerShown {
 		cut = string([]rune(cut)[:maxSignerShown-len("...")])
-	} else if end == len(name) {
+	} else if whole && end == len(name) {
 		return name
 	}
 	return cut + "..."
+}
+
+// signerAhead is how many bytes of a name are searched after the last
+// character of it that can be shown.
+const signerAhead = 256
+
+// signerStart is what SignerShown looks at of a name, and whether that is
+// all of it. When it is not, it has more characters than are shown.
+func signerStart(name string) (start string, whole bool) {
+	n := 0
+	for i := range name {
+		if n++; n <= maxSignerShown+1 {
+			continue
+		}
+		end := i + signerAhead
+		if end >= len(name) {
+			break
+		}
+		// Not in the middle of a character, unless it is none.
+		for k := 0; k < utf8.UTFMax-1 && !utf8.RuneStart(name[end]); k++ {
+			end--
+		}
+		return name[:end], false
+	}
+	return name, true
 }
 
 // KeyImport is xbps_repo_key_import(): store the public key a signed

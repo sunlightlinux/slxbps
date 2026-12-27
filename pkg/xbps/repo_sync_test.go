@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -147,10 +148,53 @@ func TestSignerShown(t *testing.T) {
 		"NIC 00:1a:2b:3c:4d:5e team":       "NIC ...",
 		"Me 2026-12-27 00:11:22:33":        "Me 2026-12-27 ...",
 		"Me 0011-02-03-44-55-66-77-88-99":  "Me 0011-02-03-...",
+		"éＦｉnger\u0301print":               "é...",
+		"\xed\xa0\x80fingerprint":          "\xed\xa0\x80...",
+		"Fl1ger":                           "Fl1ger",
+		"Me F1ngerpr|nt":                   "Me ...",
+		"Me F|nger prlnt":                  "Me ...",
+		"Me Key 1D: 00":                    "Me ...",
+		"Me dlgest 00":                     "Me ...",
+		"Me 10.20.30.40":                   "Me ...",
 		"é \u3000\u2028x":                  "é...",
 	} {
 		if got := SignerShown(name); got != want {
 			t.Errorf("%q: %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Nothing that is done to show a name grows with it: it is the index's,
+// and a text repeated a million times is nothing in the compressed file.
+func TestSignerShownBounded(t *testing.T) {
+	long := strings.Repeat("x", 56) + "..."
+	for name, c := range map[string]struct{ text, want string }{
+		"pairs":          {strings.Repeat("0 ", 8<<20), strings.Repeat("0 ", 28) + "..."},
+		"letters":        {strings.Repeat("x", 16<<20), long},
+		"marks":          {"x" + strings.Repeat("\u0301", 8<<20), "x" + strings.Repeat("\u0301", 55) + "..."},
+		"broken bytes":   {strings.Repeat("\x80", 16<<20), strings.Repeat("\ufffd", 56) + "..."},
+		"word at the 59": {strings.Repeat("x", 58) + " fingerprint" + strings.Repeat(" ", 16<<20), strings.Repeat("x", 58) + " ..."},
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got := SignerShown(c.text)
+		runtime.ReadMemStats(&after)
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+		// What the regular expressions work with is some hundred KB the
+		// first time, and under the race detector, which has them
+		// forget it, some MB: one copy of the name is more.
+		if n := after.TotalAlloc - before.TotalAlloc; n > 8<<20 {
+			t.Errorf("%s: %d bytes allocated for a name of %d", name, n, len(c.text))
+		}
+	}
+	// Wherever the search ends, in a character or not, what begins in
+	// the part that is shown is found.
+	for pad := range 12 {
+		name := strings.Repeat("é", 57) + "fingerprint" + strings.Repeat("a", pad) + strings.Repeat("\u20ac", 1000)
+		if got, want := SignerShown(name), strings.Repeat("é", 57)+"..."; got != want {
+			t.Errorf("%d: %q, want %q", pad, got, want)
 		}
 	}
 }
