@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -117,7 +116,7 @@ func guarded(create func() (string, error)) (dir string, remove func(), err erro
 		}
 	}()
 	remove = sync.OnceFunc(func() {
-		signal.Stop(sigs)
+		leaveStop(sigs)
 		close(done)
 		gone()
 	})

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -175,7 +174,7 @@ func upgradesBeside(e *env) func() ([][]string, int, int) {
 	return func() ([][]string, int, int) {
 		<-done
 		e.stderr.Write(said.Bytes())
-		signal.Stop(sigs)
+		leaveStop(sigs)
 		select {
 		case s := <-sigs:
 			return lines, rv, 128 + int(s.(syscall.Signal))

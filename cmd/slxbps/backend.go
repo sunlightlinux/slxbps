@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/cproc"
 	"github.com/sunlightlinux/slxbps/internal/term"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -324,7 +325,7 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	// left to nobody.
 	sigs := make(chan os.Signal, 4)
 	notifyStop(sigs)
-	defer stopSignals(sigs)
+	defer leaveStop(sigs)
 	toolsRunning.Add(1)
 	defer toolsRunning.Add(-1)
 	if f != nil {
@@ -476,12 +477,39 @@ func connect(cmd *exec.Cmd, r *passage, out io.Writer, f filter) error {
 // its default action in the tools, and end them. Only for SIGHUP and
 // SIGINT does the Go runtime keep what it was started with; SIGQUIT
 // and SIGTERM are never seen as ignored here.
+//
+// leaveStop ends that.
 func notifyStop(c chan<- os.Signal) {
 	for _, s := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		if !signal.Ignored(s) {
 			notifySignals(c, s)
 		}
 	}
+	stopsTaken.Add(1)
+}
+
+// stopsTaken counts who has the signals of notifyStop. One that comes
+// at the edge of that ends the command: it is not lost.
+var stopsTaken atomic.Int32
+
+func leaveStop(c chan<- os.Signal) {
+	stopsTaken.Add(-1)
+	stopSignals(c)
+}
+
+// quitAsC has SIGQUIT, which is Ctrl-\, end this command as it ends the
+// tools, when nobody else takes it: by the signal, without the dump of
+// the goroutines that the Go runtime prints.
+func quitAsC() {
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, syscall.SIGQUIT)
+	go func() {
+		for range c {
+			if stopsTaken.Load() == 0 {
+				cproc.DieBySignal(syscall.SIGQUIT)
+			}
+		}
+	}()
 }
 
 // toolEnv is the environment a tool runs in: this command's, without

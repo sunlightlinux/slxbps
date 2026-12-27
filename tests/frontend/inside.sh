@@ -366,6 +366,12 @@ has "Do you want to go back? [y/N] Nothing was changed."
 t 0 "$S history -t 1 2>&1 >/dev/null </dev/null"
 has "Do you want to go back? [y/N] "
 hasnot "Nothing was changed"
+# Ctrl-\ there ends it by the signal, and prints nothing.
+t 0 "python3 /ct/fixtures/pty-quit.py quit $S history -t 1"
+is <<'X'
+then: b'^\\'
+signal 3
+X
 t 0 $S -y history -t 1
 t 0 $S list-installed
 is <<'X'

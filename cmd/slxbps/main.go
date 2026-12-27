@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/settings"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -483,6 +484,8 @@ func init() {
 }
 
 func main() {
+	ccrash.Panics()
+	quitAsC()
 	e := &env{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, run: runTool}
 	os.Exit(dispatch(e, os.Args[1:]))
 }

@@ -397,6 +397,8 @@ All notable changes to slxbps are documented here. Format follows
   taken for success; the marks and states are read again now. An
   `upgrade --exclude` that could not take its hold off again forgot that
   it had put it there; the next operation takes it off.
+- Ctrl-\ at a question of `slxbps`, or a fault in it, ends it in the same
+  way as the tools; it printed the same dump.
 
 ### Tests
 
