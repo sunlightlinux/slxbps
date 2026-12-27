@@ -402,7 +402,7 @@ func runExport(e *env, _ []string) int {
 		}
 		return e.jsonOut(out)
 	}
-	sel.write(e.stdout, time.Now())
+	sel.write(e.out(), time.Now())
 	return exitOK
 }
 

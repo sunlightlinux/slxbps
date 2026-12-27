@@ -1113,6 +1113,11 @@ t 64 $S instal B
 has 'Did you mean "install"?'
 t 64 $S holp
 has 'Did you mean one of: help, hold?'
+# An answer that cannot be written is a failure.
+for q in export history "help install" --version merge-conf; do
+    t 1 "$S $q >/dev/full"
+    has "slxbps: write error: "
+done
 t 0 $S help install
 has "Runs: xbps-install PACKAGE..."
 t 0 $S -V

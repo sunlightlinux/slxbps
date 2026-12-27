@@ -76,6 +76,9 @@ type env struct {
 	fileRepo string
 	// outErr is the first error of writing to standard output.
 	outErr error
+	// changing says that the command asked for the lock: it is not
+	// one that only shows something.
+	changing bool
 	// run runs one of the xbps-* tools and returns its exit status.
 	// A nil out means the tool writes to standard output itself.
 	run func(tool string, args []string, out io.Writer) int
@@ -86,9 +89,31 @@ func (e *env) errorf(format string, a ...any) {
 }
 
 func (e *env) printf(format string, a ...any) {
-	if _, err := fmt.Fprintf(e.stdout, format, a...); err != nil && e.outErr == nil {
-		e.outErr = err
+	fmt.Fprintf(e.out(), format, a...)
+}
+
+// out is standard output for what is written there in another way than
+// with printf: the first error is kept, see outErr, and nobody else is
+// told of it.
+func (e *env) out() io.Writer { return keepErr{e} }
+
+type keepErr struct{ e *env }
+
+func (k keepErr) Write(p []byte) (int, error) {
+	if _, err := k.e.stdout.Write(p); err != nil && k.e.outErr == nil {
+		k.e.outErr = err
 	}
+	return len(p), nil
+}
+
+// wrote ends a command that wrote its answer with status rv: an answer
+// that could not be written, to a full disk say, is a failure.
+func (e *env) wrote(rv int) int {
+	if rv == exitOK && e.outErr != nil {
+		e.errorf("write error: %v", e.outErr)
+		return exitFailure
+	}
+	return rv
 }
 
 // command is one subcommand.
@@ -111,6 +136,9 @@ type command struct {
 	// --dry-run is refused: the tools behind most such commands have
 	// no dry run and would make the change.
 	dry, reads bool
+	// lists says the command changes something with some of its options
+	// or answers, for which it takes the lock, and shows a list without.
+	lists bool
 	// downloads says the command may download packages, with
 	// xbps-install: --retry is for it.
 	downloads bool
@@ -213,13 +241,13 @@ func dispatch(e *env, args []string) int {
 		return exitUsage
 	}
 	if e.opts.has("version") {
-		version(e.stdout)
-		return exitOK
+		version(e.out())
+		return e.wrote(exitOK)
 	}
 	if len(rest) == 0 {
 		if e.opts.has("help") {
-			usage(e.stdout)
-			return exitOK
+			usage(e.out())
+			return e.wrote(exitOK)
 		}
 		usage(e.stderr)
 		return exitUsage
@@ -253,12 +281,12 @@ func dispatch(e *env, args []string) int {
 		return exitUsage
 	}
 	if e.opts.has("help") {
-		commandHelp(e.stdout, c)
-		return exitOK
+		commandHelp(e.out(), c)
+		return e.wrote(exitOK)
 	}
 	if e.opts.has("version") {
-		version(e.stdout)
-		return exitOK
+		version(e.out())
+		return e.wrote(exitOK)
 	}
 	if len(operands) < c.min || (c.max >= 0 && len(operands) > c.max) {
 		switch {
@@ -288,11 +316,11 @@ func dispatch(e *env, args []string) int {
 		}
 	}
 	rv := c.run(e, operands)
-	// What a query says is what it is for: not written, to a full disk
-	// say, it failed. An operation that changed something did not.
-	if rv == exitOK && e.outErr != nil && c.asks() {
-		e.errorf("write error: %v", e.outErr)
-		rv = exitFailure
+	// What a query says is what it is for, and so it is with a dry run
+	// and with a list of a command that can change something too. An
+	// operation that changed something did not fail.
+	if c.asks() || e.opts.has("dry-run") || (c.lists && !e.changing) {
+		rv = e.wrote(rv)
 	}
 	// A command that fetched the indexes: what came new with them is
 	// written down, however it ended.
@@ -410,7 +438,7 @@ func init() {
 		max:     1,
 		run: func(e *env, args []string) int {
 			if len(args) == 0 {
-				usage(e.stdout)
+				usage(e.out())
 				return exitOK
 			}
 			c := lookup(args[0])
@@ -418,7 +446,7 @@ func init() {
 				e.errorf("unknown command %q", args[0])
 				return exitUsage
 			}
-			commandHelp(e.stdout, c)
+			commandHelp(e.out(), c)
 			return exitOK
 		},
 	})

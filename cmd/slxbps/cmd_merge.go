@@ -41,7 +41,7 @@ func init() {
 			{"keep", 'k', "", "Keep your files, and remove their new versions"},
 			{"use-new", 'u', "", "Use the new versions, keeping yours as FILE.old"},
 		},
-		json: true, dry: true,
+		json: true, dry: true, lists: true,
 		max: -1,
 		run: runMergeConf,
 	})

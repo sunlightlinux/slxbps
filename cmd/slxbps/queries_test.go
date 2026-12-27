@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -188,6 +189,38 @@ func TestWriteErrorFails(t *testing.T) {
 		e := &env{stdin: strings.NewReader(""), stdout: fullDisk{}, stderr: &errb, run: f.run}
 		if rv := dispatch(e, l); rv != exitFailure || errb.String() != "slxbps: write error: no space left on device\n" {
 			t.Errorf("%q: status %d, %q", l, rv, errb.String())
+		}
+	}
+}
+
+// So is any other command that only shows something, whatever else it
+// can do; the change that was made and not told is no failure.
+func TestWriteErrorOfEveryList(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	run := func(l string, asRun func(string, []string, io.Writer) int) (int, string) {
+		var errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: fullDisk{}, stderr: &errb, run: asRun}
+		rv := dispatch(e, append([]string{"-r", r}, strings.Fields(l)...))
+		return rv, errb.String()
+	}
+	tool := func(_ string, args []string, w io.Writer) int {
+		if w != nil && !slices.Contains(args, "-n") {
+			if _, err := io.WriteString(w, "a-1.0_1: /x (regular file)\n"); err != nil {
+				return 126
+			}
+		}
+		return 0
+	}
+	if rv, errs := run("-y mark auto a", tool); rv != exitOK || errs != "" {
+		t.Errorf("mark: status %d, %q", rv, errs)
+	}
+	for _, l := range []string{
+		"help", "help install", "--help", "--version", "install --help", "install --version", "export",
+		"search-file /x", "history", "history 1", "history --last 1", "history --package a", "history --since 1",
+		"merge-conf", "delete-cache -n",
+	} {
+		if rv, errs := run(l, tool); rv != exitFailure || errs != "slxbps: write error: no space left on device\n" {
+			t.Errorf("%s: status %d, %q", l, rv, errs)
 		}
 	}
 }

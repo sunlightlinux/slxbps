@@ -652,7 +652,7 @@ func runInfo(e *env, pkgs []string) int {
 		run = func(tool string, args []string, out io.Writer) int {
 			got, rv := e.capture(tool, args)
 			if rv != 0 {
-				io.WriteString(e.stdout, got)
+				io.WriteString(e.out(), got)
 			} else {
 				line, desc, _ := strings.Cut(strings.TrimSuffix(got, "\n"), "\n")
 				if desc != "" {
@@ -1156,7 +1156,7 @@ func runSearchFile(e *env, a []string) int {
 			}
 		} else {
 			// As it comes: from the repositories it comes slowly.
-			c := &countLines{w: e.stdout}
+			c := &countLines{w: e.out()}
 			r = e.run("xbps-query", args, c)
 			found = c.n
 		}

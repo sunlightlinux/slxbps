@@ -43,6 +43,7 @@ func (e *env) lock(rootdir string) (unlock func(), rv int) {
 	if e.locked {
 		return func() {}, exitOK
 	}
+	e.changing = true
 	path := filepath.Join(rootdir, lockPath)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return func() {}, e.noLock(path, err)

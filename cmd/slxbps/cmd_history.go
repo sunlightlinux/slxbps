@@ -13,6 +13,7 @@ import (
 func init() {
 	register(&command{
 		dry:       true,
+		lists:     true,
 		downloads: true,
 		name:      "history", alias: "hs", group: "History", operand: "[OPERATION]",
 		summary: "Show the operations done, or go back to the state after one",
