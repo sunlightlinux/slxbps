@@ -502,7 +502,7 @@ func copyLocal(e *env, dir string, args []string) int {
 			return exitFailure
 		}
 		if _, serr := os.Stat(src + ".sig2"); serr == nil {
-			err = copyAs(dir, src+".sig2", dest+".sig2")
+			err = copyAs(dir, src+".sig2", dest+".sig2", os.Open)
 		}
 		if err == nil {
 			err = os.Rename(tmp, dest)

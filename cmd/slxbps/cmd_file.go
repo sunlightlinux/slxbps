@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"io"
 	"iter"
 	"os"
@@ -200,11 +199,14 @@ func clearStale(dir, prefix string) {
 // copyInto copies the file at path into dir, under a new name that
 // is returned, and syncs it. The copy can be read by everybody only
 // if the file could.
-func copyInto(dir, path string) (string, error) {
+func copyInto(dir, path string) (string, error) { return copyOpened(dir, path, os.Open) }
+
+// copyOpened is copyInto of a file that open opens.
+func copyOpened(dir, path string, open func(string) (*os.File, error)) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	in, err := os.Open(path)
+	in, err := open(path)
 	if err != nil {
 		return "", err
 	}
@@ -305,7 +307,7 @@ func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, 
 			return nil, nil, rv
 		}
 		// XBPS would find that out when it has unpacked a part.
-		if err := readWhole(path); err != nil {
+		if err := readGiven(path); err != nil {
 			e.errorf("%s is damaged and cannot be installed: %v", o, err)
 			return nil, nil, exitFailure
 		}
@@ -324,6 +326,17 @@ func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, 
 		files = append(files, [2]string{pkgver + "." + arch + ".xbps", path})
 	}
 	return pkgs, files, exitOK
+}
+
+// readGiven is readWhole of a file given on the command line, which may
+// be a link.
+func readGiven(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return damageOf(f)
 }
 
 // packageFile reads what a package file given on the command line
@@ -433,47 +446,19 @@ func plainName(s string) bool {
 	return s != ""
 }
 
-// readWhole reads a package file to its end, as the unpacking of it
-// does, and says why that cannot be done. The properties and the list
-// of files are at the start, and tell nothing of what follows them.
-func readWhole(file string) error {
-	a, err := xbps.OpenArchive(file)
-	if err != nil {
-		return err
-	}
-	defer a.Close()
-	props := false
-	for {
-		hdr, err := a.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		props = props || strings.TrimPrefix(hdr.Name, ".") == "/props.plist"
-		if _, err := io.Copy(io.Discard, a); err != nil {
-			return err
-		}
-	}
-	if !props {
-		return errors.New("it has no props.plist")
-	}
-	return nil
-}
-
 // buildOf is the build of a package file, as history.Pkg has it of an
 // installed package: the hash of its list of files as XBPS writes the
 // list beside the package database. Empty when the file cannot be
 // read as a package.
 func buildOf(file string) string {
-	if st, err := os.Lstat(file); err != nil || !st.Mode().IsRegular() {
+	f, err := openPackage(file)
+	if err != nil {
 		return ""
 	}
 	// Read here and not with xbps.ArchiveFetchPlist, which complains
 	// aloud: a cache has files that are no packages, and that one of
 	// them is not this build is all there is to say.
-	a, err := xbps.OpenArchive(file)
+	a, err := xbps.NewArchive(f, f)
 	if err != nil {
 		return ""
 	}

@@ -1,12 +1,12 @@
 package main
 
 import (
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 
 	"golang.org/x/sys/unix"
 
@@ -146,17 +146,17 @@ func runDeleteCache(e *env, _ []string) int {
 			// is not what the repository has is of use to the history
 			// alone, when it is a build that was recorded: going back
 			// takes that file and not the repository's.
-			switch rv := xbps.FileSHA256Check(file, d.Str("filename-sha256")); rv {
-			case 0:
-				continue
-			case syscall.ERANGE:
-				if b := buildOf(file); b != "" && builds[pkgver][b] {
-					kept++
-					continue
-				}
-			default:
-				e.errorf("%s: %s", file, xbps.Strerror(rv))
+			digest, err := packageDigest(file)
+			if err != nil {
+				e.errorf("%s: %s", file, xbps.Strerror(xbps.Errno(err)))
 				status = exitFailure
+				continue
+			}
+			if hex.EncodeToString(digest[:]) == d.Str("filename-sha256") {
+				continue
+			}
+			if b := buildOf(file); b != "" && builds[pkgver][b] {
+				kept++
 				continue
 			}
 		} else if recorded[pkgver] {

@@ -204,7 +204,8 @@ func TestCacheRepositoryCopies(t *testing.T) {
 	r := root(t, "p-1.0_1")
 	cache := t.TempDir()
 	f := filepath.Join(cache, "p-1.0_1.noarch.xbps")
-	os.WriteFile(f, []byte("package"), 0o644)
+	binpkg(t, f, "p-1.0_1", "noarch")
+	first, _ := os.ReadFile(f)
 	tl := &tools{}
 	e := &env{stdin: strings.NewReader(""), stdout: &strings.Builder{}, stderr: &strings.Builder{}, run: tl.run}
 	e.opts = options{"rootdir": {r}, "unverified": {""}}
@@ -218,8 +219,13 @@ func TestCacheRepositoryCopies(t *testing.T) {
 		t.Errorf("%s: %v, %v", copy, fi, err)
 	}
 	os.WriteFile(f, []byte("another"), 0o644)
-	if b, _ := os.ReadFile(copy); string(b) != "package" {
+	if b, _ := os.ReadFile(copy); string(b) != string(first) {
 		t.Errorf("the copy follows the cache: %q", b)
+	}
+	// It was a package when it was looked at: what is installed is the
+	// copy, which is not one.
+	if _, err := cacheRepository(e, []string{f}, nil); err == nil || !strings.Contains(err.Error(), "it cannot be read any more: it was changed while it was used") {
+		t.Errorf("a copy that is no package: %v", err)
 	}
 	delete(e.opts, "unverified")
 	// Its signature taken away since it was checked.

@@ -94,6 +94,12 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps`: in a cache that another user may write (`-c DIR`), what is
+  installed with `--unverified` is a copy, and the copy is now the file
+  that is read to its end first; a FIFO or a link put in the place of a
+  package file or its signature is refused, where a FIFO was waited on
+  for ever. A package file is read once in a run, however often it is
+  asked about.
 - `slxbps`: what a tool prints on a terminal, or with `2>&1`, is shown
   in the order the tool wrote it. Its errors and its question took
   another way than its other output, and an error could be shown behind

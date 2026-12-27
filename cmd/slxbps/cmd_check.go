@@ -487,7 +487,7 @@ func checkCache(e *env) int {
 			continue
 		}
 		c := jsonCached{File: path, Pkgver: pkgver, State: "unknown", Size: fi.Size()}
-		digest, err := fileDigest(path)
+		digest, err := packageDigest(path)
 		if err != nil {
 			e.errorf("check: %v", err)
 			c.State = "unreadable"

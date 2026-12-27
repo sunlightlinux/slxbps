@@ -42,11 +42,17 @@ const maxSigSize = 64 << 10
 
 // readSignature reads a signature file, or says that it is none.
 func readSignature(sigfile string) ([]byte, error) {
-	f, err := os.Open(sigfile)
+	// A FIFO that nobody writes to is not waited on.
+	f, err := os.OpenFile(sigfile, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	if fi, err := f.Stat(); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() {
+		return nil, syscall.EINVAL
+	}
 	sig, err := io.ReadAll(io.LimitReader(f, maxSigSize+1))
 	if err != nil {
 		return nil, err

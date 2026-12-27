@@ -205,10 +205,10 @@ func repack(h *xbps.Handle, pkg string) (file string, made bool, err error) {
 	// repack of this installation has.
 	unpacked := d.Str("filename-sha256")
 	if cached := cachedPackage(h, pkgver); cached != "" && unpacked != "" &&
-		xbps.FileSHA256Check(cached, unpacked) == 0 && signedByTrustedKey(h, cached) {
+		hasDigest(cached, unpacked) && signedByTrustedKey(h, cached) {
 		return cached, false, nil
 	}
-	if kept := keptPackage(h, pkgver, ""); kept != "" && unpacked != "" && xbps.FileSHA256Check(kept, unpacked) == 0 {
+	if kept := keptPackage(h, pkgver, ""); kept != "" && unpacked != "" && hasDigest(kept, unpacked) {
 		return kept, false, nil
 	}
 	sum := sha256.Sum256(plist.Externalize(filesd))

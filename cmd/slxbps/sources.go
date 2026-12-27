@@ -29,9 +29,13 @@ func signedByTrustedKey(h *xbps.Handle, file string) bool {
 	if _, err := os.Stat(file + ".sig2"); err != nil {
 		return false
 	}
+	digest, err := packageDigest(file)
+	if err != nil {
+		return false
+	}
 	ok := false
 	h.RpoolForeach(func(r *xbps.Repo, done *bool) int {
-		if r.IsSigned && r.VerifyFileSignature(file) {
+		if r.IsSigned && r.VerifySignature(file+".sig2", &digest) {
 			ok = true
 			*done = true
 		}
@@ -77,13 +81,18 @@ func cacheRepository(e *env, fromCache, fromKept []string) (string, error) {
 		if !copied {
 			return os.Symlink(f, dest)
 		}
-		if err := copyAs(dir, f, dest); err != nil {
+		// What was found out of the file was of another one, if it was
+		// changed since: the copy is asked again.
+		if err := copyAs(dir, f, dest, openPackage); err != nil {
 			return err
 		}
 		if e.opts.has("unverified") {
+			if err := readWhole(dest); err != nil {
+				return fmt.Errorf("%s: it cannot be read any more: it was changed while it was used", f)
+			}
 			return nil
 		}
-		if err := copyAs(dir, f+".sig2", dest+".sig2"); err != nil {
+		if err := copyAs(dir, f+".sig2", dest+".sig2", openPackage); err != nil {
 			return fmt.Errorf("%s: its signature is gone: it was changed while it was used", f)
 		}
 		if !signedByTrustedKey(h, dest) {
@@ -113,9 +122,10 @@ func indexFiles(e *env, files []string) error {
 	return nil
 }
 
-// copyAs copies the file at path to dest, through a new file of dir.
-func copyAs(dir, path, dest string) error {
-	tmp, err := copyInto(dir, path)
+// copyAs copies the file at path, opened by open, to dest, through a new
+// file of dir.
+func copyAs(dir, path, dest string, open func(string) (*os.File, error)) error {
+	tmp, err := copyOpened(dir, path, open)
 	if err != nil {
 		return err
 	}

@@ -14,7 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
@@ -348,5 +350,23 @@ func TestReadSignatureBound(t *testing.T) {
 	}
 	if _, err := readSignature(sigfile + ".nonexistent"); err == nil {
 		t.Error("a file that is not there was read")
+	}
+}
+
+// A FIFO in the place of a signature is none, and is not waited on.
+func TestSignatureIsAFIFO(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.sig2")
+	if err := syscall.Mkfifo(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := readSignature(path); done <- err }()
+	select {
+	case err := <-done:
+		if err != syscall.EINVAL {
+			t.Errorf("%v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("waited on")
 	}
 }
