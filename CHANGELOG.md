@@ -156,6 +156,9 @@ All notable changes to slxbps are documented here. Format follows
   over it. `--keep` and `history-keep` do not count them, and the newest
   50 are kept. The format of the entries is the same, and an earlier
   slxbps lists one as an operation that changed no package.
+- `remove-repo`, `enable-repo` and `disable-repo` take several
+  repositories, as eopkg's do. When one of those named is not there,
+  none is changed.
 - An option of eopkg that slxbps has not, as `--component`,
   `--security-only`, `--bandwidth-limit`, `--username` or `--exclude`
   of `install`, is answered

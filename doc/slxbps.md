@@ -120,8 +120,8 @@ $ slxbps --json status | jq .upgrades
 | `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S`, recorded in the history when an index changed; `update-repo REPO...`, by name in `list-repo` or URL, only those (`-i --repository=URL`), as eopkg; `-f` fetches every index whole again, as eopkg's `--force` (the copies are dated to the epoch, and get their date back where the fetch fails) |
 | `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
 | `add-repo` (`ar`) | `add-repo` (`ar`) | writes `xbps.d`; `-S` fetches its index at once, as eopkg does |
-| `remove-repo` (`rr`) | `remove-repo` (`rr`) | writes `xbps.d` |
-| `enable-repo` (`er`), `disable-repo` (`dr`) | the same | write `xbps.d` |
+| `remove-repo` (`rr`) | `remove-repo` (`rr`) | writes `xbps.d`; several at once, as eopkg |
+| `enable-repo` (`er`), `disable-repo` (`dr`) | the same | write `xbps.d`; several at once, as eopkg: when one named is not there, none is changed |
 | `repo-priority` (`rp`) | `repo-priority` (`rp`) | writes `xbps.d` |
 | `list-keys` (`lk`) | — | reads `/var/db/xbps/keys`: the repository keys that were accepted, and which repositories each signs |
 | `remove-key` (`rk`) | — | removes a file of `/var/db/xbps/keys` |

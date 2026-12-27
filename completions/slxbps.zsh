@@ -134,9 +134,9 @@ _slxbps() {
 		'sf:find the package a file belongs to'
 		'add-repo:add a repository'
 		'ar:add a repository'
-		'disable-repo:stop using a repository, and keep it configured'
+		'disable-repo:stop using repositories, and keep them configured'
 		'dr:stop using a repository, and keep it configured'
-		'enable-repo:use a disabled repository again'
+		'enable-repo:use disabled repositories again'
 		'er:use a disabled repository again'
 		'list-repo:list the repositories, in the order they are used'
 		'lr:list the repositories, in the order they are used'
@@ -146,7 +146,7 @@ _slxbps() {
 		'ix:make or bring up to date the index of a directory of packages'
 		'remove-key:stop trusting a repository key'
 		'rk:stop trusting a repository key'
-		'remove-repo:remove a repository'
+		'remove-repo:remove repositories'
 		'rr:remove a repository'
 		'repo-priority:change the place of a repository in the order'
 		'rp:change the place of a repository in the order'
@@ -341,11 +341,11 @@ _slxbps() {
 				'(-S --sync)'{-S,--sync}'[fetch the index of this repository at once]' \
 				'1:name:' '2:URL or directory:_files -/' ;;
 		disable-repo|dr)
-			_arguments $global '1:repository:_slxbps_repos_enabled' ;;
+			_arguments $global '*:repository:_slxbps_repos_enabled' ;;
 		enable-repo|er)
-			_arguments $global '1:repository:_slxbps_repos_disabled' ;;
+			_arguments $global '*:repository:_slxbps_repos_disabled' ;;
 		remove-repo|rr)
-			_arguments $global '1:repository:_slxbps_repos' ;;
+			_arguments $global '*:repository:_slxbps_repos' ;;
 		remove-key|rk)
 			_arguments $global '1:fingerprint:_slxbps_keys' ;;
 		index|ix)

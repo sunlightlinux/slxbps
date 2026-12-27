@@ -1305,7 +1305,7 @@ eopkg's
 does; the other repositories are not fetched.
 The repository stays added when the index cannot be fetched.
 .El
-.It Cm disable-repo , Cm dr Ar NAME|URL
+.It Cm disable-repo , Cm dr Ar NAME|URL...
 Disable a repository: its line stays in its file as a comment, and
 .Cm enable-repo
 brings it back.
@@ -1314,10 +1314,12 @@ means the enabled one; a repository is not enabled beside another that has
 its URL.
 For a repository of a system file, a copy of the file in the configuration
 directory carries the change.
-.It Cm enable-repo , Cm er Ar NAME|URL
-Enable a repository that
+Several can be named; when one of them is not there, none is disabled.
+.It Cm enable-repo , Cm er Ar NAME|URL...
+Enable repositories that
 .Cm disable-repo
 disabled.
+When one of those named is not there, none is enabled.
 .It Cm list-repo , Cm lr
 List the repositories of the configuration: first the enabled ones in the
 order XBPS asks them for a package, then the disabled ones.
@@ -1407,10 +1409,11 @@ The packages of a remote repository signed with it, those in the cache too, are
 refused until the key is accepted again, which XBPS asks when the index of
 such a repository is next fetched.
 The repositories concerned are named, and the removal is confirmed.
-.It Cm remove-repo , Cm rr Ar NAME|URL
-Remove a repository from the configuration.
+.It Cm remove-repo , Cm rr Ar NAME|URL...
+Remove repositories from the configuration.
 One that a package's file in the system directory declares cannot be
 removed, only disabled.
+When one of those named is not there, none is removed.
 .It Cm repo-priority , Cm rp Ar NAME|URL NN
 Give a repository the priority
 .Ar NN ,

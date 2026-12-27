@@ -98,6 +98,19 @@ DIR/repo (RSA unsigned)
 X
 t 1 $S remove-repo nothing
 has "no such repository: nothing"
+# Several at once, and none when one of them is not there.
+t 1 $S enable-repo new nothing
+is <<'X'
+slxbps: no such repository: nothing
+X
+t 0 "$S enable-repo new; $S disable-repo old new old; /ref/xbps-query -r $d/root -L | wc -l; $S enable-repo old"
+is <<'X'
+enabled: new (DIR/repo2)
+disabled: old (DIR/repo)
+disabled: new (DIR/repo2)
+0
+enabled: old (DIR/repo)
+X
 t 64 $S -n disable-repo old
 has "--dry-run is not supported here"
 
