@@ -620,22 +620,31 @@ data type". One case in `install.cases`, an index whose header says
 `xbps-install bb` takes `bb` from the first repository that has it,
 `bb-1.0_1`. When a dependency of the transaction then needs `bb>=1.5_1`
 and a later repository has `bb-3.0_1`, the library puts that one in the
-transaction and takes `bb-1.0_1` out of it. xbps 0.60.7 releases the
-entry there and goes on using it in `xbps_transaction_prepare()`, which
-also still counts the packages asked for by their place in the array as
-it was. What follows depends on what the allocator does with the freed
-entry: most often `bb-3.0_1` is in the transaction twice, which
-`xbps-install -n` shows and `xbps-install -y` ends with "file ...
-already installed by package bb-3.0_1" (status 17), and with other sets
-of packages the tool ends on a segmentation fault. A package asked for
-after `bb` is taken for a dependency, and its own dependencies are not
-looked at.
+transaction and takes `bb-1.0_1` out of it. `xbps_transaction_prepare()`
+of xbps 0.60.7 does not expect that: it goes over the packages asked
+for by their place in an array that has just lost one, and holds the
+entry of the one it is at.
+
+- The dependency is one of `bb` itself: the entry was released and is
+  used. What follows depends on what the allocator does with it: most
+  often `bb-3.0_1` is in the transaction twice, which `xbps-install -n`
+  shows and `xbps-install -y` ends with "file ... already installed by
+  package bb-3.0_1" (status 17); with other sets of packages the tool
+  ends on a segmentation fault.
+- It is one of a package asked for after `bb`: the package asked for
+  next after that one is passed over. Its dependencies are not looked
+  at, and it is installed without them.
+- It is one of a package asked for before `bb`: every package gets its
+  dependencies, and one entry more is taken for a package asked for and
+  moved behind the packages that depend on it.
+
+In all three the newer `bb` is an automatic installation, which
+`xbps-remove -o` removes once nothing depends on it.
 
 slxbps goes on with the packages that were asked for: one that was
 superseded is not put back, the others get their dependencies and come
 after them, and the newer `bb` is, like the one it replaces, a package
-the user asked for and not an automatic installation. Two cases in
-`install.cases`.
+the user asked for. Four cases in `install.cases`.
 
 ## Metadata that makes the C tools fail an assertion
 

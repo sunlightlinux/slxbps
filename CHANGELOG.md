@@ -222,14 +222,14 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
-- `xbps-install A B`, where a dependency needs a newer `A` than the
-  first repository that has it and another repository has that one: the
-  package asked for after `A` was taken for a dependency, so that what
-  it depends on was not installed with it, and it could be unpacked
-  before the packages it needs. The packages asked for are now the ones
-  that were named, whichever of them a newer version replaces, and the
-  newer `A` is not marked as an automatic installation. xbps 0.60.7
-  uses the entry it released there (the package twice in the
+- `xbps-install A B C`, where a dependency needs a newer `A` than the
+  first repository that has it and another repository has that one: a
+  package asked for after `A` was passed over, so that what it depends
+  on was not installed with it, or packages came before the ones they
+  need. The packages asked for are now the ones that were named,
+  whichever of them a newer version replaces, and the newer `A` is not
+  marked as an automatic installation. xbps 0.60.7 does the same as
+  slxbps did, or uses the entry it released (the package twice in the
   transaction, or a crash); see doc/divergences.md.
 
 ## [1.55.0] - 2026-12-27

@@ -56,11 +56,19 @@ func TestPrepareAskedPackageSupersededByADependency(t *testing.T) {
 		{"by a dependency of its own, another asked after it", []string{"bb", "zz"}, "bb-3.0_1 aa-1.0_1 cc-1.0_1 zz-1.0_1"},
 		{"by a dependency of one asked before it", []string{"zz", "bb"}, "bb-3.0_1 cc-1.0_1 zz-1.0_1"},
 		{"by a dependency of one asked before it, another after it", []string{"zz", "bb", "yy"}, "bb-3.0_1 cc-1.0_1 zz-1.0_1 dd-1.0_1 yy-1.0_1"},
+		{"by a dependency of one asked after it", []string{"ee", "ff", "yy"}, "ee-2.0_1 ff-1.0_1 dd-1.0_1 yy-1.0_1"},
+		{"installed automatically", []string{"-A", "zz", "bb"}, "bb-3.0_1 cc-1.0_1 zz-1.0_1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := poolOf(t,
-				[]string{"aa-1.0_1 bb>=1.5_1", "bb-1.0_1 aa>=0", "cc-1.0_1 bb>=1.5_1", "zz-1.0_1 cc>=0", "dd-1.0_1", "yy-1.0_1 dd>=0"},
-				[]string{"bb-3.0_1"})
+				[]string{"aa-1.0_1 bb>=1.5_1", "bb-1.0_1 aa>=0", "cc-1.0_1 bb>=1.5_1", "zz-1.0_1 cc>=0", "dd-1.0_1", "yy-1.0_1 dd>=0",
+					"ee-1.0_1", "ff-1.0_1 ee>=2"},
+				[]string{"bb-3.0_1", "ee-2.0_1"})
+			automatic := c.asked[0] == "-A"
+			if automatic {
+				h.Flags |= FlagInstallAuto
+				c.asked = c.asked[1:]
+			}
 			for _, pkg := range c.asked {
 				if rv := h.TransactionInstallPkg(pkg, false); rv != 0 {
 					t.Fatalf("TransactionInstallPkg(%s) = %d", pkg, rv)
@@ -79,7 +87,7 @@ func TestPrepareAskedPackageSupersededByADependency(t *testing.T) {
 				for _, a := range c.asked {
 					asked = asked || a == d.Str("pkgname")
 				}
-				if auto == asked {
+				if auto == (asked && !automatic) {
 					t.Errorf("%s: automatic-install %v, asked for %v", d.Str("pkgver"), auto, asked)
 				}
 			}

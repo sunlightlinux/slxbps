@@ -143,7 +143,7 @@ func supersededKeepsMode(pkgs *plist.Array, asked *plist.Dict) {
 	if asked.Get("automatic-install") != nil {
 		return
 	}
-	if d := FindPkgInArray(pkgs, asked.Str("pkgname"), 0); d != nil {
+	if d := FindPkgInArray(pkgs, asked.Str("pkgname"), 0); d != nil && d != asked {
 		d.Remove("automatic-install")
 	}
 }
@@ -170,8 +170,9 @@ func (h *Handle) TransactionPrepare() int {
 	// than the one that was found for it takes that entry out of the
 	// array (transactionStore). Upstream goes on with the entry it
 	// released and with the indexes of the array as it was; here the
-	// packages asked for are the ones there were before the walk, and
-	// one that was superseded is not put back.
+	// packages asked for are the ones there were before the walk, one
+	// that was superseded is not put back, and what took its place is
+	// as much asked for as it was.
 	asked := make([]*plist.Dict, cnt)
 	for i := range asked {
 		asked[i], _ = pkgs.Get(i).(*plist.Dict)
@@ -182,14 +183,12 @@ func (h *Handle) TransactionPrepare() int {
 			continue
 		}
 		if !arrayHasDict(pkgs, pkgd) {
-			supersededKeepsMode(pkgs, pkgd)
 			continue
 		}
 		if rv := h.transactionPkgDeps(pkgs, pkgd); rv != 0 {
 			return rv
 		}
 		if !arrayHasDict(pkgs, pkgd) {
-			supersededKeepsMode(pkgs, pkgd)
 			continue
 		}
 		edges = append(edges, pkgd.Str("pkgver"))
@@ -197,6 +196,12 @@ func (h *Handle) TransactionPrepare() int {
 	}
 	for _, pkgver := range edges {
 		removePkgFromArrayByPkgver(pkgs, pkgver)
+	}
+	for _, pkgd := range asked {
+		if tt := TransactionPkgType(pkgd); tt == TransRemove || tt == TransHold {
+			continue
+		}
+		supersededKeepsMode(pkgs, pkgd)
 	}
 	if h.Flags&FlagDownloadOnly == 0 {
 		Dbgf("xbps_transaction_prepare: checking on hold pkgs\n")
