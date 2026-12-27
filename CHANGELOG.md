@@ -72,6 +72,7 @@ All notable changes to slxbps are documented here. Format follows
 - `list-installed --from REPOSITORY`, the packages that came from it, and
   `--unavailable`, those that no repository has, which no upgrade will
   renew; with any subset and any of the views, and `--json`.
+- `help COMMAND...` describes several commands, as eopkg's does.
 
 ### Fixed
 

@@ -457,6 +457,14 @@ func TestHelp(t *testing.T) {
 			t.Errorf("help %s: status %d\n%s", c.name, rv, h)
 		}
 	}
+	one, _, _ := slx(t, &fake{}, "help", "hold")
+	two, _, _ := slx(t, &fake{}, "help", "unhold")
+	if both, _, rv := slx(t, &fake{}, "help", "hold", "unhold"); rv != 0 || both != one+"\n"+two {
+		t.Errorf("help of two commands: status %d\n%s", rv, both)
+	}
+	if out, stderr, rv := slx(t, &fake{}, "help", "hold", "nothere"); rv != exitUsage || out != "" || !strings.Contains(stderr, `unknown command "nothere"`) {
+		t.Errorf("help of an unknown one: status %d, %q, %q", rv, out, stderr)
+	}
 	if out2, _, _ := slx(t, &fake{}, "--help"); out2 != out {
 		t.Error("--help is not help")
 	}

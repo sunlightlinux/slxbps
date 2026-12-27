@@ -1145,6 +1145,10 @@ for q in export history "help install" --version merge-conf; do
     t 1 "$S $q >/dev/full"
     has "slxbps: write error: "
 done
+t 0 "$S help hold unhold | grep -c ^Runs:"
+is <<'X'
+2
+X
 t 0 $S help install
 has "Runs: xbps-install PACKAGE..."
 t 0 $S -V
@@ -1984,6 +1988,7 @@ B="slxbps -r $d/bwroot --ignore-conf-repos -R https://localhost:18475 -R http://
 t 0 "yes | $B -L 2000 update-repo >/dev/null 2>&1; $B list-available"
 is <<'X'
 [-] S-1.0_1 over https
+[-] H-1.0_1 over http
 X
 took() { b=$(date +%s%N); "$@"; r=$?; ms=$((($(date +%s%N) - b) / 1000000)); [ $ms -ge $least ] && echo "slow enough" || echo "took only $ms ms"; return $r; }
 least=2800
@@ -1997,7 +2002,6 @@ X
 # it has the list of its files, so not all of it is waited for.
 mkdir -p bwroot/etc && echo bandwidth-limit=200 >bwroot/etc/slxbps.conf
 least=500
-[-] H-1.0_1 over http
 t 0 "took $B files -a S | tail -n 2"
 is <<'X'
 /payload

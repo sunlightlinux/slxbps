@@ -451,21 +451,32 @@ func suggest(s string) []string {
 func init() {
 	register(&command{
 		reads: true,
-		name:  "help", alias: "?", group: "Maintenance", operand: "[COMMAND]",
+		name:  "help", alias: "?", group: "Maintenance", operand: "[COMMAND...]",
 		summary: "Describe the commands, or one of them",
-		long:    "Without an argument, lists the commands. With one, describes that command,\nits options and the xbps tool it runs.",
-		max:     1,
+		long:    "Without an argument, lists the commands. With one, or several, describes\neach: what it does, its options and the xbps tool it runs.",
+		max:     -1,
 		run: func(e *env, args []string) int {
 			if len(args) == 0 {
 				usage(e.out())
 				return exitOK
 			}
-			c := lookup(args[0])
-			if c == nil {
-				e.errorf("unknown command %q", args[0])
-				return exitUsage
+			// All are known before any is described, not to have the
+			// error scroll away.
+			var cmds []*command
+			for _, name := range args {
+				c := lookup(name)
+				if c == nil {
+					e.errorf("unknown command %q", name)
+					return exitUsage
+				}
+				cmds = append(cmds, c)
 			}
-			commandHelp(e.out(), c)
+			for i, c := range cmds {
+				if i > 0 {
+					e.printf("\n")
+				}
+				commandHelp(e.out(), c)
+			}
 			return exitOK
 		},
 	})
