@@ -738,4 +738,23 @@ func TestBadSignatureExplained(t *testing.T) {
 	if errs, rv = run("ERROR: Transaction failed! see above for errors.\n", 1); rv != 1 || strings.Contains(errs, "signature") {
 		t.Errorf("another failure: status %d:\n%s", rv, errs)
 	}
+	// So is what a script of a package says, not as the tool does.
+	if errs, _ = run("evil-1_1: the RSA signature is not valid!\nit said ERROR: evil-1_1: the RSA signature is not valid!\n", 1); strings.Contains(errs, "signature") {
+		t.Errorf("what a script says:\n%s", errs)
+	}
+}
+
+// The errors of a tool among all it wrote, in the places it writes them.
+func TestToolErrors(t *testing.T) {
+	text := "Do you want to continue? [Y/n] ERROR: one\n" +
+		"[ 5%] a-1_1.noarch.xbps: [7B 5%] 1B/s ETA: 00m01s\033[K\rERROR: two\n" +
+		"ERROR: three\n" +
+		"four: the RSA signature is not valid!\n" +
+		"the script says ERROR: five\n"
+	if got := strings.Join(toolErrors(text), " "); got != "one two three" {
+		t.Errorf("%q", got)
+	}
+	if downloadFailed("x: [trans] failed to download `a-1_1' package\n") || !downloadFailed("a\nERROR: [trans] failed to download `a-1_1' package from `u': x\n") {
+		t.Error("a download that failed")
+	}
 }

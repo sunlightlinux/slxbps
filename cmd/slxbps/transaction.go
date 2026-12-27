@@ -193,11 +193,7 @@ func runTransaction(e *env, tool string, args []string) int {
 		return rv
 	}
 	var bad []string
-	for _, l := range strings.Split(w.String(), "\n") {
-		// Behind the progress of a download, when the terminal has both.
-		if i := strings.LastIndex(l, "ERROR: "); i >= 0 {
-			l = l[i+len("ERROR: "):]
-		}
+	for _, l := range toolErrors(w.String()) {
 		if pkgver, ok := strings.CutSuffix(l, ": the RSA signature is not valid!"); ok {
 			bad = append(bad, pkgver)
 		}
@@ -291,12 +287,35 @@ func retryWait(try int) time.Duration {
 	return min(time.Minute, 2*time.Second<<(try-1))
 }
 
+// toolErrors are the errors among the lines of a tool, without the
+// "ERROR: " that both the C tools and those of slxbps begin each with. It
+// is at the start of a line, or behind what leaves the line open: the
+// progress of a download, which ends in a carriage return, and a
+// question, the answer to which is not in what the tool wrote. With a
+// filter the text has the standard output too, and always what the
+// scripts of packages write: a line in the middle of theirs that says
+// "ERROR: " is not taken, but one that is made to look like the tool's
+// cannot be told from it.
+func toolErrors(text string) []string {
+	var errs []string
+	for _, l := range strings.Split(text, "\n") {
+		l = l[strings.LastIndexByte(l, '\r')+1:]
+		if i := strings.LastIndex(l, "[Y/n] "); i >= 0 {
+			l = l[i+len("[Y/n] "):]
+		}
+		if l, ok := strings.CutPrefix(l, "ERROR: "); ok {
+			errs = append(errs, l)
+		}
+	}
+	return errs
+}
+
 // downloadFailed says whether what a tool wrote on standard error has
 // a package or its signature that could not be downloaded:
 // "[trans] failed to download `foo-1.0_1' package from `URL': ...".
 func downloadFailed(stderr string) bool {
-	for _, l := range strings.Split(stderr, "\n") {
-		if strings.Contains(l, "[trans] failed to download `") {
+	for _, l := range toolErrors(stderr) {
+		if strings.HasPrefix(l, "[trans] failed to download `") {
 			return true
 		}
 	}

@@ -110,6 +110,9 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps`: a daemon that the script of a package starts is not waited
   for any more when the tool has ended, and what it writes later still
   goes where the tool's output went.
+- `slxbps`: a line that the script of a package prints is not taken for
+  the error of a tool about a signature or a download, unless it is
+  written as the tool writes it.
 - `slxbps`: a package file that cannot be read to its end is said to be
   that, with its path and the reason, and is never installed.
   `history --takeback`, `--undo`, `--revert`, `downgrade` and `check
