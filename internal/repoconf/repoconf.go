@@ -25,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -441,61 +442,126 @@ func (c Conf) tidy(file string) {
 	}
 }
 
-// SetEnabled enables or disables a repository.
-func (c Conf) SetEnabled(nameOrURL string, on bool) (Repo, error) {
-	r, err := c.Find(nameOrURL)
+// SetEnabled enables or disables repositories, and returns those that
+// are as asked, with an error when not all are. None is changed when
+// one of the names is no repository or cannot be enabled.
+func (c Conf) SetEnabled(on bool, namesOrURLs ...string) ([]Repo, error) {
+	repos, err := c.findAll(namesOrURLs)
 	if err != nil {
-		return r, err
-	}
-	if r.Disabled != on {
-		return r, nil // already so
+		return nil, err
 	}
 	if on {
 		// As when adding: one URL is used through one repository.
-		repos, err := c.List()
+		all, err := c.List()
 		if err != nil {
-			return r, err
+			return nil, err
 		}
-		for _, o := range repos {
-			if o.URL == r.URL && !o.Disabled {
-				return r, fmt.Errorf("repository %s has that URL already", o.Name)
+		used := map[string]string{}
+		for _, o := range all {
+			if !o.Disabled {
+				used[o.URL] = o.Name
 			}
 		}
-	}
-	// The line keeps its spelling, so that enabling gives back the
-	// file as it was.
-	dest, err := c.rewrite(r, func(line string) (string, bool) {
-		line = strings.TrimLeft(line, " \t")
-		if on {
-			return strings.TrimPrefix(line, disabledPrefix), false
+		for _, r := range repos {
+			if !r.Disabled {
+				continue
+			}
+			if name, ok := used[r.URL]; ok {
+				return nil, fmt.Errorf("repository %s has that URL already", name)
+			}
+			used[r.URL] = r.Name
 		}
-		return disabledPrefix + line, false
-	})
-	if err != nil {
-		return r, err
 	}
-	c.tidy(dest)
-	r.Disabled = !on
-	return r, nil
+	for i, r := range repos {
+		if r.Disabled != on {
+			continue // already so
+		}
+		if r, err = c.now(r, 0); err != nil {
+			return repos[:i], err
+		}
+		// The line keeps its spelling, so that enabling gives back the
+		// file as it was.
+		dest, err := c.rewrite(r, func(line string) (string, bool) {
+			line = strings.TrimLeft(line, " \t")
+			if on {
+				return strings.TrimPrefix(line, disabledPrefix), false
+			}
+			return disabledPrefix + line, false
+		})
+		if err != nil {
+			return repos[:i], err
+		}
+		c.tidy(dest)
+		repos[i].Disabled = !on
+	}
+	return repos, nil
 }
 
-// Remove deletes a repository's line. One that a system file has
-// cannot be deleted, only disabled: the file belongs to a package.
-func (c Conf) Remove(nameOrURL string) (Repo, error) {
-	r, err := c.Find(nameOrURL)
+// Remove deletes the lines of repositories, and returns those that are
+// gone, with an error when not all are. One that a system file has
+// cannot be deleted, only disabled: the file belongs to a package. None
+// is deleted when one of the names is such a one, or no repository.
+func (c Conf) Remove(namesOrURLs ...string) ([]Repo, error) {
+	repos, err := c.findAll(namesOrURLs)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range repos {
+		if c.ofSystemFile(r) {
+			return nil, fmt.Errorf("%s comes from %s, a file that a package owns: disable it instead",
+				r.Name, filepath.Join(c.Sysconfdir, filepath.Base(r.File)))
+		}
+	}
+	for i, r := range repos {
+		// The lines after one that is gone have moved up.
+		up := 0
+		for _, gone := range repos[:i] {
+			if gone.File == r.File && gone.nth < r.nth {
+				up++
+			}
+		}
+		if r, err = c.now(r, up); err != nil {
+			return repos[:i], err
+		}
+		dest, err := c.rewrite(r, func(string) (string, bool) { return "", true })
+		if err != nil {
+			return repos[:i], err
+		}
+		c.tidy(dest)
+	}
+	return repos, nil
+}
+
+// findAll is Find for each of the names, a repository named twice once.
+func (c Conf) findAll(namesOrURLs []string) ([]Repo, error) {
+	var repos []Repo
+	for _, n := range namesOrURLs {
+		r, err := c.Find(n)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(repos, r) {
+			repos = append(repos, r)
+		}
+	}
+	return repos, nil
+}
+
+// now is where the line of r is after others were changed: up lines
+// before it in its file are gone, and the file read may be the copy in
+// the configuration directory that a change made, or the system's
+// again. Its name may be another by then, and is not asked.
+func (c Conf) now(r Repo, up int) (Repo, error) {
+	all, err := c.List()
 	if err != nil {
 		return r, err
 	}
-	if c.ofSystemFile(r) {
-		return r, fmt.Errorf("%s comes from %s, a file that a package owns: disable it instead",
-			r.Name, filepath.Join(c.Sysconfdir, filepath.Base(r.File)))
+	for _, o := range all {
+		if filepath.Base(o.File) == filepath.Base(r.File) && o.nth == r.nth-up && o.URL == r.URL {
+			return o, nil
+		}
 	}
-	dest, err := c.rewrite(r, func(string) (string, bool) { return "", true })
-	if err != nil {
-		return r, err
-	}
-	c.tidy(dest)
-	return r, nil
+	return r, fmt.Errorf("%s: the line of %s is gone", r.File, r.URL)
 }
 
 // SetPriority gives a repository the priority prio: its line moves to

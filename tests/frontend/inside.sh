@@ -111,6 +111,16 @@ disabled: new (DIR/repo2)
 0
 enabled: old (DIR/repo)
 X
+# The lines of one file, named by their places: those named are changed,
+# though a line that goes moves the others up.
+mkdir -p mroot/etc/xbps.d
+printf 'repository=/srv/m1\nrepository=/srv/m2\nrepository=/srv/m3\n' >mroot/etc/xbps.d/multi.conf
+t 0 "slxbps -r $d/mroot remove-repo multi multi#2; cat mroot/etc/xbps.d/multi.conf"
+is <<'X'
+removed: multi (/srv/m1)
+removed: multi#2 (/srv/m2)
+repository=/srv/m3
+X
 t 64 $S -n disable-repo old
 has "--dry-run is not supported here"
 

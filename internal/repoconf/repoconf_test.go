@@ -100,7 +100,7 @@ func TestAddRefuses(t *testing.T) {
 	}
 	// The URL of a disabled repository can be given another name:
 	// that is how a repository of a system file gets another place.
-	if _, err := c.SetEnabled("main", false); err != nil {
+	if _, err := c.SetEnabled(false, "main"); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Add("mine", "https://example.org/current", 10); err != nil {
@@ -110,8 +110,8 @@ func TestAddRefuses(t *testing.T) {
 	if r, err := c.Find("https://example.org/current"); err != nil || r.Name != "mine" {
 		t.Fatalf("by URL: %v, %v", r.Name, err)
 	}
-	if r, err := c.SetEnabled("https://example.org/current", false); err != nil || r.Name != "mine" {
-		t.Fatalf("disabled by URL: %v, %v", r.Name, err)
+	if rs, err := c.SetEnabled(false, "https://example.org/current"); err != nil || rs[0].Name != "mine" {
+		t.Fatalf("disabled by URL: %v, %v", rs, err)
 	}
 	// With both disabled the URL singles out neither.
 	if _, err := c.Find("https://example.org/current"); err == nil || !strings.Contains(err.Error(), "several repositories have that URL (main, mine)") {
@@ -122,10 +122,10 @@ func TestAddRefuses(t *testing.T) {
 	}
 	// One URL is in use through one repository: the second cannot be
 	// enabled beside the first.
-	if _, err := c.SetEnabled("main", true); err != nil {
+	if _, err := c.SetEnabled(true, "main"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.SetEnabled("mine", true); err == nil || !strings.Contains(err.Error(), "repository main has that URL already") {
+	if _, err := c.SetEnabled(true, "mine"); err == nil || !strings.Contains(err.Error(), "repository main has that URL already") {
 		t.Fatalf("two enabled with one URL: %v", err)
 	}
 	if got := names(t, c); !strings.Contains(got, "main") {
@@ -138,7 +138,7 @@ func TestDisableEnableSystemRepo(t *testing.T) {
 	sysFile := filepath.Join(c.Sysconfdir, "00-repository-main.conf")
 	before, _ := os.ReadFile(sysFile)
 
-	if _, err := c.SetEnabled("main#2", false); err != nil {
+	if _, err := c.SetEnabled(false, "main#2"); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(t, c); got != "main (main#2)" {
@@ -158,14 +158,14 @@ func TestDisableEnableSystemRepo(t *testing.T) {
 		t.Fatalf("override:\n%s", override)
 	}
 	// Disabling again changes nothing.
-	if _, err := c.SetEnabled("https://example.org/nonfree", false); err != nil {
+	if _, err := c.SetEnabled(false, "https://example.org/nonfree"); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := os.ReadFile(filepath.Join(c.Confdir, "00-repository-main.conf")); string(again) != want {
 		t.Fatal("second disable changed the file")
 	}
 	// Enabled again, the copy says what the system file says and goes.
-	if _, err := c.SetEnabled("main#2", true); err != nil {
+	if _, err := c.SetEnabled(true, "main#2"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(c.Confdir, "00-repository-main.conf")); !os.IsNotExist(err) {
@@ -181,7 +181,7 @@ func TestRemove(t *testing.T) {
 	if _, err := c.Remove("main"); err == nil {
 		t.Fatal("removed a repository of a system file")
 	}
-	c.SetEnabled("main", false)
+	c.SetEnabled(false, "main")
 	if _, err := c.Remove("main"); err == nil {
 		t.Fatal("removed a repository of a changed system file")
 	}
@@ -230,14 +230,14 @@ func TestSetPriority(t *testing.T) {
 			t.Fatalf("moved a repository of a system file to %d", prio)
 		}
 	}
-	c.SetEnabled("main#2", false)
+	c.SetEnabled(false, "main#2")
 	if _, err := c.SetPriority("main#2", 5); err == nil {
 		t.Fatal("moved a repository of a changed system file")
 	}
 	if got := names(t, c); got != "main (main#2) b a" {
 		t.Fatalf("after the refusals: %q", got)
 	}
-	c.SetEnabled("main#2", true)
+	c.SetEnabled(true, "main#2")
 	if ents, _ := os.ReadDir(c.Confdir); len(ents) != 2 {
 		t.Fatalf("files in the configuration directory: %v", ents)
 	}
@@ -266,8 +266,8 @@ func TestListIsWhatXBPSReads(t *testing.T) {
 	c.Add("zz", "/srv/zz", 90)
 	c.Add("first", "https://example.org/first", 5)
 	c.Add("off", "/srv/off", 1)
-	c.SetEnabled("off", false)
-	c.SetEnabled("main", false)
+	c.SetEnabled(false, "off")
+	c.SetEnabled(false, "main")
 	os.WriteFile(filepath.Join(c.Confdir, "40-odd.conf"), []byte("  repo = /srv/abbrev  \nrepository=/srv/crlf\r\n# repository=/srv/comment\n"), 0o644)
 	os.Mkdir(filepath.Join(c.Confdir, "45-dir.conf"), 0o755)
 	h := &xbps.Handle{Rootdir: t.TempDir(), Confdir: c.Confdir, Sysconfdir: c.Sysconfdir}
@@ -300,13 +300,13 @@ func TestRewriteKeepsTheFile(t *testing.T) {
 	file := filepath.Join(c.Confdir, "50-repository-priv.conf")
 	orig := "repository = https://user:secret@example.org/a\n  repo=https://example.org/b\n"
 	os.WriteFile(file, []byte(orig), 0o600)
-	if _, err := c.SetEnabled("priv#2", false); err != nil {
+	if _, err := c.SetEnabled(false, "priv#2"); err != nil {
 		t.Fatal(err)
 	}
 	if st, _ := os.Stat(file); st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", st.Mode())
 	}
-	if _, err := c.SetEnabled("https://example.org/b", true); err != nil {
+	if _, err := c.SetEnabled(true, "https://example.org/b"); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(file); string(data) != "repository = https://user:secret@example.org/a\nrepo=https://example.org/b\n" {
@@ -315,8 +315,8 @@ func TestRewriteKeepsTheFile(t *testing.T) {
 	// A system file whose line is spelt with blanks: the copy made to
 	// disable it goes away when it is enabled.
 	os.WriteFile(filepath.Join(c.Sysconfdir, "10-spaced.conf"), []byte("repository = /srv/spaced\n"), 0o644)
-	c.SetEnabled("spaced", false)
-	c.SetEnabled("spaced", true)
+	c.SetEnabled(false, "spaced")
+	c.SetEnabled(true, "spaced")
 	if _, err := os.Stat(filepath.Join(c.Confdir, "10-spaced.conf")); !os.IsNotExist(err) {
 		t.Fatalf("the copy stayed: %v", err)
 	}
@@ -325,7 +325,7 @@ func TestRewriteKeepsTheFile(t *testing.T) {
 	os.WriteFile(target, []byte("repository=/srv/linked\n"), 0o644)
 	link := filepath.Join(c.Confdir, "60-repository-linked.conf")
 	os.Symlink(target, link)
-	if _, err := c.SetEnabled("linked", false); err != nil {
+	if _, err := c.SetEnabled(false, "linked"); err != nil {
 		t.Fatal(err)
 	}
 	if st, _ := os.Lstat(link); st.Mode()&os.ModeSymlink == 0 {
@@ -399,7 +399,7 @@ func TestWriteStaysInRoot(t *testing.T) {
 	host := filepath.Join(t.TempDir(), "00-repository-main.conf")
 	os.WriteFile(host, []byte("repository=https://host.example.org/\n"), 0o644)
 	os.Symlink(host, filepath.Join(c.Confdir, "10-repository-x.conf"))
-	if _, err := c.SetEnabled("x", false); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
+	if _, err := c.SetEnabled(false, "x"); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
 		t.Errorf("disable through a link out: %v", err)
 	}
 	if b, _ := os.ReadFile(host); string(b) != "repository=https://host.example.org/\n" {
@@ -409,7 +409,7 @@ func TestWriteStaysInRoot(t *testing.T) {
 	in := filepath.Join(c.Rootdir, "kept.conf")
 	os.WriteFile(in, []byte("repository=https://in.example.org/\n"), 0o644)
 	os.Symlink(in, filepath.Join(c.Confdir, "20-repository-y.conf"))
-	if _, err := c.SetEnabled("y", false); err != nil {
+	if _, err := c.SetEnabled(false, "y"); err != nil {
 		t.Errorf("disable through a link in: %v", err)
 	}
 	if b, _ := os.ReadFile(in); !strings.HasPrefix(string(b), "#") {
@@ -435,7 +435,7 @@ func TestWriteStaysInRoot(t *testing.T) {
 	os.MkdirAll(filepath.Join(lr, "etc"), 0o755)
 	os.Symlink(host2, filepath.Join(lr, "etc/xbps.d"))
 	linked := Conf{Rootdir: lr, Confdir: filepath.Join(lr, "etc/xbps.d"), Sysconfdir: c.Sysconfdir}
-	if _, err := linked.SetEnabled("w", false); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
+	if _, err := linked.SetEnabled(false, "w"); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
 		t.Errorf("disable through a directory link out: %v", err)
 	}
 	if err := linked.Add("v", "https://v.example.org/", 20); err == nil || !strings.Contains(err.Error(), "is a link out of the root directory") {
@@ -455,11 +455,11 @@ func TestWriteStaysInRoot(t *testing.T) {
 	if err := out.Add("z", "https://example.org/z", 50); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := out.SetEnabled("z", false); err != nil {
+	if _, err := out.SetEnabled(false, "z"); err != nil {
 		t.Errorf("-C out of the root: %v", err)
 	}
 	os.Symlink(host, filepath.Join(out.Confdir, "60-repository-h.conf"))
-	if _, err := out.SetEnabled("h", false); err != nil {
+	if _, err := out.SetEnabled(false, "h"); err != nil {
 		t.Errorf("-C out of the root, through a link: %v", err)
 	}
 }
@@ -475,7 +475,7 @@ func TestNewFileKeepsTheMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(c.Sysconfdir, "20-sys.conf"), []byte("repository=https://example.org/s?token=s3cret\n"), 0o600)
-	if _, err := c.SetEnabled("sys", false); err != nil {
+	if _, err := c.SetEnabled(false, "sys"); err != nil {
 		t.Fatal(err)
 	}
 	// One that everybody reads stays so.
@@ -548,7 +548,7 @@ func TestRewriteKeepsTheGroup(t *testing.T) {
 	if err := os.Chown(file, -1, gid); err != nil {
 		t.Skip(err)
 	}
-	if _, err := c.SetEnabled("g", false); err != nil {
+	if _, err := c.SetEnabled(false, "g"); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(file)
@@ -572,7 +572,7 @@ func TestSameURLTwice(t *testing.T) {
 		return string(b)
 	}
 	os.WriteFile(file, []byte("repository=/srv/a\n# the mirror\nrepository=/srv/a\nrepository=/srv/b\n"), 0o644)
-	if _, err := c.SetEnabled("x#2", false); err != nil || read() != "repository=/srv/a\n# the mirror\n#slxbps-disabled repository=/srv/a\nrepository=/srv/b\n" {
+	if _, err := c.SetEnabled(false, "x#2"); err != nil || read() != "repository=/srv/a\n# the mirror\n#slxbps-disabled repository=/srv/a\nrepository=/srv/b\n" {
 		t.Errorf("disable x#2: %v, %q", err, read())
 	}
 	os.WriteFile(file, []byte("repository=/srv/a\n# the mirror\nrepository=/srv/a\nrepository=/srv/b\n"), 0o644)
@@ -581,7 +581,7 @@ func TestSameURLTwice(t *testing.T) {
 	}
 	// Both disabled: the second is enabled by its name.
 	os.WriteFile(file, []byte("#slxbps-disabled repository=/srv/a\n#slxbps-disabled repository=/srv/a\n"), 0o644)
-	if _, err := c.SetEnabled("x#2", true); err != nil || read() != "#slxbps-disabled repository=/srv/a\nrepository=/srv/a\n" {
+	if _, err := c.SetEnabled(true, "x#2"); err != nil || read() != "#slxbps-disabled repository=/srv/a\nrepository=/srv/a\n" {
 		t.Errorf("enable x#2: %v, %q", err, read())
 	}
 }

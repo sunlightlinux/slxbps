@@ -23,14 +23,9 @@ func (e *env) repoConf() (repoconf.Conf, error) {
 	return repoconf.Conf{Confdir: h.Confdir, Sysconfdir: h.Sysconfdir, Rootdir: h.Rootdir}, nil
 }
 
-// repoChange runs one change of the repository configuration.
-func repoChange(e *env, what string, change func(c repoconf.Conf) (repoconf.Repo, error)) int {
-	return eachRepoChange(e, what, nil, func(c repoconf.Conf, _ string) (repoconf.Repo, error) { return change(c) })
-}
-
-// eachRepoChange runs a change for each of the repositories named, once
-// each. One that is not there is said before any is changed.
-func eachRepoChange(e *env, what string, names []string, change func(c repoconf.Conf, name string) (repoconf.Repo, error)) int {
+// repoChange runs one change of the repository configuration, which may
+// be of several repositories, and says those that it changed.
+func repoChange(e *env, what string, change func(c repoconf.Conf) ([]repoconf.Repo, error)) int {
 	c, err := e.repoConf()
 	if err != nil {
 		e.errorf("%v", err)
@@ -48,30 +43,14 @@ func eachRepoChange(e *env, what string, names []string, change func(c repoconf.
 		return rv
 	}
 	defer unlock()
-	todo := []string{""}
-	if names != nil {
-		todo = nil
-	}
-	seen := map[repoconf.Repo]bool{}
-	for _, name := range names {
-		r, err := c.Find(name)
-		if err != nil {
-			// Which may name a URL.
-			e.errorf("%s", redactText(err.Error()))
-			return exitFailure
-		}
-		if !seen[r] {
-			seen[r] = true
-			todo = append(todo, name)
-		}
-	}
-	for _, name := range todo {
-		r, err := change(c, name)
-		if err != nil {
-			e.errorf("%s", redactText(err.Error()))
-			return exitFailure
-		}
+	repos, err := change(c)
+	for _, r := range repos {
 		e.printf("%s: %s (%s)\n", what, r.Name, redactURL(r.URL))
+	}
+	if err != nil {
+		// Which may name a URL.
+		e.errorf("%s", redactText(err.Error()))
+		return exitFailure
 	}
 	return exitOK
 }
@@ -346,11 +325,15 @@ func init() {
 					return exitUsage
 				}
 			}
-			rv := repoChange(e, "added", func(c repoconf.Conf) (repoconf.Repo, error) {
+			rv := repoChange(e, "added", func(c repoconf.Conf) ([]repoconf.Repo, error) {
 				if err := c.Add(a[0], a[1], prio); err != nil {
-					return repoconf.Repo{}, err
+					return nil, err
 				}
-				return c.Find(a[0])
+				r, err := c.Find(a[0])
+				if err != nil {
+					return nil, err
+				}
+				return []repoconf.Repo{r}, nil
 			})
 			if rv != exitOK || !e.opts.has("sync") {
 				return rv
@@ -374,10 +357,10 @@ func init() {
 		summary: "Remove repositories",
 		long: "Removes repositories from the configuration. One that a package's file in\n" +
 			"the system directory declares cannot be removed, only disabled. When one\n" +
-			"of those named is not there, none is removed.",
+			"of those named is such a one or is not there, none is removed.",
 		min: 1, max: -1,
 		run: func(e *env, a []string) int {
-			return eachRepoChange(e, "removed", a, repoconf.Conf.Remove)
+			return repoChange(e, "removed", func(c repoconf.Conf) ([]repoconf.Repo, error) { return c.Remove(a...) })
 		},
 	}, &command{
 		name: "disable-repo", alias: "dr", group: "Repositories", operand: "NAME|URL...",
@@ -388,16 +371,16 @@ func init() {
 			"can be named; when one of them is not there, none is disabled.",
 		min: 1, max: -1,
 		run: func(e *env, a []string) int {
-			return eachRepoChange(e, "disabled", a, func(c repoconf.Conf, name string) (repoconf.Repo, error) { return c.SetEnabled(name, false) })
+			return repoChange(e, "disabled", func(c repoconf.Conf) ([]repoconf.Repo, error) { return c.SetEnabled(false, a...) })
 		},
 	}, &command{
 		name: "enable-repo", alias: "er", group: "Repositories", operand: "NAME|URL...",
 		summary: "Use disabled repositories again",
 		long: "Enables repositories that \"disable-repo\" disabled. When one of those\n" +
-			"named is not there, none is enabled.",
+			"named is not there, or another in use has its URL, none is enabled.",
 		min: 1, max: -1,
 		run: func(e *env, a []string) int {
-			return eachRepoChange(e, "enabled", a, func(c repoconf.Conf, name string) (repoconf.Repo, error) { return c.SetEnabled(name, true) })
+			return repoChange(e, "enabled", func(c repoconf.Conf) ([]repoconf.Repo, error) { return c.SetEnabled(true, a...) })
 		},
 	}, &command{
 		name: "repo-priority", alias: "rp", group: "Repositories", operand: "NAME|URL NN",
@@ -413,7 +396,13 @@ func init() {
 			if !ok {
 				return exitUsage
 			}
-			return repoChange(e, "moved", func(c repoconf.Conf) (repoconf.Repo, error) { return c.SetPriority(a[0], prio) })
+			return repoChange(e, "moved", func(c repoconf.Conf) ([]repoconf.Repo, error) {
+				r, err := c.SetPriority(a[0], prio)
+				if err != nil {
+					return nil, err
+				}
+				return []repoconf.Repo{r}, nil
+			})
 		},
 	})
 }

@@ -1353,7 +1353,8 @@ Several can be named; when one of them is not there, none is disabled.
 Enable repositories that
 .Cm disable-repo
 disabled.
-When one of those named is not there, none is enabled.
+When one of those named is not there, or another in use has its URL, none is
+enabled.
 .It Cm list-repo , Cm lr
 List the repositories of the configuration: first the enabled ones in the
 order XBPS asks them for a package, then the disabled ones.
@@ -1447,7 +1448,7 @@ The repositories concerned are named, and the removal is confirmed.
 Remove repositories from the configuration.
 One that a package's file in the system directory declares cannot be
 removed, only disabled.
-When one of those named is not there, none is removed.
+When one of those named is such a one or is not there, none is removed.
 .It Cm repo-priority , Cm rp Ar NAME|URL NN
 Give a repository the priority
 .Ar NN ,

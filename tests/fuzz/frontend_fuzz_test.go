@@ -60,10 +60,10 @@ func FuzzRepoConf(f *testing.F) {
 			return
 		}
 		for _, r := range repos {
-			if _, err := c.SetEnabled(r.Name, r.Disabled); err != nil {
+			if _, err := c.SetEnabled(r.Disabled, r.Name); err != nil {
 				continue
 			}
-			if _, err := c.SetEnabled(r.Name, !r.Disabled); err != nil {
+			if _, err := c.SetEnabled(!r.Disabled, r.Name); err != nil {
 				// It may be refused on the way back, another enabled
 				// line having the URL; then nothing more is claimed.
 				return
