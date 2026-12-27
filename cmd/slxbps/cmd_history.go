@@ -670,36 +670,9 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			}
 		}
 
-		// Which goes first depends on the packages. Installing first
-		// is refused when a package to be removed needs one of the
-		// newer versions; removing first, when one of the newer
-		// versions needs a package to be removed. A dry run of each
-		// says which can be done.
-		steps := []string{"xbps-install", "xbps-remove"}
-		if len(plan.Install) > 0 && len(plan.Remove) > 0 {
-			probe := func(tool string, args []string) (string, int) {
-				var out both
-				rv := e.run(tool, append([]string{"-n"}, args...), &out)
-				return out.String(), rv
-			}
-			msg, irv := probe("xbps-install", install)
-			// While the xbps package has an update, XBPS installs
-			// nothing else: removing first would leave the way back
-			// half gone.
-			if irv == int(syscall.EBUSY) {
-				e.errorf("the xbps package has an update, which XBPS installs before anything else, and the old versions cannot be installed until it is:\n" +
-					"\"slxbps upgrade xbps\", then go back again. Nothing was changed.")
-				return irv
-			}
-			if irv != 0 {
-				if _, rrv := probe("xbps-remove", remove); rrv != 0 {
-					e.errorf("the old versions cannot be installed while the packages to remove are there,\n"+
-						"and those cannot be removed while the present versions are:\n%s\nNothing was changed.",
-						strings.TrimSpace(msg))
-					return exitFailure
-				}
-				steps = []string{"xbps-remove", "xbps-install"}
-			}
+		steps, rv := orderOfSteps(e, plan, install, remove)
+		if rv != exitOK {
+			return rv
 		}
 
 		// Before a mark is taken off: this is done here and not by a
@@ -763,18 +736,63 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		}
 		marksSet()
 		if len(other) > 0 {
-			hint := "Going back to a build needs a file of it, in the cache or kept by --repack."
-			for _, pkgver := range other {
-				if f := cachedPackage(h, pkgver); f != "" && buildOf(f) == plan.Builds[pkgver] && !e.opts.has("unverified") {
-					hint = "The cache has that build, without a signature that stands: --unverified takes it."
-				}
-			}
-			e.errorf("the versions are back, but what was installed of these is another build than the one\n"+
-				"%s:\n  %s\n%s", w.had, strings.Join(other, "\n  "), hint)
-			return exitFailure
+			return sayOtherBuilds(e, h, plan, other, w.had)
 		}
 		return exitOK
 	})
+}
+
+// orderOfSteps says which tool of a way back runs first, with what
+// install and remove have for them, and the status to end with when
+// neither can.
+func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]string, int) {
+	// Which goes first depends on the packages. Installing first
+	// is refused when a package to be removed needs one of the
+	// newer versions; removing first, when one of the newer
+	// versions needs a package to be removed. A dry run of each
+	// says which can be done.
+	installFirst := []string{"xbps-install", "xbps-remove"}
+	if len(plan.Install) == 0 || len(plan.Remove) == 0 {
+		return installFirst, exitOK
+	}
+	probe := func(tool string, args []string) (string, int) {
+		var out both
+		rv := e.run(tool, append([]string{"-n"}, args...), &out)
+		return out.String(), rv
+	}
+	msg, rv := probe("xbps-install", install)
+	switch {
+	case rv == 0:
+		return installFirst, exitOK
+	case rv == int(syscall.EBUSY):
+		// While the xbps package has an update, XBPS installs
+		// nothing else: removing first would leave the way back
+		// half gone.
+		e.errorf("the xbps package has an update, which XBPS installs before anything else, and the old versions cannot be installed until it is:\n" +
+			"\"slxbps upgrade xbps\", then go back again. Nothing was changed.")
+		return nil, rv
+	}
+	if _, rv := probe("xbps-remove", remove); rv != 0 {
+		e.errorf("the old versions cannot be installed while the packages to remove are there,\n"+
+			"and those cannot be removed while the present versions are:\n%s\nNothing was changed.",
+			strings.TrimSpace(msg))
+		return nil, exitFailure
+	}
+	return []string{"xbps-remove", "xbps-install"}, exitOK
+}
+
+// sayOtherBuilds says that a way back brought the versions of the plan
+// and, of those in other, another build than the one that had names.
+func sayOtherBuilds(e *env, h *xbps.Handle, plan *history.Plan, other []string, had string) int {
+	hint := "Going back to a build needs a file of it, in the cache or kept by --repack."
+	for _, pkgver := range other {
+		if f := cachedPackage(h, pkgver); f != "" && buildOf(f) == plan.Builds[pkgver] && !e.opts.has("unverified") {
+			hint = "The cache has that build, without a signature that stands: --unverified takes it."
+		}
+	}
+	e.errorf("the versions are back, but what was installed of these is another build than the one\n"+
+		"%s:\n  %s\n%s", had, strings.Join(other, "\n  "), hint)
+	return exitFailure
 }
 
 // cacheRepository makes a repository of package files of the cache
