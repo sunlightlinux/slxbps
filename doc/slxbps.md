@@ -535,7 +535,9 @@ is the same. An empty result is `[]`. A command that takes several names
 --conf-files`) gives those that are something; one that is not is said on
 standard error, and the status is 2, or that of a check that failed. With
 none left the document is `[]`: the status tells it from a check that
-found nothing wrong. Fields are not renamed or
+found nothing wrong. When the package database or the configuration
+cannot be read there may be no document at all, only the message and the
+status. Fields are not renamed or
 removed once released; new ones may be added.
 
 | Command | Result |

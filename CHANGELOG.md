@@ -53,8 +53,6 @@ All notable changes to slxbps are documented here. Format follows
   that user swap the directory for a link while root wrote there; the
   command says so and stops, and compares an index in `/tmp` instead.
 
-### Added
-
 - `--bandwidth-limit KB` (`-L`), as eopkg's, for the commands that fetch
   indexes or packages: all their downloads together take no more than
   that many KB (of 1024 bytes) a second. The setting `bandwidth-limit`
