@@ -48,7 +48,7 @@ func hashAhead(h *xbps.Handle) {
 	var names []string
 	h.PkgdbForeach(func(pkgd *plist.Dict, key string, done *bool) int {
 		if _, ok := pkgd.GetString("metafile-sha256"); ok {
-			if name, ok := xbps.PkgName(pkgd.Str("pkgver")); ok {
+			if name, ok := xbps.PkgName(pkgd.Str("pkgver")); ok && !strings.Contains(name, "/") {
 				names = append(names, name)
 			}
 		}
@@ -125,8 +125,13 @@ func checkPkg(h *xbps.Handle, pkgd *plist.Dict, pkgname string, checks uint) int
 	var filesd *plist.Dict
 	if sha256, ok := pkgd.GetString("metafile-sha256"); ok {
 		buf := fmt.Sprintf("%s/.%s-files.plist", h.Metadir, pkgname)
-		var err error
-		if filesd, err = plist.DictFromFile(buf); err != nil {
+		// Not through a name with a slash, which leads out of the
+		// metadata directory: no files list is written under one.
+		err := error(syscall.ENOENT)
+		if !strings.Contains(pkgname, "/") {
+			filesd, err = plist.DictFromFile(buf)
+		}
+		if err != nil {
 			xbps.Errorf("%s: cannot read %s, ignoring...\n", pkgname, buf)
 			return -int(syscall.ENOENT)
 		}

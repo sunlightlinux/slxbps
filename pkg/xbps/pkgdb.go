@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -327,7 +328,9 @@ func (h *Handle) PkgdbGetPkgFiles(pkg string) *plist.Dict {
 		return nil
 	}
 	name, ok := PkgName(pkgd.Str("pkgver"))
-	if !ok {
+	// A name with a slash leads out of the metadata directory: no
+	// files list is written under one (see unpackArchive).
+	if !ok || strings.Contains(name, "/") {
 		return nil
 	}
 	path := h.Metadir + "/." + name + "-files.plist"

@@ -195,3 +195,28 @@ func TestUnderRootByItsRealName(t *testing.T) {
 		}
 	}
 }
+
+// The files list of an installed package is not read through a name
+// with a slash in it, which leads where the name says.
+func TestPkgdbGetPkgFilesNameWithASlash(t *testing.T) {
+	outside := inRoot(t)
+	root, _ := os.Getwd()
+	h := &Handle{Rootdir: root, Metadir: filepath.Join(root, "var/db/xbps"), pkgdb: plist.NewDict()}
+	os.MkdirAll(filepath.Join(h.Metadir, ".x"), 0o755)
+	list := plist.NewDict()
+	list.Set("files", plist.NewArray())
+	for _, f := range []string{filepath.Join(outside, "y-files.plist"), filepath.Join(h.Metadir, ".T-files.plist")} {
+		if err := plist.WriteFile(f, list); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, want := range map[string]bool{"T": true, "x/../../../../../outside/y": false} {
+		pkgd := plist.NewDict()
+		pkgd.SetString("pkgver", name+"-1.0_1")
+		pkgd.SetString("pkgname", name)
+		h.pkgdb.Set(name, pkgd)
+		if got := h.PkgdbGetPkgFiles(name) != nil; got != want {
+			t.Errorf("PkgdbGetPkgFiles(%q): a files list is %v, want %v", name, got, want)
+		}
+	}
+}

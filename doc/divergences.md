@@ -228,9 +228,11 @@ outside the root directory `DIR`. slxbps refuses to unpack a package
 whose name has a slash, with `EINVAL` ("[unpack] failed to unpack
 files from archive: Invalid argument", the transaction fails), and
 when a package database has an entry of such a name, removes the
-package without removing a files list. No package of Void's index
+package without removing a files list, and reads none for it:
+`xbps-query -f` lists nothing and `xbps-pkgdb -a` says that the list
+cannot be read, where the C tools read the file the name leads to. No package of Void's index
 (14850 entries, 2026-12-27) or of Sunlight's (14939, 2026-12-26) has a
-slash in its name. One case in `install.cases`.
+slash in its name. Two cases in `install.cases`.
 
 ## The scripts of a package are those inside it
 
