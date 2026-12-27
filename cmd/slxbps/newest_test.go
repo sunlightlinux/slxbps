@@ -554,8 +554,9 @@ func TestIndex(t *testing.T) {
 		t.Fatalf("up to date: status %d, ran %q\n%s", rv, f.calls, out)
 	}
 	f = &fake{}
-	if out, _, _ := slx(t, f, "-r", r, "index", "--remove-obsolete", up); len(f.calls) != 0 || !strings.Contains(out, "obsolete:  a-0.5_1.noarch.xbps\nRemove 1 package file the index does not name? [y/N]") {
-		t.Fatalf("no answer: ran %q\n%s", f.calls, out)
+	if out, stderr, _ := slx(t, f, "-r", r, "index", "--remove-obsolete", up); len(f.calls) != 0 || !strings.HasPrefix(out, "obsolete:  a-0.5_1.noarch.xbps\n") ||
+		stderr != "Remove 1 package file the index does not name? [y/N] " {
+		t.Fatalf("no answer: ran %q\n%s%s", f.calls, out, stderr)
 	}
 	f = &fake{}
 	if slx(t, f, "-r", r, "-y", "index", "--remove-obsolete", up); !reflect.DeepEqual(f.calls, []string{"xbps-rindex -r " + up}) {

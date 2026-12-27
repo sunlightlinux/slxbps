@@ -123,7 +123,7 @@ func TestMergeConfAsks(t *testing.T) {
 	stdinTerminal = func(io.Reader) bool { return true }
 	var out, errb strings.Builder
 	rv := dispatch(&env{stdin: strings.NewReader("u\n\n"), stdout: &out, stderr: &errb, run: (&fake{}).run}, []string{"-r", r, "merge-conf"})
-	if rv != 0 || !strings.Contains(out.String(), "/etc/ssh/sshd_config: keep yours (k), use the new one (u), or leave both (l)? [l] /etc/ssh/sshd_config: the new version is in place") ||
+	if rv != 0 || !strings.Contains(errb.String(), "/etc/ssh/sshd_config: keep yours (k), use the new one (u), or leave both (l)? [l] ") || !strings.Contains(out.String(), "/etc/ssh/sshd_config: the new version is in place") ||
 		!strings.Contains(out.String(), "/etc/ssh/moduli: both are left.\n") || strings.Contains(out.String(), "Nothing was changed") {
 		t.Errorf("status %d\n%s%s", rv, out.String(), errb.String())
 	}
@@ -179,7 +179,7 @@ func TestMergeConfAsksAgain(t *testing.T) {
 	stdinTerminal = func(io.Reader) bool { return true }
 	var out, errb strings.Builder
 	rv := dispatch(&env{stdin: strings.NewReader("yes\nk\nl\n"), stdout: &out, stderr: &errb, run: (&fake{}).run}, []string{"-r", r, "merge-conf"})
-	if rv != 0 || strings.Count(out.String(), "/etc/ssh/sshd_config: keep yours (k)") != 2 || !strings.Contains(out.String(), "/etc/ssh/sshd_config: yours is kept") {
+	if rv != 0 || strings.Count(errb.String(), "/etc/ssh/sshd_config: keep yours (k)") != 2 || !strings.Contains(out.String(), "/etc/ssh/sshd_config: yours is kept") {
 		t.Errorf("status %d\n%s", rv, out.String())
 	}
 }

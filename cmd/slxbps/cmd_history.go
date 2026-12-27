@@ -480,12 +480,13 @@ func showOperation(e *env, st *history.Store, id int) int {
 	return exitOK
 }
 
-// confirm asks a question whose default answer is no.
+// confirm asks a question whose default answer is no: on standard error,
+// as the tools do, where it is seen when the output goes to a file.
 func confirm(e *env, question string) bool {
 	if e.opts.has("yes") {
 		return true
 	}
-	e.printf("%s [y/N] ", question)
+	fmt.Fprintf(e.stderr, "%s [y/N] ", question)
 	line, _ := bufio.NewReader(e.stdin).ReadString('\n')
 	switch strings.ToLower(strings.TrimSpace(line)) {
 	case "y", "yes":

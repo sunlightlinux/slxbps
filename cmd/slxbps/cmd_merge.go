@@ -416,7 +416,7 @@ func runMergeConf(e *env, files []string) int {
 			what = "u"
 		case ask:
 			for {
-				e.sayf("%s: keep yours (k), use the new one (u), or leave both (l)? [l] ", c.File)
+				fmt.Fprintf(e.stderr, "%s: keep yours (k), use the new one (u), or leave both (l)? [l] ", e.shownErr(c.File))
 				line, err := in.ReadString('\n')
 				what = strings.ToLower(strings.TrimSpace(line))
 				if what == "k" || what == "u" || what == "l" || what == "" || err != nil {

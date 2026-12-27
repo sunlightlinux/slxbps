@@ -362,6 +362,10 @@ Nothing was changed.
 X
 t 0 "echo n | $S history -t 1"
 has "Do you want to go back? [y/N] Nothing was changed."
+# The question is seen when the output goes to a file, or is no text.
+t 0 "$S history -t 1 2>&1 >/dev/null </dev/null"
+has "Do you want to go back? [y/N] "
+hasnot "Nothing was changed"
 t 0 $S -y history -t 1
 t 0 $S list-installed
 is <<'X'

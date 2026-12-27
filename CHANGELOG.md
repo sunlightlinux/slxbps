@@ -91,6 +91,11 @@ All notable changes to slxbps are documented here. Format follows
   lists the packages that are installed of those named, takes a pkgver, a
   pattern or a virtual package as `check` does, and ends with 2 for one
   that is not installed; it stopped at that one.
+- `slxbps` writes its own questions (`history --undo`, `--takeback` and
+  `--revert`, `downgrade`, `check --reinstall`, `remove-key`, `index
+  --remove-obsolete`, `merge-conf`) to standard error, as the tools
+  write theirs. With the output in a file the question was not seen, and
+  the command waited.
 
 ### Fixed
 
