@@ -123,6 +123,7 @@ func TestRepoReadStageError(t *testing.T) {
 // where EIO from the end of the archive means an index without one.
 func TestRepoReadShortMember(t *testing.T) {
 	const idx = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict></dict></plist>`
+	const big = `<plist version="1.0"><dict><key>n</key><integer>99999999999999999999</integer></dict></plist>`
 	for _, c := range []struct {
 		name    string
 		size    int64
@@ -139,6 +140,14 @@ func TestRepoReadShortMember(t *testing.T) {
 		{"stage", 100000, [][2]string{{"index.plist", idx}, {"index-meta.plist", ""}, {"stage.plist", idx}}, syscall.EIO,
 			"ERROR: failed to read archive entry: stage.plist: " + truncatedTar + "\n" +
 				"ERROR: failed to open repository: /repo: reading stage: " + truncatedTar + "\n"},
+		// Whole, and no property lists. The archive has no error to
+		// print then, and upstream prints that.
+		{"stage is no list", 1, [][2]string{{"index.plist", idx}, {"index-meta.plist", ""}, {"stage.plist", "x"}}, syscall.EIO,
+			"ERROR: failed to open repository: /repo: reading stage: (null)\n"},
+		{"index with a number too large", int64(len(big)), [][2]string{{"index.plist", big}}, syscall.ERANGE,
+			"ERROR: failed to open repository: /repo: failed to parse index: Numerical result out of range\n"},
+		{"metadata with a number too large", int64(len(big)), [][2]string{{"index.plist", idx}, {"index-meta.plist", big}}, syscall.ERANGE,
+			"ERROR: failed to read repository metadata: /repo: failed to parse metadata: Numerical result out of range\n"},
 		// An index without a stage.plist, as old xbps-rindex wrote.
 		{"no stage", 0, [][2]string{{"index.plist", idx}, {"index-meta.plist", ""}}, 0, ""},
 	} {

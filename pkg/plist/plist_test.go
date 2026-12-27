@@ -2,10 +2,12 @@ package plist
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -283,6 +285,17 @@ func TestNumbers(t *testing.T) {
 		}
 		if got, _ := d.GetNumber("n"); got != want {
 			t.Errorf("%s = %+v, want %+v", in, got, want)
+		}
+	}
+	// Refused as proplib refuses them, with the errno of strtoll; what
+	// is wrong in another way has none.
+	for in, rng := range map[string]bool{
+		"18446744073709551616": true, "-9223372036854775809": true, "0x10000000000000000": true,
+		"12x": false,
+	} {
+		_, err := InternalizeDict([]byte(`<plist><dict><key>n</key><integer>` + in + `</integer></dict></plist>`))
+		if !errors.Is(err, ErrSyntax) || errors.Is(err, syscall.ERANGE) != rng {
+			t.Errorf("%s: %v, want out of range %v", in, err, rng)
 		}
 	}
 	if !Equal(Int(5), Uint(5)) || Equal(Int(-1), Uint(1<<64-1)) {

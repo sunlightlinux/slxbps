@@ -16,6 +16,12 @@ disappears as well as if a new one appears.
   ENOENT.
 - slxbps: reports that the database cannot be read and fails.
 
+A number that does not fit in 64 bits is the one mistake in it that has
+an errno of its own, ERANGE: both say "cannot access to pkgdb: Numerical
+result out of range" and fail with it. There `xbps-install -u` ends with
+a segmentation fault and `xbps-alternatives -l` with an assertion in C,
+and with the error alone here.
+
 Reason: on the write side, "no database" means "start a new one", which
 would replace a damaged database with an empty one.
 

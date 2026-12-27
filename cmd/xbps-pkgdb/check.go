@@ -91,6 +91,10 @@ func hashAhead(h *xbps.Handle) {
 // processors, and the packages are then checked one after another in
 // the database's order.
 func checkAll(h *xbps.Handle, checks uint) int {
+	// Once: each call of a database that cannot be read says so.
+	if h.PkgdbInit() != 0 {
+		return 0
+	}
 	if checks&checkFiles != 0 {
 		hashAhead(h)
 	}

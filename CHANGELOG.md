@@ -193,6 +193,15 @@ All notable changes to slxbps are documented here. Format follows
   large as libarchive's, and none of a block that has an error in it is
   used. (Damage that came after the package was put in the repository
   index is found by its hash before that.)
+- A package database, or a repository index, with a number that does not
+  fit in 64 bits is refused with "Numerical result out of range", as
+  with xbps 0.60.7, and `xbps-query -l` ends with that status (222); it
+  was "Invalid argument" and 234. `xbps-dgraph` names the reason a
+  database could not be read in place of "No such file or directory",
+  and `xbps-pkgdb -a` says once that it could not.
+- A repository whose `stage.plist` is no property list is refused with
+  "reading stage: (null)", the text of xbps 0.60.7, where "invalid
+  property list" was printed.
 
 - `slxbps` run under `nohup`, or as a background job of a script, no
   longer makes its tools end on the hangup or the interrupt (SIGHUP,

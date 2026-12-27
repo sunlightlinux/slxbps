@@ -481,7 +481,9 @@ func main() {
 	if repomode {
 		plistd, errno = h.RpoolGetPkg(pkg)
 	} else {
-		plistd = h.PkgdbGetPkg(pkg)
+		if plistd = h.PkgdbGetPkg(pkg); h.PkgdbErrno() != 0 {
+			errno = h.PkgdbErrno()
+		}
 	}
 	if plistd == nil {
 		die(errno, "cannot find `%s' package", pkg)

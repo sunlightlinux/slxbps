@@ -18,6 +18,17 @@ import (
 // returns NULL, and xbps turns that into EINVAL), so neither do we.
 var ErrSyntax = errors.New("plist: invalid property list")
 
+// ErrRange is the ErrSyntax of a number that does not fit in 64 bits.
+// It is the one refusal that leaves an errno behind, strtoll's ERANGE,
+// and the tools print it and end with it.
+var ErrRange error = rangeError{}
+
+type rangeError struct{}
+
+func (rangeError) Error() string        { return "plist: number out of range" }
+func (rangeError) Is(target error) bool { return target == ErrSyntax }
+func (rangeError) Unwrap() error        { return syscall.ERANGE }
+
 // MaxKey is PDK_MAXKEY: proplib refuses dictionary keys longer than this.
 const MaxKey = 128
 
@@ -146,6 +157,8 @@ type parser struct {
 	tagEmpty bool // <tag/>
 	tagAttr  string
 	hasAttr  bool
+
+	outOfRange bool // a number was refused for its size
 
 	// The entries of the dictionaries and the elements of the arrays
 	// being read, those of the innermost last: each gets a slice of its
@@ -546,6 +559,7 @@ func (p *parser) parseNumber() (Number, bool) {
 	// then stores 0 and lets the end-tag search decide.
 	p.pos = i
 	if overflow {
+		p.outOfRange = true
 		return Number{}, false
 	}
 	if forceUnsigned {
@@ -557,6 +571,7 @@ func (p *parser) parseNumber() (Number, bool) {
 	if neg {
 		if v > 1<<63 {
 			// proplib only tries signed for a leading '-'.
+			p.outOfRange = true
 			return Number{}, false
 		}
 		return Int(-int64(v)), true
@@ -658,6 +673,9 @@ func internalize(xml string, whole bool) (Object, error) {
 	}
 	o, ok := p.parseObject(0)
 	if !ok {
+		if p.outOfRange {
+			return nil, ErrRange
+		}
 		return nil, ErrSyntax
 	}
 	if !p.findTag("plist", wantEnd) {

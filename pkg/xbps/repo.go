@@ -158,8 +158,8 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 		d, err := plist.InternalizeWhole(b)
 		if err != nil {
 			Errorf("failed to open repository: %s: failed to parse index: %s\n",
-				r.URI, Strerror(syscall.EINVAL))
-			return syscall.EINVAL
+				r.URI, Strerror(errno(err)))
+			return errno(err)
 		}
 		r.Index = d
 	}
@@ -180,8 +180,8 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 		d, err := plist.InternalizeDict(b)
 		if err != nil {
 			Errorf("failed to read repository metadata: %s: failed to parse metadata: %s\n",
-				r.URI, Strerror(syscall.EINVAL))
-			return syscall.EINVAL
+				r.URI, Strerror(errno(err)))
+			return errno(err)
 		}
 		r.Idxmeta = d
 		r.IsSigned = true
@@ -214,7 +214,8 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 	}
 	d, err := plist.InternalizeDict(b)
 	if err != nil {
-		Errorf("failed to open repository: %s: reading stage: %s\n", r.URI, "invalid property list")
+		// Upstream prints the archive's error, and the archive has none.
+		Errorf("failed to open repository: %s: reading stage: %s\n", r.URI, "(null)")
 		return syscall.EIO
 	}
 	r.Stage = d

@@ -154,6 +154,16 @@ func (h *Handle) PkgdbInit() syscall.Errno {
 	return 0
 }
 
+// PkgdbErrno is why the database could not be loaded, 0 when it was, or
+// when that was not tried: the errno that a failed lookup leaves then in
+// place of ENOENT.
+func (h *Handle) PkgdbErrno() syscall.Errno {
+	if h.pkgdb != nil {
+		return 0
+	}
+	return h.pkgdbRv
+}
+
 func (h *Handle) pkgdbLoad() syscall.Errno {
 	b, err := os.ReadFile(h.pkgdbPlist)
 	if err == nil {
@@ -168,7 +178,7 @@ func (h *Handle) pkgdbLoad() syscall.Errno {
 		rv = syscall.ENOENT
 		h.pkgdb = plist.NewDict()
 	} else {
-		if !errors.Is(err, plist.ErrSyntax) {
+		if !errors.Is(err, plist.ErrSyntax) || errors.Is(err, plist.ErrRange) {
 			rv = errno(err)
 		}
 		Errorf("cannot access to pkgdb: %s\n", Strerror(rv))
