@@ -98,7 +98,7 @@ func TestLeftoversAskProc(t *testing.T) {
 
 // A number that is another process's by now is no reason to keep what a
 // run left: that one began at another time, or it is another boot.
-func TestShadowOfAReusedPid(t *testing.T) {
+func TestLeftOfAReusedPid(t *testing.T) {
 	mine := runName(shadowPrefix)
 	parts := strings.Split(strings.TrimPrefix(mine, shadowPrefix), "-")
 	if len(parts) != 4 || parts[1] == "" || len(parts[2]) != 16 {
@@ -135,6 +135,24 @@ func TestShadowOfAReusedPid(t *testing.T) {
 		if exists(d) == c.goes {
 			t.Errorf("%s: there: %v, want %v", c.what, exists(d), !c.goes)
 		}
+		// A repository of cached files is made and removed under the
+		// lock, whatever its age.
+		r := t.TempDir()
+		d = filepath.Join(r, statePath, strings.Replace(c.name, shadowPrefix, tempRepoPrefix, 1))
+		os.MkdirAll(d, 0o755)
+		removeLeftRepos(r)
+		if goes := c.goes || c.age < 24*time.Hour; exists(d) == goes {
+			t.Errorf("%s: the repository is there: %v, want %v", c.what, exists(d), !goes)
+		}
+	}
+}
+
+// The name of the repository says all that whether it goes is asked by.
+func TestCacheRepositoryName(t *testing.T) {
+	want := runName(tempRepoPrefix)
+	dir, _ := cacheRepository(&env{opts: options{"rootdir": {t.TempDir()}}, run: (&fake{}).run}, nil, nil)
+	if !strings.HasPrefix(filepath.Base(dir), want) {
+		t.Errorf("made %q, want %q and more", dir, want)
 	}
 }
 

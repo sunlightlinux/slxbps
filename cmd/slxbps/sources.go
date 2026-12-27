@@ -63,7 +63,7 @@ func cacheRepository(e *env, fromCache, fromKept []string) (string, error) {
 	if err := os.MkdirAll(state, 0o755); err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp(state, fmt.Sprintf("%s%d-", tempRepoPrefix, os.Getpid()))
+	dir, err := os.MkdirTemp(state, runName(tempRepoPrefix))
 	if err != nil {
 		return "", err
 	}

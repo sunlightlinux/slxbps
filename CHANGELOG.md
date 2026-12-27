@@ -435,6 +435,8 @@ All notable changes to slxbps are documented here. Format follows
   when it was killed is removed a day later also where another process
   has the number of that run by then. Its name says when the process
   began, in ticks since the boot, and which boot it was.
+  So does that of a repository of cached files that a killed takeback or
+  `downgrade` left under `/var/db/slxbps`.
 
 ### Tests
 

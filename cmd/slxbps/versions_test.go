@@ -122,7 +122,7 @@ func TestDowngrade(t *testing.T) {
 	if rv := dispatch(e, []string{"-r", r, "-y", "downgrade", "a"}); rv != 0 {
 		t.Fatalf("status %d, %q", rv, errb.String())
 	}
-	tmp := regexp.MustCompile(`tmp-repo-[0-9]+-[0-9]+`)
+	tmp := regexp.MustCompile(`tmp-repo-[-0-9a-f]+`)
 	for i := range f.calls {
 		f.calls[i] = tmp.ReplaceAllString(strings.ReplaceAll(f.calls[i], r, "R"), "TMP")
 	}
