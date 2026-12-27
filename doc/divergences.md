@@ -673,6 +673,23 @@ The same holds for the checksum that the header of a gzip member may
 have, and a file name or comment of more than 511 bytes in a header is
 refused as well. No package has either.
 
+## How much of a damaged xz package is written
+
+A package compressed with xz that has a wrong byte in it, and was indexed
+like that, fails to unpack with both: the same messages, status 22, and
+no package registered. The files unpacked before the damage stay, and the
+one that has it is there with its size, owner, mode and times. How much
+of its content is written, before the zeros that fill the size, may
+differ by a block of 64 KiB.
+
+- C xbps 0.60.7: liblzma gives what it decompressed before it found the
+  error, which may complete a block that libarchive then hands over.
+- slxbps: the xz library drops what it decompressed last before the
+  error, and the block is not complete.
+
+Reason: none but the library; the file is damaged in both cases, and
+installing the package again replaces it. One case in `install.cases`.
+
 ## A small zstd frame that asks for a window over 128 MiB is refused
 
 Both refuse a repository index or a package with such a window, "Invalid
