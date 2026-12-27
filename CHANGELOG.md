@@ -6,6 +6,20 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-27
+
+What the repository index says, which is not signed, no longer decides
+what a transaction does to the system: alternatives, the name and the
+origin of a package, the marks of the package database, and what was
+verified in the package must agree with it; nothing outside the root
+directory is removed or written through a link. Downloads follow
+libfetch's environment (HTTP_AUTH, proxies, SOCKS_PROXY, CA, CRL and
+client certificates, CONNECTION_TIMEOUT). The slxbps command gains
+graph, update-repo and list-available by repository, --from, fetch
+from a local repository, and a history that records repository
+updates. Several commands are faster. HTTPS_PROXY is no longer read,
+as in xbps 0.60.7.
+
 ### Security
 
 - The alternatives of a package that is installed or updated are those

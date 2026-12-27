@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-The latest release, 1.54.0 at present. Fixes go to `main` and into the
+The latest release, 1.55.0 at present. Fixes go to `main` and into the
 next release.
 
 What a fix is allowed to change is a separate question, answered in
@@ -285,5 +285,5 @@ Outside containers they are the package manager of one machine, a
 test VM of the project (slxbps installed over xbps on 2026-12-10,
 1.54.0 there on 2026-12-24). They
 have not yet installed a system that boots, and have not been reviewed
-by anybody outside the project. Release 1.54.0 does not say otherwise:
+by anybody outside the project. Release 1.55.0 does not say otherwise:
 use them on a root directory given with `-r`.
