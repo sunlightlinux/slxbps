@@ -154,7 +154,7 @@ _slxbps() {
 		list-installed|li) opts='-m --manual -a --automatic -H --hold -o --orphans --repolocked --from --unavailable -s --size --date --needed-by -l --long -i --install-info' ;;
 		list-upgrades|lu) opts='-S --sync -l --long -i --install-info --from -x --exclude --exclude-from' ;;
 		list-newest|ln) opts='-l --last --since --new' ;;
-		search|sr) opts='--name -i --installed -e --regex -p --property --from' ;;
+		search|sr) opts='--name --description -i --installed -e --regex -p --property --from' ;;
 		provides|pv) opts='-i --installed --hint' ;;
 		search-file|sf) opts='-a --available -e --regex -q --quiet' ;;
 		add-repo|ar) opts='-p --priority -S --sync' ;;

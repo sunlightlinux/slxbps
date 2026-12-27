@@ -1064,6 +1064,14 @@ is <<'X'
 [-] FAIL-1.0_1  test package
 [-] PREFAIL-1.0_1 test package
 X
+# In the descriptions only, and with a regular expression; the tool says
+# what a description has.
+t 0 "$S search --description A | wc -l; $S search --description -e '^test p.*e$' | wc -l; $S search --description ALT; $S search --description package alt1"
+is <<'X'
+20
+20
+X
+t 64 $S search --description --name A
 t 0 $S list-pending
 is <<'X'
 No package is pending.

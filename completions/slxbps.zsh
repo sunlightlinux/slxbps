@@ -328,6 +328,7 @@ _slxbps() {
 				'(-e --regex)'{-e,--regex}'[the pattern is an extended regular expression]' \
 				'(-p --property)'{-p,--property}'[search this property instead]:property:' \
 				'--name[only the packages that have the text in their name or version]' \
+				'--description[only the packages that have it in their description]' \
 				'*--from[search only this repository]:repository:_slxbps_repos' \
 				'*:pattern:' ;;
 		provides|pv)

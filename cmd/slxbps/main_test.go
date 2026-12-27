@@ -664,6 +664,48 @@ func TestHelpFits(t *testing.T) {
 	}
 }
 
+// search --description: of what the tool found, the packages it finds in
+// their description too, asked for that property with the same options.
+func TestSearchDescription(t *testing.T) {
+	type answer = struct {
+		out string
+		rv  int
+	}
+	f := &fake{answers: map[string]answer{
+		"xbps-query -Rs --regex -- ^git":                       {out: "[*] git-2.45_1   Fast version control\n[-] tig-2.5_1    Git: a text interface\n[-] cgit-1.2_3   git on the web\n"},
+		"xbps-query -Rs --regex --property=short_desc -- ^git": {out: "tig-2.5_1: Git: a text interface (/r)\ncgit-1.2_3: git on the web (/r)\n"},
+		"xbps-query -Rs --regex -- web":                        {out: "[-] cgit-1.2_3   git on the web\n[-] webfoo-1_1   other\n"},
+		"xbps-query -Rs --regex --property=short_desc -- web":  {out: "cgit-1.2_3: git on the web (/r)\n"},
+		"xbps-query -s -- git":                                 {out: "[*] git-2.45_1   Fast version control\n"},
+	}}
+	out, _, rv := slx(t, f, "search", "--description", "-e", "^git")
+	if rv != 0 || out != "[-] tig-2.5_1    Git: a text interface\n[-] cgit-1.2_3   git on the web\n" {
+		t.Errorf("status %d, ran %q\n%s", rv, f.calls, out)
+	}
+	if got := jsonOf(t, f, 0, "search", "--description", "-e", "^git"); strings.Count(compact(got), `"pkgver"`) != 2 || strings.Contains(compact(got), "git-2.45_1") {
+		t.Errorf("--json: %s", compact(got))
+	}
+	if out, _, rv := slx(t, f, "search", "--description", "-e", "^git", "web"); rv != 0 || out != "[-] cgit-1.2_3   git on the web\n" {
+		t.Errorf("two patterns: status %d\n%s", rv, out)
+	}
+	// None there, though the name has it; and the installed ones.
+	if out, _, rv := slx(t, f, "search", "--description", "-i", "git"); rv != 0 || out != "" || f.calls[len(f.calls)-1] != "xbps-query -s --property=short_desc -- git" {
+		t.Errorf("-i: status %d, ran %q\n%s", rv, f.calls, out)
+	}
+	// The status of the tool is the command's, of the second run too.
+	f = &fake{answers: map[string]answer{"xbps-query -Rs --property=short_desc -- git": {rv: 5}}}
+	for _, args := range [][]string{{"git"}, {"--json", "git"}, {"git", "web"}} {
+		if out, _, rv := slx(t, f, append([]string{"search", "--description"}, args...)...); rv != 5 || out != "" {
+			t.Errorf("%q: status %d\n%s", args, rv, out)
+		}
+	}
+	for _, with := range []string{"--name", "-pmaintainer"} {
+		if _, stderr, rv := slx(t, f, "search", "--description", with, "git"); rv != exitUsage || !strings.Contains(stderr, "only one of --name, --description and --property") {
+			t.Errorf("with %s: status %d, %q", with, rv, stderr)
+		}
+	}
+}
+
 // search --name: of what the tool found, the packages that have the
 // text in their name or version.
 func TestSearchName(t *testing.T) {
@@ -909,7 +951,7 @@ func TestOptionSuggested(t *testing.T) {
 		"list-installed --explicit":  "slxbps: list-installed: unknown option --explicit\n--explicit is eopkg's; here it is \"--manual\"\nTry \"slxbps help list-installed\".\n",
 		"--retry-attempts 2 upgrade": "slxbps: unknown option --retry-attempts\n--retry-attempts is eopkg's; here it is \"--retry\"\nTry \"slxbps help\".\n",
 		"upgrade --retry-attempts 2": "slxbps: upgrade: unknown option --retry-attempts\n--retry-attempts is eopkg's; here it is \"--retry\"\nTry \"slxbps help upgrade\".\n",
-		"search --summary editor":    "slxbps: search: unknown option --summary\n--summary is eopkg's; here it is \"--property short_desc\"\nTry \"slxbps help search\".\n",
+		"search --summary editor":    "slxbps: search: unknown option --summary\n--summary is eopkg's; here it is \"--description\"\nTry \"slxbps help search\".\n",
 		// Where the command has no such option, it is not offered.
 		"remove --fetch-only foo": "slxbps: remove: unknown option --fetch-only\nTry \"slxbps help remove\".\n",
 		"install --ye foo":        "slxbps: install: unknown option --ye\nDid you mean \"--yes\"?\nTry \"slxbps help install\".\n",

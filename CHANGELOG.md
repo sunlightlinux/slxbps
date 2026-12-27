@@ -96,6 +96,10 @@ All notable changes to slxbps are documented here. Format follows
   repository has and is not installed at that version, except what the
   history can go back with; with `--all` it is `xbps-remove -OO`, which
   the front end did not reach.
+- `slxbps search --description` lists the packages that have the text, or
+  the regular expression, in their description, as `--name` does for the
+  name: with several patterns, `--installed`, `--from` and `--json`.
+  eopkg's `--summary` is answered with it.
 
 ### Changed
 

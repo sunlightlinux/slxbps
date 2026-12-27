@@ -35,16 +35,18 @@ func init() {
 			"searches one property of the packages in place of name and description,\n" +
 			"and prints its value: \"search -p maintainer @example.org\". --name takes a\n" +
 			"piece of text and lists the packages that have it in their name or\n" +
-			"version, not those found by their description or by what they provide.\n" +
+			"version, not those found by their description or by what they provide,\n" +
+			"and --description those that have it in their description.\n" +
 			"\n" +
 			"With several patterns, as with eopkg, only the packages that each of them\n" +
 			"finds are listed: \"search font mono\". Each is looked for as alone.",
-		runs: "xbps-query -Rs PATTERN [--regex] [-p PROPERTY], once a pattern",
+		runs: "xbps-query -Rs PATTERN [--regex] [-p PROPERTY], once a pattern; with --description also with -p short_desc",
 		flags: []flag{
 			{"installed", 'i', "", "Search the installed packages, not the repositories"},
 			{"regex", 'e', "", "The pattern is an extended regular expression"},
 			{"property", 'p', "PROPERTY", "Search this property instead, one a run (run_depends, maintainer, license, ...)"},
 			{"name", 0, "", "Only the packages that have the text in their name or version"},
+			{"description", 0, "", "Only the packages that have it in their description"},
 			{"from", 0, "REPOSITORY", "Search only this repository, by its name in list-repo or its URL; may be repeated"},
 		},
 		json: true,
@@ -600,6 +602,10 @@ func runSearch(e *env, a []string) int {
 			return exitUsage
 		}
 	}
+	if e.opts.has("description") && (e.opts.has("name") || e.opts.has("property")) {
+		e.errorf("search: only one of --name, --description and --property")
+		return exitUsage
+	}
 	if len(a) > 1 && e.opts.has("property") {
 		e.errorf("search: --property takes one pattern")
 		return exitUsage
@@ -630,9 +636,13 @@ func runSearch(e *env, a []string) int {
 		if rv != 0 {
 			return rv
 		}
+		wanted, rv := e.foundWhere(mode, a[0])
+		if rv != exitOK {
+			return rv
+		}
 		list := []jsonFound{}
 		for _, p := range parseFound(out) {
-			if !e.opts.has("name") || strings.Contains(strings.ToLower(p.Pkgver), strings.ToLower(a[0])) {
+			if wanted(p.Pkgver) {
 				list = append(list, p)
 			}
 		}
@@ -652,16 +662,18 @@ func runSearch(e *env, a []string) int {
 	// same version in two is listed once, in the first, from
 	// which XBPS installs it. Other versions stay.
 	out, rv := e.capture("xbps-query", args)
-	want := strings.ToLower(a[0])
+	wanted := func(string) bool { return true }
+	if rv == 0 && !e.opts.has("property") {
+		if wanted, rv = e.foundWhere(mode, a[0]); rv != exitOK {
+			return rv
+		}
+	}
 	re := matcher(a, e.opts.has("regex"))
 	seen := map[string]bool{}
 	for _, l := range strings.SplitAfter(e.hide(out), "\n") {
 		f := strings.Fields(l)
-		if e.opts.has("name") && (len(f) < 2 || !strings.Contains(strings.ToLower(f[1]), want)) {
-			continue
-		}
 		if len(f) >= 2 && (f[0] == "[*]" || f[0] == "[-]") {
-			if seen[f[1]] {
+			if seen[f[1]] || !wanted(f[1]) {
 				continue
 			}
 			seen[f[1]] = true
@@ -673,6 +685,30 @@ func runSearch(e *env, a []string) int {
 		}
 	}
 	return rv
+}
+
+// foundWhere says which of the packages that a search, xbps-query with
+// mode, finds by a pattern have it where --name or --description wants
+// it: by pkgver. Without either all have. What is in a description is
+// the tool's to say, a regular expression is one of the C library: it
+// is asked again, for that property alone.
+func (e *env) foundWhere(mode []string, pattern string) (wanted func(pkgver string) bool, rv int) {
+	switch {
+	case e.opts.has("name"):
+		text := strings.ToLower(pattern)
+		return func(pkgver string) bool { return strings.Contains(strings.ToLower(pkgver), text) }, exitOK
+	case !e.opts.has("description"):
+		return func(string) bool { return true }, exitOK
+	}
+	args := append(slices.Clone(mode), "--property=short_desc", "--", pattern)
+	out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", args...))
+	has := map[string]bool{}
+	for _, l := range strings.Split(out, "\n") {
+		if pkgver, _, ok := strings.Cut(l, ": "); ok {
+			has[pkgver] = true
+		}
+	}
+	return func(pkgver string) bool { return has[pkgver] }, rv
 }
 
 func runInfo(e *env, pkgs []string) int {
@@ -966,8 +1002,8 @@ func availableLong(e *env) int {
 // once for each, as it would be for that pattern alone, and the
 // packages every answer has are listed, in the order of the first,
 // as the tool lists them: "[*] pkgver description", the versions
-// padded to the longest. --name keeps of each answer the packages
-// whose name or version has the text.
+// padded to the longest. --name and --description keep of each answer
+// the packages that have the pattern there.
 func searchEach(e *env, mode, patterns []string) int {
 	var kept []jsonFound
 	// The descriptions as the tool has them, leading spaces kept:
@@ -976,6 +1012,10 @@ func searchEach(e *env, mode, patterns []string) int {
 	for i, p := range patterns {
 		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", append(append([]string{}, mode...), "--", p)...))
 		if rv != 0 {
+			return rv
+		}
+		wanted, rv := e.foundWhere(mode, p)
+		if rv != exitOK {
 			return rv
 		}
 		found := map[string]bool{}
@@ -999,7 +1039,7 @@ func searchEach(e *env, mode, patterns []string) int {
 			}
 		}
 		for _, f := range list {
-			if !e.opts.has("name") || strings.Contains(strings.ToLower(f.Pkgver), strings.ToLower(p)) {
+			if wanted(f.Pkgver) {
 				found[f.Pkgver] = true
 				if i == 0 {
 					kept = append(kept, f)

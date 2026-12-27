@@ -1261,6 +1261,14 @@ or
 .Fl -property ,
 nor a pattern
 .Pq Ql foo>=1.0 , Ql fo* .
+.It Fl -description
+Only the packages that have it in their description, a piece of text or with
+.Fl -regex
+an extended regular expression.
+Not with
+.Fl -name
+or
+.Fl -property .
 .It Fl -from Ar REPOSITORY
 Search only this repository, by its name in
 .Cm list-repo

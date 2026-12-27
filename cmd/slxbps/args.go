@@ -194,8 +194,8 @@ var eopkgOptions = map[string]string{
 	"output-dir":     "output",
 	"explicit":       "manual",
 	"retry-attempts": "retry",
-	// search --summary: the short description is what the indexes have.
-	"summary":      "property short_desc",
+	// search --summary: a package of XBPS has one line to be searched.
+	"summary":      "description",
 	"installdb":    "installed",
 	"files-path":   "files",
 	"xml":          "json",
