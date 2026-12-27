@@ -27,7 +27,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -345,6 +344,28 @@ func startChild(fd int) (int, error) {
 	return pid, err
 }
 
+// handoff is what the parent tells its child: the directory, resolved,
+// and with -O the temporary directory.
+func handoff(chrootdir, tmpdir string) []byte {
+	return []byte(chrootdir + "\x00" + tmpdir + "\x00")
+}
+
+// parseHandoff reads what handoff wrote. The parent may have died
+// before it wrote anything, or all of it: a message that is not whole
+// is not acted on, since an empty directory name would have the mounts
+// made on /proc, /sys and /dev of the namespace and the caller's bind
+// mounts wherever he said, from /.
+func parseHandoff(msg []byte) (chrootdir, tmpdir string, ok bool) {
+	p := strings.Split(string(msg), "\x00")
+	if len(p) != 3 || p[2] != "" || !strings.HasPrefix(p[0], "/") || p[0] == "/" {
+		return "", "", false
+	}
+	if p[1] != "" && !strings.HasPrefix(p[1], "/") {
+		return "", "", false
+	}
+	return p[0], p[1], true
+}
+
 func main() {
 	ccrash.Panics()
 	argv0 := os.Args[0]
@@ -455,7 +476,7 @@ func main() {
 	if err != nil {
 		die(cproc.Errno(err), "clone")
 	}
-	syscall.Write(fds[0], []byte(chrootdir+"\x00"+tmpdir))
+	syscall.Write(fds[0], handoff(chrootdir, tmpdir))
 	syscall.Close(fds[0])
 
 	// Wait until the child terminates
@@ -475,8 +496,11 @@ func runChild(fd int, cmd string, cmdargs []string, ruid, rgid int, overlayfs bo
 	f := os.NewFile(uintptr(fd), "")
 	msg, _ := io.ReadAll(f)
 	f.Close()
-	chrootdir, td, _ := bytes.Cut(msg, []byte{0})
-	tmpdir = string(td)
+	root, td, ok := parseHandoff(msg)
+	if !ok {
+		die(syscall.EPROTO, "clone")
+	}
+	tmpdir = td
 
 	// Restrict privileges on the child.
 	//
@@ -494,7 +518,6 @@ func runChild(fd int, cmd string, cmdargs []string, ruid, rgid int, overlayfs bo
 	if err := unix.Mount("", "/", "none", unix.MS_PRIVATE|unix.MS_REC, ""); err != nil {
 		die(cproc.Errno(err), "Failed to mount / private")
 	}
-	root := string(chrootdir)
 	// setup our overlayfs if set
 	if overlayfs {
 		root = setupOverlayfs(root, ruid, rgid, overlayfsOnTmpfs, tmpfsOpts)

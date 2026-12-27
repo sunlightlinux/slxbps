@@ -6,6 +6,16 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Security
+
+- The process `xbps-uchroot` starts to make the mounts stops when it
+  was not told all of where to make them. It is told by the tool that
+  started it, which the caller can kill in between; with nothing told,
+  the directory was the empty string, and `/proc`, `/sys`, `/dev` and
+  the caller's bind mounts were made counted from `/` before the tool
+  failed at `chdir("")`: in a mount namespace of the tool's own, and so
+  gone with it, but in the caller's where new namespaces are refused.
+
 ## [1.56.1] - 2026-12-28
 
 `slxbps upgrade` and `slxbps install` do their work when the `slxbps`
