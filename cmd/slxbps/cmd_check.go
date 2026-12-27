@@ -172,8 +172,9 @@ func failedCheck(out string) []string {
 }
 
 // checkable is, of the names given to check, what xbps-pkgdb is to
-// check: the installed packages, one that provides a name by its own,
-// which is what its list of files is found by. The others are said, and
+// check: the installed packages by their names, which is what a list of
+// files is found by, and not by the pkgver, the pattern or the virtual
+// package they were given as. The others are said, and
 // are the status: the tool says of them that they are not installed
 // among its output, and ends with 0.
 func (e *env) checkable(pkgs []string) (names []string, status int) {
@@ -183,9 +184,9 @@ func (e *env) checkable(pkgs []string) (names []string, status int) {
 		return pkgs, exitOK
 	}
 	for _, p := range pkgs {
-		if h.PkgdbGetPkg(p) != nil {
-			names = append(names, p)
-		} else if d := h.PkgdbGetVirtualpkg(p); d != nil {
+		if d := h.PkgdbGetPkg(p); d != nil {
+			names = append(names, d.Str("pkgname"))
+		} else if d := providerOf(h, p); d != nil {
 			names = append(names, d.Str("pkgname"))
 		} else {
 			status = e.notInstalled(p)

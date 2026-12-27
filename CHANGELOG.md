@@ -86,6 +86,12 @@ All notable changes to slxbps are documented here. Format follows
   ended with 0. The other packages named are checked all the same. A
   virtual package is checked as the one that provides it: it failed for
   a list of files under a name that has none.
+  That a package is not installed is said on standard error, `slxbps:
+  NAME is not installed`, and no longer by `xbps-pkgdb` on standard
+  output, `Package NAME is not installed.`
+- `slxbps check` of a pkgver or a pattern (`check bash-5.3_1`,
+  `check 'bash>=5'`) checks the package it stands for; it failed, "cannot
+  read .bash-5.3_1-files.plist".
 - `slxbps history --last` with something that is no number is a usage
   error where nothing is recorded yet too.
 - `slxbps search-file --regex` says that a regular expression is none; it
