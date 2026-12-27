@@ -428,7 +428,8 @@ All notable changes to slxbps are documented here. Format follows
 - `SSL_CRL_FILE` was ignored by the tools, without a word. As with xbps
   every certificate of the server's chain, the authority's own too, has
   to have a list in force there that does not name it. A list of one of
-  its issuers that does not verify refuses the connection.
+  its issuers that does not verify, or has a critical extension,
+  refuses the connection.
 
 ## [1.54.0] - 2026-12-10
 

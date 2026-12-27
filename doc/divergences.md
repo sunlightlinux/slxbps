@@ -384,13 +384,11 @@ Refused by slxbps, accepted by xbps:
   `HASH.rN`, in a directory of `SSL_CA_CERT_PATH`;
 - a list of an issuer whose name is not byte for byte the one in the
   certificate, or of an authority without `basicConstraints` (an old
-  root of version 1).
-
-A list with a critical extension, one of some certificates only or of
-the changes since another, is not used. Alone it does not do, and the
-server is refused; beside a full list of the same issuer it is not
-looked at, and what only it revokes is accepted here and refused by
-OpenSSL. An authority's full list has to be in the file.
+  root of version 1);
+- a list of an issuer of the chain with a critical extension, one of
+  some certificates only or of the changes since another, even when a
+  full one is there. OpenSSL knows some of these extensions. Only the
+  full list of an authority can be in the file.
 
 Accepted by slxbps, possibly refused by xbps: a server whose certificate
 has several chains to an authority, when one of them passes.

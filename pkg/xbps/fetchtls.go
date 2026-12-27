@@ -238,12 +238,12 @@ func checkChainRevocation(chain []*x509.Certificate, crls []*crlFile, now time.T
 			if !bytes.Equal(l.rawIssuer, c.RawIssuer) {
 				continue
 			}
-			// Not one to go past: it may be the newest, and revoke.
+			// Neither is one to go past: it may be the newest, and revoke.
 			if !l.signedBy(issuer) {
 				return fmt.Errorf("the revocation list of %q does not verify", c.Issuer)
 			}
 			if l.hasCriticalExt() {
-				continue
+				return fmt.Errorf("the revocation list of %q has a critical extension, which is not supported", c.Issuer)
 			}
 			// One in force goes before one that is not, then the newest.
 			if crl == nil || l.inForce(now) && !crl.inForce(now) ||
@@ -269,7 +269,7 @@ func checkChainRevocation(chain []*x509.Certificate, crls []*crlFile, now time.T
 
 // hasCriticalExt says of a list that it means something other than
 // what it seems to: that it is of some certificates only, or of the
-// changes since another one. Such a list is not used.
+// changes since another one.
 func (l *crlFile) hasCriticalExt() bool {
 	critical := func(e pkix.Extension) bool { return e.Critical }
 	return slices.ContainsFunc(l.TBSCertList.Extensions, critical) ||

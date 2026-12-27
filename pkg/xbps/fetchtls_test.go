@@ -153,7 +153,8 @@ func TestFetchCRL(t *testing.T) {
 		{"a list signed by another key", rootOK + list(impostor, -h, h, nil), "does not verify"},
 		{"one signed by another key that revokes, beside a good one", rootOK + interOK + list(impostor, -h/2, h, nil, 3), "does not verify"},
 		{"an old one signed by another key", rootOK + interOK + list(impostor, -2*h, h, nil), "does not verify"},
-		{"a list of some certificates only", rootOK + list(inter, -h, h, partial), "no revocation list"},
+		{"a list of some certificates only", rootOK + list(inter, -h, h, partial), "critical extension"},
+		{"a newer one of some that revokes, beside a full one", rootOK + interOK + list(inter, -h/2, h, partial, 3), "critical extension"},
 		{"no list at all", "nothing", "could not load CRL file"},
 		{"a damaged list", rootOK + interOK + "-----BEGIN X509 CRL-----\nMAA=\n-----END X509 CRL-----\n", "could not load CRL file"},
 	} {
