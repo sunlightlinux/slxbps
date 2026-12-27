@@ -220,21 +220,22 @@ const truncatedTar = "Truncated tar archive detected while reading data"
 
 // readEntry is xbps_archive_get_file(): the contents of the member
 // hdr, which r is at.
-func readEntry(r io.Reader, hdr *tar.Header) ([]byte, error) {
+func readEntry(r io.Reader, hdr *tar.Header) (string, error) {
 	if hdr.Size < 0 || hdr.Size > maxPlistEntry {
-		return nil, syscall.EOVERFLOW
+		return "", syscall.EOVERFLOW
 	}
-	buf := make([]byte, hdr.Size)
-	if _, err := io.ReadFull(r, buf); err != nil {
+	var b strings.Builder
+	b.Grow(int(hdr.Size))
+	if _, err := io.CopyN(&b, r, hdr.Size); err != nil {
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			Errorf("failed to read archive entry: %s: %s\n", hdr.Name, truncatedTar)
-			return nil, syscall.EINVAL
+			return "", syscall.EINVAL
 		}
 		Errorf("failed to read archive entry: %s: could not read enough data: %s\n",
 			hdr.Name, Strerror(syscall.EIO))
-		return nil, syscall.EIO
+		return "", syscall.EIO
 	}
-	return buf, nil
+	return b.String(), nil
 }
 
 // entryName is the member name with the single leading '.' that binary
@@ -246,10 +247,18 @@ func entryName(name string) string {
 // ArchiveFetchFile is xbps_archive_fetch_file(): the contents of the
 // member fname ("/files.plist") of the archive at url.
 func ArchiveFetchFile(url, fname string) ([]byte, error) {
+	s, err := archiveFetch(url, fname)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(s), nil
+}
+
+func archiveFetch(url, fname string) (string, error) {
 	a, err := OpenArchive(url)
 	if err != nil {
 		Errorf("failed to open archive: %s: %s\n", url, Strerror(errno(err)))
-		return nil, err
+		return "", err
 	}
 	defer a.Close()
 	for {
@@ -257,7 +266,7 @@ func ArchiveFetchFile(url, fname string) ([]byte, error) {
 		if err != nil {
 			// End of archive and a damaged archive are the same
 			// to upstream here: the member was not found.
-			return nil, syscall.ENOENT
+			return "", syscall.ENOENT
 		}
 		if entryName(hdr.Name) == fname {
 			return readEntry(a, hdr)
@@ -267,7 +276,7 @@ func ArchiveFetchFile(url, fname string) ([]byte, error) {
 
 // ArchiveFetchPlist is xbps_archive_fetch_plist().
 func ArchiveFetchPlist(url, fname string) (*plist.Dict, error) {
-	b, err := ArchiveFetchFile(url, fname)
+	b, err := archiveFetch(url, fname)
 	if err != nil {
 		return nil, err
 	}

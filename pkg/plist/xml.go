@@ -576,8 +576,9 @@ func (p *parser) parseData() (Data, bool) {
 }
 
 // Internalize parses an XML property list whose root element is either
-// a dictionary or an array.
-func Internalize(xml []byte) (Object, error) {
+// a dictionary or an array. The strings of what it returns are pieces
+// of xml: given a string and not bytes, nothing is copied.
+func Internalize[T []byte | string](xml T) (Object, error) {
 	return internalize(string(xml))
 }
 
@@ -637,7 +638,7 @@ func internalize(xml string) (Object, error) {
 }
 
 // InternalizeDict parses a property list whose root is a dictionary.
-func InternalizeDict(xml []byte) (*Dict, error) {
+func InternalizeDict[T []byte | string](xml T) (*Dict, error) {
 	o, err := Internalize(xml)
 	if err != nil {
 		return nil, err
@@ -650,7 +651,7 @@ func InternalizeDict(xml []byte) (*Dict, error) {
 }
 
 // InternalizeArray parses a property list whose root is an array.
-func InternalizeArray(xml []byte) (*Array, error) {
+func InternalizeArray[T []byte | string](xml T) (*Array, error) {
 	o, err := Internalize(xml)
 	if err != nil {
 		return nil, err

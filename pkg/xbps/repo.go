@@ -117,25 +117,25 @@ func urlPathSafe(c byte) bool {
 	return strings.IndexByte("$-_.+!*'(),?:@&=/;~%", c) >= 0
 }
 
-func (r *Repo) readMember(a *Archive, want string) ([]byte, bool, syscall.Errno) {
+func (r *Repo) readMember(a *Archive, want string) (string, bool, syscall.Errno) {
 	hdr, err := a.Next()
 	if errors.Is(err, io.EOF) {
-		return nil, false, syscall.EIO
+		return "", false, syscall.EIO
 	}
 	if err != nil {
 		Errorf("failed to read repository: %s: %s\n", r.URI, err)
-		return nil, false, syscall.EINVAL
+		return "", false, syscall.EINVAL
 	}
 	if hdr.Name != want {
-		return nil, false, syscall.EBADMSG
+		return "", false, syscall.EBADMSG
 	}
 	if hdr.Size == 0 {
-		return nil, true, 0
+		return "", true, 0
 	}
 	b, err := readEntry(a, hdr)
 	if err != nil {
 		// The member is there and could not be read.
-		return nil, true, errno(err)
+		return "", true, errno(err)
 	}
 	return b, true, 0
 }
@@ -152,7 +152,7 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 		}
 		return rv
 	}
-	if b == nil {
+	if b == "" {
 		r.Index = plist.NewDict()
 	} else {
 		d, err := plist.InternalizeDict(b)
@@ -176,7 +176,7 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 		return rv
 	}
 	// "DEADBEEF" is what very old xbps-rindex wrote for "unsigned".
-	if b != nil && string(b) != "DEADBEEF" {
+	if b != "" && b != "DEADBEEF" {
 		d, err := plist.InternalizeDict(b)
 		if err != nil {
 			Errorf("failed to read repository metadata: %s: failed to parse metadata: %s\n",
@@ -208,7 +208,7 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 	case rv != 0:
 		return rv
 	}
-	if b == nil {
+	if b == "" {
 		r.Stage = plist.NewDict()
 		return 0
 	}
