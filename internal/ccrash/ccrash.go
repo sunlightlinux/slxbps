@@ -94,6 +94,12 @@ func NotifyDefault(c chan<- os.Signal, sigs ...os.Signal) (stop func()) {
 // action of SIGQUIT the process would end by that. A fault never gets
 // to the channel, it is a panic. (One inside the runtime itself is
 // none, and is left to end by SIGQUIT.)
+//
+// The price is the runtime's "all goroutines are asleep - deadlock!":
+// while signal.Notify is in use a goroutine waits for signals, and the
+// runtime does not look any more. A deadlock hangs without a word, as in
+// a C program. So nothing that starts goroutines may leave one that others
+// wait for on an error path.
 func Panics() {
 	debug.SetTraceback("crash")
 	c := make(chan os.Signal, 1)
