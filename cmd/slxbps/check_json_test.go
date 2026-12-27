@@ -25,11 +25,23 @@ func TestCheckJSON(t *testing.T) {
 		f := &fake{answers: map[string]struct {
 			out string
 			rv  int
-		}{"xbps-pkgdb -r " + r + " -a": {"Checking a-1.0_1 ...\n" + c.line + "\nERROR: a: conf files check FAILED.\n", 1}}}
+		}{"xbps-pkgdb -r " + r + " -a": {"Checking a-1.0_1 ...\n" + c.line + "\nERROR: a: files check FAILED.\n", 1}}}
 		got := compact(jsonOf(t, f, 1, "-r", r, "check"))
 		if !strings.Contains(got, c.want) || strings.Count(got, `"kind"`) != 1 {
 			t.Errorf("%s\n got %s\nwant %s", c.line, got, c.want)
 		}
+	}
+	// The full stop of the message, which that of a configuration file
+	// has not, and the one of a name.
+	faults, _ := parseFaults("ERROR: a: unexistent file /usr/x.\nERROR: b: unexistent file /etc/b.\nERROR: a: unexistent file /usr/y..\n"+
+		"ERROR: a: files check FAILED.\nERROR: a: unexistent file /etc/conf.\nERROR: a: unexistent file /etc/a.conf\nERROR: a: conf files check FAILED.\nERROR: b: conf files check FAILED.\n",
+		map[string]string{"a": "a-1.0_1", "b": "b-2.0_1"})
+	files := ""
+	for _, f := range faults {
+		files += f.File + " "
+	}
+	if files != "/usr/x /usr/y. /etc/conf. /etc/a.conf /etc/b. " {
+		t.Errorf("missing files: %s", files)
 	}
 	answer := func(call, out string, rv int) *fake {
 		return &fake{answers: map[string]struct {

@@ -216,7 +216,7 @@ var faultKinds = []struct {
 	kind string
 	re   *regexp.Regexp
 }{
-	{"missing", regexp.MustCompile(`^unexistent file (?P<file>.*?)\.?$`)},
+	{"missing", regexp.MustCompile(`^unexistent file (?P<file>.*)$`)},
 	{"changed", regexp.MustCompile(`^hash mismatch for (?P<file>.*)\.$`)},
 	{"unreadable", regexp.MustCompile("^can't check `(?P<file>.*)' \\(.*\\)$")},
 	{"link", regexp.MustCompile(`^(?:broken|modified) symlink (?P<file>.*?) (?:\(target: .*|points to .*)$`)},
@@ -230,6 +230,11 @@ var faultKinds = []struct {
 // has, by name; the lines it does not take are given back. "NAME: files
 // check FAILED." sums up the lines before it, and is no fault of its
 // own.
+//
+// A missing file is "unexistent file /usr/x." and a missing
+// configuration file "unexistent file /etc/x", without the full stop. The
+// first kind comes before the summary of the files, the second after it
+// or with none: a name that ends in a full stop of its own keeps it.
 func parseFaults(out string, pkgver map[string]string) (faults []jsonFault, rest []string) {
 	faults = []jsonFault{}
 	for _, l := range strings.Split(out, "\n") {
@@ -240,7 +245,15 @@ func parseFaults(out string, pkgver map[string]string) (faults []jsonFault, rest
 			}
 			continue
 		}
-		if strings.HasSuffix(message, "files check FAILED.") {
+		if message == "files check FAILED." {
+			for i := range faults {
+				if f := &faults[i]; f.Pkgver == pkgver[name] && f.Kind == "missing" {
+					f.File = strings.TrimSuffix(f.File, ".")
+				}
+			}
+			continue
+		}
+		if message == "conf files check FAILED." {
 			continue
 		}
 		f := jsonFault{Package: name, Pkgver: pkgver[name], Kind: "other", Message: message}
