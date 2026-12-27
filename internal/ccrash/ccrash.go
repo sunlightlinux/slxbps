@@ -34,20 +34,25 @@ func setDefault(sig syscall.Signal) {
 // LikeC is for the start of a tool: a signal and a fault in the program
 // end it as they end a C program.
 //
-// For the signals below the runtime has a handler that prints a dump of
-// the goroutines and exits with status 2 (SIGQUIT, which is Ctrl-\, and
-// the others up to SIGSYS) or does nothing (the rest). C has none, and
-// they end the process. SIGPIPE and SIGXFSZ stay the runtime's: a write
-// then fails with its errno, which the tools report, and libfetch sends
-// with MSG_NOSIGNAL. A tool that takes one of them with signal.Notify
-// must not call this.
+// For the signals below, SIGQUIT is Ctrl-\, the runtime has a handler
+// that prints a dump of the goroutines and exits with status 2. C has
+// none, and they end the process.
+//
+// SIGUSR1, SIGUSR2, SIGALRM, SIGVTALRM, SIGXCPU, SIGIO and SIGPWR end a C
+// program too, unless it was started with them ignored (trap "" USR1),
+// and the runtime does nothing for them. That stays so: its handlers
+// were installed before main(), and what was there before them only the
+// runtime knows. A tool that was told to ignore one would die of it.
+//
+// SIGPIPE and SIGXFSZ stay the runtime's as well: a write then fails
+// with its errno, which the tools report, and libfetch sends with
+// MSG_NOSIGNAL. A tool that takes one of the signals below with
+// signal.Notify must not call this.
 func LikeC() {
 	Panics()
 	for _, sig := range []syscall.Signal{
 		syscall.SIGQUIT, syscall.SIGILL, syscall.SIGTRAP, syscall.SIGABRT,
 		syscall.SIGSTKFLT, syscall.SIGSYS,
-		syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGALRM, syscall.SIGXCPU,
-		syscall.SIGVTALRM, syscall.SIGIO, syscall.SIGPWR,
 	} {
 		setDefault(sig)
 	}

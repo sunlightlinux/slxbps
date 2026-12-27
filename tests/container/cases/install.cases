@@ -107,6 +107,10 @@ d=$(sh /ct/fixtures/txn-remote.sh badsig) && cd $d && U=$(cat url) && (echo y | 
 d=$(sh /ct/fixtures/txn-repo.sh) && for k in quit intr; do python3 /ct/fixtures/pty-quit.py $k xbps-install -r $d/root -i -R $d/repo A; xbps-query -r $d/root -l; done
 # a fault's signal that another process sent: killed by that one, and nothing printed
 d=$(sh /ct/fixtures/txn-repo.sh) && for s in SIGSEGV SIGBUS SIGFPE; do python3 /ct/fixtures/sig-question.py $s default xbps-install -r $d/root -i -R $d/repo A; done
+# one that was ignored at the start: Go only knows it for SIGHUP and SIGINT
+d=$(sh /ct/fixtures/txn-repo.sh) && for s in SIGHUP SIGINT SIGUSR1 SIGALRM; do python3 /ct/fixtures/sig-question.py $s ignored xbps-install -r $d/root -i -R $d/repo A; done
+! d=$(sh /ct/fixtures/txn-repo.sh) && python3 /ct/fixtures/sig-question.py SIGQUIT ignored xbps-install -r $d/root -i -R $d/repo A
+! d=$(sh /ct/fixtures/txn-repo.sh) && python3 /ct/fixtures/sig-question.py SIGUSR1 default xbps-install -r $d/root -i -R $d/repo A
 # on a terminal: the percentage in front is of all that the transaction downloads
 d=$(sh /ct/fixtures/txn-remote.sh) && cd $d && U=$(cat url) && echo y | xbps-install -r root -i -R $U -S >/dev/null 2>&1; script -qec "stty cols 200; xbps-install -r root -i -R $U -y C; rm root/var/cache/xbps/*.sig2; xbps-install -r root -i -R $U -yf C B; xbps-install -r root -i -R $U -yD F1 D" /dev/null </dev/null | tr "\r" "\n" | grep -a "%\]\|avg" | sed -E "s#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g; s#\x1b\[K##"
 d=$(sh /ct/fixtures/txn-remote.sh tampered) && cd $d && U=$(cat url) && (echo y | xbps-install -r root -i -R $U -S >/dev/null; xbps-install -r root -i -R $U -y B; echo $?; xbps-install -r root -i -R $U -y E; echo $?; sh /ct/fixtures/txn-dump.sh) 2>&1 | sh /ct/fixtures/txn-mask.sh

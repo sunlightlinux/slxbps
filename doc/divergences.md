@@ -189,6 +189,28 @@ With `-s`, upstream collects the manually installed packages on several
 threads and takes them as they come; slxbps takes them in the order of
 the package database.
 
+## Signals the tool was started with ignored, and SIGUSR1
+
+A C program is killed by a signal it does not handle, unless it was
+started with that signal ignored (`trap "" USR1` in a script). A Go
+program finds the handlers of its runtime installed before `main()`, and
+cannot learn what was there before; only SIGHUP and SIGINT that were
+ignored stay so.
+
+| Signal, and how the tool was started | C xbps 0.60.7 | slxbps |
+|---|---|---|
+| SIGUSR1, SIGUSR2, SIGALRM, SIGVTALRM, SIGXCPU, SIGPROF, SIGIO, SIGPWR | killed | goes on |
+| SIGPIPE, SIGXFSZ | killed | goes on; the write fails, and the tool says so |
+| these, ignored at the start | goes on | goes on |
+| SIGQUIT, SIGTERM, SIGABRT, SIGILL, SIGTRAP, SIGSTKFLT, SIGSYS, SIGSEGV, SIGBUS, SIGFPE | killed | killed |
+| these, ignored at the start | goes on | killed |
+
+Nothing sends the first group to a tool by itself, except SIGXCPU at the
+soft limit of `ulimit -t`; the hard limit kills both. To end on them
+would end a tool that was told to ignore them, in the middle of a
+transaction. This is about the `xbps-*` tools other than the two below.
+Two cases in `install.cases`.
+
 ## `xbps-uchroot`, `xbps-uunshare`: signals that were ignored
 
 A Go program keeps an inherited "ignored" only for SIGHUP and SIGINT:

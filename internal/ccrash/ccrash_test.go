@@ -28,6 +28,13 @@ func TestMain(m *testing.M) {
 		defer os.Exit(7)
 		defer func() { recover() }()
 		println(*nilInt)
+	case "survive":
+		LikeC()
+		for _, sig := range left {
+			syscall.Kill(os.Getpid(), sig)
+		}
+		time.Sleep(200 * time.Millisecond)
+		os.Exit(7)
 	default:
 		LikeC()
 		sig, _ := strconv.Atoi(what)
@@ -38,6 +45,12 @@ func TestMain(m *testing.M) {
 }
 
 var nilInt *int
+
+// left are the signals the runtime does nothing for, and LikeC neither.
+var left = []syscall.Signal{
+	syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGALRM, syscall.SIGVTALRM, syscall.SIGXCPU, syscall.SIGIO, syscall.SIGPWR,
+	syscall.SIGPIPE, syscall.SIGXFSZ,
+}
 
 func runSelf(t *testing.T, what string) (syscall.WaitStatus, string) {
 	t.Helper()
@@ -54,13 +67,21 @@ func runSelf(t *testing.T, what string) (syscall.WaitStatus, string) {
 // printed: Ctrl-\ is SIGQUIT.
 func TestLikeC(t *testing.T) {
 	for _, sig := range []syscall.Signal{
-		syscall.SIGQUIT, syscall.SIGABRT, syscall.SIGSYS, syscall.SIGUSR1, syscall.SIGALRM, syscall.SIGTERM, syscall.SIGINT,
+		syscall.SIGQUIT, syscall.SIGABRT, syscall.SIGILL, syscall.SIGTRAP, syscall.SIGSTKFLT, syscall.SIGSYS, syscall.SIGTERM, syscall.SIGINT,
 		syscall.SIGSEGV, syscall.SIGBUS, syscall.SIGFPE,
 	} {
 		ws, out := runSelf(t, strconv.Itoa(int(sig)))
 		if !ws.Signaled() || ws.Signal() != sig || out != "" {
 			t.Errorf("%v: wait status %#x, output %.60q", sig, ws, out)
 		}
+	}
+}
+
+// The caller may have had the tool ignore one of these, which cannot be
+// known: they do not end it.
+func TestSignalsLeft(t *testing.T) {
+	if ws, out := runSelf(t, "survive"); !ws.Exited() || ws.ExitStatus() != 7 || out != "" {
+		t.Errorf("wait status %#x, output %.60q", ws, out)
 	}
 }
 
