@@ -202,16 +202,17 @@ func init() {
 				news = slices.DeleteFunc(news, func(c reponews.Change) bool { return !slices.Contains(only, c.Repository) })
 			}
 			// The last times, the latest first; within one, as written.
+			// A clock that was put back leaves an earlier time after a
+			// later one: the last is what was written last, and those
+			// since a date are looked for in all of them.
 			var times []time.Time
 			for i := len(news) - 1; i >= 0; i-- {
-				if len(times) == 0 || !times[len(times)-1].Equal(news[i].Time) {
-					if !since.IsZero() && news[i].Time.Before(since) {
-						break
-					}
-					if since.IsZero() && len(times) == last {
-						break
-					}
-					times = append(times, news[i].Time)
+				switch at := news[i].Time; {
+				case slices.ContainsFunc(times, at.Equal), !since.IsZero() && at.Before(since):
+				case since.IsZero() && len(times) == last:
+					i = 0
+				default:
+					times = append(times, at)
 				}
 			}
 			list := []jsonNews{}

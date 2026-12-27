@@ -773,3 +773,28 @@ func TestIndexNamesOnTerminal(t *testing.T) {
 		}
 	}
 }
+
+// A clock that was put back, or was wrong for a while, hides nothing of
+// what --since asks for, and the last is what was noticed last.
+func TestListNewestClockPutBack(t *testing.T) {
+	r := root(t)
+	at := func(day int) time.Time { return time.Date(2026, 3, day, 12, 0, 0, 0, time.UTC) }
+	os.MkdirAll(filepath.Join(r, filepath.Dir(reponews.NewsPath)), 0o755)
+	rewriteNews(t, r, []reponews.Change{
+		{Time: at(20), Repository: "/r", Name: "a", Pkgver: "a-1_1"},
+		{Time: at(2), Repository: "/r", Name: "b", Pkgver: "b-1_1"},
+		{Time: at(20), Repository: "/r", Name: "c", Pkgver: "c-1_1"},
+		{Time: at(3), Repository: "/r", Name: "d", Pkgver: "d-1_1"},
+	})
+	for args, want := range map[string]string{
+		"--since 2026-03-10": "a c", "--since 2026-03-01": "d a c b", "--since 2026-04-01": "", "--last 1": "d", "--last 2": "d a c",
+	} {
+		var got []string
+		for _, n := range jsonOf(t, &fake{}, 0, append([]string{"-r", r, "list-newest"}, strings.Fields(args)...)...).([]any) {
+			got = append(got, n.(map[string]any)["name"].(string))
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: %q, want %q", args, got, want)
+		}
+	}
+}
