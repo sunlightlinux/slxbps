@@ -1028,6 +1028,16 @@ t 0 "mkdir dl2 && $S fetch -o dl2 --from remote E && ls dl2"
 has "E-1.0_1.noarch.xbps"
 t 2 $S fetch -o dl2 --from $d/repo2 E
 has "no repository DIR/repo2"
+# From a directory XBPS downloads nothing: the packages are copied.
+mkdir -p fqroot/var/db/xbps
+t 0 "F=\"slxbps -r $d/fqroot -R $d/repo --ignore-conf-repos fetch -o dl3 E\"; \$F | grep '^copied: E'; \$F | grep '^already there: E'; cmp dl3/E-1.0_1.noarch.xbps repo/E-1.0_1.noarch.xbps && ls dl3 | grep ^E; slxbps -r $d/fqroot list-installed | wc -l"
+is <<'X'
+copied: E-1.0_1.noarch.xbps (DIR/repo)
+already there: E-1.0_1.noarch.xbps
+E-1.0_1.noarch.xbps
+E-1.0_1.noarch.xbps.sig2
+0
+X
 t 0 $S list-installed
 hasnot "E-1.0_1"
 t 0 $S delete-cache

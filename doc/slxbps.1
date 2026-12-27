@@ -341,6 +341,10 @@ or its URL, as eopkg's
 what it does not have is not found.
 .El
 .Pp
+XBPS downloads nothing from a repository that is a directory: its packages
+are copied, with their signatures, once they are found to be what its index
+has.
+.Pp
 Runs
 .Ql xbps-install -D -y -c DIR PACKAGE... ,
 with

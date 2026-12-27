@@ -740,7 +740,8 @@ func init() {
 			"installed, into a directory: the current one, or the one given. Their\n" +
 			"signatures are verified as for an installation. With --from, from that\n" +
 			"repository alone, as eopkg's \"fetch --repo\": what it does not have is\n" +
-			"not found.",
+			"not found. The packages of a repository that is a directory are copied,\n" +
+			"once they are found to be what its index has.",
 		runs: "xbps-install -D -y -c DIR [-i --repository=URL] PACKAGE...",
 		flags: []flag{
 			{"output", 'o', "DIR", "Directory for the packages (default: the current one)"},
@@ -764,9 +765,73 @@ func init() {
 			// speaks of installing, is answered here.
 			e.opts["yes"] = []string{""}
 			args := append(e.toolArgs("xbps-install", "-D", "--"), pkgs...)
-			return runChange(e, "xbps-install", args)
+			if rv := runChange(e, "xbps-install", args); rv != exitOK || e.opts.has("dry-run") {
+				return rv
+			}
+			return copyLocal(e, dir, args)
 		},
 	})
+}
+
+// copyLocal copies into dir the packages that xbps-install -D, run with
+// args, did not download: those of repositories that are directories,
+// which XBPS takes from where they are. Each is copied with its
+// signature, where it has one, and is what the index says or no copy
+// is left.
+func copyLocal(e *env, dir string, args []string) int {
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	if !slices.ContainsFunc(h.Repositories, func(uri string) bool { return !xbps.IsRemote(uri) }) {
+		return exitOK
+	}
+	out, rv := e.capture("xbps-install", append([]string{"-n"}, args...))
+	if rv != 0 {
+		return rv
+	}
+	lines, _ := planLines(out)
+	for _, l := range lines {
+		d, _ := h.RpoolGetPkg(l[0])
+		if d == nil || xbps.IsRemote(d.Str("repository")) {
+			continue
+		}
+		repo := d.Str("repository")
+		name := l[0] + "." + d.Str("architecture") + ".xbps"
+		src, dest := filepath.Join(repo, name), filepath.Join(dir, name)
+		isIt := func(file string) bool {
+			sum, err := xbps.FileSHA256(file)
+			return err == nil && sum == d.Str("filename-sha256")
+		}
+		if isIt(dest) {
+			e.printf("already there: %s\n", e.shown(name))
+			continue
+		}
+		tmp, err := copyInto(dir, src)
+		if err != nil {
+			e.errorf("%v", err)
+			return exitFailure
+		}
+		if !isIt(tmp) {
+			os.Remove(tmp)
+			e.errorf("%s is not the file its repository's index has: not copied", src)
+			return exitFailure
+		}
+		if _, serr := os.Stat(src + ".sig2"); serr == nil {
+			err = copyAs(dir, src+".sig2", dest+".sig2")
+		}
+		if err == nil {
+			err = os.Rename(tmp, dest)
+		}
+		if err != nil {
+			os.Remove(tmp)
+			e.errorf("%v", err)
+			return exitFailure
+		}
+		e.printf("copied: %s (%s)\n", e.shown(name), repo)
+	}
+	return exitOK
 }
 
 // maxExcludes is how large a file of --exclude-from may be.

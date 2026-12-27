@@ -159,6 +159,10 @@ All notable changes to slxbps are documented here. Format follows
 - `remove-repo`, `enable-repo` and `disable-repo` take several
   repositories, as eopkg's do. When one of those named is not there,
   none is changed.
+- `fetch` brings the packages of a repository that is a directory too,
+  as eopkg's does: XBPS downloads none of those, and `fetch` left
+  nothing and ended with 0. They are copied with their signatures, and
+  only when they are the files the index has.
 - An option of eopkg that slxbps has not, as `--component`,
   `--security-only`, `--bandwidth-limit`, `--username` or `--exclude`
   of `install`, is answered
