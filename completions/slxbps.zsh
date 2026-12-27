@@ -82,6 +82,7 @@ _slxbps() {
 		'(-n --dry-run)'{-n,--dry-run}'[show what would be done and do nothing]'
 		'--no-history[do not record this operation in the history]'
 		'--retry[when a download fails, try the run again up to N times]:times (0 to 10):'
+		'(-L --bandwidth-limit)'{-L,--bandwidth-limit}'[download no faster than KB a second]:KB a second (0\: no limit):'
 		'--no-color[no colours on the terminal]'
 		'--json[give the result as JSON]'
 		'(-v --verbose)'{-v,--verbose}'[verbose messages]'

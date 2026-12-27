@@ -17,6 +17,7 @@ var examples = map[string][]example{
 	"upgrade": {
 		{"slxbps upgrade", "fetch the indexes and update every package"},
 		{"slxbps upgrade -x linux --repack", "update all but the kernel, keeping a package of each version replaced"},
+		{"slxbps upgrade -L 500", "download at no more than 500 KB a second"},
 		{"slxbps upgrade firefox", "update firefox alone, with what it needs"},
 		{"slxbps upgrade --from sunlight", "update what one repository has a newer version of, and nothing else"},
 	},

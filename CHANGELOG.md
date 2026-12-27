@@ -46,6 +46,17 @@ All notable changes to slxbps are documented here. Format follows
   `state` that `list-keys` gives its key: a key that is too short to
   verify anything is not to be mistaken for one that was not accepted.
 
+### Added
+
+- `--bandwidth-limit KB` (`-L`), as eopkg's, for the commands that fetch
+  indexes or packages: all their downloads together take no more than
+  that many KB (of 1024 bytes) a second. The setting `bandwidth-limit`
+  does so each time, and `-L 0` leaves it out for one run; `status` shows
+  it (`settings.bandwidth_limit` in its JSON). XBPS has no such limit,
+  and the tools are not changed: slxbps is the SOCKS proxy of the tools
+  it runs, on 127.0.0.1 and with a password, and passes on what comes at
+  that speed. It works over the C tools too.
+
 ### Fixed
 
 - `slxbps`: a package file that cannot be read to its end is said to be

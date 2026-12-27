@@ -178,6 +178,35 @@ decides
 .Pq see Sx FILES ;
 eopkg calls it
 .Fl -retry-attempts .
+.It Fl L Ar KB , Fl -bandwidth-limit Ar KB
+Download no faster than
+.Ar KB
+kilobytes (of 1024 bytes) a second, all downloads of the command
+together; 0 is no limit.
+XBPS has no limit of its own.
+.Nm
+is, for the time of the command, the proxy
+.Pq Ev SOCKS_PROXY , No on 127.0.0.1, with a password
+of the runs of
+.Xr xbps-install 1
+and
+.Xr xbps-query 1
+that download, and passes on what comes at that speed.
+What is encrypted stays so between the tool and the server, and
+signatures are checked as ever.
+A proxy the environment names is used as before.
+It is for the commands that may fetch an index or a package; with
+another it is an error.
+Not limited is an index that
+.Fl -memory-sync
+has
+.Nm
+itself read.
+Without it, the setting
+.Ql bandwidth-limit
+decides
+.Pq see Sx FILES ;
+eopkg calls it the same.
 .It Fl -no-color
 No colours on the terminal.
 On a terminal, as eopkg does,
@@ -2201,6 +2230,12 @@ a run a download stopped is tried again up to
 .Ar N
 times, as with
 .Fl -retry .
+With
+.Ql bandwidth-limit=KB
+downloads take no more than
+.Ar KB
+kilobytes a second, as with
+.Fl -bandwidth-limit .
 A line that cannot be understood is an error, and no operation that changes
 the packages is started;
 .Cm status
@@ -2325,6 +2360,9 @@ Fetch the indexes and update every package:
 .Pp
 Update all but the kernel, keeping a package of each version replaced:
 .Dl $ slxbps upgrade -x linux --repack
+.Pp
+Download at no more than 500 KB a second:
+.Dl $ slxbps upgrade -L 500
 .Pp
 Update firefox alone, with what it needs:
 .Dl $ slxbps upgrade firefox

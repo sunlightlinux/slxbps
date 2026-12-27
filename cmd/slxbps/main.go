@@ -44,6 +44,7 @@ var globalFlags = []flag{
 	{"dry-run", 'n', "", "Show what would be done and do nothing; refused where that cannot be"},
 	{"no-history", 0, "", "Do not record this operation in the history"},
 	{"retry", 0, "N", "When a download fails, try the run again up to N times (0 to 10)"},
+	{"bandwidth-limit", 'L', "KB", "Download no faster than this many KB a second; 0 is no limit"},
 	{"no-color", 0, "", "No colours on the terminal (as NO_COLOR=1 does)"},
 	{"json", 0, "", "Give the result as JSON; for the lists, queries, status, history and a few more (see the manual)"},
 	{"verbose", 'v', "", "Verbose messages"},
@@ -328,7 +329,12 @@ func dispatch(e *env, args []string) int {
 			return rv
 		}
 	}
-	rv := c.run(e, operands)
+	stop, rv := e.limitBandwidth(c)
+	if rv != exitOK {
+		return rv
+	}
+	defer stop()
+	rv = c.run(e, operands)
 	// What a query says is what it is for, and so it is with a dry run
 	// and with a list of a command that can change something too. An
 	// operation that changed something did not fail.

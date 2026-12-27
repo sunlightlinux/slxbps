@@ -10,7 +10,7 @@ import (
 func TestEopkgOptions(t *testing.T) {
 	for line, says := range map[string]string{
 		"install -y --component system.base":  "--component is eopkg's: XBPS has no components",
-		"--bandwidth-limit 100 upgrade":       "--bandwidth-limit is eopkg's: XBPS has no limit",
+		"--download-workers 4 upgrade":        "--download-workers is eopkg's: XBPS downloads one",
 		"upgrade --security-only":             "do not say which versions mend a fault of security",
 		"--username me list-repo":             "https://USER:PASSWORD@HOST/...",
 		"list-installed --with-build-host=x":  "do not say where they were built",

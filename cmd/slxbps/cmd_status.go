@@ -82,6 +82,7 @@ type jsonSettings struct {
 	Repack          bool   `json:"repack"`
 	HistoryKeep     int    `json:"history_keep"` // 0: every operation is kept
 	DownloadRetries int    `json:"download_retries"`
+	BandwidthLimit  int    `json:"bandwidth_limit"` // KB a second; 0: none
 	Error           string `json:"error,omitempty"`
 }
 
@@ -322,6 +323,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 		s.Settings.Error = err.Error()
 	} else {
 		s.Settings.Repack, s.Settings.HistoryKeep, s.Settings.DownloadRetries = set.Repack, set.HistoryKeep, set.DownloadRetries
+		s.Settings.BandwidthLimit = set.BandwidthLimit
 	}
 	return s, exitOK
 }
@@ -422,7 +424,7 @@ func showStatus(e *env, s jsonStatus) {
 	switch {
 	case s.Settings.Error != "":
 		e.sayf("Settings:      %s\n               (what changes the packages does not start until that is put right)\n", s.Settings.Error)
-	case s.Settings.Repack || s.Settings.HistoryKeep > 0 || s.Settings.DownloadRetries > 0:
+	case s.Settings.Repack || s.Settings.HistoryKeep > 0 || s.Settings.DownloadRetries > 0 || s.Settings.BandwidthLimit > 0:
 		var what []string
 		if s.Settings.Repack {
 			what = append(what, "versions about to be replaced or removed are repacked first (repack=true)")
@@ -432,6 +434,9 @@ func showStatus(e *env, s jsonStatus) {
 		}
 		if n := s.Settings.DownloadRetries; n > 0 {
 			what = append(what, fmt.Sprintf("a run a download stopped is tried again %s (download-retries=%d)", plural(n, "time"), n))
+		}
+		if n := s.Settings.BandwidthLimit; n > 0 {
+			what = append(what, fmt.Sprintf("downloads take no more than %d KB a second (bandwidth-limit=%d)", n, n))
 		}
 		e.printf("Settings:      %s\n", strings.Join(what, "\n               "))
 	}

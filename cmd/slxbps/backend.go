@@ -254,7 +254,10 @@ func runTool(tool string, args []string, out io.Writer) int {
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Args[0] = tool
-	cmd.Env = toolEnv(tool, args, os.Environ())
+	if cmd.Env, err = limited(tool, args, toolEnv(tool, args, os.Environ())); err != nil {
+		fmt.Fprintf(stderr, "slxbps: %v\n", err)
+		return exitFailure
+	}
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	if out != nil {

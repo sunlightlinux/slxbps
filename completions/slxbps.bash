@@ -42,7 +42,7 @@ _slxbps() {
 	COMPREPLY=()
 
 	local global_opts='-r --rootdir -C --config -c --cachedir -R --repository
-		--ignore-conf-repos --memory-sync -y --yes -n --dry-run --no-history --retry --no-color --json -v --verbose -d --debug
+		--ignore-conf-repos --memory-sync -y --yes -n --dry-run --no-history --retry -L --bandwidth-limit --no-color --json -v --verbose -d --debug
 		-h --help -V --version'
 	local commands='autoremove rmf fetch fc hold install it remove rm
 		remove-orphans rmo unhold upgrade up blame bl info why
@@ -60,7 +60,7 @@ _slxbps() {
 	for ((i = 1; i < COMP_CWORD; i++)); do
 		w=${COMP_WORDS[i]}
 		case $w in
-		-r|--rootdir|-C|--config|-c|--cachedir|-R|--repository|--retry) ((i++)) ;;
+		-r|--rootdir|-C|--config|-c|--cachedir|-R|--repository|--retry|-L|--bandwidth-limit) ((i++)) ;;
 		-*) ;;
 		*) cmd=$w; break ;;
 		esac
@@ -93,7 +93,7 @@ _slxbps() {
 			COMPREPLY=($(compgen -W '$(_slxbps_operations)' -- "$cur"))
 			return
 		fi ;;
-	-R|--repository|--priority|--property|-l|--last|-g|--group)
+	-R|--repository|-L|--bandwidth-limit|--priority|--property|-l|--last|-g|--group)
 		return ;;
 	-k|--keep)
 		# -k of merge-conf takes nothing.

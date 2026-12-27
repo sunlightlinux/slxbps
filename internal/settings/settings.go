@@ -27,6 +27,16 @@ const MaxHistoryKeep = 1000000
 // between the tries double, and ten of them are long already.
 const MaxDownloadRetries = 10
 
+// MaxBandwidthLimit bounds bandwidth-limit and --bandwidth-limit, in KB
+// a second: no line is faster, and what is meant is another number.
+const MaxBandwidthLimit = 10000000
+
+// ParseBandwidth reads a limit: digits, no sign and no unit.
+func ParseBandwidth(s string) (int, bool) {
+	n, err := strconv.Atoi(s)
+	return n, err == nil && n >= 0 && n <= MaxBandwidthLimit && strings.Trim(s, "0123456789") == ""
+}
+
 // Settings is what the file can say. The zero value is what no file
 // says.
 type Settings struct {
@@ -39,6 +49,9 @@ type Settings struct {
 	// DownloadRetries: a run that stops because a download failed is
 	// run again, up to this many times, as with --retry.
 	DownloadRetries int
+	// BandwidthLimit is how many KB a second the downloads may take, as
+	// with --bandwidth-limit; 0 is no limit.
+	BandwidthLimit int
 }
 
 // Parse reads the text of a settings file: lines "key=value", empty
@@ -82,6 +95,12 @@ func Parse(text string) (Settings, error) {
 				return Settings{}, fmt.Errorf("line %d: download-retries is a number from 0 to %d, not %q", i+1, MaxDownloadRetries, value)
 			}
 			s.DownloadRetries = n
+		case "bandwidth-limit":
+			n, ok := ParseBandwidth(value)
+			if !ok {
+				return Settings{}, fmt.Errorf("line %d: bandwidth-limit is a number of KB a second from 0 to %d, not %q", i+1, MaxBandwidthLimit, value)
+			}
+			s.BandwidthLimit = n
 		default:
 			return Settings{}, fmt.Errorf("line %d: unknown setting %q", i+1, key)
 		}

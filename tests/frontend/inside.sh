@@ -1925,6 +1925,58 @@ is <<'X'
 X
 kill $srv 2>/dev/null
 
+# --bandwidth-limit: two signed repositories, one over https, at two
+# host names. 300000 bytes that do not compress take 1.4 s at 200 KB a
+# second, and what comes is what the repository has.
+mkdir -p bw/s bw/h bwdest
+head -c 300000 /dev/urandom >bwdest/payload
+(cd bw/s && /ref/xbps-create -q -A noarch -n S-1.0_1 -s "over https" ../../bwdest)
+(cd bw/h && /ref/xbps-create -q -A noarch -n H-1.0_1 -s "over http" ../../bwdest)
+for r in s h; do slxbps index --sign-key /ct/fixtures/keys/rsa.pem --signed-by "Me <me@example.org>" bw/$r >/dev/null 2>&1; done
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
+	-keyout bw/key.pem -out bw/crt.pem 2>/dev/null
+(cd bw/h && exec python3 -m http.server 18474 --bind 127.0.0.1 >/dev/null 2>&1) &
+srv=$!
+(cd bw/s && exec python3 -c "
+import http.server, ssl
+s = http.server.ThreadingHTTPServer(('127.0.0.1', 18475), http.server.SimpleHTTPRequestHandler)
+c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain('../crt.pem', '../key.pem')
+s.socket = c.wrap_socket(s.socket, server_side=True); s.serve_forever()" >/dev/null 2>&1) &
+srv2=$!
+for p in 18474 18475; do for i in 1 2 3 4 5 6 7 8 9 10; do python3 -c "import socket; socket.create_connection(('127.0.0.1', $p), 1)" 2>/dev/null && break; sleep 0.3; done; done
+export SSL_CA_CERT_FILE=$d/bw/crt.pem
+B="slxbps -r $d/bwroot --ignore-conf-repos -R https://localhost:18475 -R http://127.0.0.1:18474"
+t 0 "yes | $B -L 2000 update-repo >/dev/null 2>&1; $B list-available"
+is <<'X'
+[-] S-1.0_1 over https
+X
+took() { b=$(date +%s%N); "$@"; r=$?; ms=$((($(date +%s%N) - b) / 1000000)); [ $ms -ge $least ] && echo "slow enough" || echo "took only $ms ms"; return $r; }
+least=2800
+t 0 "took $B fetch -L 200 -o $d/bwgot2 S H | tail -n 1; cat bw/s/S*.xbps bw/h/H*.xbps | sha256sum >bw/want; cat bwgot2/S*.xbps bwgot2/H*.xbps | sha256sum | cmp - bw/want && echo same"
+is <<'X'
+slow enough
+same
+X
+# The setting does it too, and a server that is not there is the same
+# error as without the limit. The tool stops reading the package when
+# it has the list of its files, so not all of it is waited for.
+mkdir -p bwroot/etc && echo bandwidth-limit=200 >bwroot/etc/slxbps.conf
+least=500
+[-] H-1.0_1 over http
+t 0 "took $B files -a S | tail -n 2"
+is <<'X'
+/payload
+slow enough
+X
+kill $srv $srv2 2>/dev/null; wait $srv $srv2 2>/dev/null
+t 0 "$B -L 0 update-repo >bw/without 2>&1; echo \$? >>bw/without; $B update-repo >bw/with 2>&1; echo \$? >>bw/with; cmp bw/with bw/without && grep -c refused bw/with"
+is <<'X'
+2
+X
+t 64 $B -L 200 hold S
+has "hold downloads nothing"
+unset SSL_CA_CERT_FILE
+
 # index: a directory of packages made a repository, and kept one.
 mkdir ix ixp
 mk() { (cd ix && /ref/xbps-create -q -A noarch -n "$1" -s "indexed" ${2-} ../ixp); }

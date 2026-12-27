@@ -158,6 +158,13 @@ func fetchDial(ctx context.Context, network, addr string) (net.Conn, error) {
 	return conn, nil
 }
 
+// FetchDial connects to the host and port of addr as a download does,
+// with what the environment says of connections: SOCKS_PROXY,
+// CONNECTION_TIMEOUT, FORCE_IPV4, FORCE_IPV6 and FETCH_BIND_ADDRESS.
+func FetchDial(ctx context.Context, addr string) (net.Conn, error) {
+	return fetchDial(ctx, "tcp", addr)
+}
+
 // errNoReason is a failure libfetch has no error for.
 var errNoReason = &connectError{0}
 

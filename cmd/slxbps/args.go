@@ -213,7 +213,6 @@ var eopkgOptions = map[string]string{
 var eopkgOnlyOptions = map[string]string{
 	"component":                    "XBPS has no components; the meta packages (base-system, ...) group packages, and \"slxbps depends\" lists what one brings",
 	"security-only":                "the repositories of XBPS do not say which versions mend a fault of security; \"list-upgrades --long\" shows where the changes of each are told",
-	"bandwidth-limit":              "XBPS has no limit for its downloads",
 	"download-workers":             "XBPS downloads one package after another",
 	"username":                     "a repository that asks for a user has it in its URL, https://USER:PASSWORD@HOST/...",
 	"password":                     "a repository that asks for a password has it in its URL, https://USER:PASSWORD@HOST/...",
