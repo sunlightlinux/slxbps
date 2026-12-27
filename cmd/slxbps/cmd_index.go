@@ -157,7 +157,7 @@ func lookAtDir(h *xbps.Handle, dir string) (*repoDir, error) {
 			continue
 		}
 		props, err := xbps.ArchiveFetchPlist(path, "/props.plist")
-		if err != nil {
+		if err != nil || xbps.HasEmptyData(props) {
 			d.broken = append(d.broken, name)
 			continue
 		}

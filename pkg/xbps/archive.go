@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -314,6 +315,23 @@ func ArchiveFetchPlist(url, fname string) (*plist.Dict, error) {
 		return nil, syscall.EINVAL
 	}
 	return d, nil
+}
+
+// HasEmptyData says whether a data of no bytes is anywhere in o, which
+// xbps-create makes of an empty INSTALL.msg. The C library writes it as
+// "<data/>", and does not read a property list with that in it: the
+// metadata of such a package, and all of a repository index or stage
+// that it gets into.
+func HasEmptyData(o plist.Object) bool {
+	switch o := o.(type) {
+	case plist.Data:
+		return len(o) == 0
+	case *plist.Array:
+		return slices.ContainsFunc(o.Items(), HasEmptyData)
+	case *plist.Dict:
+		return slices.ContainsFunc(o.Keys(), func(k string) bool { return HasEmptyData(o.Get(k)) })
+	}
+	return false
 }
 
 // ArchiveFetchFileInto is xbps_archive_fetch_file_into_fd(): copy the

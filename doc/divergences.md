@@ -566,6 +566,19 @@ damaged in a way that can still be decompressed. slxbps says
 "failed to open archive: ... Invalid argument", as both do for the
 other compressions. One case in `rindex.cases`.
 
+## A package with an empty data in its metadata is not indexed
+
+The C library writes a data of no bytes, such as `xbps-create` makes of
+an empty `INSTALL.msg`, as `<data/>`, and fails to read a property list
+with that in it. `xbps-rindex -a` of both leaves such a package out:
+"failed to read props.plist metadata". Written as `<data></data>`,
+which another program may do, the C tool reads it and writes `<data/>`
+into the index, and no C xbps opens that repository again. slxbps
+leaves the package out then too. One case in `rindex.cases`.
+
+The other tools of slxbps read `<data/>`, in an index and in the
+package database, as they always did.
+
 ## A property list of more than 1 GiB inside an archive is refused
 
 `index.plist`, `index-meta.plist` and `stage.plist` of a repository,

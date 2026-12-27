@@ -141,6 +141,12 @@ All notable changes to slxbps are documented here. Format follows
   and says "failed to open archive". So does slxbps now, for gzip,
   bzip2, xz and zstd. What follows the end of a gzip or bzip2 stream
   and is no other stream is left alone, as libarchive does.
+- `xbps-rindex -a` put a package with an empty `INSTALL.msg` in the
+  index, as `<data/>`, which the C library does not read: xbps 0.60.7
+  then failed to open the whole repository ("failed to parse index").
+  The package is left out, as the C tool leaves it out, and `slxbps
+  index` counts it among the files it cannot read. See
+  doc/divergences.md.
 
 ## [1.55.0] - 2026-12-27
 

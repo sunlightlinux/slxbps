@@ -106,7 +106,8 @@ func cstr(d *plist.Dict, key string) string {
 // indexAddPkg is index_add_pkg(). The result is 0 or a negative errno.
 func indexAddPkg(h *xbps.Handle, index, stage *plist.Dict, file string, force bool) int {
 	binpkgd, err := xbps.ArchiveFetchPlist(file, "/props.plist")
-	if err != nil {
+	// With an empty data in it no C xbps would read the index any more.
+	if err != nil || xbps.HasEmptyData(binpkgd) {
 		xbps.Errorf("index: failed to read %s metadata for `%s', skipping!\n", "props.plist", file)
 		return 0
 	}
