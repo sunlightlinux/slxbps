@@ -147,6 +147,9 @@ All notable changes to slxbps are documented here. Format follows
   The package is left out, as the C tool leaves it out, and `slxbps
   index` counts it among the files it cannot read. See
   doc/divergences.md.
+- `xbps-create --alternatives` with a group name of more than 128
+  characters made a package that nothing could read. The group is left
+  out, as xbps 0.60.7 does.
 
 ## [1.55.0] - 2026-12-27
 

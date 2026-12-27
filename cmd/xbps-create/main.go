@@ -170,7 +170,11 @@ func processOneAlternative(altgrname, val string) {
 		diex("invalid alternative")
 	}
 	a.AddString(val[i+1:])
-	d.Set(altgrname, a)
+	// A longer name does not fit a key, and the C library leaves the
+	// group out: no xbps reads a package with such a key in it.
+	if len(altgrname) <= plist.MaxKey {
+		d.Set(altgrname, a)
+	}
 	pkgPropsd.Set("alternatives", d)
 }
 

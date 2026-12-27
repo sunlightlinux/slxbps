@@ -151,7 +151,7 @@ func TestInternalizeLeniency(t *testing.T) {
 		"whitespace":         "\n\t <plist>\n<dict>\n<key>a</key>\n<integer>  12</integer>\n</dict>\n</plist>\n",
 		"array root":         `<plist><array><string>a</string></array></plist>`,
 		"data with newlines": "<plist><dict><key>a</key><data>aG\n\tkh</data></dict></plist>",
-		"longest key":        `<plist><dict><key>` + strings.Repeat("k", maxKey-1) + `&amp;</key><true/></dict></plist>`,
+		"longest key":        `<plist><dict><key>` + strings.Repeat("k", MaxKey-1) + `&amp;</key><true/></dict></plist>`,
 		"trailing garbage":   `<plist><dict/></plist>trailing`,
 	}
 	for name, in := range ok {
@@ -173,8 +173,8 @@ func TestInternalizeLeniency(t *testing.T) {
 		"plist attribute":  `<plist foo="1"><dict/></plist>`,
 		"empty integer":    `<plist><dict><key>a</key><integer/></dict></plist>`,
 		"integer overflow": `<plist><dict><key>a</key><integer>99999999999999999999</integer></dict></plist>`,
-		"key and entity":   `<plist><dict><key>` + strings.Repeat("k", maxKey) + `&amp;</key><true/></dict></plist>`,
-		"key too long":     `<plist><dict><key>` + strings.Repeat("k", maxKey+1) + `</key><true/></dict></plist>`,
+		"key and entity":   `<plist><dict><key>` + strings.Repeat("k", MaxKey) + `&amp;</key><true/></dict></plist>`,
+		"key too long":     `<plist><dict><key>` + strings.Repeat("k", MaxKey+1) + `</key><true/></dict></plist>`,
 		"bad base64":       `<plist><dict><key>a</key><data>!!!</data></dict></plist>`,
 		"mismatched end":   `<plist><array><string>a</string></dict></plist>`,
 	}

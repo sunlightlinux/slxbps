@@ -18,8 +18,8 @@ import (
 // returns NULL, and xbps turns that into EINVAL), so neither do we.
 var ErrSyntax = errors.New("plist: invalid property list")
 
-// maxKey is PDK_MAXKEY: proplib refuses dictionary keys longer than this.
-const maxKey = 128
+// MaxKey is PDK_MAXKEY: proplib refuses dictionary keys longer than this.
+const MaxKey = 128
 
 // maxDepth bounds nesting. proplib parses iteratively and has no limit;
 // this parser recurses, so a hostile file must not be able to exhaust
@@ -423,7 +423,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 			if p.tagName != "key" || p.tagEmpty {
 				return nil, false
 			}
-			key, ok := p.decodeString(maxKey)
+			key, ok := p.decodeString(MaxKey)
 			if !ok {
 				return nil, false
 			}
