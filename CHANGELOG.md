@@ -101,6 +101,8 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- A `<data>` with a `size` attribute, which proplib reads, is read; the
+  repository index or package database that had one was refused whole.
 - `xbps-remove -Oo` ends on a damaged package database with a `pkgver`
   that is none. The search for orphans ran without end and took all the
   memory, as it does in xbps 0.60.7.

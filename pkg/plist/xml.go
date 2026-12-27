@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -156,6 +157,7 @@ type parser struct {
 	tagEnd   bool // tag found was an end tag
 	tagEmpty bool // <tag/>
 	tagAttr  string
+	attrVal  string
 	hasAttr  bool
 
 	outOfRange bool // a number was refused for its size
@@ -300,12 +302,14 @@ func (p *parser) findTag(name string, want int) bool {
 		if p.at(cp) == 0 {
 			return false
 		}
+		vstart := cp
 		for p.at(cp) != '"' {
 			if p.at(cp) == 0 {
 				return false
 			}
 			cp++
 		}
+		p.attrVal = p.s[vstart:cp]
 		cp++
 		if p.at(cp) != '>' {
 			return false
@@ -490,14 +494,21 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 		}
 		return n, true
 	case "data":
-		if p.hasAttr {
-			return nil, false
-		}
 		if p.tagEmpty {
-			return Data(nil), true
+			return Data(nil), !p.hasAttr
+		}
+		// The one attribute proplib takes says how long the data
+		// is, which then has to be so.
+		var size uint64
+		sized := p.hasAttr
+		if sized {
+			var ok bool
+			if size, ok = dataSize(p.attrVal); !ok || p.tagAttr != "size" {
+				return nil, false
+			}
 		}
 		d, ok := p.parseData()
-		if !ok || !p.endTag("data") {
+		if !ok || (sized && uint64(len(d)) != size) || !p.endTag("data") {
 			return nil, false
 		}
 		return d, true
@@ -584,6 +595,35 @@ func (p *parser) parseNumber() (Number, bool) {
 		return Uint(v), true
 	}
 	return Int(int64(v)), true
+}
+
+// dataSize reads the size attribute of <data> as proplib does, which is
+// with strtoul(s, &end, 0) taking all of s.
+func dataSize(s string) (uint64, bool) {
+	s = strings.TrimLeft(s, " \t\n\v\f\r")
+	neg := false
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		neg, s = s[0] == '-', s[1:]
+	}
+	base := 10
+	switch {
+	case len(s) > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'):
+		base, s = 16, s[2:]
+	case len(s) > 1 && s[0] == '0':
+		base, s = 8, s[1:]
+	}
+	v, err := strconv.ParseUint(s, base, 64)
+	if err != nil {
+		return 0, false
+	}
+	if neg {
+		v = -v
+	}
+	// SIZE_MAX, which "-1" gives, stands for 1.
+	if v == math.MaxUint64 {
+		v = 1
+	}
+	return v, true
 }
 
 // parseData reads base64 up to the end tag, ignoring whitespace as
