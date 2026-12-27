@@ -26,6 +26,11 @@ All notable changes to slxbps are documented here. Format follows
   fingerprint and an escape sequence that hides what follows showed
   the user another fingerprint than that of the key imported. See
   doc/divergences.md.
+- `slxbps index` holds the signatures of a repository to what
+  `xbps-install` holds them to: one made with a key of less than 1024
+  bits stands for nothing, and a `.sig2` file is read up to 64 KiB. It
+  verified by itself, without those two rules. `--sign-key` refuses such
+  a key.
 
 ### Fixed
 

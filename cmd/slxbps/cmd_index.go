@@ -1,12 +1,11 @@
 package main
 
 import (
-	"crypto"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -119,7 +118,7 @@ func lookAtDir(h *xbps.Handle, dir string) (*repoDir, error) {
 					if len(d.pubkey) > 0 {
 						if _, err := os.Stat(file + ".sig2"); err != nil {
 							d.unsigned = append(d.unsigned, file)
-						} else if !signatureStands(file, d.pubkey, digest) {
+						} else if !xbps.SignatureStands(d.pubkey, file+".sig2", &digest) {
 							d.stale = append(d.stale, file)
 						}
 					}
@@ -237,37 +236,18 @@ func signKeyProblem(file string) string {
 	if block.Type == "ENCRYPTED PRIVATE KEY" || x509.IsEncryptedPEMBlock(block) {
 		return ""
 	}
-	if _, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
-		return ""
-	}
-	if k, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
-		if _, ok := k.(*rsa.PrivateKey); ok {
-			return ""
-		}
-	}
-	return "is not a private RSA key"
-}
-
-// signatureStands says whether file has beside it a signature of it
-// made with the key given, a repository's own.
-func signatureStands(file string, pubkey []byte, digest [sha256.Size]byte) bool {
-	sig, err := os.ReadFile(file + ".sig2")
+	key, err := x509.ParsePKCS1PrivateKey(block.Bytes)
 	if err != nil {
-		return false
+		k, _ := x509.ParsePKCS8PrivateKey(block.Bytes)
+		key, _ = k.(*rsa.PrivateKey)
 	}
-	block, _ := pem.Decode(pubkey)
-	if block == nil {
-		return false
+	if key == nil {
+		return "is not a private RSA key"
 	}
-	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
-	if err != nil {
-		return false
+	if bits := key.N.BitLen(); bits < xbps.MinRSABits {
+		return fmt.Sprintf("is a key of %d bits: xbps-install verifies nothing with one of less than %d", bits, xbps.MinRSABits)
 	}
-	key, ok := pub.(*rsa.PublicKey)
-	if !ok {
-		return false
-	}
-	return rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], sig) == nil
+	return ""
 }
 
 // compressions are the formats xbps-rindex writes an index in, by the

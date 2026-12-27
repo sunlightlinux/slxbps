@@ -1418,7 +1418,10 @@ Each is named first, and they are removed after a question.
 .It Fl -sign-key Ar FILE
 Sign the repository with this private RSA key, in PEM, and every package
 the index names that has no signature made with it.
-The key is read before anything is changed.
+The key is read before anything is changed, and one of less than 1024
+bits is refused:
+.Xr xbps-install 1
+verifies nothing with it.
 Needs
 .Fl -signed-by .
 .It Fl -signed-by Ar NAME

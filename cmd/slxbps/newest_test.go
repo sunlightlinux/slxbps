@@ -673,6 +673,48 @@ func TestIndex(t *testing.T) {
 	}
 }
 
+// index: a signature made with a key of less than 1024 bits is none, as
+// it is none to who installs, whatever crypto/rsa is told to allow; and
+// nothing is signed with such a key.
+func TestIndexShortKey(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	t.Setenv("GODEBUG", "rsa1024min=0")
+	r := root(t, "a-1.0_1")
+	dir := filepath.Join(t.TempDir(), "repo")
+	os.MkdirAll(dir, 0o755)
+	file := filepath.Join(dir, "a-1.0_1.noarch.xbps")
+	binpkg(t, file, "a-1.0_1", "noarch")
+	key, err := rsa.GenerateKey(rand.Reader, 512)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest, _ := fileDigest(file)
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(file+".sig2", sig, 0o644)
+	pub, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	meta := plist.NewDict()
+	meta.Set("public-key", plist.Data(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})))
+	fixtureSums = map[string]string{"a-1.0_1": hex.EncodeToString(digest[:])}
+	writeRepoMeta(t, dir, plist.Externalize(meta), "a-1.0_1")
+	fixtureSums = nil
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "index", dir); rv != exitFailure || !strings.Contains(stderr, "1 package has no signature that stands with its key") {
+		t.Errorf("signed with 512 bits: status %d, %q", rv, stderr)
+	}
+	pkcs8, _ := x509.MarshalPKCS8PrivateKey(key)
+	for typ, der := range map[string][]byte{"RSA PRIVATE KEY": x509.MarshalPKCS1PrivateKey(key), "PRIVATE KEY": pkcs8} {
+		name := filepath.Join(t.TempDir(), "key.pem")
+		os.WriteFile(name, pem.EncodeToMemory(&pem.Block{Type: typ, Bytes: der}), 0o600)
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, "-r", r, "index", "--sign-key", name, "--signed-by", "Me", dir); rv != exitFailure || len(f.calls) != 0 ||
+			!strings.Contains(stderr, "is a key of 512 bits: xbps-install verifies nothing with one of less than 1024") {
+			t.Errorf("%s: status %d, ran %q, %q", typ, rv, f.calls, stderr)
+		}
+	}
+}
+
 // check --cache without signatures: a file is the one an index names
 // by its SHA-256, or nothing vouches for it; that is no failure. A
 // file with a signature that no key made of it fails.

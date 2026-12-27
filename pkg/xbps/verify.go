@@ -25,13 +25,13 @@ import (
 // repository, a key the user never imported, an unreadable or malformed
 // key or signature all give false, as they do upstream.
 
-// minRSABits is the smallest key a signature is checked with. OpenSSL,
+// MinRSABits is the smallest key a signature is checked with. OpenSSL,
 // and so upstream, takes any; a modulus of 512 bits was first factored
 // in 1999, and a signature made with such a key says nothing about who
 // made it. crypto/rsa has the same limit, but as a default that the
 // GODEBUG variable takes away (rsa1024min=0): what is trusted is not
 // left to the environment.
-const minRSABits = 1024
+const MinRSABits = 1024
 
 // maxSigSize is how much of a signature file is read. A signature is
 // as long as the modulus of its key, and the size of a key is kept in
@@ -75,8 +75,8 @@ func rsaVerifyHash(uri string, pubkey, sig []byte, digest *[sha256.Size]byte) bo
 		Dbgf("`%s' error reading public key: not an RSA key\n", uri)
 		return false
 	}
-	if key.N.BitLen() < minRSABits {
-		Dbgf("`%s' public key of %d bits: nothing is verified with less than %d\n", uri, key.N.BitLen(), minRSABits)
+	if key.N.BitLen() < MinRSABits {
+		Dbgf("`%s' public key of %d bits: nothing is verified with less than %d\n", uri, key.N.BitLen(), MinRSABits)
 		return false
 	}
 	return rsa.VerifyPKCS1v15(key, crypto.SHA256, digest[:], sig) == nil
@@ -108,12 +108,27 @@ func (r *Repo) VerifySignature(sigfile string, digest *[sha256.Size]byte) bool {
 	if !ok {
 		return false
 	}
+	return verifyWith(r.URI, pubkey, sigfile, digest)
+}
+
+// verifyWith is the end of xbps_verify_signature(): sigfile against
+// digest with the key given.
+func verifyWith(uri string, pubkey []byte, sigfile string, digest *[sha256.Size]byte) bool {
 	sig, err := readSignature(sigfile)
 	if err != nil {
 		Dbgf("can't open signature file %s: %s\n", sigfile, err)
 		return false
 	}
-	return rsaVerifyHash(r.URI, pubkey, sig, digest)
+	return rsaVerifyHash(uri, pubkey, sig, digest)
+}
+
+// SignatureStands says whether sigfile holds a signature of digest made
+// with pubkey, which whoever asks has from somewhere: by the rules of
+// VerifySignature, but for the one that matters most, that the user
+// accepted the key. It is for the owner of a repository, who wants to
+// know what others will find; nothing is to be installed for it.
+func SignatureStands(pubkey []byte, sigfile string, digest *[sha256.Size]byte) bool {
+	return verifyWith(sigfile, pubkey, sigfile, digest)
 }
 
 // VerifyFileSignature is xbps_verify_file_signature(): fname against
