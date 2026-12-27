@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -227,6 +228,37 @@ func TestInternalizeKeysInAnyOrder(t *testing.T) {
 	inner.SetString("bb", "")
 	if d.GetArray("m").Get(1).(*Dict).Len() != 2 || d.GetDict("z").Len() != 3 || d.Len() != 5 {
 		t.Errorf("a change of one dictionary shows in another:\n%s", Externalize(d))
+	}
+}
+
+// A string or a key that is kept of a list must not keep the text of
+// the list: "slxbps history" keeps a few of each of its entries.
+func TestStringsDoNotKeepTheText(t *testing.T) {
+	xml := []byte(`<plist version="1.0"><dict><key>first</key><string>value</string><key>rest</key><string>` +
+		strings.Repeat("x", 1<<20) + `</string></dict></plist>`)
+	var kept []string
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := 0; i < 64; i++ {
+		d, err := InternalizeDict(xml)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, d.Keys()[0], d.Str("first"))
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if n := int64(after.HeapAlloc) - int64(before.HeapAlloc); n > 16<<20 {
+		t.Errorf("%d bytes are kept for %d short strings", n, len(kept))
+	}
+	runtime.KeepAlive(kept)
+
+	// What is kept as a whole reads the same.
+	a, err := InternalizeDict(xml)
+	b, err2 := InternalizeWhole(string(xml))
+	if err != nil || err2 != nil || !Equal(a, b) {
+		t.Errorf("read as a whole: %v, %v, or another dictionary", err, err2)
 	}
 }
 

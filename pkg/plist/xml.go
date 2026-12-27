@@ -131,11 +131,15 @@ func externalize(b *bytes.Buffer, o Object, depth int) {
 // parser mirrors struct _prop_object_internalize_context. The input is
 // treated as a C string: a NUL byte ends it.
 //
-// The strings of what is parsed are pieces of s, not copies: an index
-// has some 400000 of them.
+// The strings of what is parsed are pieces of s with whole, and copies
+// without: a piece keeps all of s in memory.
 type parser struct {
-	s   string
-	pos int
+	s     string
+	pos   int
+	whole bool
+	// Without whole, copies of the last keys, by their first and last
+	// byte and length: most dictionaries of a list have the same ones.
+	keys [64]string
 
 	tagName  string
 	tagEnd   bool // tag found was an end tag
@@ -319,6 +323,18 @@ func (p *parser) decodeString(limit int) (string, bool) {
 	return raw, true
 }
 
+// ownKey is a copy of key, which may be used already for another one.
+func (p *parser) ownKey(key string) string {
+	if key == "" {
+		return ""
+	}
+	own := &p.keys[(int(key[0])*7+int(key[len(key)-1])*3+len(key))%len(p.keys)]
+	if *own != key {
+		*own = strings.Clone(key)
+	}
+	return *own
+}
+
 func decodeEntities(raw string) (string, bool) {
 	var out strings.Builder
 	out.Grow(len(raw))
@@ -411,6 +427,9 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 			if !ok {
 				return nil, false
 			}
+			if !p.whole {
+				key = p.ownKey(key)
+			}
 			if !p.endTag("key") || !p.findTag("", wantStart) {
 				return nil, false
 			}
@@ -443,6 +462,9 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 		s, ok := p.decodeString(-1)
 		if !ok || !p.endTag("string") {
 			return nil, false
+		}
+		if !p.whole {
+			s = strings.Clone(s)
 		}
 		return String(s), true
 	case "integer":
@@ -576,17 +598,24 @@ func (p *parser) parseData() (Data, bool) {
 }
 
 // Internalize parses an XML property list whose root element is either
-// a dictionary or an array. The strings of what it returns are pieces
-// of xml: given a string and not bytes, nothing is copied.
+// a dictionary or an array.
 func Internalize[T []byte | string](xml T) (Object, error) {
-	return internalize(string(xml))
+	return internalize(string(xml), false)
 }
 
-func internalize(xml string) (Object, error) {
+// InternalizeWhole is InternalizeDict for a property list that is kept
+// as a whole, as a repository index is, with some 300000 strings: they
+// are not copied, but pieces of xml, all of which stays in memory as
+// long as one of them does. Not for a list of which little is kept.
+func InternalizeWhole(xml string) (*Dict, error) {
+	return asDict(internalize(xml, true))
+}
+
+func internalize(xml string, whole bool) (Object, error) {
 	if i := strings.IndexByte(xml, 0); i >= 0 {
 		xml = xml[:i]
 	}
-	p := &parser{s: xml}
+	p := &parser{s: xml, whole: whole}
 	// Skip the XML preamble: <?xml ...>, <!DOCTYPE plist ...>, comments.
 	for {
 		for isSpace(p.at(p.pos)) {
@@ -639,7 +668,10 @@ func internalize(xml string) (Object, error) {
 
 // InternalizeDict parses a property list whose root is a dictionary.
 func InternalizeDict[T []byte | string](xml T) (*Dict, error) {
-	o, err := Internalize(xml)
+	return asDict(Internalize(xml))
+}
+
+func asDict(o Object, err error) (*Dict, error) {
 	if err != nil {
 		return nil, err
 	}

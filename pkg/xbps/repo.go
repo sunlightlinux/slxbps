@@ -155,7 +155,7 @@ func (r *Repo) read(a *Archive) syscall.Errno {
 	if b == "" {
 		r.Index = plist.NewDict()
 	} else {
-		d, err := plist.InternalizeDict(b)
+		d, err := plist.InternalizeWhole(b)
 		if err != nil {
 			Errorf("failed to open repository: %s: failed to parse index: %s\n",
 				r.URI, Strerror(syscall.EINVAL))
