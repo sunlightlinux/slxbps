@@ -121,6 +121,10 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps list-keys` shows a key whose file is larger than 64 KiB, which
+  only a very long name of its signer makes, as what it is, with the name
+  cut. It was `unreadable`, and `status` counted it as faulty, though the
+  tools read and use it.
 - `slxbps versions` shows a package file that cannot be read to its end
   as damaged, and has it under `damaged` with `--json`; `downgrade`
   without a version passes over it and goes to the newest older version

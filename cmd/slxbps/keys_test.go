@@ -171,6 +171,23 @@ func TestListKeys(t *testing.T) {
 	}
 }
 
+// A key whose signer has a name of any length is one the tools use: it is
+// no fault, and the name is cut where it is shown.
+func TestListKeysLongSigner(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	name := strings.Repeat("Long name ", 10000)
+	fp := acceptKey(t, r, "", name, 2048)
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "list-keys")
+	want := fp + "  2048  ok     " + name[:56] + "...  0\n"
+	if rv != exitOK || !strings.HasSuffix(out, want) {
+		t.Errorf("status %d, %.300q%s\nwant %q", rv, out, stderr, want)
+	}
+	keys := jsonOf(t, &fake{}, 0, "-r", r, "status").(map[string]any)["keys"].(map[string]any)
+	if got := compact(keys); got != `{"accepted":1,"faulty":0}` {
+		t.Errorf("status: %s", got)
+	}
+}
+
 // list-keys: a key of less than 1024 bits is not ok, for nothing is
 // verified with it; status says so of a repository signed with it, and
 // not that update-repo asks for the key, which it has.

@@ -38,20 +38,16 @@ type jsonKey struct {
 	Repositories []string `json:"repositories"` // those enabled whose index declares it
 }
 
-// maxKeyFile is how large a key file is read: one of an RSA key of
-// 16384 bits is under 4 KiB.
-const maxKeyFile = 64 << 10
-
 var fingerprintRE = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){15}$`)
 
 // readKey reads the key file of a fingerprint.
 func readKey(dir, fp string) jsonKey {
 	k := jsonKey{Fingerprint: fp, State: "unreadable", Repositories: []string{}}
 	// Read as the tools read it, a link followed and a compressed
-	// file taken: a key they would use is not to be called unreadable
-	// here.
+	// file taken, whatever its size: a key they would use is not to be
+	// called unreadable here. The name of a signer can be of any length.
 	path := filepath.Join(dir, fp+".plist")
-	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() || fi.Size() > maxKeyFile {
+	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() {
 		return k
 	}
 	d, err := plist.DictFromFile(path)
