@@ -69,6 +69,9 @@ All notable changes to slxbps are documented here. Format follows
   `--conf-files` and `--cache` only.
 - `blame --json` and `alternatives --json`, of all groups, of one, or of
   one package; `blame` says when the package was built.
+- `list-installed --from REPOSITORY`, the packages that came from it, and
+  `--unavailable`, those that no repository has, which no upgrade will
+  renew; with any subset and any of the views, and `--json`.
 
 ### Fixed
 

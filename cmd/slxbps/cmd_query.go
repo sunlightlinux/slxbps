@@ -119,7 +119,11 @@ func init() {
 			"as eopkg's \"list-installed --automatic\" names the parent of each: a\n" +
 			"package installed on request that needs it, the nearest one, and the\n" +
 			"dependencies between them; \"why\" shows them all. With --long, each is\n" +
-			"described: what it is, its homepage, and where its changes are told.",
+			"described: what it is, its homepage, and where its changes are told.\n" +
+			"\n" +
+			"--from and --unavailable go with any subset and any of these: what came\n" +
+			"from a repository, and what no repository has any more, or never had,\n" +
+			"which no upgrade will bring a newer version of.",
 		runs: "xbps-query -l",
 		flags: []flag{
 			{"manual", 'm', "", "Packages installed on request, not as dependencies"},
@@ -127,6 +131,8 @@ func init() {
 			{"hold", 'H', "", "Packages on hold"},
 			{"orphans", 'o', "", "Dependencies that nothing needs any more"},
 			{"repolocked", 0, "", "Packages locked to the repository they came from"},
+			{"from", 0, "REPOSITORY", "Packages that came from this repository, by its name in list-repo or its URL; may be repeated"},
+			{"unavailable", 0, "", "Packages that no repository has, at any version"},
 			{"size", 's', "", "With the space each takes when installed, the largest first"},
 			{"date", 0, "", "With when each was installed or last updated, the latest first"},
 			{"needed-by", 0, "", "With a package installed on request that needs each, and through what"},
@@ -171,7 +177,7 @@ func init() {
 			if e.opts.has("date") {
 				return installedByDate(e, mode[0])
 			}
-			if mode[0] == "auto" && !e.opts.has("json") {
+			if (mode[0] == "auto" || e.opts.has("from") || e.opts.has("unavailable")) && !e.opts.has("json") {
 				list, rv := installedSubset(e, mode[0])
 				for _, p := range list {
 					e.printf("%s\n", e.shown(p.Pkgver))

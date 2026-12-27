@@ -113,6 +113,7 @@ var examples = map[string][]example{
 	"list-installed": {
 		{"slxbps list-installed -m", "the packages asked for, not the dependencies"},
 		{"slxbps list-installed -i", "with why each is there, hold and lock, date and repository"},
+		{"slxbps list-installed --unavailable", "what no repository has any more, which no upgrade will renew"},
 		{"slxbps list-installed -a --needed-by", "the dependencies, each with a package asked for that needs it"},
 		{"slxbps list-installed --size", "with the room each takes, the largest first, and the sum"},
 		{"slxbps list-installed -m --long", "describe the packages asked for: what each is, its homepage, its changes"},

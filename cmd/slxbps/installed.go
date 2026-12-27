@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -261,8 +262,76 @@ func installInfoCells(p *jsonInstallInfo) (reason, flags, date, repo string) {
 	return reason, dash(strings.Join(f, ",")), dash(p.InstallDate), dash(p.Repository)
 }
 
+// installedFilter is what --from and --unavailable leave of the
+// installed packages, whatever the subset: a function of the name.
+func installedFilter(e *env) (func(name string) bool, int) {
+	from, unavailable := e.opts["from"], e.opts.has("unavailable")
+	if len(from) == 0 && !unavailable {
+		return func(string) bool { return true }, exitOK
+	}
+	h, err := e.database()
+	if err != nil {
+		e.errorf("%v", err)
+		return nil, exitFailure
+	}
+	cameFrom := func(name string) string { return h.PkgdbGetPkg(name).Str("repository") }
+
+	// A repository no longer configured is known by its URL, which the
+	// packages that came from it have.
+	recorded := map[string]bool{}
+	if len(from) > 0 {
+		h.PkgdbForeach(func(d *plist.Dict, _ string, _ *bool) int {
+			recorded[d.Str("repository")] = true
+			return 0
+		})
+	}
+	wanted := map[string]bool{}
+	for _, n := range from {
+		if n != "" && recorded[n] {
+			wanted[n] = true
+			continue
+		}
+		url, rv := e.repositoryURL(n)
+		if rv != exitOK {
+			return nil, rv
+		}
+		wanted[url] = true
+	}
+
+	available := map[string]bool{}
+	if unavailable {
+		if e.noRepositories() {
+			return nil, exitFailure
+		}
+		// RpoolForeach drops from the list what it cannot open. Without
+		// one of the indexes, all that repository has would be listed.
+		uris := append([]string{}, h.Repositories...)
+		repos := e.repositories(h)
+		repos.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
+			for _, name := range r.Idx.Keys() {
+				available[name] = true
+			}
+			return 0
+		})
+		missing := false
+		for _, uri := range uris {
+			if repos.RpoolGetRepo(uri) == nil {
+				e.errorf("%s has no index here, so what it has is not known (\"slxbps update-repo\")", redactURL(uri))
+				missing = true
+			}
+		}
+		if missing {
+			return nil, exitFailure
+		}
+	}
+	return func(name string) bool {
+		return (len(from) == 0 || wanted[cameFrom(name)]) && (!unavailable || !available[name])
+	}, exitOK
+}
+
 // installedSubset is the packages of the package database, or the
-// subset that mode, an option of xbps-query, names; by name.
+// subset that mode, an option of xbps-query, names, less what --from
+// and --unavailable leave out; by name.
 func installedSubset(e *env, mode string) ([]jsonPkg, int) {
 	cur, _, err := e.snapshot()
 	if err != nil {
@@ -280,10 +349,17 @@ func installedSubset(e *env, mode string) ([]jsonPkg, int) {
 			orphans[pkgver] = true
 		}
 	}
+	also, rv := installedFilter(e)
+	if rv != exitOK {
+		return nil, rv
+	}
 	list := []jsonPkg{}
 	for _, name := range cur.Names() {
 		p := cur[name]
-		keep := true
+		keep := also(name)
+		if !keep {
+			continue
+		}
 		switch mode {
 		case "-m":
 			keep = !p.Auto

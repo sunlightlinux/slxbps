@@ -288,6 +288,19 @@ B auto
 C manual
 E manual
 X
+# What came from one repository, and what none of those asked has.
+t 0 "$I list-installed --from $d/repo2; echo; $I list-installed --unavailable; slxbps -r $d/root3 -R $d/repo2 list-installed --unavailable"
+is <<'X'
+A-1.1_1
+B-1.1_1
+
+C-1.0_1
+E-1.0_1
+X
+t 1 slxbps -r $d/root3 -R $d/repo2 -R $d/nothere list-installed --unavailable
+is <<'X'
+slxbps: DIR/nothere has no index here, so what it has is not known ("slxbps update-repo")
+X
 t 0 $I history -l 1
 has "import"
 t 0 $I -y import $d/sel.txt

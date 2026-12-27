@@ -1027,6 +1027,20 @@ Packages on hold.
 Dependencies that nothing needs any more.
 .It Fl -repolocked
 Packages locked to the repository they came from.
+.It Fl -from Ar REPOSITORY
+Of the packages, or of the subset, those that came from this repository, by
+its name in
+.Cm list-repo
+or its URL; one no longer configured by the URL that
+.Fl -install-info
+shows.
+May be repeated.
+.It Fl -unavailable
+Of the packages, or of the subset, those that no repository has, at any
+version: a package file installed by hand, or one that was dropped.
+No upgrade brings a newer version of them.
+The indexes are used as they were last fetched; when a repository has none
+here the answer is an error, as all it has would be listed.
 .It Fl s , Fl -size
 The packages, or the subset, with the space each takes when installed as
 its package says, the largest first, and the sum.
@@ -2505,6 +2519,9 @@ With why each is there, hold and lock, date and repository:
 .Pp
 The dependencies, each with a package asked for that needs it:
 .Dl $ slxbps list-installed -a --needed-by
+.Pp
+What no repository has any more, which no upgrade will renew:
+.Dl $ slxbps list-installed --unavailable
 .Pp
 With the room each takes, the largest first, and the sum:
 .Dl $ slxbps list-installed --size
