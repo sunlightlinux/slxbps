@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // upper is a filter that is seen: it writes in capitals, and holds back
@@ -91,10 +95,9 @@ func TestListBeforeQuestion(t *testing.T) {
 	}
 }
 
-// When nobody reads the output any more (| head), the tool finds that
-// out as by itself, and slxbps goes on: it has an operation to record.
-func TestOutputNobodyReads(t *testing.T) {
-	fakeTool(t, "while :; do echo out; done\n")
+// nobodyReads runs f with outputs that nobody reads any more (| head).
+func nobodyReads(t *testing.T, f func()) {
+	t.Helper()
 	here, ours, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +107,71 @@ func TestOutputNobodyReads(t *testing.T) {
 	stdout, stderr := os.Stdout, os.Stderr
 	defer func() { os.Stdout, os.Stderr = stdout, stderr }()
 	os.Stdout, os.Stderr = ours, ours
-	if rv := runTool("xbps-install", nil, &teeErr{}); rv != 141 {
-		t.Errorf("status %d, want that of SIGPIPE", rv)
+	f()
+}
+
+// The tool finds that out by itself, with a signal. With a filter it is
+// slxbps that does: the tool is not stopped in the middle of what it
+// does, but does not get to ask what nobody sees.
+func TestOutputNobodyReads(t *testing.T) {
+	fakeTool(t, "i=0; while [ $i -lt 20000 ]; do echo out; i=$((i+1)); done; exit 5\n")
+	nobodyReads(t, func() {
+		if rv := runTool("xbps-install", nil, &teeErr{}); rv != 141 {
+			t.Errorf("no filter: status %d, want that of SIGPIPE", rv)
+		}
+		var w teeErr
+		if rv := runFiltered("xbps-install", nil, &w, upper); rv != 5 || strings.Count(w.String(), "out\n") != 20000 {
+			t.Errorf("a filter: status %d, %d bytes read", rv, w.Len())
+		}
+	})
+	fakeTool(t, "echo list; printf 'Do you want to continue?' >&2; printf ' [Y/n] ' >&2; exec sleep 20\n")
+	nobodyReads(t, func() {
+		same := func(w io.Writer) (io.Writer, func()) { return w, func() {} }
+		if rv := runFiltered("xbps-install", nil, &teeErr{}, same); rv != 128+int(syscall.SIGTERM) {
+			t.Errorf("a question nobody sees: status %d", rv)
+		}
+	})
+}
+
+// A tool whose output is passed on finishes what it does when slxbps is
+// killed, and its writes do not fail: a script of a package would. This
+// test runs itself, to be killed.
+func TestToolOutlivesSlxbps(t *testing.T) {
+	if dir := os.Getenv("SLXBPS_TEST_KILLED"); dir != "" {
+		runFiltered("xbps-install", nil, &teeErr{}, upper)
+		return
 	}
+	for _, terminal := range []bool{true, false} {
+		dir := t.TempDir()
+		// More than a pipe holds, too.
+		fakeTool(t, "set -e; : >"+dir+"/pid; i=0; while [ $i -lt 40 ]; do sleep 0.02; printf '%09000d\\n' 1; echo err >&2; i=$((i+1)); done; : >"+dir+"/done\n")
+		shownIn(t, terminal, func() {
+			cmd := exec.Command(os.Args[0], "-test.run=TestToolOutlivesSlxbps")
+			cmd.Env = append(os.Environ(), "SLXBPS_TEST_KILLED="+dir)
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			if !within(t, filepath.Join(dir, "pid")) {
+				t.Error("the tool did not start")
+			}
+			cmd.Process.Kill()
+			cmd.Wait()
+		})
+		if !within(t, filepath.Join(dir, "done")) {
+			t.Errorf("terminal %v: the tool ended with slxbps", terminal)
+		}
+	}
+}
+
+// within waits for a file to be there.
+func within(t *testing.T, file string) bool {
+	t.Helper()
+	for range 600 {
+		if _, err := os.Stat(file); err == nil {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
 }

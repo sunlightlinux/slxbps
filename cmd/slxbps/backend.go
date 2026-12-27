@@ -267,7 +267,9 @@ func runTool(tool string, args []string, out io.Writer) int {
 
 // runFiltered is runTool, with what the tool writes to the standard
 // output and standard error of this command, now or later (apart), passed
-// through f, when there is one. What this command reads itself is as the tool wrote it.
+// through f, when there is one. What this command reads itself is as the
+// tool wrote it; of a teeErr, with a filter, that is both outputs where
+// they are one place.
 func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	var stderr io.Writer = os.Stderr
 	through := &passage{}
@@ -303,7 +305,11 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	if b, ok := out.(*errOnly); ok {
 		cmd.Stdout, cmd.Stderr = os.Stdout, b
 	}
-	if err := connect(cmd, through, out, f); err != nil {
+	if err = connect(cmd, through, out, f); err == nil {
+		err = through.ready()
+	}
+	if err != nil {
+		through.finish()
 		fmt.Fprintf(stderr, "slxbps: cannot run %s: %v\n", path, err)
 		return 126
 	}
@@ -321,17 +327,27 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	defer stopSignals(sigs)
 	toolsRunning.Add(1)
 	defer toolsRunning.Add(-1)
-	// What is passed on may have nowhere to go (| head): the tool is to
-	// find that out as it would by itself, and this process to go on.
-	broken := make(chan os.Signal, 1)
-	signal.Notify(broken, syscall.SIGPIPE)
-	defer signal.Stop(broken)
+	if f != nil {
+		// What is passed on may have nowhere to go (| head): that is to
+		// be an error here, not the end of this command.
+		broken := make(chan os.Signal, 1)
+		signal.Notify(broken, syscall.SIGPIPE)
+		defer signal.Stop(broken)
+		for i := range through.hops {
+			if h := &through.hops[i]; h.place != nil {
+				h.keep() // without it, only a killed slxbps stops the tool
+			}
+		}
+	}
 	winch := make(chan os.Signal, 1)
 	if through.tty != nil {
 		signal.Notify(winch, syscall.SIGWINCH)
 		defer signal.Stop(winch)
 	}
-	if err = cmd.Start(); err == nil {
+	err = cmd.Start()
+	through.unseen = func() { cmd.Process.Signal(syscall.SIGTERM) }
+	through.start()
+	if err == nil {
 		done, ended := make(chan struct{}), make(chan struct{})
 		go func() {
 			defer close(ended)
@@ -373,66 +389,76 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 }
 
 // connect gives cmd the outputs that out and f ask for beyond what it
-// has: those that are passed on, through r.
+// has: those that are passed on, through r. Without a filter standard
+// output stays what this command has, whatever becomes of this command:
+// a transaction does not depend on it for that.
 func connect(cmd *exec.Cmd, r *passage, out io.Writer, f filter) error {
 	var copied io.Writer // of the standard error, and what is one with it
 	if b, ok := out.(*teeErr); ok {
 		cmd.Stdout, copied = os.Stdout, b
 	}
-	terminal := cmd.Stdout == os.Stdout && term.IsTTY(os.Stdout)
-	l, isLive := out.(live)
-	if isLive {
-		cmd.Stdout, terminal = l.Writer, true
-	}
-	// What the user sees of it: through the filter, and then the copy.
-	shown := func(w *os.File, copied io.Writer) io.Writer {
-		var to io.Writer = w
+	// What the user sees of it: through the filter.
+	shown := func(w *os.File, copied io.Writer) hop {
+		h := hop{to: w, copy: copied, place: w}
 		if f != nil {
-			through, flush := f(w)
+			var flush func()
+			h.to, flush = f(w)
 			r.flush = append(r.flush, flush)
-			to = through
 		}
-		if copied != nil {
-			to = io.MultiWriter(to, copied)
-		}
-		return to
+		return h
 	}
-	stdout := cmd.Stdout == os.Stdout && f != nil
-	stderr := cmd.Stderr == os.Stderr && (f != nil || copied != nil)
-	// To one place the tool writes in one stream. Two would come out in
-	// an order of their own: the question before the list it is about.
-	if stderr && cmd.Stdout == os.Stdout && onePlace(os.Stdout, os.Stderr) {
-		end, err := r.add(shown(os.Stdout, copied), terminal)
-		if err == nil {
-			cmd.Stdout, cmd.Stderr = end, end
-			return r.start()
-		}
-		// Without a terminal to give it (no /dev/pts in a chroot) the
-		// standard output stays what it is, if it may.
-	}
-	if stdout || isLive {
-		to := cmd.Stdout
-		if stdout {
-			to = shown(os.Stdout, nil)
-		}
-		end, err := r.add(to, terminal)
+	if l, ok := out.(live); ok {
+		// Without a terminal (no /dev/pts in a chroot) it is a pipe.
+		end, err := r.add(hop{to: l.Writer}, true)
 		if err != nil {
-			end, err = r.add(to, false)
+			end, err = r.add(hop{to: l.Writer}, false)
 		}
 		if err != nil {
 			return err
 		}
 		cmd.Stdout = end
 	}
+	if f == nil {
+		if copied == nil || cmd.Stderr != os.Stderr {
+			return nil
+		}
+		end, err := r.add(shown(os.Stderr, copied), false)
+		if err != nil {
+			return err
+		}
+		cmd.Stderr = end
+		return nil
+	}
+	stdout, stderr := cmd.Stdout == os.Stdout, cmd.Stderr == os.Stderr
+	// To one place the tool writes in one stream. Two would come out in
+	// an order of their own: the question before the list it is about.
+	together := stdout && stderr && onePlace(os.Stdout, os.Stderr)
+	if stdout {
+		h := shown(os.Stdout, nil)
+		if together {
+			h.copy = copied
+		}
+		end, err := r.add(h, term.IsTTY(os.Stdout))
+		if err != nil {
+			end, err = r.add(h, false)
+		}
+		if err != nil {
+			return err
+		}
+		cmd.Stdout = end
+		if together {
+			cmd.Stderr = end
+			return nil
+		}
+	}
 	if stderr {
 		end, err := r.add(shown(os.Stderr, copied), false)
 		if err != nil {
-			r.close()
 			return err
 		}
 		cmd.Stderr = end
 	}
-	return r.start()
+	return nil
 }
 
 // notifyStop relays to c the signals that ask a run to stop. A hangup

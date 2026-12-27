@@ -223,45 +223,71 @@ func shownIn(t *testing.T, terminal bool, run func()) string {
 	return <-seen
 }
 
-// Where standard output and standard error of a tool are one place, all
-// is shown in the order the tool wrote it, and the tool still finds a
-// terminal where there is one.
-func TestToolOutputInOrder(t *testing.T) {
-	fakeTool(t, "[ -t 1 ] && echo terminal\ni=0; while [ $i -lt 300 ]; do echo out $i; echo err $i >&2; i=$((i+1)); done\nprintf 'Do you want to continue? [Y/n] ' >&2; echo; exit 5\n")
-	var want strings.Builder
-	for i := range 300 {
-		fmt.Fprintf(&want, "out %d\nerr %d\n", i, i)
-	}
-	want.WriteString("Do you want to continue? [Y/n] \n")
+// Without a filter the standard output of a tool is that of this
+// command, not something this command passes on: a transaction goes on
+// when slxbps is killed. (Its standard error is passed on, to be read.)
+func TestToolHasOurOutput(t *testing.T) {
+	seen := filepath.Join(t.TempDir(), "seen")
+	fakeTool(t, "exec 3>&1; stat -Lc %d:%i /proc/self/fd/3 >"+seen+"\n")
 	for _, terminal := range []bool{true, false} {
+		for _, out := range []io.Writer{nil, &teeErr{}} {
+			var want string
+			shownIn(t, terminal, func() {
+				var st unix.Stat_t
+				if err := unix.Fstat(int(os.Stdout.Fd()), &st); err != nil {
+					t.Fatal(err)
+				}
+				want = fmt.Sprintf("%d:%d\n", st.Dev, st.Ino)
+				runTool("xbps-install", nil, out)
+			})
+			if got, _ := os.ReadFile(seen); string(got) != want {
+				t.Errorf("terminal %v, %T: standard output is %q, not ours, %q", terminal, out, got, want)
+			}
+		}
+	}
+}
+
+// What that guarantees of the order, and no more: a question, on
+// standard error, is not shown before the list that the tool wrote ahead
+// of it. An error may be shown behind what came after it.
+func TestQuestionAfterItsList(t *testing.T) {
+	fakeTool(t, "i=0; while [ $i -lt 30 ]; do echo pkg$i; i=$((i+1)); done\nprintf 'Do you want to continue? [Y/n] ' >&2; exit 5\n")
+	for range 20 {
 		var w teeErr
-		got := shownIn(t, terminal, func() {
+		got := shownIn(t, true, func() {
 			if rv := runTool("xbps-install", nil, &w); rv != 5 {
 				t.Errorf("status %d", rv)
 			}
 		})
-		if rest, ok := strings.CutPrefix(got, "terminal\n"); ok != terminal || rest != want.String() {
-			t.Errorf("terminal %v: not in order, or not all of it:\n%.300s", terminal, got)
-		}
-		if !strings.Contains(w.String(), "err 299\n") {
-			t.Errorf("terminal %v: the copy: %.300q", terminal, w.String())
+		if !strings.HasSuffix(got, "\npkg29\nDo you want to continue? [Y/n] ") || w.String() != "Do you want to continue? [Y/n] " {
+			t.Fatalf("%q, the copy %q", got, w.String())
 		}
 	}
 }
 
 // A daemon that a script of a package started has the outputs of the
-// tool still, and is not waited for.
+// tool still. It is not waited for, and it can go on writing.
 func TestDaemonIsNotWaitedFor(t *testing.T) {
-	fakeTool(t, "sleep 4 &\necho done; echo last >&2; exit 5\n")
-	for _, terminal := range []bool{true, false} {
-		got := shownIn(t, terminal, func() {
-			start := time.Now()
-			if rv := runTool("xbps-install", nil, &teeErr{}); rv != 5 || time.Since(start) > 3*time.Second {
-				t.Errorf("terminal %v: status %d after %v", terminal, rv, time.Since(start))
+	alive := filepath.Join(t.TempDir(), "alive")
+	fakeTool(t, "(sleep 2; echo late; echo later >&2; echo end >&2; echo yes >"+alive+") &\necho done; echo last >&2; exit 5\n")
+	same := func(w io.Writer) (io.Writer, func()) { return w, func() {} }
+	for _, f := range []filter{nil, same} {
+		for _, terminal := range []bool{true, false} {
+			os.Remove(alive)
+			got := shownIn(t, terminal, func() {
+				start := time.Now()
+				if rv := runFiltered("xbps-install", nil, &teeErr{}, f); rv != 5 || time.Since(start) > 1500*time.Millisecond {
+					t.Errorf("filter %v, terminal %v: status %d after %v", f != nil, terminal, rv, time.Since(start))
+				}
+			})
+			for _, l := range []string{"done\n", "last\n", "late\n", "later\nend\n"} {
+				if !strings.Contains(got, l) {
+					t.Errorf("filter %v, terminal %v: no %q in %q", f != nil, terminal, l, got)
+				}
 			}
-		})
-		if got != "done\nlast\n" {
-			t.Errorf("terminal %v: %q", terminal, got)
+			if _, err := os.Stat(alive); err != nil {
+				t.Errorf("filter %v, terminal %v: the daemon was ended", f != nil, terminal)
+			}
 		}
 	}
 }

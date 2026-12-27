@@ -3,7 +3,9 @@ package main
 import (
 	"io"
 	"os"
+	"os/exec"
 	"slices"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 
@@ -17,24 +19,36 @@ import (
 // about, which went to standard output, the first hop. Where both
 // outputs are one place there is to be one hop for the two, and all of
 // it is in order.
+//
+// The tool then depends on this process: see keep.
 type passage struct {
 	hops []hop
 	ends []*os.File // the tool's ends
-	tty  *os.File   // one of these that is a terminal, or nil
+	tty  *os.File   // one of the hops that is a terminal, or nil
 	done chan struct{}
 	wake [2]*os.File
 
-	flush []func() // of the filters
+	flush  []func() // of the filters
+	unseen func()   // called when the tool asks what nobody can see
 }
 
 type hop struct {
 	from *os.File
 	to   io.Writer
+	copy io.Writer // gets the same, or nil
+	// Where the output goes in the end, which a daemon has it to when
+	// the tool has ended; nil when that is no file.
+	place  *os.File
+	keeper *os.File // tells the process that keep started, or nil
+
+	ended bool   // nobody writes to it any more
+	gone  bool   // to takes nothing any more
+	last  []byte // of what was read then
 }
 
-// add makes a hop to w and returns the end for the tool: a terminal of
-// its own, as large as ours, when the tool is to write as to one.
-func (r *passage) add(w io.Writer, terminal bool) (*os.File, error) {
+// add makes a hop and returns the end for the tool: a terminal of its
+// own, as large as ours, when the tool is to write as to one.
+func (r *passage) add(h hop, terminal bool) (*os.File, error) {
 	open := os.Pipe
 	if terminal {
 		open = term.OpenPair
@@ -44,32 +58,39 @@ func (r *passage) add(w io.Writer, terminal bool) (*os.File, error) {
 		return nil, err
 	}
 	if terminal {
-		r.tty = tool
-		term.CopySize(tool, os.Stdout)
+		r.tty = here
+		term.CopySize(here, os.Stdout)
 	}
-	r.hops = append(r.hops, hop{here, w})
+	h.from = here
+	r.hops = append(r.hops, h)
 	r.ends = append(r.ends, tool)
 	return tool, nil
 }
 
-// start begins to pass on.
-func (r *passage) start() error {
-	if len(r.hops) == 0 {
-		return nil
+// ready has what start needs, for the hops there are.
+func (r *passage) ready() (err error) {
+	if len(r.hops) > 0 {
+		r.wake[0], r.wake[1], err = os.Pipe()
 	}
-	var err error
-	if r.wake[0], r.wake[1], err = os.Pipe(); err != nil {
-		r.close()
-		return err
+	return err
+}
+
+// start begins to pass on. The tool has been started, or could not be:
+// its ends are its own now, so that they are seen to be closed.
+func (r *passage) start() {
+	for _, f := range r.ends {
+		f.Close()
 	}
-	r.done = make(chan struct{})
-	go r.pass()
-	return nil
+	r.ends = nil
+	if len(r.hops) > 0 {
+		r.done = make(chan struct{})
+		go r.pass()
+	}
 }
 
 // finish returns when all that the tool wrote is passed on. The tool has
-// ended; a daemon that a script of a package started may have its
-// outputs still, and is not waited for.
+// ended. A daemon that a script of a package started may have its
+// outputs still: it is not waited for, and goes on writing to them.
 func (r *passage) finish() {
 	if r.done != nil {
 		r.wake[1].Close()
@@ -79,16 +100,56 @@ func (r *passage) finish() {
 	for _, f := range r.flush {
 		f()
 	}
-	r.close()
-}
-
-func (r *passage) close() {
 	for _, f := range r.ends {
 		f.Close()
 	}
-	for _, h := range r.hops {
+	for i := range r.hops {
+		h := &r.hops[i]
+		if !h.ended && h.place != nil && h.keeper == nil && r.done != nil && h.keep() != nil {
+			// Without a shell the daemon is waited for.
+			io.Copy(h.place, h.from)
+		}
+		if h.keeper != nil {
+			h.release()
+		}
 		h.from.Close()
 	}
+}
+
+// keep starts a process of its own that holds the outputs of the tool
+// open too, and reads them when this command does not any more. When
+// this command is killed the tool would else find its output broken, and
+// so would the scripts of packages, whose status is that of an echo
+// often enough: a transaction would stop half-way. What is written then
+// is not shown, as nothing filters it.
+//
+// release tells it that this command has finished; what a daemon still
+// writes it then passes on to the place, or drops when that takes
+// nothing any more. The filter, which is for what the tool says, is not
+// there for that.
+func (h *hop) keep() error {
+	life, ours, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer life.Close()
+	cmd := exec.Command("/bin/sh", "-c", `trap "" HUP PIPE; read -r x <&3 && cat; exec cat >/dev/null`)
+	cmd.Dir, cmd.Env = "/", []string{"PATH=/usr/bin:/bin"}
+	cmd.Stdin, cmd.Stdout, cmd.ExtraFiles = h.from, h.place, []*os.File{life}
+	// Not of this terminal's session, whose Ctrl-C is not for it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		ours.Close()
+		return err
+	}
+	h.keeper = ours
+	go cmd.Wait()
+	return nil
+}
+
+func (h *hop) release() {
+	h.keeper.Write([]byte("\n"))
+	h.keeper.Close()
 }
 
 func (r *passage) pass() {
@@ -119,10 +180,10 @@ func (r *passage) pass() {
 			// by now; what is there now may not have been before this
 			// was read.
 			for j := range i {
-				for r.waits(&fds[j]) && r.give(j, &fds[j], first[:r.read(j, &fds[j], first)]) {
+				for r.waits(&fds[j]) && r.give(j, first[:r.read(j, &fds[j], first)]) {
 				}
 			}
-			r.give(i, &fds[i], buf[:n])
+			r.give(i, buf[:n])
 			if ended {
 				after -= n
 			}
@@ -155,30 +216,38 @@ func (r *passage) read(i int, p *unix.PollFd, buf []byte) int {
 		return 0
 	}
 	if n <= 0 {
-		r.end(i, p)
+		p.Fd = -1
+		r.hops[i].ended = true
 		return 0
 	}
 	return n
 }
 
 // give passes on what was read of the hop i, and reports whether there
-// was something and its place took it. A place that takes nothing any
-// more ends the hop: the tool then finds its output closed as if it had
-// that place itself, and does not go on to ask what nobody sees.
-func (r *passage) give(i int, p *unix.PollFd, b []byte) bool {
+// was something. When its place takes nothing any more (| head), the
+// tool is not to stop in the middle of a transaction: what it writes is
+// read all the same. Only a question is not left to be answered by
+// somebody who does not see it.
+func (r *passage) give(i int, b []byte) bool {
 	if len(b) == 0 {
 		return false
 	}
-	if _, err := r.hops[i].to.Write(b); err != nil {
-		r.end(i, p)
-		return false
+	h := &r.hops[i]
+	if h.copy != nil {
+		h.copy.Write(b)
+	}
+	if !h.gone {
+		_, err := h.to.Write(b)
+		h.gone = err != nil
+	}
+	if h.gone {
+		h.last = append(h.last, b...)
+		h.last = h.last[max(0, len(h.last)-6):]
+		if s := string(h.last); r.unseen != nil && (s == "[Y/n] " || s == "[y/N] ") {
+			r.unseen()
+		}
 	}
 	return true
-}
-
-func (r *passage) end(i int, p *unix.PollFd) {
-	p.Fd = -1
-	r.hops[i].from.Close()
 }
 
 // onePlace reports whether two open files are one, the same terminal
