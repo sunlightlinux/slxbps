@@ -651,7 +651,8 @@ have `bb-1.0_1`, `bb-3.0_1` and `bb-4.0_1` in that order, `bb-3.0_1`
 comes for `ff` and `bb-4.0_1` takes its place for `kk`, so the order is
 `ff`, `bb-4.0_1`, `kk`. xbps has the same order for `xbps-install ff
 kk`; for `xbps-install bb ff kk` it passes over `kk` and installs it
-with `bb-3.0_1`.
+with `bb-3.0_1`, which is not the `bb>=4` it needs (`xbps-pkgdb -a`
+says so, status 1).
 
 What is the same in both is that the result depends on the order of
 the names. A package asked for has its own dependencies looked at when
@@ -675,8 +676,16 @@ an assertion while it prints the summary (`show_package_list:
 Assertion `ipkgd' failed`, status 134). slxbps 1.55.0 printed
 "cc ( -> 2.0_1)" and failed the transaction before it unpacked
 anything (status 2). Now `cc-2.0_1` is installed, as an automatic
-installation, next to `dd-1.0_1`. With an older `cc` installed it is an update in both. One
-case in `deps.cases`, and one for the update.
+installation, next to `dd-1.0_1`. With an older `cc` installed it is
+an update in both.
+
+The files of `cc` are not compared with those of the `dd` it stands in
+for. When `cc` has a path that `dd` owns and does not replace `dd`, it
+is installed over that file with status 0, and `xbps-pkgdb -a` then
+says "dd: hash mismatch". A plain `xbps-install cc` does the same in
+both tools; what is new is that an `xbps-install -u`, which stopped
+before it changed anything, now gets there. One case in `deps.cases`,
+and one for the update.
 
 ## A virtual package that the configuration sets twice
 

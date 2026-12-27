@@ -203,25 +203,6 @@ All notable changes to slxbps are documented here. Format follows
   128 plus the signal, after the tool has ended and after showing what
   it said; it printed the whole report and ended with status 0.
 
-### Tests
-
-- The comparisons of `tests/real` no longer pass when both sets of
-  tools fail alike or print nothing alike. That of `xbps-rindex` in
-  `builder.sh` had compared the hash of nothing with itself: the image
-  lacked the `zstd` program `tar` needs.
-
-### Documentation
-
-- `tools/stats` counts the steps of the front-end suite as the suite
-  runs them (541, not 532; the suite now checks the two agree) and no
-  longer counts `TestMain` as a test.
-- A tool run with standard input, output or error closed gets
-  `/dev/null` there, so none of its own files can receive its messages;
-  where the C tools then fail with `EBADF`, this is listed in
-  `doc/divergences.md` and pinned by container cases.
-
-### Fixed
-
 - `xbps-install A B C`, where a dependency needs a newer `A` than the
   first repository that has it and another repository has that one: a
   package asked for after `A` was passed over, so that what it depends
@@ -238,6 +219,23 @@ All notable changes to slxbps are documented here. Format follows
   transaction failed before anything was unpacked (status 2). It is
   installed now, as an automatic installation.
   xbps 0.60.7 fails an assertion there; see doc/divergences.md.
+
+### Tests
+
+- The comparisons of `tests/real` no longer pass when both sets of
+  tools fail alike or print nothing alike. That of `xbps-rindex` in
+  `builder.sh` had compared the hash of nothing with itself: the image
+  lacked the `zstd` program `tar` needs.
+
+### Documentation
+
+- `tools/stats` counts the steps of the front-end suite as the suite
+  runs them (541, not 532; the suite now checks the two agree) and no
+  longer counts `TestMain` as a test.
+- A tool run with standard input, output or error closed gets
+  `/dev/null` there, so none of its own files can receive its messages;
+  where the C tools then fail with `EBADF`, this is listed in
+  `doc/divergences.md` and pinned by container cases.
 
 ## [1.55.0] - 2026-12-27
 
