@@ -331,6 +331,18 @@ inherit that `SOCKS_PROXY`, which is good for the time of the command
 only, and an index that `--memory-sync` has slxbps itself read is not
 limited.
 
+Another user of the machine can connect to that port too: a TCP port on
+the loopback is open to everybody on it. Without the password nothing is
+passed on. Who has not said it is closed after a second, and there are
+never more than 256 such connections: with one more, the oldest that the
+kernel says is another user's goes, and never a tool's for it. Where the
+kernel does not say whose a connection is (no `sock_diag`, in some
+containers), the oldest of all goes, after 50 ms at the least; a tool
+needs a few. What remains: a local user who connects without a pause can
+make the tools wait for their turn, or, with thousands of connections
+waiting at once, have one tried again or fail. `-L 0` downloads without
+the port, and so does a command where no limit is set.
+
 ## The same packages on another system
 
 `slxbps export > packages.txt` writes the packages asked for, with

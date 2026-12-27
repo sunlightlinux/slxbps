@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,11 +23,14 @@ import (
 // testRelay is a relay whose connections to servers are plain ones, and
 // a way to connect through it as the tools do: libfetch's SOCKS 5, which
 // takes the proxy from the environment.
-func testRelay(t *testing.T, rate int64) (*bandwidthRelay, func(addr string) (net.Conn, error)) {
+func testRelay(t *testing.T, rate int64, with ...func(*bandwidthRelay)) (*bandwidthRelay, func(addr string) (net.Conn, error)) {
 	t.Helper()
 	r := newRelay(rate, func(host, why string) { t.Errorf("%s: %s", host, why) })
 	r.dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, "tcp", addr)
+	}
+	for _, f := range with {
+		f(r)
 	}
 	t.Cleanup(r.close)
 	env, err := r.environ(nil)
@@ -117,56 +121,132 @@ func TestRelayAsksForThePassword(t *testing.T) {
 	}
 }
 
-// Those that connect and do not say the password hold no more than a few
-// connections, and not for long; the tools are served beside them, and
-// a connection that is served has no place among them.
+// Those that connect and do not say the password hold no more than so
+// many connections, and not for long; a connection that is served has no
+// place among them.
 func TestRelayHoldsFewStrangers(t *testing.T) {
 	addr := server(t, []byte("x"))
 	r, dial := testRelay(t, 1<<20)
-	for range maxAsking {
+	const more = 40
+	for range more {
 		c, err := dial(addr)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer c.Close()
 	}
-	var strangers []net.Conn
+	closed := make(chan int, maxAsking+more)
 	begin := time.Now()
-	for i := range 3 * maxAsking {
-		if i == maxAsking-1 {
-			if c, err := dial(addr); err != nil {
-				t.Errorf("a tool beside the strangers: %v", err)
-			} else {
-				defer c.Close()
-			}
-		}
+	for i := range maxAsking + more {
 		c, err := net.Dial("tcp4", r.ln.Addr().String())
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer c.Close()
-		strangers = append(strangers, c)
+		go func() {
+			c.SetReadDeadline(begin.Add(10 * askingFor))
+			if _, err := c.Read(make([]byte, 1)); errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Errorf("stranger %d is still connected after %s", i, time.Since(begin))
+			}
+			closed <- i
+		}()
 	}
-	// What is over the few is closed at once, the few a little later.
-	var atOnce atomic.Int32
-	var wg sync.WaitGroup
-	for _, c := range strangers {
-		c.SetReadDeadline(begin.Add(askingFor / 2))
-		wg.Go(func() {
-			if _, err := c.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
-				atOnce.Add(1)
+	// The oldest go for the new ones, and the others in their time.
+	for n := range maxAsking + more {
+		if i := <-closed; n < more && i >= more {
+			t.Errorf("stranger %d went before the oldest %d", i, more)
+		}
+	}
+}
+
+// Strangers that keep every place taken, each connecting again as soon as
+// it is closed, do not keep a tool out: not where the kernel says whose a
+// connection is, nor where it does not.
+func TestRelayServesToolsBesideStrangers(t *testing.T) {
+	addr := server(t, []byte("x"))
+	for _, known := range []bool{true, false} {
+		r, dial := testRelay(t, 1<<20, func(r *bandwidthRelay) {
+			r.uidOf = func(c net.Conn) (uint32, bool) {
+				if c.RemoteAddr().(*net.TCPAddr).IP.String() == "127.0.0.2" {
+					return uint32(os.Geteuid()) + 1, known
+				}
+				return uint32(os.Geteuid()), known
 			}
 		})
-	}
-	wg.Wait()
-	if want := 2 * maxAsking; int(atOnce.Load()) != want {
-		t.Errorf("%d of %d were closed at once, not %d", atOnce.Load(), len(strangers), want)
-	}
-	for i, c := range strangers {
-		c.SetReadDeadline(begin.Add(2 * askingFor))
-		if _, err := c.Read(make([]byte, 1)); errors.Is(err, os.ErrDeadlineExceeded) {
-			t.Fatalf("stranger %d is still connected after %s", i, time.Since(begin))
+		var stop atomic.Bool
+		var wg sync.WaitGroup
+		stranger := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}
+		for range maxAsking + 64 {
+			wg.Go(func() {
+				for !stop.Load() {
+					c, err := stranger.Dial("tcp4", r.ln.Addr().String())
+					if err != nil {
+						time.Sleep(time.Millisecond)
+						continue
+					}
+					c.Read(make([]byte, 1)) // until the relay closes it
+					c.Close()
+				}
+			})
 		}
+		full := func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.asking) == maxAsking }
+		for begin := time.Now(); !full(); time.Sleep(time.Millisecond) {
+			if time.Since(begin) > 10*time.Second {
+				t.Fatal("the places are not taken")
+			}
+		}
+		refused := 0
+		for range 30 {
+			c, err := dial(addr)
+			if err != nil {
+				refused++
+				t.Logf("whose they are known: %v: %v", known, err)
+				continue
+			}
+			c.Close()
+			time.Sleep(10 * time.Millisecond)
+		}
+		if refused > 0 {
+			t.Errorf("whose they are known: %v: %d of 30 connections of a tool refused", known, refused)
+		}
+		stop.Store(true)
+		r.close()
+		wg.Wait()
+	}
+}
+
+// The user of a socket is what the kernel says, and nothing when it is
+// closed or was never there.
+func TestSocketUID(t *testing.T) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	c, err := net.Dial("tcp4", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	s, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	uid, ok := peerUID(s)
+	if !ok {
+		t.Skip("the kernel does not say whose a socket is here")
+	}
+	if uid != uint32(os.Geteuid()) {
+		t.Errorf("user %d, not %d", uid, os.Geteuid())
+	}
+	c.Close()
+	if uid, ok := peerUID(s); ok {
+		t.Errorf("a closed socket is of user %d", uid)
+	}
+	a := l.Addr().(*net.TCPAddr).AddrPort()
+	if uid, ok := socketUID(a, netip.AddrPortFrom(a.Addr(), 1)); ok {
+		t.Errorf("a connection nobody made is of user %d", uid)
 	}
 }
 

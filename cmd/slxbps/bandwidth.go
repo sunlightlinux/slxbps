@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,23 +59,39 @@ type bandwidthRelay struct {
 	next  time.Time // when what was let through so far is paid for
 	conns map[net.Conn]bool
 
-	// asking has a place for each connection that has not said the
-	// password yet.
-	asking chan struct{}
+	// asking are the connections that have not said the password yet,
+	// the oldest first.
+	asking []asker
+	// uidOf is whose a connection is, where that can be known.
+	uidOf func(net.Conn) (uint32, bool)
 }
 
-// Another user's process can connect too, and hold what it connects: a
-// connection that has not said the password is one of a few, and has not
-// long to say it. A tool, on the same machine, does so at once.
+// asker is a connection that has not said the password; stranger says
+// that it is known to be another user's.
+type asker struct {
+	net.Conn
+	stranger bool
+	since    time.Time
+}
+
+// Another user's process can connect too, and hold what it connects: of
+// the connections that have not said the password there are so many, and
+// each has not long to say it. A tool, on the same machine, does so
+// within some thousandths of a second. When there are too many it is
+// never the new one that goes, which may be a tool: see admit.
 const (
-	maxAsking = 32
-	askingFor = 5 * time.Second
+	maxAsking = 256
+	askingFor = time.Second
+	// atLeast is how long one that may be a tool has whoever comes.
+	atLeast = 50 * time.Millisecond
+	// requestFor is for the rest, the server it asks for.
+	requestFor = 10 * time.Second
 )
 
 const relayUser = "slxbps"
 
 func newRelay(rate int64, failed func(host, why string)) *bandwidthRelay {
-	r := &bandwidthRelay{rate: rate, failed: failed, dial: xbps.FetchDial, conns: map[net.Conn]bool{}, asking: make(chan struct{}, maxAsking)}
+	r := &bandwidthRelay{rate: rate, failed: failed, dial: xbps.FetchDial, conns: map[net.Conn]bool{}, uidOf: peerUID}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	return r
 }
@@ -125,6 +143,54 @@ func (r *bandwidthRelay) close() {
 	r.conns = nil
 }
 
+// peerUID is the user at the other end of a connection from this machine.
+func peerUID(c net.Conn) (uint32, bool) {
+	peer, ok := c.RemoteAddr().(*net.TCPAddr)
+	here, ok2 := c.LocalAddr().(*net.TCPAddr)
+	if !ok || !ok2 {
+		return 0, false
+	}
+	unmapped := func(a *net.TCPAddr) netip.AddrPort {
+		ap := a.AddrPort()
+		return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+	}
+	return socketUID(unmapped(peer), unmapped(here))
+}
+
+// admit puts a new connection among those that are to say the password.
+// When that makes one too many, one goes: the oldest of another user's,
+// or else, where whose they are is not known, the oldest, which had the
+// most time to say it. That one has had enough of it: the new ones wait,
+// in the queue of the kernel, until it has.
+func (r *bandwidthRelay) admit(c net.Conn) {
+	uid, known := r.uidOf(c)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asking = append(r.asking, asker{c, known && uid != uint32(os.Geteuid()), time.Now()})
+	for len(r.asking) > maxAsking {
+		i := slices.IndexFunc(r.asking, func(a asker) bool { return a.stranger })
+		if i < 0 {
+			i = 0
+			if wait := atLeast - time.Since(r.asking[0].since); wait > 0 {
+				r.mu.Unlock()
+				time.Sleep(wait)
+				r.mu.Lock()
+				continue
+			}
+		}
+		r.asking[i].Close()
+		r.asking = slices.Delete(r.asking, i, i+1)
+	}
+}
+
+// settled takes a connection from among those: it has said the password,
+// or is over.
+func (r *bandwidthRelay) settled(c net.Conn) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asking = slices.DeleteFunc(r.asking, func(a asker) bool { return a.Conn == c })
+}
+
 // keep notes a connection, for close to end; false when it is late.
 func (r *bandwidthRelay) keep(c net.Conn) bool {
 	r.mu.Lock()
@@ -156,15 +222,10 @@ func (r *bandwidthRelay) serve() {
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
-		select {
-		case r.asking <- struct{}{}:
-		default:
-			c.Close()
-			continue
-		}
 		if !r.keep(c) {
 			return
 		}
+		r.admit(c)
 		go r.handle(c)
 	}
 }
@@ -175,8 +236,11 @@ func (r *bandwidthRelay) handle(client net.Conn) {
 	defer r.drop(client)
 	client.SetDeadline(time.Now().Add(askingFor))
 	in := bufio.NewReader(client)
-	addr, err := r.accept(in, client)
-	<-r.asking
+	addr, err := r.accept(in, client, func() {
+		r.settled(client)
+		client.SetDeadline(time.Now().Add(requestFor))
+	})
+	r.settled(client)
 	if err != nil {
 		return
 	}
@@ -253,7 +317,8 @@ var errSocks = errors.New("not a request this proxy takes")
 
 // accept reads what a client of SOCKS 5 says before its data, answers
 // it as far as the server asked for, and returns the address of that.
-func (r *bandwidthRelay) accept(in *bufio.Reader, out io.Writer) (addr string, err error) {
+// known is called when the client has said the password.
+func (r *bandwidthRelay) accept(in *bufio.Reader, out io.Writer, known func()) (addr string, err error) {
 	take := func(n int) []byte {
 		b := make([]byte, n)
 		if err == nil {
@@ -287,6 +352,7 @@ func (r *bandwidthRelay) accept(in *bufio.Reader, out io.Writer) (addr string, e
 		say(1, 1)
 		return "", errSocks
 	}
+	known()
 	say(1, 0)
 	// "Connect to": a name, or an address by its number.
 	req := take(4)
