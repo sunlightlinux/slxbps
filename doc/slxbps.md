@@ -439,7 +439,13 @@ what it needs, `show-file` prints a file of it. Where such a package
 or option, a missing argument), `1` when slxbps itself fails. When a
 tool fails, its status is passed on unchanged: an `errno` value, as
 XBPS returns (`2` no such package, `19` unresolved dependencies, `16`
-the `xbps` package must be updated first, and so on).
+the `xbps` package must be updated first, and so on). A tool that a
+signal ended gives `128` plus its number, and so does `status` when it
+is told to stop while the upgrades are worked out: it ends then, after
+the tool, and shows what that said. A hangup or an interrupt (SIGHUP,
+SIGINT) that slxbps was started to ignore (`nohup`, a background job
+of a script) is ignored by the tools it runs too; for SIGQUIT and
+SIGTERM the Go runtime does not keep that.
 
 An answer that is not whole is no success either. The status is `1` when
 

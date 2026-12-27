@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 )
@@ -341,8 +343,8 @@ func TestStatusUpgradesBeside(t *testing.T) {
 	join := upgradesBeside(e)
 	<-ran
 	io.WriteString(e.stderr, "ERROR: its own\n")
-	lines, rv := join()
-	if rv != 0 || len(lines) != 1 || lines[0][0] != "lib-3.1_1" {
+	lines, rv, stop := join()
+	if rv != 0 || stop != 0 || len(lines) != 1 || lines[0][0] != "lib-3.1_1" {
 		t.Errorf("status %d, %q", rv, lines)
 	}
 	if want := "ERROR: its own\nERROR: the tool's\n"; stderr.String() != want || stdout.Len() != 0 {
@@ -369,5 +371,37 @@ func TestStatusToMergeIsMergeConf(t *testing.T) {
 	}
 	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"to_merge":2`) {
 		t.Errorf("status counts others than the 2 of merge-conf: %s", got)
+	}
+}
+
+// A signal to stop while the upgrades are worked out beside: the tool
+// gets it, what it said is shown, and status ends as interrupted.
+func TestStatusInterrupted(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	dir := t.TempDir()
+	started := filepath.Join(dir, "started")
+	script := "#!/bin/sh\necho \"ERROR: the tool's\" >&2\n: >" + started + "\nexec sleep 10\n"
+	if err := os.WriteFile(filepath.Join(dir, "xbps-install"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SLXBPS_TOOLS", dir)
+	go func() {
+		for i := 0; i < 500; i++ {
+			if _, err := os.Stat(started); err == nil {
+				// To this process, which is the test's own.
+				syscall.Kill(os.Getpid(), syscall.SIGTERM)
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	var stdout, stderr bytes.Buffer
+	e := &env{stdout: &stdout, stderr: &stderr, run: runTool}
+	rv := dispatch(e, []string{"-r", r, "-R", "/srv/repo", "status"})
+	if rv != 128+int(syscall.SIGTERM) || stdout.Len() != 0 {
+		t.Errorf("status %d, printed %q", rv, stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "ERROR: the tool's\n") {
+		t.Errorf("what the tool said is lost: %q", stderr.String())
 	}
 }

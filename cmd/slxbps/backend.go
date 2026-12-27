@@ -291,7 +291,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 	// on a terminal reaches the tool by itself; one sent to this
 	// process alone is passed on.
 	sigs := make(chan os.Signal, 4)
-	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+	notifyStop(sigs)
 	defer signal.Stop(sigs)
 	if err = cmd.Start(); err == nil {
 		done := make(chan struct{})
@@ -324,6 +324,20 @@ func runTool(tool string, args []string, out io.Writer) int {
 	default:
 		fmt.Fprintf(stderr, "slxbps: cannot run %s: %v\n", path, err)
 		return 126
+	}
+}
+
+// notifyStop relays to c the signals that ask a run to stop. A hangup
+// or an interrupt that this command was started to ignore (nohup, a
+// background job of a script) is left alone: relayed, it would be at
+// its default action in the tools, and end them. Only for SIGHUP and
+// SIGINT does the Go runtime keep what it was started with; SIGQUIT
+// and SIGTERM are never seen as ignored here.
+func notifyStop(c chan<- os.Signal) {
+	for _, s := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
+		if !signal.Ignored(s) {
+			signal.Notify(c, s)
+		}
 	}
 }
 

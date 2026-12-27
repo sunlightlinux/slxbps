@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
@@ -146,14 +148,19 @@ func countPackages(dir string) jsonFiles {
 
 // upgradesBeside starts upgrades and returns what waits for its answer.
 // What xbps-install has to say is shown then, not in the middle of what
-// this command says meanwhile.
-func upgradesBeside(e *env) func() ([][]string, int) {
+// this command says meanwhile. A signal to stop that comes before that
+// is kept, so that what was held back is shown and no tool is left
+// running: the third answer is then the status to end with, and
+// otherwise 0.
+func upgradesBeside(e *env) func() ([][]string, int, int) {
 	var said bytes.Buffer
 	beside := *e
 	beside.stderr = &said
 	beside.run = func(tool string, args []string, out io.Writer) int {
 		return e.run(tool, args, &apart{out, &said})
 	}
+	sigs := make(chan os.Signal, 1)
+	notifyStop(sigs)
 	var lines [][]string
 	var rv int
 	done := make(chan struct{})
@@ -161,10 +168,16 @@ func upgradesBeside(e *env) func() ([][]string, int) {
 		defer close(done)
 		lines, rv = upgrades(&beside)
 	}()
-	return func() ([][]string, int) {
+	return func() ([][]string, int, int) {
 		<-done
 		e.stderr.Write(said.Bytes())
-		return lines, rv
+		signal.Stop(sigs)
+		select {
+		case s := <-sigs:
+			return lines, rv, 128 + int(s.(syscall.Signal))
+		default:
+			return lines, rv, 0
+		}
 	}
 }
 
@@ -215,7 +228,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 	// and so does this command to say what the repositories have: both
 	// at once. It starts after the look at what is running, not to be
 	// seen there.
-	joinUpgrades := func() ([][]string, int) { return nil, 0 }
+	joinUpgrades := func() ([][]string, int, int) { return nil, 0, 0 }
 	if len(h.Repositories) > 0 {
 		joinUpgrades = upgradesBeside(e)
 	}
@@ -258,8 +271,12 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 		s.Repositories = append(s.Repositories, jr)
 	}
 
+	lines, rv, stop := joinUpgrades()
+	if stop != 0 {
+		return s, stop
+	}
 	if len(uris) > 0 {
-		if lines, rv := joinUpgrades(); rv == 0 {
+		if rv == 0 {
 			// A package on hold is in the dry run too, as one the
 			// upgrade leaves as it is.
 			n := 0

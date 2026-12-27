@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -42,6 +44,34 @@ func TestSignalWhileAToolRuns(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(got); string(data) != "term\n" {
 		t.Errorf("the tool did not get the signal: %q", data)
+	}
+}
+
+// A signal slxbps was started to ignore (nohup) stays ignored in the
+// tools it runs.
+func TestIgnoredSignalStaysIgnoredInTools(t *testing.T) {
+	signal.Ignore(syscall.SIGHUP)
+	t.Cleanup(func() {
+		// Reset does not undo Ignore: Notify and Stop do, for what
+		// signal.Ignored answers to the tests that follow.
+		c := make(chan os.Signal, 1)
+		signal.Notify(c, syscall.SIGHUP)
+		signal.Stop(c)
+	})
+	dir := t.TempDir()
+	seen := filepath.Join(dir, "seen")
+	script := "#!/bin/sh\ngrep '^SigIgn:' /proc/self/status >" + seen + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "xbps-install"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SLXBPS_TOOLS", dir)
+	if rv := runTool("xbps-install", nil, nil); rv != 0 {
+		t.Fatalf("status %d", rv)
+	}
+	data, _ := os.ReadFile(seen)
+	mask, err := strconv.ParseUint(strings.TrimSpace(strings.TrimPrefix(string(data), "SigIgn:")), 16, 64)
+	if err != nil || mask&(1<<(syscall.SIGHUP-1)) == 0 {
+		t.Errorf("the tool does not ignore SIGHUP: %q", data)
 	}
 }
 

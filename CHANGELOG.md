@@ -184,6 +184,17 @@ All notable changes to slxbps are documented here. Format follows
   used. (Damage that came after the package was put in the repository
   index is found by its hash before that.)
 
+### Fixed
+
+- `slxbps` run under `nohup`, or as a background job of a script, no
+  longer makes its tools end on the hangup or the interrupt (SIGHUP,
+  SIGINT) it was told to ignore: they ignore it too. For SIGQUIT and
+  SIGTERM nothing changes: the Go runtime does not keep that they were
+  ignored.
+- `slxbps status` interrupted while it works out the upgrades ends with
+  128 plus the signal, after the tool has ended and after showing what
+  it said; it printed the whole report and ended with status 0.
+
 ## [1.55.0] - 2026-12-27
 
 What the repository index says, which is not signed, no longer decides
