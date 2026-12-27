@@ -372,6 +372,10 @@ All notable changes to slxbps are documented here. Format follows
   tools fail alike or print nothing alike. That of `xbps-rindex` in
   `builder.sh` had compared the hash of nothing with itself: the image
   lacked the `zstd` program `tar` needs.
+- Three cases of the container suite that failed now and then no longer
+  do: two printed the free space of the disk, which changes between the
+  run of the C tools and that of the Go ones, and one depended on how the
+  threads of the C `xbps-remove -O` take turns on standard error.
 
 ### Documentation
 
