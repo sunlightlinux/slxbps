@@ -333,10 +333,12 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 		broken := make(chan os.Signal, 1)
 		signal.Notify(broken, syscall.SIGPIPE)
 		defer signal.Stop(broken)
-		for i := range through.hops {
-			if h := &through.hops[i]; h.place != nil {
-				h.keep() // without it, only a killed slxbps stops the tool
-			}
+	}
+	// Not for a query, which may as well end. Without a filter only a
+	// transaction has an output that is passed on.
+	if tool != "xbps-query" {
+		if err := through.keep(); err != nil && slices.ContainsFunc(args, func(a string) bool { return a == "-v" || a == "-d" }) {
+			fmt.Fprintf(stderr, "slxbps: %s would not outlive this command, were it killed: %v\n", tool, err)
 		}
 	}
 	winch := make(chan os.Signal, 1)
@@ -405,6 +407,7 @@ func connect(cmd *exec.Cmd, r *passage, out io.Writer, f filter) error {
 		if f != nil {
 			var flush func()
 			h.to, flush = f(w)
+			h.filtered = true
 			r.flush = append(r.flush, flush)
 		}
 		return h

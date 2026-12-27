@@ -107,6 +107,12 @@ All notable changes to slxbps are documented here. Format follows
   package file or its signature is refused, where a FIFO was waited on
   for ever. A package file is read once in a run, however often it is
   asked about.
+- `slxbps`: when slxbps alone is killed while a tool installs, upgrades
+  or removes packages, the tool finishes. A package's script that then
+  wrote to standard error failed, and the transaction stopped half-way.
+  With outputs that take nothing (`>/dev/full 2>&1`) the tool does not
+  end with status 141 any more: it goes on, unless a script fails because
+  its own `echo` did.
 - `slxbps`: a daemon that the script of a package starts is not waited
   for any more when the tool has ended, and what it writes later still
   goes where the tool's output went.

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"cmp"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -40,8 +42,9 @@ type hop struct {
 	copy io.Writer // gets the same, or nil
 	// Where the output goes in the end, which a daemon has it to when
 	// the tool has ended; nil when that is no file.
-	place  *os.File
-	keeper *os.File // tells the process that keep started, or nil
+	place    *os.File
+	filtered bool     // to is not simply place
+	keeper   *os.File // tells the process that keep started, or nil
 
 	ended bool   // nobody writes to it any more
 	gone  bool   // to takes nothing any more
@@ -123,20 +126,29 @@ func (r *passage) finish() {
 // this command is killed the tool would else find its output broken, and
 // so would the scripts of packages, whose status is that of an echo
 // often enough: a transaction would stop half-way. What is written then
-// is not shown, as nothing filters it.
+// goes on to the place, or, when it was to be filtered, is not shown.
 //
 // release tells it that this command has finished; what a daemon still
 // writes it then passes on to the place, or drops when that takes
 // nothing any more. The filter, which is for what the tool says, is not
 // there for that.
 func (h *hop) keep() error {
+	// A shell without it would end at once.
+	if !slices.ContainsFunc(keeperDirs, func(dir string) bool { return unix.Access(dir+"/cat", unix.X_OK) == nil }) {
+		return errors.New("there is no cat in " + strings.Join(keeperDirs, " or "))
+	}
 	life, ours, err := os.Pipe()
 	if err != nil {
 		return err
 	}
 	defer life.Close()
-	cmd := exec.Command("/bin/sh", "-c", `trap "" HUP PIPE; read -r x <&3 && cat; exec cat >/dev/null`)
-	cmd.Dir, cmd.Env = "/", []string{"PATH=/usr/bin:/bin"}
+	rest := "show"
+	if h.filtered {
+		rest = "drop"
+	}
+	cmd := exec.Command(keeperShell, "-c", `trap "" HUP PIPE; if read -r x <&3 || [ "$1" = show ]; then cat; fi; exec cat >/dev/null`,
+		"slxbps-keeper", rest) // for who reads the list of processes
+	cmd.Dir, cmd.Env = "/", []string{"PATH=" + strings.Join(keeperDirs, ":")}
 	cmd.Stdin, cmd.Stdout, cmd.ExtraFiles = h.from, h.place, []*os.File{life}
 	// Not of this terminal's session, whose Ctrl-C is not for it.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -147,6 +159,24 @@ func (h *hop) keep() error {
 	h.keeper = ours
 	go cmd.Wait()
 	return nil
+}
+
+// What keep runs; the tests replace these.
+var (
+	keeperShell = "/bin/sh"
+	keeperDirs  = []string{"/usr/bin", "/bin"}
+)
+
+// keep starts the keepers of the hops, each of which leads to a place.
+// The first error is returned; the tool can run without, and only a
+// killed slxbps then stops it.
+func (r *passage) keep() (err error) {
+	for i := range r.hops {
+		if h := &r.hops[i]; h.place != nil {
+			err = cmp.Or(err, h.keep())
+		}
+	}
+	return err
 }
 
 func (h *hop) release() {

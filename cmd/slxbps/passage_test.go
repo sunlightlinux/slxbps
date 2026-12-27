@@ -196,33 +196,69 @@ func TestScriptThatAsks(t *testing.T) {
 	}
 }
 
+// Without what a keeper needs the tool runs all the same, which is said
+// to who wants to know, and a daemon is waited for.
+func TestNoKeeper(t *testing.T) {
+	fakeTool(t, "(sleep 0.5; echo late >&2) & echo last >&2; exit 5\n")
+	shell, dirs := keeperShell, keeperDirs
+	defer func() { keeperShell, keeperDirs = shell, dirs }()
+	for _, without := range []func(){
+		func() { keeperShell, keeperDirs = "/nonexistent/sh", dirs },
+		func() { keeperShell, keeperDirs = shell, []string{"/nonexistent"} },
+	} {
+		without()
+		for _, f := range []filter{nil, upper} {
+			for _, args := range [][]string{nil, {"-v"}} {
+				got := strings.ToLower(shownIn(t, false, func() {
+					if rv := runFiltered("xbps-install", args, &teeErr{}, f); rv != 5 {
+						t.Errorf("status %d", rv)
+					}
+				}))
+				if !strings.Contains(got, "last\n") || !strings.Contains(got, "late\n") || strings.Count(got, "would not outlive") != len(args) {
+					t.Errorf("filter %v, %q: %q", f != nil, args, got)
+				}
+			}
+		}
+	}
+}
+
 // A tool whose output is passed on finishes what it does when slxbps is
-// killed, and its writes do not fail: a script of a package would. This
-// test runs itself, to be killed.
+// killed, and its writes do not fail: a script of a package would. What
+// it writes then is shown, but for what was to be filtered. This test
+// runs itself, to be killed.
 func TestToolOutlivesSlxbps(t *testing.T) {
-	if dir := os.Getenv("SLXBPS_TEST_KILLED"); dir != "" {
+	switch os.Getenv("SLXBPS_TEST_KILLED") {
+	case "filter":
 		runFiltered("xbps-install", nil, &teeErr{}, upper)
 		return
+	case "none":
+		runTool("xbps-install", nil, &teeErr{})
+		return
 	}
-	for _, terminal := range []bool{true, false} {
-		dir := t.TempDir()
-		// More than a pipe holds, too.
-		fakeTool(t, "set -e; : >"+dir+"/pid; i=0; while [ $i -lt 40 ]; do sleep 0.02; printf '%09000d\\n' 1; echo err >&2; i=$((i+1)); done; : >"+dir+"/done\n")
-		shownIn(t, terminal, func() {
-			cmd := exec.Command(os.Args[0], "-test.run=TestToolOutlivesSlxbps")
-			cmd.Env = append(os.Environ(), "SLXBPS_TEST_KILLED="+dir)
-			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
+	for _, mode := range []string{"filter", "none"} {
+		for _, terminal := range []bool{true, false} {
+			dir := t.TempDir()
+			// More than a pipe holds, too, on both.
+			fakeTool(t, "set -e; echo pid; : >"+dir+"/pid; i=0; while [ $i -lt 40 ]; do sleep 0.02; printf '%04000d\\n' 1; printf '%04000d\\n' 2 >&2; i=$((i+1)); done; echo end >&2; : >"+dir+"/done\n")
+			got := shownIn(t, terminal, func() {
+				cmd := exec.Command(os.Args[0], "-test.run=TestToolOutlivesSlxbps")
+				cmd.Env = append(os.Environ(), "SLXBPS_TEST_KILLED="+mode)
+				cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+				if err := cmd.Start(); err != nil {
+					t.Fatal(err)
+				}
+				if !within(t, filepath.Join(dir, "pid")) {
+					t.Error("the tool did not start")
+				}
+				cmd.Process.Kill()
+				cmd.Wait()
+				if !within(t, filepath.Join(dir, "done")) {
+					t.Errorf("%s, terminal %v: the tool ended with slxbps", mode, terminal)
+				}
+			})
+			if strings.Contains(got, "end\n") != (mode == "none") {
+				t.Errorf("%s, terminal %v: what came after: %.50q", mode, terminal, got[max(0, len(got)-50):])
 			}
-			if !within(t, filepath.Join(dir, "pid")) {
-				t.Error("the tool did not start")
-			}
-			cmd.Process.Kill()
-			cmd.Wait()
-		})
-		if !within(t, filepath.Join(dir, "done")) {
-			t.Errorf("terminal %v: the tool ended with slxbps", terminal)
 		}
 	}
 }
