@@ -148,6 +148,16 @@ func (h *Handle) FindPkgOrphans(user *plist.Array) *plist.Array {
 		return a
 	}
 
+	// What is in array already. Upstream knows only by looking for
+	// its pkgver, which finds nothing for one that is not a pkgver
+	// (a damaged database): the package is added again at every turn
+	// and it never ends. See doc/divergences.md.
+	queued := map[*plist.Dict]bool{}
+	add := func(d *plist.Dict) {
+		queued[d] = true
+		array.Add(d)
+	}
+
 	if user == nil {
 		for {
 			added := false
@@ -162,14 +172,14 @@ func (h *Handle) FindPkgOrphans(user *plist.Array) *plist.Array {
 					Dbgf(" %s skipped (!automatic)\n", pkgver)
 					continue
 				}
-				if FindPkgInArray(array, pkgver, 0) != nil {
+				if queued[pkgd] || FindPkgInArray(array, pkgver, 0) != nil {
 					Dbgf(" %s orphan (queued)\n", pkgver)
 					continue
 				}
 				revdeps := h.PkgdbGetPkgRevdeps(pkgver)
 				if revdeps.Len() == 0 {
 					added = true
-					array.Add(pkgd)
+					add(pkgd)
 					Dbgf(" %s orphan (automatic and !revdeps)\n", pkgver)
 					continue
 				}
@@ -181,7 +191,7 @@ func (h *Handle) FindPkgOrphans(user *plist.Array) *plist.Array {
 				}
 				if cnt == revdeps.Len() {
 					added = true
-					array.Add(pkgd)
+					add(pkgd)
 					Dbgf(" %s orphan (automatic and all revdeps)\n", pkgver)
 				}
 			}
@@ -195,7 +205,7 @@ func (h *Handle) FindPkgOrphans(user *plist.Array) *plist.Array {
 
 	for _, pkgver := range user.Strings() {
 		if pkgd := h.PkgdbGetPkg(pkgver); pkgd != nil {
-			array.Add(pkgd)
+			add(pkgd)
 		}
 	}
 	for i := 0; i < array.Len(); i++ {
@@ -212,6 +222,9 @@ func (h *Handle) FindPkgOrphans(user *plist.Array) *plist.Array {
 				continue
 			}
 			deppkgd := h.PkgdbGetPkg(dep)
+			if queued[deppkgd] {
+				continue
+			}
 			if !isAuto(deppkgd) {
 				Dbgf(" rdep %s skipped (!automatic)\n", dep)
 				continue
@@ -225,7 +238,7 @@ func (h *Handle) FindPkgOrphans(user *plist.Array) *plist.Array {
 				}
 			}
 			if cnt == reqby.Len() {
-				array.Add(deppkgd)
+				add(deppkgd)
 				Dbgf(" added %s orphan\n", dep)
 			}
 		}

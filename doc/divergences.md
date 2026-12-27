@@ -886,3 +886,14 @@ Not divergences in behaviour, but the tool says so instead of doing the
 work:
 
 - `ftp://` URLs and repositories (refused as an invalid scheme)
+
+## The search for orphans ends on a damaged database
+
+A package database with a `pkgver` that is none (`c-1_x`) cannot be
+read, and both xbps 0.60.7 and slxbps say so at the first look only.
+`xbps-remove -Oo` looks twice, with the cleaning of the cache first.
+The search for orphans then finds no package by such a `pkgver`, and
+xbps adds it again at every turn until the memory is gone. slxbps has
+it once, fails with "Failed to queue package orphans: Invalid argument"
+and leaves the database as it is. One case in `remove.cases`.
+

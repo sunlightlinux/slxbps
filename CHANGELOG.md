@@ -101,6 +101,9 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- `xbps-remove -Oo` ends on a damaged package database with a `pkgver`
+  that is none. The search for orphans ran without end and took all the
+  memory, as it does in xbps 0.60.7.
 - The size a member of an archive claims is no longer allocated before
   its bytes are read: a repository index of a few hundred bytes could
   claim 1 GiB, which ends a 32-bit tool. At most 64 MiB are set aside.
