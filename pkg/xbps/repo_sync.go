@@ -108,10 +108,82 @@ func Printable(s string) bool {
 // less than "Fingerprint: " and a fingerprint have.
 const maxSignerShown = len("Fingerprint: ") + 16*3 - 1 - 1
 
-// notInSigner is where the name of a signer is cut: what reads as a
-// fingerprint, the word or three pairs of hexadecimal digits, and three
-// blanks, of any kind, which move what follows them.
-var notInSigner = regexp.MustCompile(`(?i)fingerprint|[0-9a-f]{2}(?::[0-9a-f]{2}){2}|[\s\pZ\x{2800}\x{3164}\x{ffa0}\x{115f}\x{1160}]{3}`)
+// notInSigner is where the name of a signer is cut, in the text that
+// signerSearched makes of it: the word "fingerprint"; one of the others
+// that a digest goes by, with two or many hexadecimal digits after it; and three
+// blanks, of any kind, which move what follows them. More than three
+// pairs of digits are pairsIn's.
+var notInSigner = regexp.MustCompile(`finger[^0-9a-z]*print` +
+	`|\b(?:key[^0-9a-z]*id|sha[^0-9a-z]*(?:256|1)|md5|digest|hash)[^0-9a-z]+(?:[0-9a-f]{2}|[0-9a-f]{8,})\b` +
+	`|[\s\pZ\x{2800}\x{3164}\x{ffa0}\x{115f}\x{1160}]{3}`)
+
+var (
+	signerWord = regexp.MustCompile(`[0-9a-z]+`)
+	signerDate = regexp.MustCompile(`\b[0-9]{4}[-/.](?:0[1-9]|1[0-2])[-/.](?:0[1-9]|[12][0-9]|3[01])\b`)
+)
+
+// looksLike are letters that are read as the one of ASCII before them.
+var looksLike = func() map[rune]rune {
+	m := map[rune]rune{}
+	for _, l := range []string{
+		"aáàâäãåāăąа", "cçćčс", "dďđԁ", "eéèêëēĕėęěе", "fƒ", "gĝğġģɡ", "hĥħһ",
+		"iıíìîïĩīĭįǐіɪ", "kķк", "nñńņňո", "pр", "rŕŗř", "sśŝşšѕ", "tţťŧт", "yýÿу",
+	} {
+		r := []rune(l)
+		for _, x := range r[1:] {
+			m[x] = r[0]
+		}
+	}
+	return m
+}()
+
+// signerSearched is a name as notInSigner and pairsIn look at it: in
+// lower case, without what does not show and the marks over and under
+// letters, the wide forms and looksLike as the letters and digits they
+// are read as. at has, for each byte of it, where in name it is from.
+func signerSearched(name string) (text string, at []int) {
+	var b strings.Builder
+	for i, r := range name {
+		blank := strings.ContainsRune("\u115f\u1160\u3164\uffa0", r)
+		if !blank && unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point) {
+			continue
+		}
+		if r >= 0xff01 && r <= 0xff5e {
+			r -= 0xff01 - '!'
+		}
+		r = unicode.ToLower(r)
+		if l, ok := looksLike[r]; ok {
+			r = l
+		}
+		for range utf8.RuneLen(r) {
+			at = append(at, i)
+		}
+		b.WriteRune(r)
+	}
+	return b.String(), at
+}
+
+// pairsIn is where four or more pairs of hexadecimal digits begin that
+// have no other letter or digit between them, whatever else is there: a
+// colon, one of the signs that look like it, a hyphen, a blank. A time
+// has three; the year, month and day of a date are not counted.
+func pairsIn(text string) int {
+	text = signerDate.ReplaceAllStringFunc(text, func(d string) string { return strings.Repeat("x", len(d)) })
+	first, n := -1, 0
+	for _, w := range signerWord.FindAllStringIndex(text, -1) {
+		if w[1]-w[0] != 2 || strings.Trim(text[w[0]:w[1]], "0123456789abcdef") != "" {
+			n = 0
+			continue
+		}
+		if n++; n == 1 {
+			first = w[0]
+		}
+		if n == 4 {
+			return first
+		}
+	}
+	return -1
+}
 
 // SignerShown is a signer's name as it is shown to somebody who decides
 // about a key, or looks at those accepted: whole, or cut, with "..." at
@@ -119,29 +191,22 @@ var notInSigner = regexp.MustCompile(`(?i)fingerprint|[0-9a-f]{2}(?::[0-9a-f]{2}
 // a long line: where the text before the name fills its lines, or blanks
 // in the name do, what comes next stands at the beginning of a line, as
 // the fingerprint of the key does. So the name is cut where one of
-// notInSigner begins, seen without the characters that do not show; at a
-// character that turns the direction of the text; and when it is longer
-// than maxSignerShown. Letters of another script that look like those of
-// the word are not known here.
+// notInSigner or pairsIn begins; at a character that turns the direction
+// of the text; and when it is longer than maxSignerShown.
+//
+// This is a filter and no guarantee: there is more that looks like a
+// fingerprint than is known here. See doc/divergences.md.
 func SignerShown(name string) string {
-	var seen strings.Builder
-	var at []int // where in name each byte of seen is from
 	end := len(name)
-	for i, r := range name {
-		if unicode.Is(unicode.Bidi_Control, r) {
-			end = i
-			break
-		}
-		if unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) && !strings.ContainsRune("\u115f\u1160\u3164\uffa0", r) {
-			continue
-		}
-		for range utf8.RuneLen(r) {
-			at = append(at, i)
-		}
-		seen.WriteRune(r)
+	if i := strings.IndexFunc(name, func(r rune) bool { return unicode.Is(unicode.Bidi_Control, r) }); i >= 0 {
+		end = i
 	}
-	if m := notInSigner.FindStringIndex(seen.String()); m != nil {
+	text, at := signerSearched(name[:end])
+	if m := notInSigner.FindStringIndex(text); m != nil {
 		end = at[m[0]]
+	}
+	if i := pairsIn(text); i >= 0 {
+		end = min(end, at[i])
 	}
 	cut := name[:end]
 	if utf8.RuneCountInString(cut) > maxSignerShown {

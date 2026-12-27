@@ -505,26 +505,43 @@ index --signed-by` refuses such a name.
 
 ## The name of a signer is cut where it reads as a fingerprint
 
-The name of who signed has the word "fingerprint" in it, in any case;
-three pairs of hexadecimal digits with colons between them (`00:11:22`);
-three blanks one after the other; a character that turns the direction
-of the text; or 60 characters or more.
+The name of who signed has one of these in it:
+
+- the word "fingerprint", or "finger" and "print" with no letter or digit
+  between them;
+- "key id", "sha256", "sha1", "md5", "digest" or "hash", and after it a
+  word of two hexadecimal digits, or of eight or more;
+- four or more pairs of hexadecimal digits with no other letter or digit
+  between them, whatever separates them (`00:11:22:33`, `00-11-22-33`,
+  `00 11 22 33`);
+- three blanks one after the other;
+- a character that turns the direction of the text;
+- 60 characters or more.
+
+It is looked for in any case, without the characters that do not show and
+the marks over and under letters, and with the wide forms and some letters
+that look like those of ASCII (a dotless i, an accented one, a Cyrillic
+one) taken for what they look like.
 
 - C xbps 0.60.7: prints it whole. The terminal breaks a long line, and
   where the text before the name fills whole lines, or blanks in the
   name fill the rest of one, a name of `Fingerprint: 00:11:...` shows a
   line like the true one, above it.
 - slxbps: the question has the name up to there and `...`, and no more
-  than 56 characters of one of 60 or more. Characters that do not show
-  hide none of it. The line with the fingerprint, the question, and what
-  is stored when the answer is yes are upstream's. `slxbps list-keys`
-  cuts the name too, but not with `--json`.
+  than 56 characters of one of 60 or more. The line with the fingerprint,
+  the question, and what is stored when the answer is yes are upstream's.
+  `slxbps list-keys` cuts the name too, but not with `--json`.
 
-Reason: that of the entry before. What holds is no more than that: a
-name can still say anything else, and letters of another script that
-look like those of "fingerprint" are not found. The fingerprint to
-compare is the one of the last line before the question. Two cases in
-`install.cases`.
+A time (`12:30:45`), a date (`2026-12-27 12:30`) and an IPv6 address in
+groups of three or four digits are left as they are. A MAC address has six
+pairs, and is cut; so may be a date written otherwise (`27.12.26 12:30`).
+
+Reason: that of the entry before. This is a filter, not a guarantee. A name
+can still say anything else, a sentence about a key among it, and there are
+more letters that look like others, and more ways to write a digest (in
+groups of four digits, say), than are known here. The fingerprint to
+compare is the one of the last line before the question, which is of the
+key itself. Two cases in `install.cases`.
 
 ## An alternative's link outside the root directory is refused
 

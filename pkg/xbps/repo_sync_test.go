@@ -73,14 +73,14 @@ func TestKeyImportLongSigner(t *testing.T) {
 		{"Void Linux  <a@b.example>", "Void Linux  <a@b.example>"},
 		{"Me fInGeRpRiNt", "Me ..."},
 		{"Me Finger\u200bprint: x", "Me ..."},
-		{"Me 00:11 22:33 key", "Me 00:11 22:33 key"},
-		{"Me AA:bb:0C", "Me ..."},
-		{"Me 0\u20600:11:22", "Me ..."},
+		{"Me 00:11 22:33 key", "Me ..."},
+		{"Me AA:bb:0C", "Me AA:bb:0C"},
+		{"Me 0\u20600:11:22:33", "Me ..."},
 		{"Me \u00a0\u3000x", "Me..."},
 		{"Me\u3164\u3164\u3164x", "Me..."},
 		{"Me \u202etnirp", "Me ..."},
 		{"نام\u200cها <a@b.example>", "نام\u200cها <a@b.example>"},
-		{strings.Repeat("x", 58) + "00:11:22", strings.Repeat("x", 58) + "..."},
+		{strings.Repeat("x", 58) + " 00:11:22:33", strings.Repeat("x", 58) + " ..."},
 		{strings.Repeat("x", 60) + "00:11:22", strings.Repeat("x", 56) + "..."},
 		{strings.Repeat("é", 59), strings.Repeat("é", 59)},
 		{strings.Repeat("é", 60), strings.Repeat("é", 56) + "..."},
@@ -98,6 +98,59 @@ func TestKeyImportLongSigner(t *testing.T) {
 		d, err := plist.DictFromFile(filepath.Join(h.Metadir, "keys", voidKey))
 		if err != nil || d.Str("signature-by") != c.name {
 			t.Errorf("%q: stored %q, %v", c.name, d.Str("signature-by"), err)
+		}
+	}
+}
+
+// What is taken for a fingerprint, or the beginning of a line with one,
+// and what is not.
+func TestSignerShown(t *testing.T) {
+	fp := func(sep string) string {
+		return strings.ReplaceAll("00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff", ":", sep)
+	}
+	for _, name := range []string{
+		"Void Linux <xbps@voidlinux.org>", "Sunlight Linux <packages@sunlightlinux.org>",
+		"fe80::1ff:fe23:4567:890a", "host 2001:db8:85a3::8a2e:370:7334", "::ff:fe:12",
+		"Ops 2026-12-27 12:30", "Ops 2026-12-27 12:30:45", "Ops 2026-12-27T12:30:45Z", "Build at 12:30:45 by me",
+		"Decade cafe:babe", "A  B", "Hash House <hash@decade.example>", "Digest Media", "Monkey Idea 42", "Key 00-11-22", "José Fernández",
+	} {
+		if got := SignerShown(name); got != name {
+			t.Errorf("%q is cut: %q", name, got)
+		}
+	}
+	for name, want := range map[string]string{
+		"Fingerprint: " + fp(":"):          "...",
+		"The Fingerprint Co <a@b.example>": "The ...",
+		"Finger print: " + fp("-"):         "...",
+		"Fi\u0307ngerprint: 00:11\u223622": "...",
+		"Fi\u0301ngerprint: 00:11":         "...",
+		"F\u00edngerprint: 00:11":          "...",
+		"Finger\u0440rint: 00:11":          "...",
+		"Finger\u0131print":                "Finger\u0131print",
+		"F\u0131ngerprint: 00":             "...",
+		"FİNGERPRINT: 00":                  "...",
+		"Ｆｉｎｇｅｒｐｒｉｎｔ：　００":                  "...",
+		"Key ID: " + fp("-"):               "...",
+		"Me, key-id 00":                    "Me, ...",
+		"Me SHA-256: 0011223344":           "Me ...",
+		"SHA1 ab":                          "...",
+		"digest=00:11":                     "...",
+		"MD5 00:11 22:33 44:55 66:77":      "...",
+		"Me 00:11 22:33 44:55 66:77":       "Me ...",
+		"Me " + fp("."):                    "Me ...",
+		"Me " + fp("\ua789"):               "Me ...",
+		"Me " + fp("\u02d0"):               "Me ...",
+		"Me 00:11\u223622:33\u223644":      "Me ...",
+		"Me " + fp(" - "):                  "Me ...",
+		"Me ００：１１：２２：３３":                   "Me ...",
+		"Me 0\u03000:11:22:33":             "Me ...",
+		"NIC 00:1a:2b:3c:4d:5e team":       "NIC ...",
+		"Me 2026-12-27 00:11:22:33":        "Me 2026-12-27 ...",
+		"Me 0011-02-03-44-55-66-77-88-99":  "Me 0011-02-03-...",
+		"é \u3000\u2028x":                  "é...",
+	} {
+		if got := SignerShown(name); got != want {
+			t.Errorf("%q: %q, want %q", name, got, want)
 		}
 	}
 }

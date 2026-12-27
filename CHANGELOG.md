@@ -33,12 +33,15 @@ All notable changes to slxbps are documented here. Format follows
   a key.
 - The name of a signer is cut, with `...`, in the question about the key
   of a repository and in the table of `slxbps list-keys`: at the word
-  "fingerprint", at three pairs of hexadecimal digits with colons
-  (`00:11:22`), at three blanks in a row, at a character that turns the
-  direction of the text, and to 56 characters when it has 60 or more. The
+  "fingerprint", at "key id", "sha256" and the like with hexadecimal
+  digits after them, at four pairs of such digits (`00:11:22:33`, or with
+  any other separator), at three blanks in a row, at a character that
+  turns the direction of the text, and to 56 characters when it has 60 or
+  more; marks and letters that only look like others do not hide them. The
   name is the repository's to choose, and where the terminal breaks the
   line it could show another fingerprint on a line above the true one.
-  See doc/divergences.md.
+  It is a filter, not a guarantee: the fingerprint to compare is that of
+  the last line before the question. See doc/divergences.md.
 
 ### Added
 
