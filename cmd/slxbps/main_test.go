@@ -377,6 +377,7 @@ func TestUsageErrors(t *testing.T) {
 		{"search --name a b*", "nor a pattern"},
 		{"install --frob x", "install: unknown option --frob"},
 		{"--frob install x", "unknown option --frob"},
+		{"install -yé x", "unknown option -é\n"},
 		{"info -f -x foo", "only one of --files, --deps, --revdeps and --property"},
 		{"li -m -H", "only one of --manual"},
 		{"add-repo x /srv/x -p 100", "invalid priority"},

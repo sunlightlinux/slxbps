@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // flag is one option of the command line.
@@ -92,7 +93,10 @@ func parse(args []string, flags []flag, opts options, stopAtOperand bool) (opera
 			for j := 1; j < len(a); j++ {
 				f := findShort(flags, a[j])
 				if f == nil {
-					return nil, nil, fmt.Errorf("unknown option -%c", a[j])
+					// The letter that was typed, which may be of several
+					// bytes.
+					r, _ := utf8.DecodeRuneInString(a[j:])
+					return nil, nil, fmt.Errorf("unknown option -%c", r)
 				}
 				if f.arg == "" {
 					opts[f.long] = append(opts[f.long], "")
