@@ -224,13 +224,25 @@ type errOnly struct{ bytes.Buffer }
 // after to say more of them.
 type teeErr struct{ bytes.Buffer }
 
+// apart, as the output of a tool, takes its standard output and its
+// standard error each by itself: for a run beside which this command
+// goes on, and whose complaints are shown when their turn comes.
+type apart struct {
+	io.Writer
+	err io.Writer
+}
+
 // runTool runs a tool with the terminal this command has, and returns
 // its exit status: 128 plus the signal for one that a signal ended, as
 // a shell reports it.
 func runTool(tool string, args []string, out io.Writer) int {
+	var stderr io.Writer = os.Stderr
+	if b, ok := out.(*apart); ok {
+		out, stderr = b.Writer, b.err
+	}
 	path, err := toolPath(tool)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "slxbps: %s\n", toolFault(tool, err))
+		fmt.Fprintf(stderr, "slxbps: %s\n", toolFault(tool, err))
 		return 127
 	}
 	cmd := exec.Command(path, args...)
@@ -241,7 +253,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 	if out != nil {
 		cmd.Stdout = out
 	}
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = stderr
 	if b, ok := out.(*both); ok {
 		cmd.Stderr = b
 	}
@@ -287,7 +299,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 		}
 		return ee.ExitCode()
 	default:
-		fmt.Fprintf(os.Stderr, "slxbps: cannot run %s: %v\n", path, err)
+		fmt.Fprintf(stderr, "slxbps: cannot run %s: %v\n", path, err)
 		return 126
 	}
 }

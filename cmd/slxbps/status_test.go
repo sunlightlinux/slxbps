@@ -319,3 +319,27 @@ func TestConfig(t *testing.T) {
 		t.Fatalf("bestmatching alone:\n%s", out)
 	}
 }
+
+// status works out the upgrades while it reads the indexes itself. What
+// the tool complains of comes after what this command says meanwhile,
+// whichever was first.
+func TestStatusUpgradesBeside(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	ran := make(chan bool)
+	e := &env{stdout: &stdout, stderr: &stderr, run: func(tool string, args []string, out io.Writer) int {
+		io.WriteString(out, "lib-3.1_1 update x86_64 https://example.org/current 10 20\n")
+		io.WriteString(out.(*apart).err, "ERROR: the tool's\n")
+		close(ran)
+		return 0
+	}}
+	join := upgradesBeside(e)
+	<-ran
+	io.WriteString(e.stderr, "ERROR: its own\n")
+	lines, rv := join()
+	if rv != 0 || len(lines) != 1 || lines[0][0] != "lib-3.1_1" {
+		t.Errorf("status %d, %q", rv, lines)
+	}
+	if want := "ERROR: its own\nERROR: the tool's\n"; stderr.String() != want || stdout.Len() != 0 {
+		t.Errorf("stderr %q, want %q; stdout %q", stderr.String(), want, stdout.String())
+	}
+}

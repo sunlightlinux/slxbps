@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -142,6 +144,30 @@ func countPackages(dir string) jsonFiles {
 	return f
 }
 
+// upgradesBeside starts upgrades and returns what waits for its answer.
+// What xbps-install has to say is shown then, not in the middle of what
+// this command says meanwhile.
+func upgradesBeside(e *env) func() ([][]string, int) {
+	var said bytes.Buffer
+	beside := *e
+	beside.stderr = &said
+	beside.run = func(tool string, args []string, out io.Writer) int {
+		return e.run(tool, args, &apart{out, &said})
+	}
+	var lines [][]string
+	var rv int
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		lines, rv = upgrades(&beside)
+	}()
+	return func() ([][]string, int) {
+		<-done
+		e.stderr.Write(said.Bytes())
+		return lines, rv
+	}
+}
+
 func runStatus(e *env, _ []string) int {
 	h, err := e.handle()
 	if err != nil {
@@ -171,6 +197,14 @@ func runStatus(e *env, _ []string) int {
 		}
 	}
 	s.Restart = stillRunning(h.Rootdir)
+	// xbps-install reads the indexes to say what an upgrade would do,
+	// and so does this command to say what the repositories have: both
+	// at once. It starts after the look at what is running, not to be
+	// seen there.
+	joinUpgrades := func() ([][]string, int) { return nil, 0 }
+	if len(h.Repositories) > 0 {
+		joinUpgrades = upgradesBeside(e)
+	}
 	if rv := h.PkgdbInit(); rv == 0 {
 		s.Packages.Orphans = h.FindPkgOrphans(nil).Len()
 		s.ToMerge = filesToMerge(h, cur.Names())
@@ -211,7 +245,7 @@ func runStatus(e *env, _ []string) int {
 	}
 
 	if len(uris) > 0 {
-		if lines, rv := upgrades(e); rv == 0 {
+		if lines, rv := joinUpgrades(); rv == 0 {
 			// A package on hold is in the dry run too, as one the
 			// upgrade leaves as it is.
 			n := 0
