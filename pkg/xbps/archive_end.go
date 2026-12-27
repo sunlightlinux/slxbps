@@ -3,6 +3,7 @@ package xbps
 import (
 	"archive/tar"
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -199,4 +200,15 @@ type archiveError struct {
 }
 
 func (e *archiveError) Error() string { return e.text }
+
+// ArchiveErrorText is what libarchive says of err, an error of an
+// archive, or "" when that is not known here.
+func ArchiveErrorText(err error) string {
+	var e *archiveError
+	if errors.As(err, &e) {
+		return e.text
+	}
+	return ""
+}
+
 func (e *archiveError) Unwrap() error { return e.no }

@@ -85,8 +85,8 @@ func TestVersions(t *testing.T) {
 		t.Errorf("status %d, %q\n%s", rv, stderr, out)
 	}
 	got := compact(jsonOf(t, &fake{}, 0, "-r", r, "versions", "b"))
-	wantJSON := `[{"cache":"","installed":true,"kept":"","pkgver":"b-1.0_1","repositories":[],"signed":false},` +
-		`{"cache":"` + r + `/var/cache/xbps/b-0.5_1.x86_64.xbps","installed":false,"kept":"","pkgver":"b-0.5_1","repositories":[],"signed":false}]`
+	wantJSON := `[{"cache":"","damaged":[],"installed":true,"kept":"","pkgver":"b-1.0_1","repositories":[],"signed":false},` +
+		`{"cache":"` + r + `/var/cache/xbps/b-0.5_1.x86_64.xbps","damaged":[],"installed":false,"kept":"","pkgver":"b-0.5_1","repositories":[],"signed":false}]`
 	if got != wantJSON {
 		t.Errorf("json\n got %s\nwant %s", got, wantJSON)
 	}
@@ -224,10 +224,13 @@ func TestDowngradeDamagedFile(t *testing.T) {
 	for _, c := range []struct {
 		dir    string
 		damage func([]byte) []byte
+		reason string
 	}{
-		{"var/cache/xbps", func(b []byte) []byte { return b[:len(b)/2] }},
-		{"var/cache/xbps", func(b []byte) []byte { return append(b, "x\n"...) }},
-		{keptPath, func(b []byte) []byte { return b[:len(b)/2] }},
+		{"var/cache/xbps", func(b []byte) []byte { return b[:len(b)/2] }, "it is not a package that can be read"},
+		{"var/cache/xbps", func(b []byte) []byte { return append(b, "x\n"...) }, "it is not a package that can be read"},
+		{keptPath, func(b []byte) []byte { return b[:len(b)/2] }, "it is not a package that can be read"},
+		// What the archive library has words for is said in them.
+		{"var/cache/xbps", func(b []byte) []byte { return cutPlain(b) }, "Truncated tar archive detected while reading next header"},
 	} {
 		for _, opt := range []string{"--no-repack", "--unverified"} {
 			r := root(t, "a-1.1_1")
@@ -241,7 +244,7 @@ func TestDowngradeDamagedFile(t *testing.T) {
 			var out, errb strings.Builder
 			e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: noRepos(f)}
 			rv := dispatch(e, []string{"-r", r, "-y", "downgrade", opt, "a", "0.9_1"})
-			want := "slxbps: these package files are damaged, or were changed, and cannot be read:\n  " + file + ": invalid argument\n" +
+			want := "slxbps: these package files are damaged or were changed, or are not for you to read:\n  " + file + ": " + c.reason + "\n" +
 				"Nothing was changed. --unverified does not install them either.\n"
 			if rv != exitFailure || errb.String() != want || len(f.calls) != 0 {
 				t.Errorf("%s %s: status %d, ran %q, %q\nwant %q", c.dir, opt, rv, f.calls, errb.String(), want)
@@ -261,6 +264,15 @@ func TestDowngradeDamagedAndKept(t *testing.T) {
 	if rv != 0 || !strings.Contains(out.String(), "0 from the cache, 0 from the repositories, 1 from the package files slxbps kept.") {
 		t.Errorf("status %d, %q %q", rv, out.String(), errb.String())
 	}
+}
+
+// cutPlain is the package not compressed, and cut in the header of its
+// second member.
+func cutPlain(b []byte) []byte {
+	z, _ := zstd.NewReader(bytes.NewReader(b))
+	defer z.Close()
+	plain, _ := io.ReadAll(z)
+	return plain[:1024+100]
 }
 
 // bigPackage is a compressed package of more than libarchive reads
@@ -287,4 +299,32 @@ func bigPackage(t *testing.T, pkgver string) []byte {
 	z.Write(tail.Bytes())
 	z.Close()
 	return b.Bytes()
+}
+
+// Damaged files are shown as that, and "downgrade" goes to the newest
+// version that can be installed.
+func TestVersionsDamaged(t *testing.T) {
+	r := versionsRoot(t)
+	cached, kept := filepath.Join(r, "var/cache/xbps/a-0.9_1.noarch.xbps"), filepath.Join(r, keptPath, "a-1.0_1.x86_64.xbps")
+	aside := filepath.Join(r, keptPath, "a-1.0_1.x86_64.build-0123456789abcdef.xbps")
+	for _, f := range []string{cached, kept, aside, filepath.Join(r, "var/cache/xbps/a-1.0_1.x86_64.xbps")} {
+		os.Truncate(f, 700)
+	}
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "versions", "a")
+	want := "VERSION  WHERE\n" +
+		"1.1_1    installed\n" +
+		"1.0_1    cache (damaged), kept (damaged)\n" +
+		"0.9_1    cache (damaged)\n" +
+		"0.6_1    kept\n"
+	if rv != 0 || out != want {
+		t.Errorf("status %d, %q\n%s", rv, stderr, out)
+	}
+	if j := compact(jsonOf(t, &fake{}, 0, "-r", r, "versions", "a")); !strings.Contains(j, `"damaged":["`+cached+`"]`) || !strings.Contains(j, `xbps","`+kept+`"]`) {
+		t.Errorf("json: %s", j)
+	}
+	var o, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &o, stderr: &errb, run: noRepos(&tools{})}
+	if rv := dispatch(e, []string{"-r", r, "-n", "downgrade", "--unverified", "a"}); rv != 0 || !strings.Contains(o.String(), "downgraded a 1.1_1 -> 0.6_1") {
+		t.Errorf("downgrade: status %d, %q %q", rv, o.String(), errb.String())
+	}
 }

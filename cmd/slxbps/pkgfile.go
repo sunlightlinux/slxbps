@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
@@ -93,6 +94,26 @@ func readWhole(file string) error {
 	}
 	defer f.Close()
 	return damageOf(f)
+}
+
+// whyUnreadable is the reason of an error of readWhole, for the user:
+// the words of libarchive where there are any, and not the text of an
+// errno, which is about something else ("Invalid argument").
+func whyUnreadable(err error) string {
+	if text := xbps.ArchiveErrorText(err); text != "" {
+		return text
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return "permission denied"
+	}
+	return "it is not a package that can be read"
+}
+
+// damaged says whether the file is there and no package any more. One
+// that is not for this user to read may be as it should.
+func damaged(file string) bool {
+	err := readWhole(file)
+	return err != nil && !errors.Is(err, fs.ErrPermission) && !errors.Is(err, fs.ErrNotExist)
 }
 
 type damage struct{ err error }

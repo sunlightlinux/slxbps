@@ -186,7 +186,7 @@ func findSources(e *env, h *xbps.Handle, pkgvers []string, builds map[string]str
 		// unpacked in part: a signature that stands is over all of it.
 		file := cachedPackage(h, pkgver)
 		signed := file != "" && signedByTrustedKey(h, file)
-		if file != "" && (!signed && readWhole(file) != nil || build != "" && buildOf(file) != build) {
+		if file != "" && (!signed && damaged(file) || build != "" && buildOf(file) != build) {
 			file = ""
 		}
 		kept := keptPackage(h, pkgver, build)
@@ -224,7 +224,7 @@ func findSources(e *env, h *xbps.Handle, pkgvers []string, builds map[string]str
 // refuseDamaged says which files have the name of a version that is
 // nowhere else, and cannot be read.
 func (src sources) refuseDamaged(e *env) int {
-	e.errorf("these package files are damaged, or were changed, and cannot be read:\n  %s\n"+
+	e.errorf("these package files are damaged or were changed, or are not for you to read:\n  %s\n"+
 		"Nothing was changed. --unverified does not install them either.", strings.Join(src.damaged, "\n  "))
 	return exitFailure
 }

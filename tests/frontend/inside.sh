@@ -586,11 +586,15 @@ Going back to the state after operation 1 (install, DATE):
   downgraded A 1.1_1 -> 1.0_1
   downgraded B 1.1_1 -> 1.0_1
 
-slxbps: these package files are damaged, or were changed, and cannot be read:
-  DIR/root/var/cache/xbps/A-1.0_1.noarch.xbps: invalid argument
+slxbps: these package files are damaged or were changed, or are not for you to read:
+  DIR/root/var/cache/xbps/A-1.0_1.noarch.xbps: it is not a package that can be read
 Nothing was changed. --unverified does not install them either.
 X
 done
+mv root/var/cache/xbps/A-1.0_1.noarch.xbps.sig2 keep.sig2
+t 0 $S versions A
+has "1.0_1    cache (damaged)"
+mv keep.sig2 root/var/cache/xbps/A-1.0_1.noarch.xbps.sig2
 # One without a signature likewise.
 cp keep.xbps root/var/cache/xbps/A-1.0_1.noarch.xbps
 mv root/var/cache/xbps/B-1.0_1.noarch.xbps.sig2 keep.sig2
@@ -1412,7 +1416,7 @@ has "files/junk.xbps is not a package of XBPS"
 mkdir -p files/big && head -c 1000000 /dev/urandom >files/big/a && echo z >files/big/z
 t 1 "(cd files && /ref/xbps-create -q -A noarch -n Big-1.0_1 -s big big) && echo x >>files/Big-1.0_1.noarch.xbps; $S -y install files/Big-1.0_1.noarch.xbps; rv=\$?; ls root/a root/z 2>/dev/null; rm -r files/big files/Big-1.0_1.noarch.xbps; (exit \$rv)"
 is <<'X'
-slxbps: files/Big-1.0_1.noarch.xbps is damaged and cannot be installed: invalid argument
+slxbps: files/Big-1.0_1.noarch.xbps cannot be installed: it is damaged
 X
 # The record has it as any installation. The way back to versions the
 # repository has is open, and so is the one to a version that came

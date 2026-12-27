@@ -94,6 +94,13 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps versions` shows a package file that cannot be read to its end
+  as damaged, and has it under `damaged` with `--json`; `downgrade`
+  without a version passes over it and goes to the newest older version
+  that can be installed, where it chose the damaged one and was refused.
+  The reason given for such a file is what the archive library says, or
+  that it is not a package that can be read, and no longer the text of
+  an error number ("invalid argument").
 - `slxbps`: in a cache that another user may write (`-c DIR`), what is
   installed with `--unverified` is a copy, and the copy is now the file
   that is read to its end first; a FIFO or a link put in the place of a

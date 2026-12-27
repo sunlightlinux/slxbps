@@ -22,12 +22,17 @@ type pkgVersion struct {
 	Cache        string   // the file, "" when the cache has none
 	Signed       bool     // the cache's file, by a key of a repository in use
 	Kept         string   // the file, "" when none was kept
+	// Of these two, whether the file cannot be read to its end: it is
+	// there, and nothing to install.
+	CacheDamaged, KeptDamaged bool
 }
 
 // available says whether it can be installed as it is: a file of the
-// cache without a signature that stands is not, unless unverified.
+// cache without a signature that stands is not, unless unverified, and a
+// damaged one never.
 func (v pkgVersion) available(unverified bool) bool {
-	return v.Installed || len(v.Repositories) > 0 || v.Kept != "" || (v.Cache != "" && (v.Signed || unverified))
+	return v.Installed || len(v.Repositories) > 0 || (v.Kept != "" && !v.KeptDamaged) ||
+		(v.Cache != "" && !v.CacheDamaged && (v.Signed || unverified))
 }
 
 func (v pkgVersion) where() string {
@@ -37,13 +42,19 @@ func (v pkgVersion) where() string {
 	}
 	w = append(w, redact(v.Repositories)...)
 	if v.Cache != "" {
-		if v.Signed {
+		switch {
+		case v.CacheDamaged:
+			w = append(w, "cache (damaged)")
+		case v.Signed:
 			w = append(w, "cache")
-		} else {
+		default:
 			w = append(w, "cache (no signature that stands)")
 		}
 	}
-	if v.Kept != "" {
+	switch {
+	case v.Kept != "" && v.KeptDamaged:
+		w = append(w, "kept (damaged)")
+	case v.Kept != "":
 		w = append(w, "kept")
 	}
 	return strings.Join(w, ", ")
@@ -87,14 +98,16 @@ func versionsOf(h *xbps.Handle, name, installed string) []pkgVersion {
 	files(h.Cachedir, cachedName, func(v *pkgVersion, f string) {
 		if v.Cache == "" || !v.Signed {
 			v.Cache, v.Signed = f, signedByTrustedKey(h, f)
+			v.CacheDamaged = !v.Signed && damaged(f)
 		}
 	})
 	// A version kept under its plain name is the one findSources
 	// takes; one set aside, of another build, only when there is no
-	// other.
+	// other that can be read.
 	files(keptDir(h), keptName, func(v *pkgVersion, f string) {
-		if v.Kept == "" || !strings.Contains(filepath.Base(f), ".build-") {
-			v.Kept = f
+		bad, plain := damaged(f), !strings.Contains(filepath.Base(f), ".build-")
+		if v.Kept == "" || (v.KeptDamaged && !bad) || (v.KeptDamaged == bad && plain) {
+			v.Kept, v.KeptDamaged = f, bad
 		}
 	})
 	out := make([]pkgVersion, 0, len(by))
@@ -117,6 +130,7 @@ type jsonVersion struct {
 	Cache        string   `json:"cache"`
 	Signed       bool     `json:"signed"`
 	Kept         string   `json:"kept"`
+	Damaged      []string `json:"damaged"`
 }
 
 func init() {
@@ -128,7 +142,8 @@ func init() {
 			"installed, those of the repositories, the package files of the cache\n" +
 			"and those slxbps kept (see \"repack\"). A file of the cache is said to\n" +
 			"have no signature that stands when no key of a repository in use\n" +
-			"vouches for it: \"downgrade\" takes it only with --unverified.",
+			"vouches for it: \"downgrade\" takes it only with --unverified. One that\n" +
+			"cannot be read to its end is damaged: \"downgrade\" passes over it.",
 		max: 1, min: 1,
 		json: true,
 		run:  runVersions,
@@ -202,7 +217,14 @@ func runVersions(e *env, a []string) int {
 			if repos == nil {
 				repos = []string{}
 			}
-			out = append(out, jsonVersion{v.Pkgver, v.Installed, repos, v.Cache, v.Signed, v.Kept})
+			bad := []string{}
+			if v.CacheDamaged {
+				bad = append(bad, v.Cache)
+			}
+			if v.KeptDamaged {
+				bad = append(bad, v.Kept)
+			}
+			out = append(out, jsonVersion{v.Pkgver, v.Installed, repos, v.Cache, v.Signed, v.Kept, bad})
 		}
 		if rv := e.jsonOut(out); rv != exitOK || len(vs) > 0 {
 			return rv

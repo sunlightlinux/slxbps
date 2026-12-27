@@ -221,8 +221,8 @@ func TestInstallFileRefused(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "half.xbps"), big[:len(big)/2], 0o644)
 	os.WriteFile(filepath.Join(d, "longer.xbps"), append(big, "x\n"...), 0o644)
 	for _, c := range []struct{ files, msg string }{
-		{"half.xbps", "half.xbps is damaged and cannot be installed: invalid argument"},
-		{"longer.xbps", "longer.xbps is damaged and cannot be installed: invalid argument"},
+		{"half.xbps", "half.xbps cannot be installed: it is damaged\n"},
+		{"longer.xbps", "longer.xbps cannot be installed: it is damaged\n"},
 		{"missing.xbps", "no such file"},
 		{"junk.xbps", "is not a package of XBPS"},
 		{"dir.xbps", "is not a file"},

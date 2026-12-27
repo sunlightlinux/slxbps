@@ -65,13 +65,13 @@ func keptPackage(h *xbps.Handle, pkgver, build string) string {
 	}
 	for _, arch := range []string{h.Arch(), "noarch"} {
 		p := filepath.Join(keptDir(h), pkgver+"."+arch+".xbps")
-		if regular(p) && (build == "" || buildOf(p) == build) && readWhole(p) == nil {
+		if regular(p) && (build == "" || buildOf(p) == build) && !damaged(p) {
 			return p
 		}
 		if build == "" {
 			continue
 		}
-		if p = filepath.Join(keptDir(h), asideName(pkgver, arch, build)); regular(p) && buildOf(p) == build && readWhole(p) == nil {
+		if p = filepath.Join(keptDir(h), asideName(pkgver, arch, build)); regular(p) && buildOf(p) == build && !damaged(p) {
 			return p
 		}
 	}
@@ -90,7 +90,7 @@ func damagedFiles(h *xbps.Handle, pkgver string) (bad []string) {
 			}
 			p := filepath.Join(dir, en.Name())
 			if err := readWhole(p); err != nil {
-				bad = append(bad, p+": "+err.Error())
+				bad = append(bad, p+": "+whyUnreadable(err))
 			}
 		}
 	}
@@ -308,7 +308,7 @@ func packageFiles(e *env, operands []string) (pkgs []string, files [][2]string, 
 		}
 		// XBPS would find that out when it has unpacked a part.
 		if err := readGiven(path); err != nil {
-			e.errorf("%s is damaged and cannot be installed: %v", o, err)
+			e.errorf("%s cannot be installed: it is damaged%s", o, inParens(xbps.ArchiveErrorText(err)))
 			return nil, nil, exitFailure
 		}
 		name, _ := xbps.PkgName(pkgver)
@@ -337,6 +337,13 @@ func readGiven(path string) error {
 	}
 	defer f.Close()
 	return damageOf(f)
+}
+
+func inParens(s string) string {
+	if s == "" {
+		return ""
+	}
+	return " (" + s + ")"
 }
 
 // packageFile reads what a package file given on the command line
