@@ -10,23 +10,16 @@ package ccrash
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime/debug"
 	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
-)
 
-// die kills the process with sig, with the default action in place of
-// the Go runtime's handler (which would print a goroutine dump and exit
-// with status 2). Buffered standard output is lost, as it is in C.
-func die(sig syscall.Signal) {
-	setDefault(sig)
-	syscall.Kill(syscall.Getpid(), sig)
-	// Not reached unless the signal is blocked.
-	os.Exit(128 + int(sig))
-}
+	"github.com/sunlightlinux/slxbps/internal/cproc"
+)
 
 // setDefault gives sig its default action in place of the Go runtime's
 // handler.
@@ -63,13 +56,26 @@ func LikeC() {
 // Panics has a panic, in any goroutine, end the process by SIGABRT once
 // it has printed the traceback, and not with status 2, which is ENOENT
 // from these tools.
-func Panics() { debug.SetTraceback("crash") }
+//
+// SIGSEGV, SIGBUS and SIGFPE that another process sent are no fault of
+// the program: they end it as they end a C one, and print nothing. The
+// runtime would print a traceback and, told to "crash", send SIGQUIT to
+// the process to have its other threads print theirs: with the default
+// action of SIGQUIT the process would end by that. A fault never gets
+// to the channel, it is a panic. (One inside the runtime itself is
+// none, and is left to end by SIGQUIT.)
+func Panics() {
+	debug.SetTraceback("crash")
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, syscall.SIGSEGV, syscall.SIGBUS, syscall.SIGFPE)
+	go func() { cproc.DieBySignal((<-c).(syscall.Signal)) }()
+}
 
 // Abort is abort().
-func Abort() { die(syscall.SIGABRT) }
+func Abort() { cproc.DieBySignal(syscall.SIGABRT) }
 
 // Segfault is what reading through an invalid pointer does.
-func Segfault() { die(syscall.SIGSEGV) }
+func Segfault() { cproc.DieBySignal(syscall.SIGSEGV) }
 
 // AssertFail is a failed assert(expr): glibc's message, then abort().
 // file, line and fn are those of the C source the Go code is a port of,

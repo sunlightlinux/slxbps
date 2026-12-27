@@ -389,7 +389,9 @@ All notable changes to slxbps are documented here. Format follows
 - A fault in a tool (a panic) still prints where it was, and ends the
   tool as a crash ends a C one, by SIGABRT and not with status 2. One
   while a package was unpacked removed the files list of the version that
-  was installed; it stays.
+  was installed; it stays. A SIGSEGV, SIGBUS or SIGFPE that another
+  process sent is no such fault: the tools and `slxbps` are killed by it
+  and print nothing, as with xbps 0.60.7.
 - `slxbps hold`, `unhold`, `mark`, `repolock`, `repounlock` and
   `configure-pending` fail, and say why, when the package database could
   not be written. On a full disk `xbps-pkgdb` and `xbps-reconfigure`, of C

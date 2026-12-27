@@ -20,6 +20,14 @@ func TestMain(m *testing.M) {
 	case "panic":
 		LikeC()
 		go func() { panic("a fault") }()
+	case "nil":
+		LikeC()
+		go func() { println(*nilInt) }()
+	case "recover":
+		LikeC()
+		defer os.Exit(7)
+		defer func() { recover() }()
+		println(*nilInt)
 	default:
 		LikeC()
 		sig, _ := strconv.Atoi(what)
@@ -28,6 +36,8 @@ func TestMain(m *testing.M) {
 	time.Sleep(10 * time.Second)
 	os.Exit(99)
 }
+
+var nilInt *int
 
 func runSelf(t *testing.T, what string) (syscall.WaitStatus, string) {
 	t.Helper()
@@ -43,7 +53,10 @@ func runSelf(t *testing.T, what string) (syscall.WaitStatus, string) {
 // The signals end the process, as they do a C program, and nothing is
 // printed: Ctrl-\ is SIGQUIT.
 func TestLikeC(t *testing.T) {
-	for _, sig := range []syscall.Signal{syscall.SIGQUIT, syscall.SIGABRT, syscall.SIGSYS, syscall.SIGUSR1, syscall.SIGALRM, syscall.SIGTERM, syscall.SIGINT} {
+	for _, sig := range []syscall.Signal{
+		syscall.SIGQUIT, syscall.SIGABRT, syscall.SIGSYS, syscall.SIGUSR1, syscall.SIGALRM, syscall.SIGTERM, syscall.SIGINT,
+		syscall.SIGSEGV, syscall.SIGBUS, syscall.SIGFPE,
+	} {
 		ws, out := runSelf(t, strconv.Itoa(int(sig)))
 		if !ws.Signaled() || ws.Signal() != sig || out != "" {
 			t.Errorf("%v: wait status %#x, output %.60q", sig, ws, out)
@@ -59,6 +72,18 @@ func TestPanic(t *testing.T) {
 	}
 	if !strings.HasPrefix(out, "panic: a fault\n") {
 		t.Errorf("output %.60q", out)
+	}
+}
+
+// So does a bad pointer in the program, which is a SIGSEGV that nobody
+// sent; and it is a panic still, that can be recovered.
+func TestFault(t *testing.T) {
+	ws, out := runSelf(t, "nil")
+	if !ws.Signaled() || ws.Signal() != syscall.SIGABRT || !strings.Contains(out, "nil pointer dereference") {
+		t.Errorf("wait status %#x, want SIGABRT; output %.90q", ws, out)
+	}
+	if ws, out := runSelf(t, "recover"); !ws.Exited() || ws.ExitStatus() != 7 || out != "" {
+		t.Errorf("recovered: wait status %#x, output %.90q", ws, out)
 	}
 }
 
