@@ -42,6 +42,11 @@ func TestZstdWindowAsLibzstd(t *testing.T) {
 	window := func(descriptor byte) []byte {
 		return zstdFrame([]byte{0, descriptor}, plain.Bytes())
 	}
+	// The size of the content is in the header as well. libzstd takes
+	// this one, see doc/divergences.md.
+	sized := func(descriptor byte) []byte {
+		return zstdFrame(binary.LittleEndian.AppendUint64([]byte{0xc0, descriptor}, uint64(plain.Len())), plain.Bytes())
+	}
 	single := func(size int) []byte {
 		data := make([]byte, size)
 		copy(data, plain.Bytes())
@@ -69,6 +74,8 @@ func TestZstdWindowAsLibzstd(t *testing.T) {
 		"window of 128 MiB":          {window(17 << 3), true},
 		"window of 144 MiB":          {window(17<<3 | 1), false},
 		"window of 512 MiB":          {window(19 << 3), false},
+		"128 MiB, size given":        {sized(17 << 3), true},
+		"144 MiB, size given":        {sized(17<<3 | 1), false},
 		"segment of 1 MiB":           {single(1 << 20), true},
 		"segment of 129 MiB":         {single(129 << 20), false},
 		"segment of 128 MiB+":        {single(1<<27 + 2), false},

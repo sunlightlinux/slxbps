@@ -1,6 +1,7 @@
-# zstd-frame.py window LOG MANTISSA | segment MIB: the tar archive of
+# zstd-frame.py window|sized LOG MANTISSA | segment MIB: the tar archive of
 # standard input, on standard output, in a zstd frame of raw blocks and
-# of repeated bytes. "window" gives the window in the frame header;
+# of repeated bytes. "window" gives the window in the frame header, and
+# "sized" the size of the content too;
 # "segment" makes a frame of one segment of that size, the archive
 # padded with zeros.
 import struct
@@ -9,6 +10,8 @@ import sys
 data = sys.stdin.buffer.read()
 if sys.argv[1] == "window":
     header = bytes([0, (int(sys.argv[2]) - 10) << 3 | int(sys.argv[3])])
+elif sys.argv[1] == "sized":
+    header = bytes([0xc0, (int(sys.argv[2]) - 10) << 3 | int(sys.argv[3])]) + struct.pack("<Q", len(data))
 else:
     data += bytes((int(sys.argv[2]) << 20) - len(data))
     header = b"\xe0" + struct.pack("<Q", len(data))

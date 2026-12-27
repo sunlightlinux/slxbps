@@ -668,6 +668,20 @@ The same holds for the checksum that the header of a gzip member may
 have, and a file name or comment of more than 511 bytes in a header is
 refused as well. No package has either.
 
+## A small zstd frame that asks for a window over 128 MiB is refused
+
+Both refuse a repository index or a package with such a window, "Invalid
+argument": reading it could take that much memory.
+
+- C xbps 0.60.7: libzstd does not look at the window when the frame says
+  how large its content is, the frame is in the first piece that is read,
+  and the content fits in the 128 KiB of the output. It is read.
+- slxbps: the frame is refused by its header, whatever its size.
+
+Reason: zstd does not write such a frame, as it makes the window no
+larger than a content whose size it knows; and what is refused does not
+depend on how the input came in pieces.
+
 ## An archive that ends inside a long pax attribute
 
 When an archive ends inside an attribute of a pax header that has more
