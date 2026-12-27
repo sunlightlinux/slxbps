@@ -152,6 +152,7 @@ func TestInternalizeLeniency(t *testing.T) {
 		"array root":         `<plist><array><string>a</string></array></plist>`,
 		"data with newlines": "<plist><dict><key>a</key><data>aG\n\tkh</data></dict></plist>",
 		"longest key":        `<plist><dict><key>` + strings.Repeat("k", MaxKey-1) + `&amp;</key><true/></dict></plist>`,
+		"empty key":          `<plist><dict><key></key><true/><key>a</key><true/></dict></plist>`,
 		"trailing garbage":   `<plist><dict/></plist>trailing`,
 	}
 	for name, in := range ok {
@@ -165,7 +166,7 @@ func TestInternalizeLeniency(t *testing.T) {
 		"wrong root":       `<plist><string>a</string></plist>`,
 		"unclosed":         `<plist><dict><key>a</key><string>b</string></dict>`,
 		"missing value":    `<plist><dict><key>a</key></dict></plist>`,
-		"empty key":        `<plist><dict><key></key><true/></dict></plist>`,
+		"empty key tag":    `<plist><dict><key/><true/></dict></plist>`,
 		"bad entity":       `<plist><dict><key>a</key><string>&nbsp;</string></dict></plist>`,
 		"bool with body":   `<plist><dict><key>a</key><true></true></dict></plist>`,
 		"unknown tag":      `<plist><dict><key>a</key><real>1.0</real></dict></plist>`,

@@ -434,7 +434,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 				return nil, false
 			}
 			o, ok := p.parseObject(depth + 1)
-			if !ok || key == "" {
+			if !ok {
 				return nil, false
 			}
 			if n := len(p.ents); n == base || p.ents[n-1].key < key {

@@ -150,6 +150,9 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-create --alternatives` with a group name of more than 128
   characters made a package that nothing could read. The group is left
   out, as xbps 0.60.7 does.
+- A property list with a key of no characters (`<key></key>`) was
+  refused, and with it a package, a repository or a package database
+  that has one. xbps 0.60.7 takes it as any other key.
 
 ## [1.55.0] - 2026-12-27
 

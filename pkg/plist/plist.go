@@ -251,10 +251,10 @@ func (d *Dict) Get(key string) Object {
 	return nil
 }
 
-// Set stores o under key, replacing any previous value. A nil object or
-// an empty key is refused, as proplib refuses them.
+// Set stores o under key, replacing any previous value. A nil object is
+// refused, as proplib refuses it; an empty key is a key.
 func (d *Dict) Set(key string, o Object) bool {
-	if d == nil || o == nil || key == "" {
+	if d == nil || o == nil {
 		return false
 	}
 	if n := len(d.ents); n == 0 || d.ents[n-1].key < key {
