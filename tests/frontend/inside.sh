@@ -1028,6 +1028,28 @@ t 0 "mkdir dl2 && $S fetch -o dl2 --from remote E && ls dl2"
 has "E-1.0_1.noarch.xbps"
 t 2 $S fetch -o dl2 --from $d/repo2 E
 has "no repository DIR/repo2"
+# The dependencies as one graph: of all that is installed, of those named
+# and of what needs them; -o writes it to a file.
+t 0 "$S graph C"
+is <<'X'
+digraph packages {
+	rankdir=LR;
+	node [shape=box, fontname="Sans"];
+	"A-1.0_1";
+	"B-1.0_1" [style=filled, fillcolor=lightblue];
+	"C-1.0_1" [style=filled, fillcolor=lightblue];
+	"B-1.0_1" -> "A-1.0_1";
+	"C-1.0_1" -> "B-1.0_1";
+}
+X
+t 0 "$S graph -o g.dot --reverse A && grep -c -e '->' g.dot; $S graph | grep -c -e '->'; $S graph E | grep '^.\"E'"
+is <<'X'
+2
+2
+	"E-1.0_1";
+X
+t 2 $S graph nosuch
+has "no package nosuch, installed or in the repositories"
 # From a directory XBPS downloads nothing: the packages are copied.
 mkdir -p fqroot/var/db/xbps
 t 0 "F=\"slxbps -r $d/fqroot -R $d/repo --ignore-conf-repos fetch -o dl3 E\"; \$F | grep '^copied: E'; \$F | grep '^already there: E'; cmp dl3/E-1.0_1.noarch.xbps repo/E-1.0_1.noarch.xbps && ls dl3 | grep ^E; slxbps -r $d/fqroot list-installed | wc -l"

@@ -51,7 +51,7 @@ _slxbps() {
 		disable-repo dr enable-repo er list-repo lr remove-repo rr
 		list-keys lk remove-key rk list-newest ln index ix
 		repo-priority rp update-repo ur history hs check
-		configure-pending cp merge-conf mc delete-cache dc depends deps rdepends rdeps
+		configure-pending cp merge-conf mc delete-cache dc depends deps rdepends rdeps graph
 		files fl show-file cat mark repolock repounlock alternatives alt
 		status st config cfg repack export import versions vs downgrade help ?'
 
@@ -77,6 +77,9 @@ _slxbps() {
 	-o|--output)
 		if [[ $cmd == fetch || $cmd == fc ]]; then
 			COMPREPLY=($(compgen -d -- "$cur"))
+			return
+		elif [[ $cmd == graph ]]; then
+			COMPREPLY=($(compgen -f -- "$cur"))
 			return
 		fi ;;
 	-p)
@@ -157,6 +160,7 @@ _slxbps() {
 		check) opts='--conf-files --reinstall --unverified --cache --only' ;;
 		depends|deps) opts='-a --available --full -t --tree --graph' ;;
 		rdepends|rdeps) opts='-a --available -t --tree' ;;
+		graph) opts='-a --available --reverse -o --output' ;;
 		files|fl) opts='-a --available -s --size' ;;
 		show-file|cat) opts='-a --available' ;;
 		alternatives|alt) opts='-s --set -g --group --package' ;;
@@ -199,7 +203,7 @@ _slxbps() {
 			# Older than the one installed: the newer ones are refused.
 			COMPREPLY=($(compgen -W '$(slxbps versions -- "$pkg" 2>/dev/null | awk "NR > 1 && older { print \$1 } \$2 ~ /^installed,?\$/ { older = 1 }")' -- "$cur"))
 		fi ;;
-	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why|repack)
+	remove|rm|autoremove|rmf|hold|unhold|check|info|blame|bl|why|repack|graph)
 		COMPREPLY=($(compgen -W '$(_slxbps_installed)' -- "$cur")) ;;
 	depends|deps|rdepends|rdeps|files|fl|repolock|repounlock)
 		(( nargs == 0 )) &&

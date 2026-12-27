@@ -20,7 +20,7 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 
 | Addition | State |
 |----------|-------|
-| `slxbps`: one front end with eopkg's subcommands, running the tools | done: 51 commands, over the Go tools and the C ones |
+| `slxbps`: one front end with eopkg's subcommands, running the tools | done: 52 commands, over the Go tools and the C ones |
 | history of operations, `--takeback` to an earlier state | done: versions from the repositories or, signature verified, from the cache |
 | the updates of the repositories in the history, as eopkg has them | done: what each index gained and lost; no way back from one, and not counted by `--keep` |
 | repositories by name: add, remove, enable, disable, priority | done: files of `xbps.d`, system files overridden and not edited |
@@ -39,6 +39,7 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | taking back one operation and keeping what came after it, as `dnf history undo N` | done: `history --revert N`; a package changed again since is left and named |
 | a run a download stopped, tried again, as eopkg's `--retry-attempts` | done: `--retry N`, `download-retries=N`; only a failed download, which XBPS leaves with nothing changed |
 | one repository alone, by its name, as eopkg's `--repository` and `update-repo REPO` | done: `--from` of `upgrade`, `list-upgrades`, `info`, `fetch` and `search`; `update-repo REPOSITORY...`, `list-newest REPOSITORY...`, `list-available REPOSITORY...`; `enable-repo`, `disable-repo` and `remove-repo` of several |
+| the dependencies of a whole system, or of several packages, as one graph | done: `graph`, `--reverse`; `xbps-dgraph` has one package a graph |
 | components and delta packages, as eopkg has | not planned: XBPS has nothing under them; their commands say so and what to use instead |
 
 ## Proposed

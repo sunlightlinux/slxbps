@@ -871,6 +871,35 @@ Not with
 .Pp
 Runs
 .Ql xbps-query [-R] -X PACKAGE .
+.It Cm graph Op Ar PACKAGE...
+Write the installed packages as a graph, in the language of Graphviz, which
+.Ql dot -Tsvg
+draws: each package once, with an arrow to each it depends on.
+Those installed on request are coloured, and a dependency that nothing
+satisfies is in dashes.
+A whole system is large, and
+.Ql sfdp
+lays it out sooner.
+With packages named, write those and all they depend on, in one graph.
+Each is the installed package, or the one in the repositories when it is not
+installed or
+.Fl -available
+is given.
+.Cm depends Fl -graph
+is that of one package as
+.Xr xbps-dgraph 1
+draws it.
+.Bl -tag -width Ds
+.It Fl a , Fl -available
+Ask the repositories, installed or not.
+.It Fl -reverse
+Write the packages named and all that depends on them.
+.It Fl o , Fl -output Ar FILE
+Write the graph to
+.Ar FILE ,
+over what it has, and not to the standard output; nothing is written when one
+of the packages is nowhere.
+.El
 .It Cm files , Cm fl Ar PACKAGE
 List the files and links of the package: of the installed one, or of the one
 in the repositories when it is not installed or
@@ -2279,6 +2308,15 @@ The same, as a tree, each package under what needs it:
 .Pp
 Draw that tree, with Graphviz:
 .Dl $ slxbps depends --graph mpv | dot -Tsvg -o mpv.svg
+.Pp
+Draw every installed package and what it needs:
+.Dl $ slxbps graph | sfdp -Goverlap=prism -Tsvg -o system.svg
+.Pp
+Draw what two packages need, and what they share:
+.Dl $ slxbps graph mpv vlc | dot -Tsvg -o players.svg
+.Pp
+Draw all that goes with ffmpeg:
+.Dl $ slxbps graph --reverse ffmpeg | dot -Tsvg -o ffmpeg.svg
 .Pp
 What the new versions of the configuration files change, each asked about:
 .Dl $ slxbps merge-conf

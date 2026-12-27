@@ -166,6 +166,7 @@ _slxbps() {
 		'deps:list what a package depends on'
 		'rdepends:list what depends on a package'
 		'rdeps:list what depends on a package'
+		'graph:write the dependencies of packages as a graph for Graphviz'
 		'files:list the files of a package'
 		'fl:list the files of a package'
 		'show-file:print a file of a package'
@@ -402,6 +403,12 @@ _slxbps() {
 				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
 				'(-t --tree)'{-t,--tree}'[draw the whole tree of what depends on it]' \
 				'1:package:_slxbps_installed' ;;
+		graph)
+			_arguments $global \
+				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
+				'--reverse[what depends on the packages]' \
+				'(-o --output)'{-o,--output}'[write the graph to this file]:file:_files' \
+				'*:package:_slxbps_installed' ;;
 		files|fl)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \

@@ -163,6 +163,10 @@ All notable changes to slxbps are documented here. Format follows
   as eopkg's does: XBPS downloads none of those, and `fetch` left
   nothing and ended with 0. They are copied with their signatures, and
   only when they are the files the index has.
+- `graph`: the installed packages and what each depends on as one graph
+  for Graphviz, or the packages named with all they need, or with
+  `--reverse` all that needs them; `-o FILE` writes it to a file.
+  `depends --graph` draws one package, as `xbps-dgraph` does.
 - An option of eopkg that slxbps has not, as `--component`,
   `--security-only`, `--bandwidth-limit`, `--username` or `--exclude`
   of `install`, is answered

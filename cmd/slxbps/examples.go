@@ -92,6 +92,11 @@ var examples = map[string][]example{
 		{"slxbps rdepends glibc", "the installed packages that need glibc"},
 		{"slxbps rdepends --tree libass", "all that needs libass, and through what"},
 	},
+	"graph": {
+		{"slxbps graph | sfdp -Goverlap=prism -Tsvg -o system.svg", "draw every installed package and what it needs"},
+		{"slxbps graph mpv vlc | dot -Tsvg -o players.svg", "draw what two packages need, and what they share"},
+		{"slxbps graph --reverse ffmpeg | dot -Tsvg -o ffmpeg.svg", "draw all that goes with ffmpeg"},
+	},
 	"blame": {
 		{"slxbps blame vim", "who maintains vim, when it was built and where it comes from"},
 	},

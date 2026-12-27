@@ -91,7 +91,7 @@ all three are upstream's files, unmodified.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); setuid root where the package makes it so, as with upstream's (`make install` does not) |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
-| `slxbps` | not part of XBPS: 51 commands in front of the tools above, the history with takeback, undo and the revert of one operation, a run a download stopped tried again, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
+| `slxbps` | not part of XBPS: 52 commands in front of the tools above, the history with takeback, undo and the revert of one operation, a run a download stopped tried again, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 
