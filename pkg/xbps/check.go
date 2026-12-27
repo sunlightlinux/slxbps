@@ -6,6 +6,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/cpath"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
 
@@ -52,9 +53,11 @@ func (h *Handle) SymlinkTarget(path, tgt string) (string, bool) {
 		if rootdir == "/" {
 			return p, true
 		}
-		return SanitizePath(strings.TrimPrefix(p, rootdir)), true
+		// Cut by the length of the root, whatever the path begins
+		// with; upstream reads past the end of a shorter one.
+		return SanitizePath(p[min(len(rootdir), len(p)):]), true
 	case !strings.HasPrefix(lnk, "/"):
-		dname := filepath.Dir(path)
+		dname := cpath.Dirname(path)
 		if rootdir == "/" {
 			return SanitizePath(dname + "/" + lnk), true
 		}

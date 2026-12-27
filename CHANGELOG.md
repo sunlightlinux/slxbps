@@ -130,6 +130,10 @@ All notable changes to slxbps are documented here. Format follows
   repository, and in its index, while it read the index, as xbps 0.60.7
   does. It lists the files first and reads the index after. See
   doc/divergences.md.
+- `xbps-pkgdb`, for a symlink with `./` in it that was made to lead out
+  of the root directory, printed the full path of what it leads to;
+  xbps 0.60.7 cuts it by the length of the root directory's path. The
+  message is the same again.
 
 ## [1.55.0] - 2026-12-27
 

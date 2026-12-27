@@ -587,6 +587,17 @@ written yet lost:
 One case in `pkgdb.cases`, two in `reconfigure.cases`, three in
 `rindex.cases`, one in `create.cases`.
 
+## `xbps-pkgdb` with a root directory given through a short symlink
+
+To compare a relative symlink with the target recorded for it, upstream
+cuts the path of its directory, which starts with the root directory as
+it was given, by the length of the resolved root directory. When that
+is longer (`-r r`, with `r` a symlink to `root`) and the symlink is
+near the top, it reads past the end of the path and prints what is
+there: "modified symlink /bin points to in/usr". slxbps has nothing
+there. Both report a symlink nobody touched. One case in
+`pkgdb.cases`.
+
 ## A directory of 512 characters or more is refused
 
 The library has 512 bytes for each of its directories. What it joins or

@@ -86,3 +86,36 @@ func TestRemoveStringFromArray(t *testing.T) {
 		t.Errorf("removed something that is not there: %v", a.Strings())
 	}
 }
+
+// A link through "./" that leaves the root directory: upstream cuts
+// what it resolves to by the length of the root, whatever is there.
+func TestSymlinkTargetOutsideRoot(t *testing.T) {
+	top, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"/root/usr", "/other-place"} {
+		if err := os.MkdirAll(top+d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(top+"/other-place/f", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("./../../other-place/f", top+"/root/usr/out"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("./../..", top+"/root/usr/up"); err != nil {
+		t.Fatal(err)
+	}
+	h := &Handle{Rootdir: top + "/root"}
+	for link, want := range map[string]string{
+		"out": "/other-place/f"[len("/root"):],
+		"up":  "", // shorter than the root: nothing is left
+	} {
+		got, ok := h.SymlinkTarget(top+"/root/usr/"+link, "/usr/f")
+		if !ok || got != want {
+			t.Errorf("SymlinkTarget(%s) = %q, %v; want %q", link, got, ok, want)
+		}
+	}
+}
