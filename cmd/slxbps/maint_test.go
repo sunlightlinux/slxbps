@@ -234,7 +234,11 @@ func TestCheckNotInstalled(t *testing.T) {
 		{"check nope tool", []string{run + "tool"}, 2, "slxbps: nope is not installed\n"},
 		{"check virt", []string{run + "tool"}, 0, ""},
 		// A list of files is found by the name.
-		{"check tool-1.0_1 tool>=1 virt>=1 virt-1_1", []string{run + "tool tool tool tool"}, 0, ""},
+		{"check tool-1.0_1", []string{run + "tool"}, 0, ""},
+		{"check tool>=1", []string{run + "tool"}, 0, ""},
+		{"check virt>=1", []string{run + "tool"}, 0, ""},
+		{"check virt-1_1", []string{run + "tool"}, 0, ""},
+		{"check tool-1.0_1 tool>=1 virt>=1 virt-1_1", []string{run + "tool"}, 0, ""},
 		{"check virt-9.9_9 tool-2.0_1", nil, 2, "slxbps: virt-9.9_9 is not installed\nslxbps: tool-2.0_1 is not installed\n"},
 		{"check --reinstall nope", nil, 2, "slxbps: nope is not installed\n"},
 		{"-n check --reinstall nope virt", []string{run + "tool"}, 2, "slxbps: nope is not installed\n"},

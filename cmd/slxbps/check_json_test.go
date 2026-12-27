@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -71,5 +74,30 @@ func TestCheckJSON(t *testing.T) {
 	}
 	if _, stderr, rv := slx(t, f, "-r", r, "--json", "check", "--reinstall"); rv != exitUsage || !strings.Contains(stderr, "not with --reinstall") {
 		t.Errorf("--reinstall: status %d, %q", rv, stderr)
+	}
+}
+
+// A package named in several ways is checked once, and a list of faults
+// that has it several times all the same keeps the names of the files.
+func TestCheckOnceEach(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-2.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	os.WriteFile(db, []byte(strings.Replace(string(data), "<key>pkgver</key>", "<key>provides</key><array><string>v-1_1</string></array><key>pkgver</key>", 1)), 0o644)
+	for _, line := range []string{"check", "check --json", "check --reinstall"} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append(append([]string{"-r", r}, strings.Fields(line)...), "a", "b", "a-1.0_1", "v", "a>=0")...)
+		if want := []string{"xbps-pkgdb -r " + r + " -- a b"}; rv != 0 || !slices.Equal(f.calls, want) {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	round := "ERROR: a: unexistent file /usr/bin/dot..\nERROR: a: files check FAILED.\nERROR: a: unexistent file /etc/conf.\nERROR: a: conf files check FAILED.\n"
+	faults, _ := parseFaults(round+round+round, map[string]string{"a": "a-1.0_1"})
+	files := ""
+	for _, f := range faults {
+		files += f.File + " "
+	}
+	if want := strings.Repeat("/usr/bin/dot. /etc/conf. ", 3); files != want {
+		t.Errorf("got  %s\nwant %s", files, want)
 	}
 }

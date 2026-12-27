@@ -174,8 +174,8 @@ func failedCheck(out string) []string {
 // checkable is, of the names given to check, what xbps-pkgdb is to
 // check: the installed packages by their names, which is what a list of
 // files is found by, and not by the pkgver, the pattern or the virtual
-// package they were given as. The others are said, and
-// are the status: the tool says of them that they are not installed
+// package they were given as; each once, however many of these stand for
+// it. The others are said, and are the status: the tool says of them that they are not installed
 // among its output, and ends with 0.
 func (e *env) checkable(pkgs []string) (names []string, status int) {
 	h, err := e.handle()
@@ -184,12 +184,14 @@ func (e *env) checkable(pkgs []string) (names []string, status int) {
 		return pkgs, exitOK
 	}
 	for _, p := range pkgs {
-		if d := h.PkgdbGetPkg(p); d != nil {
-			names = append(names, d.Str("pkgname"))
-		} else if d := providerOf(h, p); d != nil {
-			names = append(names, d.Str("pkgname"))
-		} else {
+		d := h.PkgdbGetPkg(p)
+		if d == nil {
+			d = providerOf(h, p)
+		}
+		if d == nil {
 			status = e.notInstalled(p)
+		} else if name := d.Str("pkgname"); !slices.Contains(names, name) {
+			names = append(names, name)
 		}
 	}
 	return names, status
@@ -234,9 +236,11 @@ var faultKinds = []struct {
 // A missing file is "unexistent file /usr/x." and a missing
 // configuration file "unexistent file /etc/x", without the full stop. The
 // first kind comes before the summary of the files, the second after it
-// or with none: a name that ends in a full stop of its own keeps it.
+// or with none: a name that ends in a full stop of its own keeps it. A
+// summary is of the lines since the one before it, of that package.
 func parseFaults(out string, pkgver map[string]string) (faults []jsonFault, rest []string) {
 	faults = []jsonFault{}
+	summed := map[string]int{} // how many of the faults are, by package
 	for _, l := range strings.Split(out, "\n") {
 		name, message, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(l, "WARNING: "), "ERROR: "), ": ")
 		if message == "" || pkgver[name] == "" {
@@ -246,14 +250,16 @@ func parseFaults(out string, pkgver map[string]string) (faults []jsonFault, rest
 			continue
 		}
 		if message == "files check FAILED." {
-			for i := range faults {
-				if f := &faults[i]; f.Pkgver == pkgver[name] && f.Kind == "missing" {
+			for i := summed[name]; i < len(faults); i++ {
+				if f := &faults[i]; f.Package == name && f.Kind == "missing" {
 					f.File = strings.TrimSuffix(f.File, ".")
 				}
 			}
+			summed[name] = len(faults)
 			continue
 		}
 		if message == "conf files check FAILED." {
+			summed[name] = len(faults)
 			continue
 		}
 		f := jsonFault{Package: name, Pkgver: pkgver[name], Kind: "other", Message: message}
