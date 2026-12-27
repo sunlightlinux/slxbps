@@ -165,6 +165,12 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- A size from 2^63/100 bytes up, which no package has and a repository
+  index can give as `installed_size`, was printed in full and with
+  another sign than xbps 0.60.7 prints it ("need -84467440737095516B"
+  where xbps says "need 999999"). The number wraps in the C code and
+  is cut to six characters there; `xbps-install` now prints the same.
+
 - A directory that the administrator has made a symlink to another
   directory of the same root (`/usr/share/fonts` to
   `/srv/fonts`) was replaced by a real directory whenever a package

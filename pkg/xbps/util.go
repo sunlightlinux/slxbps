@@ -95,7 +95,17 @@ func HumanizeNumber(n int64) string {
 		b := (int(bytes) + 5) / 10
 		return strconv.Itoa(int(sign)*(b/10)) + "." + strconv.Itoa(b%10) + prefix + "B"
 	}
-	return strconv.FormatInt(sign*((bytes+50)/100), 10) + prefix + "B"
+	// Above 2^63/100 the product has wrapped, which C leaves
+	// undefined. The xbps of Void then divides it as an unsigned
+	// number, the compiler having taken it for one that cannot be
+	// negative, and snprintf() cuts what is printed to the six
+	// characters the buffer of seven has room for: "need 999999" for
+	// an installed_size of 99999999999999999 in a repository index.
+	out := strconv.FormatInt(sign*int64(uint64(bytes+50)/100), 10) + prefix + "B"
+	if len(out) > buflen-1 {
+		out = out[:buflen-1]
+	}
+	return out
 }
 
 // PatternsMatch is xbps_patterns_match(): gitignore-like evaluation

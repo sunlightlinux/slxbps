@@ -238,3 +238,40 @@ func TestInitDirTooLong(t *testing.T) {
 		}
 	}
 }
+
+// What the xbps-install of Void prints for sizes a repository index
+// can give and no package has: from 2^63/100 up the multiplication by
+// 100 wraps, and what is printed is cut to six characters. Each value
+// is what "need ..." said for that installed_size, taken as uint64.
+func TestHumanizeNumberWrapped(t *testing.T) {
+	for _, c := range []struct {
+		n    uint64
+		want string
+	}{
+		{9223372036854775, "8389TB"},
+		{92233720368547757, "82PB"},
+		{92233720368547758, "82PB"}, // the last that does not wrap
+		{92233720368547759, "922337"},
+		{92233720368547800, "922337"},
+		{99999999999999999, "999999"},
+		{100000000000000000, "100000"},
+		{184467440737095516, "0B"},
+		{184467440737095517, "1B"},
+		{184467440737095600, "84B"},
+		{1000000000000000000, "69PB"},
+		{4611686018427387904, "0B"},
+		{9223372036854775807, "184467"},
+		{9223372036854775808, "0B"},
+		{9223372036854775809, "-18446"},
+		{9300000000000000000, "-10783"},
+		{18354510353340993857, "-92233"},
+		{18354510353340993858, "-92233"},
+		{18446744073709451616, "-98KB"},
+		{18446744073709551516, "-100B"},
+		{18446744073709551615, "-1B"},
+	} {
+		if got := HumanizeNumber(int64(c.n)); got != c.want {
+			t.Errorf("HumanizeNumber(int64(%d)) = %q, want %q", c.n, got, c.want)
+		}
+	}
+}
