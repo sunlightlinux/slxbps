@@ -66,7 +66,11 @@ func TestSignRepoKeepsWhatWasAddedMeanwhile(t *testing.T) {
 	done := make(chan int)
 	go func() { done <- signRepo(h, dir, &privkey, &signedby, "none") }()
 	// It says so when it waits, and has read the index by then.
-	<-waits
+	select {
+	case <-waits:
+	case rv := <-done:
+		t.Fatalf("signRepo did not wait: %d", rv)
+	}
 	writeIndex(t, dir, "a-1_1", "b-1_1")
 	xbps.RepoUnlock(dir, "x86_64", lock)
 	lock.Close()

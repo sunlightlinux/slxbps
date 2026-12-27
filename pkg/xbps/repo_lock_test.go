@@ -51,7 +51,12 @@ func TestRepoLockAfterWait(t *testing.T) {
 		second <- f
 	}()
 	// It has the file open when it says that it waits.
-	<-waits
+	select {
+	case <-waits:
+	case f := <-second:
+		f.Close()
+		t.Fatal("RepoLock did not wait")
+	}
 	RepoUnlock(dir, "x86_64", first)
 	first.Close()
 	f := <-second
