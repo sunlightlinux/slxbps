@@ -566,6 +566,10 @@ damaged in a way that can still be decompressed. slxbps says
 "failed to open archive: ... Invalid argument", as both do for the
 other compressions. One case in `rindex.cases`.
 
+The same holds for the checksum that the header of a gzip member may
+have, and a file name or comment of more than 511 bytes in a header is
+refused as well. No package has either.
+
 ## A package with an empty data in its metadata is not indexed
 
 The C library writes a data of no bytes, such as `xbps-create` makes of

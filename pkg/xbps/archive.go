@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
-	"compress/bzip2"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -117,7 +116,7 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 		zr.Multistream(false)
 		src, first = &gzipMembers{zr, br}, 64<<10
 	case bytes.HasPrefix(magic, []byte("BZh")):
-		src, first = bzip2Streams{bzip2.NewReader(br)}, 64<<10
+		src, first = newBzip2Streams(br), 64<<10
 	case bytes.HasPrefix(magic, []byte{0xfd, '7', 'z', 'X', 'Z', 0x00}):
 		xr, err := xz.NewReader(br)
 		if err != nil {
