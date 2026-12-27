@@ -1,0 +1,261 @@
+package main
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+// installWithSelfUpdate runs xbps-install, and when it stops because
+// the xbps package itself has an update (it refuses everything else
+// until that is installed, with EBUSY), installs that update and runs
+// it again. before, when there is one, is called with the arguments of
+// each run that may change packages, ahead of it.
+func installWithSelfUpdate(e *env, args []string, before func(args []string)) int {
+	if before == nil {
+		before = func([]string) {}
+	}
+	args, rv := safeToInstall(e, args)
+	// A dry run of it that ended so says the run would: the xbps
+	// package is then gone to straight, not after a run that says
+	// so and stops.
+	busy := rv == int(syscall.EBUSY)
+	if rv != exitOK && !busy {
+		return rv
+	}
+	if !busy || downloadOnly(args) {
+		before(args)
+		rv = runChange(e, "xbps-install", args)
+		if rv != int(syscall.EBUSY) || e.opts.has("dry-run") {
+			return rv
+		}
+	}
+	// A run that only downloads is not stopped for the xbps package:
+	// that status is then a download that failed, and nothing is to
+	// be installed, the xbps package least of all.
+	if downloadOnly(args) {
+		return rv
+	}
+	// On hold, the xbps package is not updated, and XBPS does nothing
+	// else until it is.
+	if cur, _, err := e.snapshot(); err == nil && cur["xbps"].Hold {
+		e.errorf("the xbps package has an update, which XBPS wants installed before anything else, and it is on hold or excluded: nothing was upgraded\n\"slxbps unhold xbps\", or an upgrade without --exclude xbps, lets it through.")
+		return rv
+	}
+	// The tool ends with that status for other things too, a
+	// signature that cannot be fetched among them: when the xbps
+	// package has no update, what it said stands.
+	// (What the question itself has to say, "is up to date" among
+	// it, is not shown.)
+	probe := append(selfUpdateArgs(e, args), "-n", "xbps")
+	var out both
+	e.run("xbps-install", probe, &out)
+	has := false
+	for _, l := range strings.Split(out.String(), "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[1] == "update" {
+			if name, _ := xbps.PkgName(f[0]); name == "xbps" {
+				has = true
+			}
+		}
+	}
+	if !has {
+		// The dry run's word was not shown: the run says it.
+		if busy {
+			before(args)
+			return runChange(e, "xbps-install", args)
+		}
+		return rv
+	}
+	e.printf("\nThe xbps package is updated first, then the rest.\n\n")
+	self := append(selfUpdateArgs(e, args), "xbps")
+	// A dry run that stops for xbps once more is not the last word:
+	// the run says why it stops.
+	if self, rv = safeToInstall(e, self); rv != exitOK && rv != int(syscall.EBUSY) {
+		return rv
+	}
+	before(self)
+	if rv := runTransaction(e, "xbps-install", self); rv != 0 {
+		return rv
+	}
+	if args, rv = safeToInstall(e, args); rv != exitOK && rv != int(syscall.EBUSY) {
+		return rv
+	}
+	before(args)
+	return runTransaction(e, "xbps-install", args)
+}
+
+// installRepacking is installWithSelfUpdate, with a package file made
+// first, when repacking, of each version that is to go. Which those are
+// is told by a dry run, and a dry run fetches no index: args have no -S
+// then, and with syncFirst the indexes are fetched by a run of their
+// own ahead of it.
+func installRepacking(e *env, args []string, repacking, syncFirst bool) int {
+	if syncFirst {
+		if rv := e.fetchIndexes(nil); rv != 0 {
+			return rv
+		}
+	}
+	var before func([]string)
+	if repacking {
+		before = func(args []string) { repackBefore(e, "xbps-install", args) }
+	}
+	return installWithSelfUpdate(e, args, before)
+}
+
+// downloadOnly says whether the arguments of xbps-install have the
+// option to download and install nothing.
+func downloadOnly(args []string) bool {
+	return slices.Contains(toolOptions(args), "-D")
+}
+
+// runChange runs a tool that installs or removes packages. In a dry
+// run the tool prints a line a package, for a program to read; what
+// it would do is shown here as "list-upgrades" shows it, with what is
+// to be downloaded and what the disk gains or loses. Whatever else
+// the tool printed is passed on first.
+//
+// more are lines said of the plan after its sum.
+//
+// What xbps-install would install anew that has a notice (see
+// showNotices) is said too: in a dry run after the plan, otherwise
+// before the tool runs and asks.
+func runChange(e *env, tool string, args []string, more ...string) int {
+	if !e.opts.has("dry-run") {
+		if tool == "xbps-install" && !downloadOnly(args) {
+			showNotices(e, args)
+		}
+		return runTransaction(e, tool, args)
+	}
+	out, rv := e.capture(tool, args)
+	lines, rest := planLines(out)
+	for _, l := range rest {
+		e.printf("%s\n", l)
+	}
+	if len(lines) == 0 {
+		return rv
+	}
+	rows, _, sum, prv := plan(e, lines, downloadOnly(args))
+	if prv != exitOK {
+		return prv
+	}
+	e.table(planHeader, rows)
+	e.printf("\n%s\n", sum)
+	for _, l := range more {
+		e.printf("%s\n", l)
+	}
+	if tool == "xbps-install" && !downloadOnly(args) {
+		if h, err := e.handle(); err == nil {
+			for _, n := range notices(e, h.Rootdir, lines) {
+				e.printf("\n%s\n", n)
+			}
+		}
+	}
+	e.printf("Nothing was changed: this was a dry run.\n")
+	return rv
+}
+
+// runTransaction runs a tool that installs or removes packages, as
+// e.run does, and then says more of what XBPS said too briefly.
+//
+// "the RSA signature is not valid!" of a package that was in the cache
+// is most often not an attack: a copy of the same version from another
+// repository (Void's, from before the repository in use had a build of
+// its own) is checked against the key of the one in use. XBPS removed
+// that file; the others like it wait in the cache.
+func runTransaction(e *env, tool string, args []string) int {
+	retries := e.downloadRetries()
+	var w teeErr
+	rv := e.run(tool, args, &w)
+	// XBPS downloads every package of a transaction, and checks it,
+	// before it unpacks one: a run that a download stopped changed
+	// nothing, and is run again. What was downloaded whole stays in
+	// the cache and is not fetched again. The question was answered
+	// yes, or there would have been no download: it is not asked again,
+	// of a standard input the first run may have read to its end.
+	for try := 1; rv != 0 && try <= retries && downloadFailed(w.String()); try++ {
+		wait := retryWait(try)
+		e.errorf("a download failed; trying again in %s (%d of %d)", wait, try, retries)
+		sleep(wait)
+		w = teeErr{}
+		if try == 1 && !slices.Contains(args, "-y") {
+			args = append([]string{"-y"}, args...)
+		}
+		rv = e.run(tool, args, &w)
+	}
+	if rv == 0 {
+		return rv
+	}
+	var bad []string
+	for _, l := range strings.Split(w.String(), "\n") {
+		l = strings.TrimPrefix(l, "ERROR: ")
+		if pkgver, ok := strings.CutSuffix(l, ": the RSA signature is not valid!"); ok {
+			bad = append(bad, pkgver)
+		}
+	}
+	if len(bad) > 0 {
+		e.errorf("the signature of %s did not verify with the key of its repository, and XBPS removed the file.\n"+
+			"Most often the cache had a copy of the same version from another repository (Void's, from before\n"+
+			"the repository in use had a build of its own): \"slxbps delete-cache\" removes such copies. Run this\n"+
+			"again, and it is downloaded anew; if a new download fails the same way, the repository's package\n"+
+			"or its signature is wrong: do not install it.", strings.Join(bad, ", "))
+	}
+	return rv
+}
+
+// selfUpdateArgs starts the arguments of the run that updates the
+// xbps package ahead of a run with args: what that run was told about
+// how packages are installed holds for this one.
+func selfUpdateArgs(e *env, args []string) []string {
+	self := e.toolArgs("xbps-install", "-u")
+	for _, a := range toolOptions(args) {
+		switch a {
+		case "-I", "-U", "--staging", "--reproducible":
+			self = append(self, a)
+		}
+	}
+	return self
+}
+
+// sleep waits; tests replace it.
+var sleep = time.Sleep
+
+// retryWait is how long the try-th try again waits: 2 s, doubled each
+// time, at most a minute.
+func retryWait(try int) time.Duration {
+	if try > 5 {
+		return time.Minute
+	}
+	return min(time.Minute, 2*time.Second<<(try-1))
+}
+
+// downloadFailed says whether what a tool wrote on standard error has
+// a package or its signature that could not be downloaded:
+// "[trans] failed to download `foo-1.0_1' package from `URL': ...".
+func downloadFailed(stderr string) bool {
+	for _, l := range strings.Split(stderr, "\n") {
+		if strings.Contains(l, "[trans] failed to download `") {
+			return true
+		}
+	}
+	return false
+}
+
+// downloadRetries is how many times a run a download stopped is run
+// again: --retry, else the setting download-retries. Settings that
+// cannot be read are said by what reads them first; here they are
+// none.
+func (e *env) downloadRetries() int {
+	if e.opts.has("retry") {
+		n, _ := strconv.Atoi(e.opts.last("retry", ""))
+		return n
+	}
+	s, err := e.settingsQuiet()
+	if err != nil {
+		return 0
+	}
+	return s.DownloadRetries
+}

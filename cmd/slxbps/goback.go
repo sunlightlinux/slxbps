@@ -1,0 +1,345 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"syscall"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
+)
+
+func takeback(e *env, st *history.Store, cur history.State, id int) int {
+	target, err := st.Load(id)
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	if target.Type == history.UpdateRepo {
+		return e.noWayBack(st, target)
+	}
+	return goTo(e, cur, target.State, wayTo{
+		record: "takeback",
+		same:   fmt.Sprintf("The packages are as they were after operation %d: nothing to do.", id),
+		intro: fmt.Sprintf("Going back to the state after operation %d (%s, %s):", id, target.Type,
+			target.Date.Local().Format("2006-01-02 15:04")),
+		ask: "Do you want to go back?",
+		had: fmt.Sprintf("operation %d had", target.ID),
+	})
+}
+
+// revert takes back what operation id did, as dnf's "history undo":
+// the state before it and the one after say what it changed, and that
+// is undone on the state as it is now. It needs the entry before the
+// operation; with one in between that cannot be read, what the
+// operation did is not known.
+func revert(e *env, st *history.Store, cur history.State, id int) int {
+	ids, err := st.IDs()
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	i := slices.Index(ids, id)
+	if i < 0 {
+		e.errorf("history: no operation %d in the history", id)
+		return exitFailure
+	}
+	en, err := st.Load(id)
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	if en.Type == history.UpdateRepo {
+		return e.noWayBack(st, en)
+	}
+	var before history.State
+	switch {
+	case i > 0:
+		prev, err := st.Load(ids[i-1])
+		if err != nil {
+			e.errorf("history: operation %d cannot be read, so what %d changed is not known: %v", ids[i-1], id, err)
+			return exitFailure
+		}
+		before = prev.State
+	case id == 1 && en.Type != "snapshot":
+		before = history.State{}
+	default:
+		e.errorf("history: operation %d starts the record: what it changed is not known", id)
+		return exitFailure
+	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	revdeps := func(name string) []string {
+		var names []string
+		for _, pv := range h.PkgdbGetPkgRevdeps(name).Strings() {
+			if n, ok := xbps.PkgName(pv); ok {
+				names = append(names, n)
+			}
+		}
+		sort.Strings(names)
+		return names
+	}
+	target, kept := history.Revert(before, en.State, cur, revdeps)
+	for _, k := range kept {
+		switch {
+		case k.NeededBy != "":
+			e.errorf("%s, which operation %d installed, is needed by %s: left as it is", k.Name, id, k.NeededBy)
+		case k.Marked:
+			e.errorf("%s, which operation %d installed, was marked or held since: left as it is", k.Name, id)
+		case k.Now == "":
+			e.errorf("%s was removed since operation %d: left as it is", k.Name, id)
+		case k.Then == "":
+			e.errorf("%s was installed again since operation %d (%s): left as it is", k.Name, id, k.Now)
+		case k.Then == k.Now:
+			e.errorf("%s was installed again since operation %d, another build of %s: left as it is", k.Name, id, k.Now)
+		default:
+			e.errorf("%s is at %s since operation %d left it at %s: left as it is", k.Name, k.Now, id, k.Then)
+		}
+	}
+	return goTo(e, cur, target, wayTo{
+		record: "revert",
+		same:   fmt.Sprintf("Nothing of what operation %d did is left to take back.", id),
+		intro: fmt.Sprintf("Taking back what operation %d (%s, %s) did:", id, en.Type,
+			en.Date.Local().Format("2006-01-02 15:04")),
+		ask: "Do you want to take it back?",
+		had: fmt.Sprintf("operation %d had before it", id),
+	})
+}
+
+// wayTo is what goTo says of the state it brings the packages to, and
+// how the operation is recorded.
+type wayTo struct {
+	record string // the operation of the history
+	same   string // said when the packages are in that state
+	intro  string // said ahead of the changes
+	ask    string // the question before anything is changed
+	had    string // "operation N had": what a build was wanted from
+}
+
+// goTo brings the installed packages to the state target: the
+// versions (from the repositories, the cache or the files slxbps kept,
+// each verified), the packages there and not, and their marks. It is
+// the way back of history --takeback and of downgrade.
+func goTo(e *env, cur, target history.State, w wayTo) int {
+	// Going back removes and replaces versions as any operation does,
+	// and the way forward again is kept the same way.
+	repacking, rv := e.wantRepack()
+	if rv != exitOK {
+		return rv
+	}
+	plan := history.MakePlan(cur, target)
+	if plan.Empty() {
+		e.printf("%s\n", w.same)
+		return exitOK
+	}
+	e.printf("%s\n\n%s\n\n", w.intro, strings.Join(changeLines(history.Diff(cur, target)), "\n"))
+
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	src := findSources(e, h, plan.Install, plan.Builds, true)
+	if len(src.missing) > 0 {
+		e.errorf("these versions are neither in the repositories nor in the cache (%s):\n  %s\nNothing was changed. (An operation given --repack keeps the versions it replaces.)",
+			h.Cachedir, strings.Join(src.missing, "\n  "))
+		return exitFailure
+	}
+	if len(src.unsigned) > 0 {
+		return src.refuseUnsigned(e)
+	}
+	// After what cannot be done at all: --ignore-safety would not
+	// help with that.
+	if rv := safeToGoBack(e, h, plan.Remove, target); rv != exitOK {
+		return rv
+	}
+	if e.opts.has("dry-run") {
+		if len(plan.Install) > 0 {
+			src.sayAvailable(e, len(plan.Install))
+		}
+		e.printf("Nothing was changed.\n")
+		return exitOK
+	}
+	if rv := e.writable(h.Metadir); rv != exitOK {
+		return rv
+	}
+	if !confirm(e, w.ask) {
+		e.printf("Nothing was changed.\n")
+		return exitOK
+	}
+
+	return e.recorded(w.record, func() int {
+		// The packages are answered for above; the tools need not ask.
+		e.opts["yes"] = []string{""}
+		install, clean, rv := src.installArgs(e, plan.Install)
+		defer clean()
+		if rv != exitOK {
+			return rv
+		}
+		remove := append(e.toolArgs("xbps-remove", "--"), plan.Remove...)
+		// An old version may replace a package, which XBPS then removes.
+		if len(plan.Install) > 0 {
+			// EBUSY: the run says why it stops.
+			if install, rv = safeToInstall(e, install); rv != exitOK && rv != int(syscall.EBUSY) {
+				return rv
+			}
+		}
+
+		steps, rv := orderOfSteps(e, plan, install, remove)
+		if rv != exitOK {
+			return rv
+		}
+
+		// Before a mark is taken off: this is done here and not by a
+		// tool, a large package takes its time, and a signal then ends
+		// slxbps where it is, with nothing to put a mark back.
+		if repacking {
+			for _, name := range plan.Remove {
+				repackSaying(e, h, name)
+			}
+			for _, pkgver := range plan.Install {
+				if name, _ := xbps.PkgName(pkgver); cur[name].Pkgver != "" {
+					repackSaying(e, h, name)
+				}
+			}
+		}
+
+		// A package on hold or locked to its repository is not put at
+		// another version by XBPS. Those marks are taken off the ones
+		// whose version changes; the marks of the target are set at the
+		// end, and these are put back if the way there fails.
+		held, locked := marked(cur, plan.Install)
+		// Noted first: killed from here on, slxbps leaves the names
+		// for the next operation to put the marks back.
+		putBack, marksSet, rv := liftMarks(e, h.Rootdir, held, locked)
+		if rv != 0 {
+			return rv
+		}
+		for i, tool := range steps {
+			args, n := install, len(plan.Install)
+			if tool == "xbps-remove" {
+				args, n = remove, len(plan.Remove)
+			}
+			if n == 0 {
+				continue
+			}
+			if rv := runTransaction(e, tool, args); rv != 0 {
+				putBack()
+				if i > 0 {
+					e.errorf("%s failed with %d after %s had been run: the packages are part of the way back.\n"+
+						"The state as it is now is recorded; \"slxbps history\" shows it.", tool, rv, steps[0])
+				}
+				return rv
+			}
+		}
+		// The marks, from the state as it is now: installing set some.
+		now, _, err := e.snapshot()
+		if err != nil {
+			e.errorf("%v", err)
+			return exitFailure
+		}
+		// A version taken from the repositories is the build they
+		// have. Where that is not the one recorded, it is said: the
+		// versions are back and the files of these are not.
+		other := otherBuilds(now, plan.Install, plan.Builds)
+		modes := history.MakePlan(now, target).Modes
+		for _, m := range []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"} {
+			if rv := e.setMode(m, modes[m]); rv != 0 {
+				e.errorf("the versions are back; setting the marks failed with %d", rv)
+				return rv
+			}
+		}
+		marksSet()
+		if len(other) > 0 {
+			return sayOtherBuilds(e, h, plan, other, w.had)
+		}
+		return exitOK
+	})
+}
+
+// orderOfSteps says which tool of a way back runs first, with what
+// install and remove have for them, and the status to end with when
+// neither can.
+func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]string, int) {
+	// Which goes first depends on the packages. Installing first
+	// is refused when a package to be removed needs one of the
+	// newer versions; removing first, when one of the newer
+	// versions needs a package to be removed. A dry run of each
+	// says which can be done.
+	installFirst := []string{"xbps-install", "xbps-remove"}
+	if len(plan.Install) == 0 || len(plan.Remove) == 0 {
+		return installFirst, exitOK
+	}
+	probe := func(tool string, args []string) (string, int) {
+		var out both
+		rv := e.run(tool, append([]string{"-n"}, args...), &out)
+		return out.String(), rv
+	}
+	msg, rv := probe("xbps-install", install)
+	switch {
+	case rv == 0:
+		return installFirst, exitOK
+	case rv == int(syscall.EBUSY):
+		// While the xbps package has an update, XBPS installs
+		// nothing else: removing first would leave the way back
+		// half gone.
+		e.errorf("the xbps package has an update, which XBPS installs before anything else, and the old versions cannot be installed until it is:\n" +
+			"\"slxbps upgrade xbps\", then go back again. Nothing was changed.")
+		return nil, rv
+	}
+	if _, rv := probe("xbps-remove", remove); rv != 0 {
+		e.errorf("the old versions cannot be installed while the packages to remove are there,\n"+
+			"and those cannot be removed while the present versions are:\n%s\nNothing was changed.",
+			strings.TrimSpace(msg))
+		return nil, exitFailure
+	}
+	return []string{"xbps-remove", "xbps-install"}, exitOK
+}
+
+// sayOtherBuilds says that a way back brought the versions of the plan
+// and, of those in other, another build than the one that had names.
+func sayOtherBuilds(e *env, h *xbps.Handle, plan *history.Plan, other []string, had string) int {
+	hint := "Going back to a build needs a file of it, in the cache or kept by --repack."
+	for _, pkgver := range other {
+		if f := cachedPackage(h, pkgver); f != "" && buildOf(f) == plan.Builds[pkgver] && !e.opts.has("unverified") {
+			hint = "The cache has that build, without a signature that stands: --unverified takes it."
+		}
+	}
+	e.errorf("the versions are back, but what was installed of these is another build than the one\n"+
+		"%s:\n  %s\n%s", had, strings.Join(other, "\n  "), hint)
+	return exitFailure
+}
+
+// marked are the packages of pkgvers that st has on hold, and those it
+// has locked to their repository, by their names.
+func marked(st history.State, pkgvers []string) (held, locked []string) {
+	for _, pkgver := range pkgvers {
+		name, _ := xbps.PkgName(pkgver)
+		if st[name].Hold {
+			held = append(held, name)
+		}
+		if st[name].Repolock {
+			locked = append(locked, name)
+		}
+	}
+	return held, locked
+}
+
+// otherBuilds are those of pkgvers that are installed now and are
+// another build of that version than the one wanted, where that is
+// known: a version taken from the repositories is the build they have.
+func otherBuilds(now history.State, pkgvers []string, builds map[string]string) []string {
+	var other []string
+	for _, pkgver := range pkgvers {
+		name, _ := xbps.PkgName(pkgver)
+		if p := now[name]; p.Pkgver == pkgver && !p.SameBuild(history.Pkg{Build: builds[pkgver]}) {
+			other = append(other, pkgver)
+		}
+	}
+	return other
+}
