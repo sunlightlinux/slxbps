@@ -46,6 +46,13 @@ All notable changes to slxbps are documented here. Format follows
   `state` that `list-keys` gives its key: a key that is too short to
   verify anything is not to be mistaken for one that was not accepted.
 
+- `slxbps` as root makes its temporary directories (the repository of
+  `install FILE.xbps`, an index that is compared, the root directory of
+  a dry run with `--exclude`) only where no other user can replace them.
+  A `TMPDIR` of a user's own, handed on by `sudo -E` or a service, let
+  that user swap the directory for a link while root wrote there; the
+  command says so and stops, and compares an index in `/tmp` instead.
+
 ### Added
 
 - `--bandwidth-limit KB` (`-L`), as eopkg's, for the commands that fetch

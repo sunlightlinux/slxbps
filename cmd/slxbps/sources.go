@@ -131,7 +131,7 @@ func copyAs(dir, path, dest string) error {
 // directory is returned with an error too, where there is one to
 // remove.
 func linkRepository(e *env, named [][2]string) (string, error) {
-	dir, err := os.MkdirTemp("", "slxbps-repo-")
+	dir, err := tempDir("slxbps-repo-")
 	if err != nil {
 		return "", err
 	}

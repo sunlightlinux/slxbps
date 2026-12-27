@@ -462,7 +462,9 @@ what it needs, `show-file` prints a file of it. Where such a package
   succeed); `--force` installs the older one.
 - The package database records the temporary directory as the
   repository the package came from. `repolock` on such a package
-  would tie it to a directory that is gone.
+  would tie it to a directory that is gone. As root it is made where
+  `TMPDIR` says, or else in `/tmp`, only when no other user can put
+  something else in its place; slxbps says so and stops otherwise.
 - slxbps keeps what it installed: a copy of the file is made in
   `/var/db/slxbps/files` before the installation, the copy is what is
   installed, and it stays there, under the name the package has, when

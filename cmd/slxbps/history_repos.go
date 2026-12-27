@@ -53,7 +53,11 @@ func (ix repoIndex) packages(h *xbps.Handle) (pkgs map[string]string, ok bool) {
 		return nil, false
 	}
 	// The library reads a repository from its directory.
-	dir, err := os.MkdirTemp("", "slxbps-index-")
+	dir, err := tempDir("slxbps-index-")
+	if err != nil {
+		// Nothing here says what became of it.
+		dir, err = tempDirIn("/tmp", "slxbps-index-")
+	}
 	if err != nil {
 		return nil, false
 	}

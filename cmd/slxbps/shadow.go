@@ -61,6 +61,25 @@ func (e *env) asIfHeld(names []string) (back func(), rv int) {
 	return back, exitOK
 }
 
+// tempDir makes a new directory, for this run, where temporary files go:
+// in $TMPDIR, or else /tmp.
+func tempDir(pattern string) (string, error) { return tempDirIn(os.TempDir(), pattern) }
+
+// tempDirIn makes a new directory in dir. Root makes none where another
+// user could put something else in its place while root writes there: in
+// a TMPDIR that came with the environment of a user, say. In /tmp, with
+// its sticky bit, nobody can.
+func tempDirIn(dir, pattern string) (string, error) {
+	if asRoot() {
+		real, err := rootsPath(dir)
+		if err != nil {
+			return "", fmt.Errorf("no temporary directory is made in %s: %w; TMPDIR names another place for it", dir, err)
+		}
+		dir = real
+	}
+	return os.MkdirTemp(dir, pattern)
+}
+
 // exitNow ends this command; tests replace it.
 var exitNow = os.Exit
 
@@ -110,12 +129,8 @@ func guarded(create func() (string, error)) (dir string, remove func(), err erro
 func shadowRoot(h *xbps.Handle, names []string) (root string, err error) {
 	// On the disk of the system where that can be: XBPS asks how much
 	// room there is where the root directory is.
-	// (As root, not in a directory that another user may replace.)
-	if dir := filepath.Join(h.Rootdir, "var/tmp"); !asRoot() || rootsAlone(dir) == nil {
-		root, _ = os.MkdirTemp(dir, "slxbps-")
-	}
-	if root == "" {
-		if root, err = os.MkdirTemp("", "slxbps-"); err != nil {
+	if root, err = tempDirIn(filepath.Join(h.Rootdir, "var/tmp"), "slxbps-"); err != nil {
+		if root, err = tempDir("slxbps-"); err != nil {
 			return "", err
 		}
 	}

@@ -662,3 +662,43 @@ func TestLeftReposOfARootNamedAsAPattern(t *testing.T) {
 		}
 	}
 }
+
+// Root makes no temporary directory where another user could put
+// something else in its place, whatever TMPDIR says.
+func TestTemporaryDirectoryOfRoot(t *testing.T) {
+	oldRoot, oldNS := asRoot, inUserNamespace
+	asRoot = func() bool { return true }
+	inUserNamespace = func() bool { return false }
+	t.Cleanup(func() { asRoot, inUserNamespace, rootUID = oldRoot, oldNS, 0 })
+	rootUID = uint32(os.Getuid())
+	r := root(t, "a-1.0_1", "b-1.0_1")
+	if rootsAlone(r) != nil {
+		t.Skip("the test's directories are not the test's alone")
+	}
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	os.Mkdir(tmp, 0o755)
+	t.Setenv("TMPDIR", tmp)
+	for _, c := range []struct {
+		mode os.FileMode
+		ok   bool
+	}{{0o755, true}, {0o777 | os.ModeSticky, true}, {0o777, false}, {0o775, false}} {
+		os.Chmod(tmp, c.mode)
+		f := &fake{}
+		_, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "list-upgrades", "-x", "a")
+		if c.ok != (rv == 0 && len(f.calls) == 1 && strings.Contains(f.calls[0], " -r "+tmp+"/slxbps-")) {
+			t.Errorf("%v: status %d, ran %q, %q", c.mode, rv, f.calls, stderr)
+		}
+		if !c.ok && (rv != exitFailure || len(f.calls) != 0 || !strings.Contains(stderr, tmp+" may be changed by another user than root")) {
+			t.Errorf("%v: status %d, ran %q, %q", c.mode, rv, f.calls, stderr)
+		}
+		if ents, _ := os.ReadDir(tmp); len(ents) != 0 {
+			t.Errorf("%v: left %v", c.mode, ents)
+		}
+	}
+	// One of the system is taken before it, on the same terms.
+	os.MkdirAll(filepath.Join(r, "var/tmp"), 0o755)
+	f := &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "list-upgrades", "-x", "a"); rv != 0 || len(f.calls) != 1 || !strings.Contains(f.calls[0], " -r "+r+"/var/tmp/slxbps-") {
+		t.Errorf("var/tmp: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+}

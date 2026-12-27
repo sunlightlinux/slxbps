@@ -95,16 +95,22 @@ func lookPath(name string) (string, error) {
 // root's to a directory another user may write is no better than that
 // directory.
 func rootsAlone(path string) error {
+	_, err := rootsPath(path)
+	return err
+}
+
+// rootsPath is where path leads, its links followed, when root alone may
+// change the way there, as rootsAlone has it.
+func rootsPath(path string) (string, error) {
 	// Not filepath.Abs, which cleans: see rootsWay.
 	if !filepath.IsAbs(path) {
 		wd, err := os.Getwd()
 		if err != nil {
-			return err
+			return "", err
 		}
 		path = wd + "/" + path
 	}
-	_, err := rootsWay(path, 0)
-	return err
+	return rootsWay(path, 0)
 }
 
 // rootsWay is rootsAlone of the absolute path abs, and returns where it
