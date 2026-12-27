@@ -1,8 +1,11 @@
 package main
 
 import (
+	"os"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -65,5 +68,47 @@ func TestSignRepoKeepsWhatWasAddedMeanwhile(t *testing.T) {
 	}
 	if repo.Index.GetDict("b") == nil {
 		t.Errorf("the package added meanwhile is gone: the index has %v", repo.Index.Keys())
+	}
+}
+
+// A package that comes while -r reads the index is not obsolete.
+func TestRemoveObsoletesLeavesWhatCameMeanwhile(t *testing.T) {
+	h, dir, other := testHandle(t), t.TempDir(), t.TempDir()
+	writeIndex(t, other, "a-1_1")
+	index, err := os.ReadFile(other + "/x86_64-repodata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"/a-1_1.noarch.xbps", "/a-0_1.noarch.xbps"} {
+		if err := os.WriteFile(dir+f, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The index is a FIFO: it is being read for as long as we like.
+	if err := unix.Mkfifo(dir+"/x86_64-repodata", 0644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int)
+	go func() { done <- removeObsoletes(h, dir) }()
+	// This returns when the other end is opened.
+	w, err := os.OpenFile(dir+"/x86_64-repodata", os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/new-1_1.noarch.xbps", nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(index); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	if rv := <-done; rv != 0 {
+		t.Fatalf("removeObsoletes: %d", rv)
+	}
+	for f, want := range map[string]bool{"a-1_1": true, "a-0_1": false, "new-1_1": true} {
+		_, err := os.Stat(dir + "/" + f + ".noarch.xbps")
+		if got := err == nil; got != want {
+			t.Errorf("%s is there: %v, want %v", f, got, want)
+		}
 	}
 }

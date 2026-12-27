@@ -126,6 +126,10 @@ All notable changes to slxbps are documented here. Format follows
   or while it asked for the passphrase, were gone from the repository.
   It reads the index again once it has the lock. See
   doc/divergences.md.
+- `xbps-rindex -r` removed the file of a package that was put in the
+  repository, and in its index, while it read the index, as xbps 0.60.7
+  does. It lists the files first and reads the index after. See
+  doc/divergences.md.
 
 ## [1.55.0] - 2026-12-27
 

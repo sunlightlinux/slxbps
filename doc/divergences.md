@@ -145,7 +145,11 @@ the only one it removes.
 the lock, and what was added while it waited, or while it asked for the
 passphrase, is gone. slxbps reads the index again under the lock.
 
-Two cases in `rindex.cases`.
+`xbps-rindex -r` of xbps 0.60.7 reads the index and then lists the
+directory: a package that comes in between, to both, is taken for an
+obsolete one and its file is removed. slxbps lists the directory first.
+
+Three cases in `rindex.cases`.
 
 ## `xbps-checkvers`: the reason a `$(command)` failed
 

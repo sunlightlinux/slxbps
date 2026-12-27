@@ -64,19 +64,24 @@ func cleanerCb(repo *xbps.Repo, binpkg string) {
 // removeObsoletes is remove_obsoletes(). Upstream handles the files on
 // several threads; here one after another, in the order the directory
 // gives them.
+//
+// The files are listed before the index is read. Upstream reads the
+// index first: a package that is put in the repository and added to the
+// index while it does is in the list and not in the index it has, and
+// is removed.
 func removeObsoletes(h *xbps.Handle, repodir string) int {
+	d, err := os.OpenFile(repodir, os.O_RDONLY|syscall.O_DIRECTORY, 0)
+	var names []string
+	if err == nil {
+		names, err = d.Readdirnames(-1)
+		d.Close()
+	}
 	repo, e := h.RepoOpen(repodir)
 	if repo == nil {
 		if e != syscall.ENOENT {
 			return 1
 		}
 		return 0
-	}
-	d, err := os.Open(repodir)
-	var names []string
-	if err == nil {
-		names, err = d.Readdirnames(-1)
-		d.Close()
 	}
 	if err != nil {
 		xbps.Errorf("xbps-rindex: failed to open %s: %s\n", repodir, xbps.Strerror(xbps.Errno(err)))
