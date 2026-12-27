@@ -161,6 +161,8 @@ func TestDowngradeVersion(t *testing.T) {
 		{[]string{"downgrade", "a", "b-0.5_1"}, exitUsage, "is not a version of a", ""},
 		{[]string{"downgrade", "a-0.6_1"}, 0, "", "-- a-0.6_1"},
 		{[]string{"downgrade", "a-1.2_1"}, exitUsage, "a-1.2_1 is newer than a-1.1_1, the version installed", ""},
+		{[]string{"downgrade", "a-0.6_1", "0.9_1"}, exitUsage, `"a-0.6_1" has it already`, ""},
+		{[]string{"downgrade", "zz-1.0_1", "extra"}, exitUsage, `"extra" comes after it`, ""},
 		{[]string{"downgrade", "zz-1.0_1"}, 2, "zz is not installed", ""},
 		{[]string{"downgrade", "a", "junk"}, exitUsage, "is not a version of a", ""},
 		{[]string{"downgrade", "zz"}, 2, "zz is not installed", ""},

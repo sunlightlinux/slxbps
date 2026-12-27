@@ -226,7 +226,11 @@ func runVersions(e *env, a []string) int {
 func runDowngrade(e *env, a []string) int {
 	// "tool-1.0_1" is that version of tool, as install has it: no name
 	// of a package ends as a version does.
-	if n, ok := xbps.PkgName(a[0]); ok && len(a) == 1 {
+	if n, ok := xbps.PkgName(a[0]); ok {
+		if len(a) == 2 {
+			e.errorf("downgrade: one version is asked for: %q has it already, and %q comes after it", a[0], a[1])
+			return exitUsage
+		}
 		a = []string{n, a[0]}
 	}
 	name := a[0]
