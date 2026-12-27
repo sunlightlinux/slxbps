@@ -277,7 +277,40 @@ func dispatch(e *env, args []string) int {
 		return exitUsage
 	}
 	e.name = c.name
-	if e.opts.has("dry-run") && !c.dry && !c.reads && c.group != "Queries" {
+	if rv := e.optionsFit(c); rv != exitOK {
+		return rv
+	}
+	if c.name != "help" {
+		if rv := e.rootdirIsNoName(c); rv != exitOK {
+			return rv
+		}
+		if rv := e.repositoryIsNoName(c); rv != exitOK {
+			return rv
+		}
+		if rv := e.stateIsSafe(); rv != exitOK {
+			return rv
+		}
+	}
+	rv := c.run(e, operands)
+	// What a query says is what it is for: not written, to a full disk
+	// say, it failed. An operation that changed something did not.
+	if rv == exitOK && e.outErr != nil && c.asks() {
+		e.errorf("write error: %v", e.outErr)
+		rv = exitFailure
+	}
+	// A command that fetched the indexes: what came new with them is
+	// written down, however it ended.
+	if e.fetchesIndexes() && !e.opts.has("dry-run") {
+		noteRepoNews(e)
+	}
+	return rv
+}
+
+// optionsFit refuses the options that go before any command where this
+// one, or another option given with them, has no use for them. It also
+// has an upgrade with --memory-sync fetch no index, as --no-sync does.
+func (e *env) optionsFit(c *command) int {
+	if e.opts.has("dry-run") && !c.dry && !c.asks() {
 		e.errorf("%s: --dry-run is not supported here; nothing was changed", c.name)
 		return exitUsage
 	}
@@ -322,31 +355,11 @@ func dispatch(e *env, args []string) int {
 		e.errorf("delete-cache: not with --ignore-conf-repos: what the configured repositories still have stays in the cache")
 		return exitUsage
 	}
-	if c.name != "help" {
-		if rv := e.rootdirIsNoName(c); rv != exitOK {
-			return rv
-		}
-		if rv := e.repositoryIsNoName(c); rv != exitOK {
-			return rv
-		}
-		if rv := e.stateIsSafe(); rv != exitOK {
-			return rv
-		}
-	}
-	rv := c.run(e, operands)
-	// What a query says is what it is for: not written, to a full disk
-	// say, it failed. An operation that changed something did not.
-	if rv == exitOK && e.outErr != nil && (c.reads || c.group == "Queries") {
-		e.errorf("write error: %v", e.outErr)
-		rv = exitFailure
-	}
-	// A command that fetched the indexes: what came new with them is
-	// written down, however it ended.
-	if e.fetchesIndexes() && !e.opts.has("dry-run") {
-		noteRepoNews(e)
-	}
-	return rv
+	return exitOK
 }
+
+// asks says whether the command only asks: it changes nothing.
+func (c *command) asks() bool { return c.reads || c.group == "Queries" }
 
 // fetchesIndexes says whether this command, with its options, fetches
 // the repository indexes, when it is no dry run.
