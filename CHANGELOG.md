@@ -163,8 +163,9 @@ All notable changes to slxbps are documented here. Format follows
   as eopkg's does: XBPS downloads none of those, and `fetch` left
   nothing and ended with 0. They are copied with their signatures, and
   only when they are the files the index has.
-- `fetch --from` can be given several times, for the packages of those
-  repositories; only the last one counted.
+- `--from` can be given several times, to `fetch`, `upgrade`,
+  `list-upgrades`, `info` and `search`: those repositories are asked, the
+  first one first; only the last one counted.
 - `graph`: the installed packages and what each depends on as one graph
   for Graphviz, or the packages named with all they need, or with
   `--reverse` all that needs them; `-o FILE` writes it to a file.

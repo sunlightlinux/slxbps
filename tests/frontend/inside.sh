@@ -2681,6 +2681,15 @@ t 0 "$F list-upgrades --from up2 | awk '\$4 == \"update\" { print \$1, \$2, \$3 
 is <<'X'
 ONE 1.0_1 1.1_1
 X
+# Several: what each of them has, the first asked first.
+t 0 "$F list-upgrades --from up4 --from up2 | awk '\$4 == \"update\" { print \$1, \$2, \$3 }'; $F info -s --from up2 --from up4 TWO; $F search --from up4 --from up2 'an upgrade' | cut -d' ' -f2"
+is <<'X'
+ONE 1.0_1 1.1_1
+TWO 1.0_1 1.1_1
+TWO-1.1_1 - an upgrade
+TWO-1.1_1
+ONE-1.1_1
+X
 t 0 "$F -y upgrade --from up2 >/dev/null 2>&1; $F li | awk '{print \$2}'; $F history | grep -c 'upgrade --from up2'"
 is <<'X'
 ONE-1.1_1

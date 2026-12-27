@@ -631,6 +631,7 @@ or its URL, and leave the others out, as eopkg's
 .Cm upgrade Fl -repository :
 its index is the only one fetched, and a package it does not have, or
 that is locked to another one, stays as it is.
+May be repeated: those repositories, the first asked first.
 What a new version needs and is not installed has to be in that repository
 too, or XBPS stops, says what is missing and changes nothing.
 .Cm list-upgrades Fl -from
@@ -791,6 +792,7 @@ or its URL, installed or not and whichever repository it would be
 installed from, as eopkg's
 .Cm info Fl -repo .
 With the options above, what they show of that package.
+May be repeated: those repositories, the first asked first.
 .El
 .Pp
 Runs
@@ -1122,6 +1124,7 @@ Not with
 What
 .Cm upgrade Fl -from
 of this repository would do: only what it has.
+May be repeated: those repositories, the first asked first.
 .El
 .Pp
 Runs
@@ -1174,6 +1177,7 @@ or its URL, as eopkg's
 .Ql search --repository ;
 not with
 .Fl -installed .
+May be repeated: those repositories, the first asked first.
 .El
 .Pp
 Runs

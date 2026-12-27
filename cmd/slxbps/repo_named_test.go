@@ -213,3 +213,40 @@ func TestListAvailableNamed(t *testing.T) {
 		t.Errorf("unknown: status %d, ran %q, %q", rv, f.calls, stderr)
 	}
 }
+
+// --from several times asks all of those, in the order given, in every
+// command that has it.
+func TestFromSeveral(t *testing.T) {
+	r := root(t, "foo-1.0_1")
+	for _, n := range []string{"one", "two", "three"} {
+		slx(t, &fake{}, "-r", r, "add-repo", n, "https://example.org/"+n)
+	}
+	from := " --from three --from one"
+	x := " -r " + r + " --repository=https://example.org/three --repository=https://example.org/one -i "
+	for line, want := range map[string]string{
+		"upgrade" + from:       "xbps-install" + x + "-u -S",
+		"list-upgrades" + from: "xbps-install" + x + "-u -n",
+		"info" + from + " foo": "xbps-query" + x + "-R -- foo",
+		"search" + from + " p": "xbps-query" + x + "-Rs -- p",
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"--no-history", "-r", r}, strings.Fields(line)...)...)
+		if rv != 0 || stderr != "" || !reflect.DeepEqual(f.calls, []string{want}) {
+			t.Errorf("%s: status %d, %q, ran %q\nwant %q", line, rv, stderr, f.calls, want)
+		}
+		f = &fake{}
+		line = strings.Replace(line, "three", "nosuch", 1)
+		if _, stderr, rv := slx(t, f, append([]string{"--no-history", "-r", r}, strings.Fields(line)...)...); rv != 2 || len(f.calls) != 0 || !strings.Contains(stderr, "no repository nosuch") {
+			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
+		}
+	}
+	dir := t.TempDir()
+	first, second := filepath.Join(dir, "first"), filepath.Join(dir, "second")
+	writeRepo(t, first, "foo-1.2_1")
+	writeRepo(t, second, "bar-1_1")
+	slx(t, &fake{}, "-r", r, "add-repo", "first", first)
+	slx(t, &fake{}, "-r", r, "add-repo", "second", second)
+	if _, stderr, rv := slx(t, &fake{}, "--json", "-r", r, "info", "--from", "first", "--from", "second", "nosuch"); rv != 2 || !strings.Contains(stderr, "no package nosuch in the repositories first, second") {
+		t.Errorf("not there: status %d, %q", rv, stderr)
+	}
+}

@@ -616,11 +616,12 @@ func init() {
 			"--from upgrades to what one repository has and leaves the others out, as\n" +
 			"eopkg's \"upgrade --repository\": a package it does not have stays as it\n" +
 			"is, and what a new version needs and is not installed has to be in that\n" +
-			"repository too, or XBPS stops and says what is missing.",
+			"repository too, or XBPS stops and says what is missing. Given several\n" +
+			"times, it is those repositories, the first asked first.",
 		runs: "xbps-install -Su [-i --repository=URL] [PACKAGE...]; with --exclude, xbps-pkgdb -m hold before and -m unhold after",
 		flags: []flag{
 			{"no-sync", 0, "", "Use the repository indexes as they were last fetched"},
-			{"from", 0, "REPOSITORY", "Upgrade from this repository only, by its name in list-repo or its URL"},
+			{"from", 0, "REPOSITORY", "Upgrade from this repository only, by its name in list-repo or its URL; may be repeated"},
 			{"exclude", 'x', "PACKAGE", "Leave this installed package at its version; may be repeated"},
 			{"exclude-from", 0, "FILE", "Leave the installed packages that match a line of FILE at their version"},
 			{"download-only", 0, "", "Download the packages to the cache and install nothing"},
@@ -635,7 +636,7 @@ func init() {
 		max: -1,
 		run: func(e *env, pkgs []string) int {
 			if e.opts.has("from") {
-				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
 					return rv
 				}
 			}

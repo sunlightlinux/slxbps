@@ -26,8 +26,12 @@ func (e *env) capture(tool string, args []string) (string, int) {
 // noPackage says that info found no package of that name where it was
 // to look.
 func (e *env) noPackage(pkg string) {
-	if e.opts.has("from") {
-		e.errorf("no package %s in the repository %s", pkg, redactURL(e.opts.last("from", "")))
+	if from := e.opts["from"]; len(from) > 0 {
+		where := "repository"
+		if len(from) > 1 {
+			where = "repositories"
+		}
+		e.errorf("no package %s in the %s %s", pkg, where, strings.Join(redact(from), ", "))
 		return
 	}
 	e.errorf("no package %s, installed or in the repositories", pkg)
@@ -82,7 +86,7 @@ func init() {
 			{"regex", 'e', "", "The pattern is an extended regular expression"},
 			{"property", 'p', "PROPERTY", "Search this property instead, one a run (run_depends, maintainer, license, ...)"},
 			{"name", 0, "", "Only the packages that have the text in their name or version"},
-			{"from", 0, "REPOSITORY", "Search only this repository, by its name in list-repo or its URL"},
+			{"from", 0, "REPOSITORY", "Search only this repository, by its name in list-repo or its URL; may be repeated"},
 		},
 		json: true,
 		min:  1, max: -1,
@@ -92,7 +96,7 @@ func init() {
 					e.errorf("search: --from is a repository; not with --installed")
 					return exitUsage
 				}
-				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
 					return rv
 				}
 			}
@@ -219,7 +223,7 @@ func init() {
 			{"deps", 'x', "", "List what it depends on instead"},
 			{"revdeps", 'X', "", "List what depends on it instead"},
 			{"short", 's', "", "One line a package: its version and description, as eopkg's --short"},
-			{"from", 0, "REPOSITORY", "Show the package of this repository, by its name in list-repo or its URL"},
+			{"from", 0, "REPOSITORY", "Show the package of this repository, by its name in list-repo or its URL; may be repeated"},
 		},
 		min: 1, max: -1,
 		json: true,
@@ -231,7 +235,7 @@ func init() {
 						return exitUsage
 					}
 				}
-				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
 					return rv
 				}
 				e.opts["available"] = []string{""}
@@ -540,7 +544,7 @@ func init() {
 			{"sync", 'S', "", "Fetch the repository indexes first"},
 			{"long", 'l', "", "Describe each package: what it is, its homepage, its changes"},
 			{"install-info", 'i', "", "With why, when and from where the version installed came, as eopkg's --install-info"},
-			{"from", 0, "REPOSITORY", "What this repository alone has, by its name in list-repo or its URL"},
+			{"from", 0, "REPOSITORY", "What this repository alone has, by its name in list-repo or its URL; may be repeated"},
 		},
 		json: true,
 		run: func(e *env, _ []string) int {
@@ -549,7 +553,7 @@ func init() {
 				return exitUsage
 			}
 			if e.opts.has("from") {
-				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
 					return rv
 				}
 			}
