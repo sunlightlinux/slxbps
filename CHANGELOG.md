@@ -184,6 +184,13 @@ All notable changes to slxbps are documented here. Format follows
   used. (Damage that came after the package was put in the repository
   index is found by its hash before that.)
 
+### Documentation
+
+- A tool run with standard input, output or error closed gets
+  `/dev/null` there, so none of its own files can receive its messages;
+  where the C tools then fail with `EBADF`, this is listed in
+  `doc/divergences.md` and pinned by container cases.
+
 ### Fixed
 
 - `slxbps` run under `nohup`, or as a background job of a script, no

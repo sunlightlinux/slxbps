@@ -713,6 +713,25 @@ so that a server that says nothing does not hold an update for ever. Two
 cases in `fetch.cases`: `SSL_NO_VERIFY_PEER` with a certificate nobody
 vouches for, and a SOCKS proxy that never answers.
 
+## A closed standard descriptor reads and writes as `/dev/null`
+
+A tool started with standard input, output or error closed (`<&-`,
+`>&-`, `2>&-`).
+
+- C xbps 0.60.7: the descriptor stays closed, so a read or a write on it
+  fails (`EBADF`): `xbps-digest <&-` exits 1, and `xbps-query
+  --cat=FILE PKG >&-` exits 9. The next file the tool opens also gets
+  that number: after `xbps-rindex -a ... <&- >&- 2>&-` the index it
+  wrote cannot be read ("failed to open repodata: Invalid argument").
+- slxbps: the Go runtime opens `/dev/null` on each of the three that is
+  closed before any code of the tool runs. `xbps-digest <&-` prints the
+  digest of nothing, `--cat` exits 0, and the index is a good one.
+
+Reason: no file of the tool's own, a database or an index it writes
+among them, can get one of the three numbers and receive its messages.
+Nothing tells such a descriptor from a `/dev/null` the caller passed, so
+the C error cannot be given without also giving it to them.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

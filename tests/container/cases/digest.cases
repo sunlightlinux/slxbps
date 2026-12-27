@@ -18,3 +18,8 @@ xbps-digest a b a; echo $?; xbps-digest ""; echo $?; xbps-digest -; echo $?; xbp
 # digest
 xbps-digest </dev/null; echo $?; xbps-digest < /etc; echo $?; xbps-digest a >/dev/full; echo $?; xbps-digest --version | cut -d" " -f1-3; xbps-digest -V nosuch | cut -d" " -f1-3; xbps-digest -m md5 /nonexistent; echo $?; seq 1 100000 | xbps-digest /dev/stdin; echo $?
 setpriv --reuid 1234 --clear-groups xbps-digest /etc/shadow; echo $?; "$(command -v xbps-digest)" /nonexistent 2>&1 | sed "s#/[a-z]*/xbps-digest#PROG#"; xbps-digest a/x; echo $?; ln -sf loop loop; xbps-digest loop; echo $?; rm loop
+# closed standard descriptors: the digest is not written into a file of the
+# tool's own; a closed stdin reads as /dev/null here (doc/divergences.md)
+xbps-digest a >&-; echo $?; xbps-digest a 2>&-; echo $?; xbps-digest /nonexistent 2>&-; echo $?
+! xbps-digest <&-; echo $?
+! xbps-digest /dev/stdin <&-; echo $?
