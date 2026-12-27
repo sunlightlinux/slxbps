@@ -101,6 +101,30 @@ func Printable(s string) bool {
 	return true
 }
 
+// maxSignerShown is how many characters of a signer's name are shown: one
+// less than "Fingerprint: " and a fingerprint have.
+const maxSignerShown = len("Fingerprint: ") + 16*3 - 1 - 1
+
+// SignerShown is a signer's name as it is shown to somebody who decides
+// about a key, or looks at those accepted: whole, or cut, with "..." at
+// its end. The name is the repository's to choose, and a terminal breaks
+// a long line: with blanks up to its width and "Fingerprint: 00:11:..."
+// behind them, a name makes a line that looks like the one with the
+// fingerprint of the key. What is cut has no room for that.
+func SignerShown(name string) string {
+	if utf8.RuneCountInString(name) <= maxSignerShown {
+		return name
+	}
+	n := 0
+	for i := range name {
+		if n == maxSignerShown-len("...") {
+			return name[:i] + "..."
+		}
+		n++
+	}
+	return name
+}
+
 // KeyImport is xbps_repo_key_import(): store the public key a signed
 // repository declares, if the user agrees.
 //
@@ -146,7 +170,7 @@ func (r *Repo) KeyImport() syscall.Errno {
 		return syscall.EINVAL
 	}
 	if r.h.setCbState(CbStateRepoKeyImport, 0, hexfp,
-		"`%s' repository has been RSA signed by \"%s\"", r.URI, signedby) <= 0 {
+		"`%s' repository has been RSA signed by \"%s\"", r.URI, SignerShown(signedby)) <= 0 {
 		return syscall.EAGAIN
 	}
 	if err := os.MkdirAll(dbkeyd, 0o755); err != nil {

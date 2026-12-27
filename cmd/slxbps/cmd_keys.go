@@ -167,7 +167,7 @@ func init() {
 			}
 			rows := make([][]string, 0, len(keys))
 			for _, k := range keys {
-				bits, by := "-", strings.ReplaceAll(plain(k.SignedBy), "\t", " ")
+				bits, by := "-", strings.ReplaceAll(plain(xbps.SignerShown(k.SignedBy)), "\t", " ")
 				if k.Bits > 0 {
 					bits = strconv.Itoa(k.Bits)
 				}

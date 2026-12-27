@@ -63,6 +63,34 @@ func TestKeyImportWritesWhatTheCToolWrites(t *testing.T) {
 	}
 }
 
+// A name that has room for a line of its own with a fingerprint is cut
+// where the user is asked, and stored as it is.
+func TestKeyImportLongSigner(t *testing.T) {
+	const fake = "Fingerprint: 00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"
+	for _, c := range []struct{ name, shown string }{
+		{fake[:59], fake[:59]},
+		{fake, fake[:56] + "..."},
+		{"Void" + strings.Repeat(" ", 100) + fake, "Void" + strings.Repeat(" ", 52) + "..."},
+		{strings.Repeat("é", 59), strings.Repeat("é", 59)},
+		{strings.Repeat("é", 60), strings.Repeat("é", 56) + "..."},
+	} {
+		var desc string
+		h := &Handle{Metadir: t.TempDir(), StateCb: func(d StateCbData) int { desc = d.Desc; return 1 }}
+		r := voidRepo(t, h)
+		r.Idxmeta.SetString("signature-by", c.name)
+		if rv := r.KeyImport(); rv != 0 {
+			t.Fatalf("%q: %v", c.name, rv)
+		}
+		if !strings.HasSuffix(desc, "signed by \""+c.shown+"\"") {
+			t.Errorf("%q: asked with %q", c.name, desc)
+		}
+		d, err := plist.DictFromFile(filepath.Join(h.Metadir, "keys", voidKey))
+		if err != nil || d.Str("signature-by") != c.name {
+			t.Errorf("%q: stored %q, %v", c.name, d.Str("signature-by"), err)
+		}
+	}
+}
+
 func TestKeyImportNeedsConsent(t *testing.T) {
 	for name, cb := range map[string]func(StateCbData) int{
 		"no callback":     nil,

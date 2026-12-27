@@ -204,4 +204,15 @@ func TestListKeysSignerPrinted(t *testing.T) {
 	if rv != 0 || strings.ContainsAny(out, "\x1b\r\u009b") || strings.Count(out, "\n") != 2 || !strings.Contains(out, "Void?[2K?Fake?3d:b9 4096  ok?1m é") {
 		t.Errorf("status %d, %q", rv, out)
 	}
+	// Nor is it long enough to make a row that looks like another key's
+	// where a terminal breaks the line; --json has it whole.
+	name := "Void" + strings.Repeat(" ", 100) + "3d:b9:c0:50:41:a7:68:4c:2e:2c:a9:a2:5a:04:b7:3f  4096  ok  Void"
+	r = root(t)
+	acceptKey(t, r, "", name, 1024)
+	if out, _, _ := slx(t, &fake{}, "-r", r, "list-keys"); strings.Contains(out, "3d:b9:c0") || !strings.Contains(out, "Void"+strings.Repeat(" ", 52)+"...") {
+		t.Errorf("a long name: %q", out)
+	}
+	if k := jsonOf(t, &fake{}, 0, "-r", r, "list-keys").([]any)[0].(map[string]any); k["signed_by"] != name {
+		t.Errorf("--json: %q", k["signed_by"])
+	}
 }

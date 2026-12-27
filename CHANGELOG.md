@@ -31,6 +31,12 @@ All notable changes to slxbps are documented here. Format follows
   bits stands for nothing, and a `.sig2` file is read up to 64 KiB. It
   verified by itself, without those two rules. `--sign-key` refuses such
   a key.
+- The name of a signer is cut after 56 characters, with `...`, in the
+  question about the key of a repository, when it has 60 or more, and in
+  the table of `slxbps list-keys`. The name is the repository's to
+  choose: with blanks up to the width of the terminal and a made-up
+  "Fingerprint: ..." line behind them it showed another fingerprint
+  above the true one. See doc/divergences.md.
 
 ### Fixed
 
