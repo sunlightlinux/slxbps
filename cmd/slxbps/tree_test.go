@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"io"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 func TestDepTree(t *testing.T) {
@@ -40,6 +45,34 @@ func TestDepTree(t *testing.T) {
 	}
 	if n := depTree("nothing", lookup); !n.Missing {
 		t.Errorf("nothing: %+v", n)
+	}
+}
+
+// A package of a tree is looked up once, but what the library says of a
+// dependency it cannot read is said each time it comes.
+func TestDepTreeAsksOnce(t *testing.T) {
+	defer func(w io.Writer) { xbps.Stderr = w }(xbps.Stderr)
+	var said bytes.Buffer
+	xbps.Stderr = &said
+	asked := map[string]int{}
+	depTree("app", onceEach(func(p string) (string, []string) {
+		asked[p]++
+		switch p {
+		case "app":
+			return "app-1_1", []string{"lib", "tool", "bad"}
+		case "tool":
+			return "tool-1_1", []string{"lib", "bad"}
+		case "bad":
+			xbps.Errorf("invalid pkgpattern: %s\n", p)
+			return "", nil
+		}
+		return p + "-1_1", nil
+	}))
+	if want := map[string]int{"app": 1, "lib": 1, "tool": 1, "bad": 2}; !maps.Equal(asked, want) {
+		t.Errorf("asked %v, want %v", asked, want)
+	}
+	if want := strings.Repeat("ERROR: invalid pkgpattern: bad\n", 2); said.String() != want || xbps.Stderr != &said {
+		t.Errorf("said %q, want %q", said.String(), want)
 	}
 }
 

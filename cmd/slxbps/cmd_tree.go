@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"slices"
 	"strings"
 	"syscall"
@@ -53,6 +54,42 @@ func depTree(pkg string, lookup func(string) (string, []string)) *depNode {
 		return n
 	}
 	return walk(pkg, nil)
+}
+
+// onceEach is lookup, asked once for a package that comes many times in
+// a tree, as most do. What the library complained of while it looked is
+// said each time all the same: such an answer is not kept.
+func onceEach(lookup func(string) (string, []string)) func(string) (string, []string) {
+	type answer struct {
+		pkgver string
+		deps   []string
+	}
+	asked := map[string]answer{}
+	return func(p string) (string, []string) {
+		if a, ok := asked[p]; ok {
+			return a.pkgver, a.deps
+		}
+		said := &sayCount{w: xbps.Stderr}
+		xbps.Stderr = said
+		defer func() { xbps.Stderr = said.w }()
+		var a answer
+		a.pkgver, a.deps = lookup(p)
+		if said.n == 0 {
+			asked[p] = a
+		}
+		return a.pkgver, a.deps
+	}
+}
+
+// sayCount counts what is written to w.
+type sayCount struct {
+	w io.Writer
+	n int
+}
+
+func (s *sayCount) Write(b []byte) (int, error) {
+	s.n++
+	return s.w.Write(b)
 }
 
 // renderTree draws a tree as pactree does, a line a package, with the
@@ -174,7 +211,7 @@ func dependencyTree(e *env, pkg string, reverse bool) int {
 		slices.Sort(revdeps)
 		return d.Str("pkgver"), revdeps
 	}
-	t := depTree(pkg, lookup)
+	t := depTree(pkg, onceEach(lookup))
 	if t.Missing {
 		e.errorf("no package %s, installed or in the repositories", pkg)
 		e.didYouMean([]string{pkg}, false)
