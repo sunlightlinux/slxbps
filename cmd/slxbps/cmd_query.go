@@ -76,99 +76,7 @@ func init() {
 		},
 		json: true,
 		min:  1, max: -1,
-		run: func(e *env, a []string) int {
-			if e.opts.has("from") {
-				if e.opts.has("installed") {
-					e.errorf("search: --from is a repository; not with --installed")
-					return exitUsage
-				}
-				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
-					return rv
-				}
-			}
-			// The tool also finds a package by a pattern its name and
-			// version match ("foo>=1.0", "fo*"): the text is not in the
-			// name then, and --name would leave out what was found.
-			for _, p := range a {
-				if e.opts.has("name") && (e.opts.has("regex") || e.opts.has("property") || strings.ContainsAny(p, "*?[]<>")) {
-					e.errorf("search: --name takes a piece of text: not with --regex or --property, nor a pattern")
-					return exitUsage
-				}
-			}
-			if len(a) > 1 && e.opts.has("property") {
-				e.errorf("search: --property takes one pattern")
-				return exitUsage
-			}
-			if len(e.opts["property"]) > 1 {
-				e.errorf("search: --property takes one property: the values of one are searched and shown at a time")
-				return exitUsage
-			}
-			if e.opts.has("json") && e.opts.has("property") {
-				e.errorf("search: --json gives the packages found; not with --property")
-				return exitUsage
-			}
-			mode := []string{"-Rs"}
-			if e.opts.has("installed") {
-				mode[0] = "-s"
-			}
-			mode = passSwitches(e, mode, "regex", "--regex")
-			if e.opts.has("property") {
-				mode = append(mode, "--property="+e.opts.last("property", ""))
-			}
-			if len(a) > 1 {
-				return searchEach(e, mode, a)
-			}
-			// The pattern after "--": it may begin with a dash.
-			args := e.toolArgs("xbps-query", append(mode, "--", a[0])...)
-			if e.opts.has("json") {
-				out, rv := e.capture("xbps-query", args)
-				if rv != 0 {
-					return rv
-				}
-				list := []jsonFound{}
-				for _, p := range parseFound(out) {
-					if !e.opts.has("name") || strings.Contains(strings.ToLower(p.Pkgver), strings.ToLower(a[0])) {
-						list = append(list, p)
-					}
-				}
-				return e.jsonOut(list)
-			}
-			colored := e.colored(e.stdout) && !e.opts.has("property")
-			if e.opts.has("property") && !colored {
-				return e.run("xbps-query", args, nil)
-			}
-			// The tool looks in the descriptions too, and for a short
-			// word most of what it finds is there. Its lines are
-			// "[*] pkgver description": with --name those whose
-			// pkgver has the text stay, letters compared as the tool
-			// compares them. On a terminal the lines are cut to its
-			// width here, the tool writing to no terminal.
-			// The tool lists a package of each repository that has it: the
-			// same version in two is listed once, in the first, from
-			// which XBPS installs it. Other versions stay.
-			out, rv := e.capture("xbps-query", args)
-			want := strings.ToLower(a[0])
-			re := matcher(a, e.opts.has("regex"))
-			seen := map[string]bool{}
-			for _, l := range strings.SplitAfter(out, "\n") {
-				f := strings.Fields(l)
-				if e.opts.has("name") && (len(f) < 2 || !strings.Contains(strings.ToLower(f[1]), want)) {
-					continue
-				}
-				if len(f) >= 2 && (f[0] == "[*]" || f[0] == "[-]") {
-					if seen[f[1]] {
-						continue
-					}
-					seen[f[1]] = true
-				}
-				if text, ok := strings.CutSuffix(l, "\n"); ok && text != "" {
-					e.printf("%s\n", e.foundLine(text, re))
-				} else {
-					e.printf("%s", l)
-				}
-			}
-			return rv
-		},
+		run: runSearch,
 	}, &command{
 		name: "search-file", alias: "sf", group: "Queries", operand: "PATH|PATTERN...",
 		summary: "Find the package a file belongs to",
@@ -213,119 +121,7 @@ func init() {
 		},
 		min: 1, max: -1,
 		json: true,
-		run: func(e *env, pkgs []string) int {
-			if e.opts.has("from") {
-				for _, p := range pkgs {
-					if strings.HasSuffix(p, ".xbps") {
-						e.errorf("info: --from asks a repository; %s is a package file", p)
-						return exitUsage
-					}
-				}
-				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
-					return rv
-				}
-				e.opts["available"] = []string{""}
-			}
-			pkgs, done, rv := e.queryFiles(pkgs)
-			defer done()
-			if rv != exitOK {
-				return rv
-			}
-			var mode []string
-			mode = passSwitches(e, mode, "files", "-f", "deps", "-x", "revdeps", "-X")
-			if len(mode) > 1 || (len(mode) == 1 && e.opts.has("property")) {
-				e.errorf("info: only one of --files, --deps, --revdeps and --property")
-				return exitUsage
-			}
-			if e.opts.has("short") {
-				if len(mode) > 0 || e.opts.has("property") || e.opts.has("json") {
-					e.errorf("info: --short is one line a package; not with --files, --deps, --revdeps, --property or --json")
-					return exitUsage
-				}
-				mode = []string{"-p", "pkgver,short_desc"}
-			}
-			if e.opts.has("property") && !e.opts.has("json") {
-				mode = []string{"-p", strings.Join(e.opts["property"], ",")}
-			}
-			if e.opts.has("json") {
-				if len(mode) > 0 {
-					e.errorf("info: --json gives the properties; not with --files, --deps or --revdeps")
-					return exitUsage
-				}
-				return jsonInfoRun(e, pkgs)
-			}
-			status := 0
-			// --short asks the tool for two properties, a line each,
-			// and makes of them one line: "pkgver - description".
-			run := e.run
-			if e.opts.has("short") {
-				run = func(tool string, args []string, out io.Writer) int {
-					got, rv := e.capture(tool, args)
-					if rv != 0 {
-						io.WriteString(e.stdout, got)
-					} else {
-						line, desc, _ := strings.Cut(strings.TrimSuffix(got, "\n"), "\n")
-						if desc != "" {
-							line += " - " + desc
-						}
-						if out == nil {
-							e.printf("%s\n", e.shown(line))
-						} else {
-							io.WriteString(out, e.shown(line)+"\n")
-						}
-					}
-					return rv
-				}
-			}
-			// The tool prints the repository of a package with the password
-			// its URL may have: where it prints that property, its output is
-			// taken and shown with the password hidden. The lists of files
-			// and of dependencies go as they come.
-			props := strings.Split(strings.Join(e.opts["property"], ","), ",")
-			if len(mode) == 0 || (!e.opts.has("short") && e.opts.has("property") && slices.Contains(props, "repository")) {
-				run = func(tool string, args []string, out io.Writer) int {
-					var got strings.Builder
-					rv := e.run(tool, args, &got)
-					text := hideRepositoryPassword(got.String(), len(mode) > 0)
-					if out == nil {
-						e.printf("%s", text)
-					} else {
-						io.WriteString(out, text)
-					}
-					return rv
-				}
-			}
-			for i, pkg := range pkgs {
-				if i > 0 && len(mode) == 0 {
-					e.printf("\n")
-				}
-				rv := int(syscall.ENOENT)
-				if !e.available(pkg) {
-					rv = run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
-					if rv == 0 && len(mode) == 0 && !e.opts.has("short") && e.fromFile[pkg] == "" {
-						e.repositoryNote(pkg)
-					}
-				}
-				if file := e.fromFile[pkg]; file != "" {
-					// Where it comes from is the file, not the
-					// repository made of it for this run.
-					var out strings.Builder
-					rv = run("xbps-query", e.toolArgs("xbps-query", append(append([]string{"-R"}, mode...), "--", pkg)...), &out)
-					e.printf("%s", strings.ReplaceAll(out.String(), e.fileRepo, file))
-				} else if rv == int(syscall.ENOENT) {
-					args := append([]string{"-R"}, mode...)
-					rv = run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
-				}
-				rv = e.askProvider(run, pkg, mode, rv, nil)
-				if rv == int(syscall.ENOENT) {
-					e.sayNoPackage(pkg, mode)
-				}
-				if rv != 0 {
-					status = rv
-				}
-			}
-			return status
-		},
+		run:  runInfo,
 	}, &command{
 		name: "blame", alias: "bl", group: "Queries", operand: "PACKAGE...",
 		summary: "Show who maintains a package and where it comes from",
@@ -337,50 +133,7 @@ func init() {
 			{"available", 'a', "", "Show the package of the repositories, installed or not"},
 		},
 		min: 1, max: -1,
-		run: func(e *env, pkgs []string) int {
-			props := [][2]string{
-				{"pkgver", "Package"}, {"maintainer", "Maintainer"}, {"install-date", "Installed"},
-				{"source-revisions", "Sources"}, {"repository", "Repository"},
-				{"homepage", "Home page"}, {"changelog", "Changes"},
-			}
-			status := 0
-			for i, pkg := range pkgs {
-				query := func(repo bool, prop string) (string, int) {
-					args := []string{"-p", prop, "--", pkg}
-					if repo {
-						args = append([]string{"-R"}, args...)
-					}
-					out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", args...))
-					return strings.TrimSpace(out), rv
-				}
-				repo := e.opts.has("available")
-				if !repo {
-					if _, rv := query(false, "pkgver"); rv != 0 {
-						repo = true
-					}
-				}
-				if _, rv := query(repo, "pkgver"); rv != 0 {
-					status = e.noPackage(pkg)
-					continue
-				}
-				if i > 0 {
-					e.printf("\n")
-				}
-				for _, p := range props {
-					if v, _ := query(repo, p[0]); v != "" {
-						if p[0] == "repository" {
-							v = redactURL(v)
-						}
-						lines := strings.Split(v, "\n")
-						for i := range lines {
-							lines[i] = e.shown(lines[i])
-						}
-						e.printf("%-11s %s\n", p[1]+":", strings.Join(lines, "\n            "))
-					}
-				}
-			}
-			return status
-		},
+		run: runBlame,
 	})
 
 	register(&command{
@@ -783,6 +536,259 @@ func init() {
 			return e.recorded("configure-pending", func() int { return e.run("xbps-reconfigure", args, nil) })
 		},
 	})
+}
+
+func runSearch(e *env, a []string) int {
+	if e.opts.has("from") {
+		if e.opts.has("installed") {
+			e.errorf("search: --from is a repository; not with --installed")
+			return exitUsage
+		}
+		if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
+			return rv
+		}
+	}
+	// The tool also finds a package by a pattern its name and
+	// version match ("foo>=1.0", "fo*"): the text is not in the
+	// name then, and --name would leave out what was found.
+	for _, p := range a {
+		if e.opts.has("name") && (e.opts.has("regex") || e.opts.has("property") || strings.ContainsAny(p, "*?[]<>")) {
+			e.errorf("search: --name takes a piece of text: not with --regex or --property, nor a pattern")
+			return exitUsage
+		}
+	}
+	if len(a) > 1 && e.opts.has("property") {
+		e.errorf("search: --property takes one pattern")
+		return exitUsage
+	}
+	if len(e.opts["property"]) > 1 {
+		e.errorf("search: --property takes one property: the values of one are searched and shown at a time")
+		return exitUsage
+	}
+	if e.opts.has("json") && e.opts.has("property") {
+		e.errorf("search: --json gives the packages found; not with --property")
+		return exitUsage
+	}
+	mode := []string{"-Rs"}
+	if e.opts.has("installed") {
+		mode[0] = "-s"
+	}
+	mode = passSwitches(e, mode, "regex", "--regex")
+	if e.opts.has("property") {
+		mode = append(mode, "--property="+e.opts.last("property", ""))
+	}
+	if len(a) > 1 {
+		return searchEach(e, mode, a)
+	}
+	// The pattern after "--": it may begin with a dash.
+	args := e.toolArgs("xbps-query", append(mode, "--", a[0])...)
+	if e.opts.has("json") {
+		out, rv := e.capture("xbps-query", args)
+		if rv != 0 {
+			return rv
+		}
+		list := []jsonFound{}
+		for _, p := range parseFound(out) {
+			if !e.opts.has("name") || strings.Contains(strings.ToLower(p.Pkgver), strings.ToLower(a[0])) {
+				list = append(list, p)
+			}
+		}
+		return e.jsonOut(list)
+	}
+	colored := e.colored(e.stdout) && !e.opts.has("property")
+	if e.opts.has("property") && !colored {
+		return e.run("xbps-query", args, nil)
+	}
+	// The tool looks in the descriptions too, and for a short
+	// word most of what it finds is there. Its lines are
+	// "[*] pkgver description": with --name those whose
+	// pkgver has the text stay, letters compared as the tool
+	// compares them. On a terminal the lines are cut to its
+	// width here, the tool writing to no terminal.
+	// The tool lists a package of each repository that has it: the
+	// same version in two is listed once, in the first, from
+	// which XBPS installs it. Other versions stay.
+	out, rv := e.capture("xbps-query", args)
+	want := strings.ToLower(a[0])
+	re := matcher(a, e.opts.has("regex"))
+	seen := map[string]bool{}
+	for _, l := range strings.SplitAfter(out, "\n") {
+		f := strings.Fields(l)
+		if e.opts.has("name") && (len(f) < 2 || !strings.Contains(strings.ToLower(f[1]), want)) {
+			continue
+		}
+		if len(f) >= 2 && (f[0] == "[*]" || f[0] == "[-]") {
+			if seen[f[1]] {
+				continue
+			}
+			seen[f[1]] = true
+		}
+		if text, ok := strings.CutSuffix(l, "\n"); ok && text != "" {
+			e.printf("%s\n", e.foundLine(text, re))
+		} else {
+			e.printf("%s", l)
+		}
+	}
+	return rv
+}
+
+func runInfo(e *env, pkgs []string) int {
+	if e.opts.has("from") {
+		for _, p := range pkgs {
+			if strings.HasSuffix(p, ".xbps") {
+				e.errorf("info: --from asks a repository; %s is a package file", p)
+				return exitUsage
+			}
+		}
+		if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
+			return rv
+		}
+		e.opts["available"] = []string{""}
+	}
+	pkgs, done, rv := e.queryFiles(pkgs)
+	defer done()
+	if rv != exitOK {
+		return rv
+	}
+	var mode []string
+	mode = passSwitches(e, mode, "files", "-f", "deps", "-x", "revdeps", "-X")
+	if len(mode) > 1 || (len(mode) == 1 && e.opts.has("property")) {
+		e.errorf("info: only one of --files, --deps, --revdeps and --property")
+		return exitUsage
+	}
+	if e.opts.has("short") {
+		if len(mode) > 0 || e.opts.has("property") || e.opts.has("json") {
+			e.errorf("info: --short is one line a package; not with --files, --deps, --revdeps, --property or --json")
+			return exitUsage
+		}
+		mode = []string{"-p", "pkgver,short_desc"}
+	}
+	if e.opts.has("property") && !e.opts.has("json") {
+		mode = []string{"-p", strings.Join(e.opts["property"], ",")}
+	}
+	if e.opts.has("json") {
+		if len(mode) > 0 {
+			e.errorf("info: --json gives the properties; not with --files, --deps or --revdeps")
+			return exitUsage
+		}
+		return jsonInfoRun(e, pkgs)
+	}
+	status := 0
+	// --short asks the tool for two properties, a line each,
+	// and makes of them one line: "pkgver - description".
+	run := e.run
+	if e.opts.has("short") {
+		run = func(tool string, args []string, out io.Writer) int {
+			got, rv := e.capture(tool, args)
+			if rv != 0 {
+				io.WriteString(e.stdout, got)
+			} else {
+				line, desc, _ := strings.Cut(strings.TrimSuffix(got, "\n"), "\n")
+				if desc != "" {
+					line += " - " + desc
+				}
+				if out == nil {
+					e.printf("%s\n", e.shown(line))
+				} else {
+					io.WriteString(out, e.shown(line)+"\n")
+				}
+			}
+			return rv
+		}
+	}
+	// The tool prints the repository of a package with the password
+	// its URL may have: where it prints that property, its output is
+	// taken and shown with the password hidden. The lists of files
+	// and of dependencies go as they come.
+	props := strings.Split(strings.Join(e.opts["property"], ","), ",")
+	if len(mode) == 0 || (!e.opts.has("short") && e.opts.has("property") && slices.Contains(props, "repository")) {
+		run = func(tool string, args []string, out io.Writer) int {
+			var got strings.Builder
+			rv := e.run(tool, args, &got)
+			text := hideRepositoryPassword(got.String(), len(mode) > 0)
+			if out == nil {
+				e.printf("%s", text)
+			} else {
+				io.WriteString(out, text)
+			}
+			return rv
+		}
+	}
+	for i, pkg := range pkgs {
+		if i > 0 && len(mode) == 0 {
+			e.printf("\n")
+		}
+		rv := int(syscall.ENOENT)
+		if !e.available(pkg) {
+			rv = run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
+			if rv == 0 && len(mode) == 0 && !e.opts.has("short") && e.fromFile[pkg] == "" {
+				e.repositoryNote(pkg)
+			}
+		}
+		if file := e.fromFile[pkg]; file != "" {
+			// Where it comes from is the file, not the
+			// repository made of it for this run.
+			var out strings.Builder
+			rv = run("xbps-query", e.toolArgs("xbps-query", append(append([]string{"-R"}, mode...), "--", pkg)...), &out)
+			e.printf("%s", strings.ReplaceAll(out.String(), e.fileRepo, file))
+		} else if rv == int(syscall.ENOENT) {
+			args := append([]string{"-R"}, mode...)
+			rv = run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
+		}
+		rv = e.askProvider(run, pkg, mode, rv, nil)
+		if rv == int(syscall.ENOENT) {
+			e.sayNoPackage(pkg, mode)
+		}
+		if rv != 0 {
+			status = rv
+		}
+	}
+	return status
+}
+
+func runBlame(e *env, pkgs []string) int {
+	props := [][2]string{
+		{"pkgver", "Package"}, {"maintainer", "Maintainer"}, {"install-date", "Installed"},
+		{"source-revisions", "Sources"}, {"repository", "Repository"},
+		{"homepage", "Home page"}, {"changelog", "Changes"},
+	}
+	status := 0
+	for i, pkg := range pkgs {
+		query := func(repo bool, prop string) (string, int) {
+			args := []string{"-p", prop, "--", pkg}
+			if repo {
+				args = append([]string{"-R"}, args...)
+			}
+			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", args...))
+			return strings.TrimSpace(out), rv
+		}
+		repo := e.opts.has("available")
+		if !repo {
+			if _, rv := query(false, "pkgver"); rv != 0 {
+				repo = true
+			}
+		}
+		if _, rv := query(repo, "pkgver"); rv != 0 {
+			status = e.noPackage(pkg)
+			continue
+		}
+		if i > 0 {
+			e.printf("\n")
+		}
+		for _, p := range props {
+			if v, _ := query(repo, p[0]); v != "" {
+				if p[0] == "repository" {
+					v = redactURL(v)
+				}
+				lines := strings.Split(v, "\n")
+				for i := range lines {
+					lines[i] = e.shown(lines[i])
+				}
+				e.printf("%-11s %s\n", p[1]+":", strings.Join(lines, "\n            "))
+			}
+		}
+	}
+	return status
 }
 
 // changeLines formats a difference between two states for printing.

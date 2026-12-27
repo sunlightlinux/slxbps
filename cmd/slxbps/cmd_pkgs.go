@@ -371,82 +371,7 @@ func init() {
 			ignoreSafetyInstallFlag,
 		},
 		min: 1, max: -1,
-		run: func(e *env, pkgs []string) int {
-			// Before anything is copied or run.
-			repacking, rv := e.wantRepack()
-			if rv != exitOK {
-				return rv
-			}
-			pkgs, files, rv := packageFiles(e, pkgs)
-			if rv != exitOK {
-				return rv
-			}
-			var args []string
-			var kept []keptFile
-			if len(files) > 0 {
-				// A copy of each file is what gets installed, and is
-				// kept when it was: the history can then go back to
-				// that version. A dry run installs nothing and keeps
-				// nothing. The copies have temporary names until
-				// then, which only the holder of the lock makes and
-				// clears.
-				if !e.opts.has("dry-run") && !e.opts.has("download-only") {
-					if h, err := e.handle(); err == nil {
-						unlock, rv := e.lock(h.Rootdir)
-						if rv != exitOK {
-							return rv
-						}
-						defer unlock()
-					}
-					var ok bool
-					kept, ok = keepFiles(e, files)
-					defer func() {
-						for _, k := range kept {
-							os.Remove(k.tmp)
-						}
-					}()
-					if !ok {
-						return exitFailure
-					}
-				}
-				// Before every other repository: it is these files
-				// that were asked for.
-				repo, err := linkRepository(e, files)
-				if repo != "" {
-					defer os.RemoveAll(repo)
-				}
-				if err != nil {
-					e.errorf("%v", err)
-					return exitFailure
-				}
-				args = append(args, "--repository="+repo)
-			}
-			repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
-			syncFirst := repacking && e.opts.has("sync")
-			args = append(args, e.toolArgs("xbps-install")...)
-			if !syncFirst {
-				args = passSwitches(e, args, "sync", "-S")
-			}
-			args = passSwitches(e, args, "automatic", "-A", "download-only", "-D", "ignore-file-conflicts", "-I",
-				"unpack-only", "-U", "staging", "--staging", "reproducible", "--reproducible")
-			for range e.opts["force"] {
-				args = append(args, "-f")
-			}
-			args = append(append(args, "--"), pkgs...)
-			if e.opts.has("sync") {
-				e.dryRunFetchesNothing()
-			}
-			rv = e.recorded("install", func() int {
-				return installRepacking(e, args, repacking, syncFirst)
-			})
-			// Also when it failed: a package whose script failed is
-			// in the database and in the record all the same.
-			settleKept(e, kept)
-			if rv == int(syscall.ENOENT) {
-				e.didYouMean(pkgs, false)
-			}
-			return rv
-		},
+		run: runInstall,
 	})
 
 	removeFlags := []flag{
@@ -457,95 +382,6 @@ func init() {
 		purgeFlag,
 		ignoreSafetyFlag,
 	}
-	remove := func(kind string, more ...string) func(e *env, pkgs []string) int {
-		return func(e *env, pkgs []string) int {
-			repacking, rv := e.wantRepack()
-			if rv != exitOK {
-				return rv
-			}
-			// --purge removes the changed files too, as --force does,
-			// and what XBPS left beside configuration files.
-			purge := e.opts.has("purge")
-			if purge {
-				e.opts["force"] = []string{""}
-			}
-			toolArgs := func(more ...string) []string {
-				args := e.toolArgs("xbps-remove", more...)
-				args = passSwitches(e, args, "force", "-f", "force-revdeps", "-F")
-				if len(pkgs) > 0 {
-					args = append(append(args, "--"), pkgs...)
-				}
-				return args
-			}
-			args := toolArgs(more...)
-			rv = e.recorded(kind, func() int {
-				var said []string
-				var leftover map[string][]string
-				// What goes is what a dry run of the same says, asked
-				// before anything is changed: none of what the system
-				// needs to work, and with --purge what else goes.
-				// A root without any such package (a new one, a
-				// container's) is not asked.
-				var p protection
-				if !e.opts.has("ignore-safety") {
-					h, err := e.handle()
-					if err != nil {
-						e.errorf("%v", err)
-						return exitFailure
-					}
-					p = protected(e, h)
-				}
-				var gone []string
-				if purge || len(p.why) > 0 {
-					dry := append([]string{}, more...)
-					if !e.opts.has("dry-run") {
-						dry = append(dry, "-n")
-					}
-					var out string
-					var rv int
-					gone, out, rv = planRemoved(e, toolArgs(dry...))
-					// It would fail the same way: what it said is the
-					// answer, said once.
-					if rv != 0 {
-						io.WriteString(e.stdout, out)
-						return rv
-					}
-				}
-				if rv := refuseProtected(e, p, gone); rv != exitOK {
-					return rv
-				}
-				if purge {
-					var changed []string
-					changed, leftover = purgeTargets(e, gone)
-					for _, f := range changed {
-						said = append(said, "With --purge, also "+f+", changed since it was installed")
-					}
-					names := make([]string, 0, len(leftover))
-					for name := range leftover {
-						names = append(names, name)
-					}
-					sort.Strings(names)
-					for _, name := range names {
-						for _, f := range leftover[name] {
-							said = append(said, "With --purge, also "+f)
-						}
-					}
-				}
-				if repacking && !e.opts.has("dry-run") {
-					repackBefore(e, "xbps-remove", args)
-				}
-				rv := runChange(e, "xbps-remove", args, said...)
-				if purge && !e.opts.has("dry-run") && rv == 0 {
-					rv = purgeLeftover(e, leftover)
-				}
-				return rv
-			})
-			if rv == int(syscall.ENOENT) {
-				e.didYouMean(pkgs, true)
-			}
-			return rv
-		}
-	}
 	register(&command{
 		dry:  true,
 		name: "remove", alias: "rm", group: "Packages", operand: "PACKAGE...",
@@ -555,7 +391,7 @@ func init() {
 		runs:  "xbps-remove PACKAGE...",
 		flags: removeFlags,
 		min:   1, max: -1,
-		run: remove("remove"),
+		run: func(e *env, pkgs []string) int { return runRemove(e, "remove", pkgs) },
 	}, &command{
 		dry:  true,
 		name: "autoremove", alias: "rmf", group: "Packages", operand: "PACKAGE...",
@@ -565,7 +401,7 @@ func init() {
 		runs:  "xbps-remove -R PACKAGE...",
 		flags: removeFlags,
 		min:   1, max: -1,
-		run: remove("autoremove", "-R"),
+		run: func(e *env, pkgs []string) int { return runRemove(e, "autoremove", pkgs, "-R") },
 	}, &command{
 		dry:  true,
 		name: "remove-orphans", alias: "rmo", group: "Packages",
@@ -579,7 +415,7 @@ func init() {
 			purgeFlag,
 			ignoreSafetyFlag,
 		},
-		run: remove("remove-orphans", "-o"),
+		run: func(e *env, pkgs []string) int { return runRemove(e, "remove-orphans", pkgs, "-o") },
 	})
 
 	register(&command{
@@ -625,67 +461,7 @@ func init() {
 			ignoreSafetyInstallFlag,
 		},
 		max: -1,
-		run: func(e *env, pkgs []string) int {
-			if e.opts.has("from") {
-				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
-					return rv
-				}
-			}
-			repacking, rv := e.wantRepack()
-			if rv != exitOK {
-				return rv
-			}
-			repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
-			syncFirst := repacking && !e.opts.has("no-sync")
-			args := e.toolArgs("xbps-install", "-u")
-			if !e.opts.has("no-sync") && !syncFirst {
-				args = append(args, "-S")
-			}
-			args = passSwitches(e, args, "download-only", "-D", "ignore-file-conflicts", "-I",
-				"unpack-only", "-U", "staging", "--staging", "reproducible", "--reproducible")
-			if len(pkgs) > 0 {
-				args = append(append(args, "--"), pkgs...)
-			}
-			if e.noRepositories() {
-				return exitFailure
-			}
-			exclude := e.opts["exclude"]
-			var patterns []string
-			for _, file := range e.opts["exclude-from"] {
-				p, err := readExcludes(file)
-				if err != nil {
-					e.errorf("upgrade: --exclude-from: %v; nothing was changed", err)
-					return exitFailure
-				}
-				patterns = append(patterns, p...)
-			}
-			if (len(exclude) > 0 || e.opts.has("exclude-from")) && e.opts.has("dry-run") {
-				e.errorf("upgrade: --exclude puts packages on hold for the run, which a dry run does not do; nothing was changed")
-				return exitUsage
-			}
-			if !e.opts.has("no-sync") {
-				e.dryRunFetchesNothing()
-			}
-			return e.recorded("upgrade", func() int {
-				if len(patterns) > 0 {
-					cur, _, err := e.snapshot()
-					if err != nil {
-						e.errorf("%v", err)
-						return exitFailure
-					}
-					exclude = append(append([]string{}, exclude...), matching(cur, patterns, exclude)...)
-				}
-				release, rv := holdFor(e, exclude)
-				if rv != exitOK {
-					return rv
-				}
-				rv = installRepacking(e, args, repacking, syncFirst)
-				if hrv := release(); rv == 0 {
-					rv = hrv
-				}
-				return rv
-			})
-		},
+		run: runUpgrade,
 	})
 
 	register(&command{
@@ -722,29 +498,260 @@ func init() {
 			{"from", 0, "REPOSITORY", "Download from this repository only, by its name in list-repo or its URL; may be repeated"},
 		},
 		min: 1, max: -1,
-		run: func(e *env, pkgs []string) int {
-			if e.opts.has("from") {
-				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
+		run: runFetch,
+	})
+}
+
+func runInstall(e *env, pkgs []string) int {
+	// Before anything is copied or run.
+	repacking, rv := e.wantRepack()
+	if rv != exitOK {
+		return rv
+	}
+	pkgs, files, rv := packageFiles(e, pkgs)
+	if rv != exitOK {
+		return rv
+	}
+	var args []string
+	var kept []keptFile
+	if len(files) > 0 {
+		// A copy of each file is what gets installed, and is
+		// kept when it was: the history can then go back to
+		// that version. A dry run installs nothing and keeps
+		// nothing. The copies have temporary names until
+		// then, which only the holder of the lock makes and
+		// clears.
+		if !e.opts.has("dry-run") && !e.opts.has("download-only") {
+			if h, err := e.handle(); err == nil {
+				unlock, rv := e.lock(h.Rootdir)
+				if rv != exitOK {
 					return rv
 				}
+				defer unlock()
 			}
-			// The directory takes the cache's place for this run.
-			dir, err := filepath.Abs(e.opts.last("output", "."))
+			var ok bool
+			kept, ok = keepFiles(e, files)
+			defer func() {
+				for _, k := range kept {
+					os.Remove(k.tmp)
+				}
+			}()
+			if !ok {
+				return exitFailure
+			}
+		}
+		// Before every other repository: it is these files
+		// that were asked for.
+		repo, err := linkRepository(e, files)
+		if repo != "" {
+			defer os.RemoveAll(repo)
+		}
+		if err != nil {
+			e.errorf("%v", err)
+			return exitFailure
+		}
+		args = append(args, "--repository="+repo)
+	}
+	repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
+	syncFirst := repacking && e.opts.has("sync")
+	args = append(args, e.toolArgs("xbps-install")...)
+	if !syncFirst {
+		args = passSwitches(e, args, "sync", "-S")
+	}
+	args = passSwitches(e, args, "automatic", "-A", "download-only", "-D", "ignore-file-conflicts", "-I",
+		"unpack-only", "-U", "staging", "--staging", "reproducible", "--reproducible")
+	for range e.opts["force"] {
+		args = append(args, "-f")
+	}
+	args = append(append(args, "--"), pkgs...)
+	if e.opts.has("sync") {
+		e.dryRunFetchesNothing()
+	}
+	rv = e.recorded("install", func() int {
+		return installRepacking(e, args, repacking, syncFirst)
+	})
+	// Also when it failed: a package whose script failed is
+	// in the database and in the record all the same.
+	settleKept(e, kept)
+	if rv == int(syscall.ENOENT) {
+		e.didYouMean(pkgs, false)
+	}
+	return rv
+}
+
+// runRemove is remove, autoremove and remove-orphans, recorded as kind:
+// more are the options of xbps-remove that tell them apart.
+func runRemove(e *env, kind string, pkgs []string, more ...string) int {
+	repacking, rv := e.wantRepack()
+	if rv != exitOK {
+		return rv
+	}
+	// --purge removes the changed files too, as --force does,
+	// and what XBPS left beside configuration files.
+	purge := e.opts.has("purge")
+	if purge {
+		e.opts["force"] = []string{""}
+	}
+	toolArgs := func(more ...string) []string {
+		args := e.toolArgs("xbps-remove", more...)
+		args = passSwitches(e, args, "force", "-f", "force-revdeps", "-F")
+		if len(pkgs) > 0 {
+			args = append(append(args, "--"), pkgs...)
+		}
+		return args
+	}
+	args := toolArgs(more...)
+	rv = e.recorded(kind, func() int {
+		var said []string
+		var leftover map[string][]string
+		// What goes is what a dry run of the same says, asked
+		// before anything is changed: none of what the system
+		// needs to work, and with --purge what else goes.
+		// A root without any such package (a new one, a
+		// container's) is not asked.
+		var p protection
+		if !e.opts.has("ignore-safety") {
+			h, err := e.handle()
 			if err != nil {
 				e.errorf("%v", err)
 				return exitFailure
 			}
-			e.opts["cachedir"] = []string{dir}
-			// Nothing is installed: the question xbps-install asks, which
-			// speaks of installing, is answered here.
-			e.opts["yes"] = []string{""}
-			args := append(e.toolArgs("xbps-install", "-D", "--"), pkgs...)
-			if rv := runChange(e, "xbps-install", args); rv != exitOK || e.opts.has("dry-run") {
+			p = protected(e, h)
+		}
+		var gone []string
+		if purge || len(p.why) > 0 {
+			dry := append([]string{}, more...)
+			if !e.opts.has("dry-run") {
+				dry = append(dry, "-n")
+			}
+			var out string
+			var rv int
+			gone, out, rv = planRemoved(e, toolArgs(dry...))
+			// It would fail the same way: what it said is the
+			// answer, said once.
+			if rv != 0 {
+				io.WriteString(e.stdout, out)
 				return rv
 			}
-			return copyLocal(e, dir, args)
-		},
+		}
+		if rv := refuseProtected(e, p, gone); rv != exitOK {
+			return rv
+		}
+		if purge {
+			var changed []string
+			changed, leftover = purgeTargets(e, gone)
+			for _, f := range changed {
+				said = append(said, "With --purge, also "+f+", changed since it was installed")
+			}
+			names := make([]string, 0, len(leftover))
+			for name := range leftover {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			for _, name := range names {
+				for _, f := range leftover[name] {
+					said = append(said, "With --purge, also "+f)
+				}
+			}
+		}
+		if repacking && !e.opts.has("dry-run") {
+			repackBefore(e, "xbps-remove", args)
+		}
+		rv := runChange(e, "xbps-remove", args, said...)
+		if purge && !e.opts.has("dry-run") && rv == 0 {
+			rv = purgeLeftover(e, leftover)
+		}
+		return rv
 	})
+	if rv == int(syscall.ENOENT) {
+		e.didYouMean(pkgs, true)
+	}
+	return rv
+}
+
+func runUpgrade(e *env, pkgs []string) int {
+	if e.opts.has("from") {
+		if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
+			return rv
+		}
+	}
+	repacking, rv := e.wantRepack()
+	if rv != exitOK {
+		return rv
+	}
+	repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
+	syncFirst := repacking && !e.opts.has("no-sync")
+	args := e.toolArgs("xbps-install", "-u")
+	if !e.opts.has("no-sync") && !syncFirst {
+		args = append(args, "-S")
+	}
+	args = passSwitches(e, args, "download-only", "-D", "ignore-file-conflicts", "-I",
+		"unpack-only", "-U", "staging", "--staging", "reproducible", "--reproducible")
+	if len(pkgs) > 0 {
+		args = append(append(args, "--"), pkgs...)
+	}
+	if e.noRepositories() {
+		return exitFailure
+	}
+	exclude := e.opts["exclude"]
+	var patterns []string
+	for _, file := range e.opts["exclude-from"] {
+		p, err := readExcludes(file)
+		if err != nil {
+			e.errorf("upgrade: --exclude-from: %v; nothing was changed", err)
+			return exitFailure
+		}
+		patterns = append(patterns, p...)
+	}
+	if (len(exclude) > 0 || e.opts.has("exclude-from")) && e.opts.has("dry-run") {
+		e.errorf("upgrade: --exclude puts packages on hold for the run, which a dry run does not do; nothing was changed")
+		return exitUsage
+	}
+	if !e.opts.has("no-sync") {
+		e.dryRunFetchesNothing()
+	}
+	return e.recorded("upgrade", func() int {
+		if len(patterns) > 0 {
+			cur, _, err := e.snapshot()
+			if err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
+			exclude = append(append([]string{}, exclude...), matching(cur, patterns, exclude)...)
+		}
+		release, rv := holdFor(e, exclude)
+		if rv != exitOK {
+			return rv
+		}
+		rv = installRepacking(e, args, repacking, syncFirst)
+		if hrv := release(); rv == 0 {
+			rv = hrv
+		}
+		return rv
+	})
+}
+
+func runFetch(e *env, pkgs []string) int {
+	if e.opts.has("from") {
+		if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
+			return rv
+		}
+	}
+	// The directory takes the cache's place for this run.
+	dir, err := filepath.Abs(e.opts.last("output", "."))
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	e.opts["cachedir"] = []string{dir}
+	// Nothing is installed: the question xbps-install asks, which
+	// speaks of installing, is answered here.
+	e.opts["yes"] = []string{""}
+	args := append(e.toolArgs("xbps-install", "-D", "--"), pkgs...)
+	if rv := runChange(e, "xbps-install", args); rv != exitOK || e.opts.has("dry-run") {
+		return rv
+	}
+	return copyLocal(e, dir, args)
 }
 
 // copyLocal copies into dir the packages that xbps-install -D, run with
