@@ -651,3 +651,41 @@ func TestSearchFileBadRegex(t *testing.T) {
 		}
 	}
 }
+
+// The indexes are read once for a run, whatever number of packages is
+// asked for: gone after the first, they still answer for the next. The
+// handle that has the package database reads none.
+func TestRepositoriesReadOnce(t *testing.T) {
+	fixtureProvides = map[string][]string{"tool-2.0_1": {"virt-2_1"}}
+	defer func() { fixtureProvides = nil }()
+	r, repo := root(t, "here-1.0_1"), filepath.Join(t.TempDir(), "repo")
+	writeRepo(t, repo, "tool-2.0_1", "other-1.0_1")
+	for _, available := range []bool{false, true} {
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard,
+			opts: options{"rootdir": {r}, "ignore-conf-repos": {""}, "repository": {repo}}}
+		if available {
+			e.opts["available"] = []string{""}
+		}
+		h, err := e.packages()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d, _, _ := e.packageOf(h, "tool"); d == nil {
+			t.Fatal("tool is not found")
+		}
+		if err := os.Rename(repo, repo+".gone"); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []string{"virt", "other"} {
+			if d, _, _ := e.packageOf(h, p); d == nil {
+				t.Errorf("available %v: the index is read again for %s", available, p)
+			}
+		}
+		if !available {
+			if d, _ := h.RpoolGetPkg("other"); d != nil {
+				t.Error("the handle with the package database has read the index too")
+			}
+		}
+		os.Rename(repo+".gone", repo)
+	}
+}

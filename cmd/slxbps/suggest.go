@@ -152,6 +152,7 @@ func (e *env) didYouMean(names []string, installedOnly bool) {
 		candidates = cur.Names()
 	}
 	if !installedOnly {
+		h = e.repositories(h)
 		h.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
 			if r.Idx != nil {
 				candidates = append(candidates, r.Idx.Keys()...)

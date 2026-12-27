@@ -75,36 +75,44 @@ func (e *env) packageOf(h *xbps.Handle, pkg string) (d *plist.Dict, installed, v
 		if d := h.PkgdbGetPkg(pkg); d != nil {
 			return d, true, false
 		}
-		if d := installedProvider(h, pkg); d != nil {
+		if d := e.installedProvider(h, pkg); d != nil {
 			return d, true, true
 		}
 	}
+	h = e.repositories(h)
 	if d, _ := h.RpoolGetPkg(pkg); d != nil {
 		return d, false, false
 	}
-	d, _ = e.repositories(h).RpoolGetVirtualpkg(pkg)
+	d, _ = h.RpoolGetVirtualpkg(pkg)
 	return d, false, d != nil
 }
 
-// repositories is h for what is asked of the repositories as xbps-query
-// -R asks it, which does not read the package database: once h has read
-// it, it takes for a virtual package the provider that is installed,
-// before the one the repositories have first. With --available no
-// command reads it.
+// repositories is the handle to ask the repositories with, as
+// xbps-query -R asks them: one that does not read the package database.
+// Once a handle has, it takes for a virtual package the provider that is
+// installed, before the one the repositories have first. h is that
+// handle with --available, when no command reads the database.
+//
+// There is one for the whole run, and everything that shows a package
+// asks the repositories through it: reading the indexes takes longer
+// and more memory than all the rest, and with --memory-sync it is a
+// download.
 func (e *env) repositories(h *xbps.Handle) *xbps.Handle {
-	if e.opts.has("available") {
-		return h
+	if e.repos == nil {
+		e.repos = h
+		if !e.opts.has("available") {
+			if r, err := e.handle(); err == nil {
+				e.repos = r
+			}
+		}
 	}
-	if r, err := e.handle(); err == nil {
-		return r
-	}
-	return h
+	return e.repos
 }
 
 // installedProvider is the installed package that provides pkg, when no
 // package has that name, installed or in the repositories; nil for
 // none. The indexes are read only when there is one.
-func installedProvider(h *xbps.Handle, pkg string) *plist.Dict {
+func (e *env) installedProvider(h *xbps.Handle, pkg string) *plist.Dict {
 	if h.PkgdbGetPkg(pkg) != nil {
 		return nil
 	}
@@ -112,7 +120,7 @@ func installedProvider(h *xbps.Handle, pkg string) *plist.Dict {
 	if d == nil {
 		return nil
 	}
-	if real, _ := h.RpoolGetPkg(pkg); real != nil {
+	if real, _ := e.repositories(h).RpoolGetPkg(pkg); real != nil {
 		return nil
 	}
 	return d
@@ -150,7 +158,7 @@ func (e *env) askQuery(run func(string, []string, io.Writer) int, pkg string, mo
 			return rv, pkg
 		}
 		if h, err := e.handle(); err == nil {
-			if d := installedProvider(h, pkg); d != nil {
+			if d := e.installedProvider(h, pkg); d != nil {
 				return ask(d.Str("pkgver")), d.Str("pkgver")
 			}
 		}
@@ -278,7 +286,7 @@ func filesBySize(e *env, pkg string) int {
 	var files *plist.Dict
 	if !e.available(pkg) {
 		of := pkg
-		if d := installedProvider(h, pkg); d != nil {
+		if d := e.installedProvider(h, pkg); d != nil {
 			of = d.Str("pkgver")
 		}
 		files = h.PkgdbGetPkgFiles(of)

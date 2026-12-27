@@ -74,6 +74,8 @@ type env struct {
 	// is the repository made of them for the run.
 	fromFile map[string]string
 	fileRepo string
+	// repos asks the repositories: see repositories.
+	repos *xbps.Handle
 	// outErr is the first error of writing to standard output.
 	outErr error
 	// changing says that the command asked for the lock: it is not
