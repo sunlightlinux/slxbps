@@ -46,8 +46,8 @@ func setDefault(sig syscall.Signal) {
 //
 // SIGPIPE and SIGXFSZ stay the runtime's as well: a write then fails
 // with its errno, which the tools report, and libfetch sends with
-// MSG_NOSIGNAL. A tool that takes one of the signals below with
-// signal.Notify must not call this.
+// MSG_NOSIGNAL. signal.Notify does nothing for the signals below after
+// this; for SIGQUIT there is NotifyDefault.
 func LikeC() {
 	Panics()
 	for _, sig := range []syscall.Signal{
@@ -55,6 +55,31 @@ func LikeC() {
 		syscall.SIGSTKFLT, syscall.SIGSYS,
 	} {
 		setDefault(sig)
+	}
+}
+
+// NotifyDefault has c get signals that have no handler of the runtime,
+// SIGQUIT after LikeC or SIGTSTP, until stop is called, which puts back
+// what was there before: their default action, or that they are ignored.
+// signal.Stop alone leaves the handler of the runtime, which does nothing
+// for SIGTSTP then, and prints a dump for SIGQUIT.
+func NotifyDefault(c chan<- os.Signal, sigs ...os.Signal) (stop func()) {
+	// struct sigaction of the kernel, see setDefault.
+	old := make([][8]uint64, len(sigs))
+	for i, s := range sigs {
+		unix.RawSyscall6(unix.SYS_RT_SIGACTION, uintptr(s.(syscall.Signal)),
+			0, uintptr(unsafe.Pointer(&old[i])), 8, 0, 0)
+	}
+	// The runtime may take its handler to be there still and would not
+	// install it; it does for a signal that was ignored.
+	signal.Ignore(sigs...)
+	signal.Notify(c, sigs...)
+	return func() {
+		for i, s := range sigs {
+			unix.RawSyscall6(unix.SYS_RT_SIGACTION, uintptr(s.(syscall.Signal)),
+				uintptr(unsafe.Pointer(&old[i])), 0, 8, 0, 0)
+		}
+		signal.Stop(c)
 	}
 }
 

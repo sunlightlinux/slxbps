@@ -156,6 +156,12 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- `xbps-rindex` gives the terminal its echo back when a signal comes
+  while it asks for the passphrase of a key: Ctrl-C, Ctrl-\, SIGTERM or
+  SIGHUP ended it and left the terminal without. As with xbps 0.60.7
+  the signal is a passphrase that was not given: the question is put once
+  more, and after the second time the tool fails. Ctrl-Z, which stopped
+  it with the echo off, and a run in the background are the same.
 - A `<data>` element whose `size` does not fit in 64 bits is refused with
   "Numerical result out of range", and one whose size no memory can hold
   with "Cannot allocate memory", as with xbps 0.60.7, and not with

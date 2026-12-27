@@ -17,10 +17,13 @@ import (
 	"errors"
 	"hash"
 	"os"
+	"os/signal"
 	"unicode/utf16"
 
 	"golang.org/x/crypto/scrypt"
 	"golang.org/x/sys/unix"
+
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 )
 
 // Reading the private key, as OpenSSL's PEM_read_RSAPrivateKey() does
@@ -240,7 +243,8 @@ func pkcs12KDF(pass, salt []byte, id byte, iterations, size int) []byte {
 // controlling terminal, without echo, or, when there is none, on the
 // standard error and read the standard input. A line has to end: at the
 // end of the input there is no passphrase, and the question is put
-// twice before that is accepted, as OpenSSL 3 does.
+// twice before that is accepted, as OpenSSL 3 does. A signal, Ctrl-C say,
+// counts as such an end: the second one ends the tool with its message.
 func askPassphrase() (string, bool) {
 	in, out := os.Stdin, os.Stderr
 	if tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0); err == nil {
@@ -255,9 +259,49 @@ func askPassphrase() (string, bool) {
 	return "", false
 }
 
+// interrupted is closed, for reading, at the first signal that comes
+// while the passphrase is asked for, until stop is called. OpenSSL has a
+// handler for the signals then: one ends the reading, so that the
+// terminal gets its echo back, and the process goes on. Those that are
+// not here end or stop the process in C as well, or nobody sends them.
+func interrupted() (wake *os.File, stop func()) {
+	wake, w, err := os.Pipe()
+	if err != nil {
+		return nil, func() {}
+	}
+	c := make(chan os.Signal, 1)
+	putBack := ccrash.NotifyDefault(c, unix.SIGQUIT, unix.SIGTSTP)
+	signal.Notify(c, unix.SIGHUP, unix.SIGINT, unix.SIGTERM, unix.SIGALRM)
+	ended := make(chan struct{})
+	go func() {
+		<-c
+		w.Close()
+		close(ended)
+	}()
+	return wake, func() {
+		putBack()
+		signal.Stop(c)
+		close(c)
+		<-ended
+		wake.Close()
+	}
+}
+
 func readPassphrase(in, out *os.File) (string, bool) {
 	fd := int(in.Fd())
+	wake, stop := interrupted()
+	defer stop()
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}, {Fd: -1}}
+	if wake != nil {
+		fds[1].Fd = int32(wake.Fd())
+	}
 	out.WriteString("Enter PEM pass phrase:")
+	// A job in the background may not change the terminal nor read from
+	// it: SIGTTOU ends the reading then.
+	if job, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP); err == nil && job != unix.Getpgrp() {
+		out.WriteString("\n")
+		return "", false
+	}
 	old, err := unix.IoctlGetTermios(fd, unix.TCGETS)
 	if err == nil {
 		noecho := *old
@@ -269,6 +313,12 @@ func readPassphrase(in, out *os.File) (string, bool) {
 	var c [1]byte
 	ok := false
 	for {
+		if _, err := unix.Poll(fds, -1); err == unix.EINTR {
+			continue
+		}
+		if fds[1].Revents != 0 {
+			break
+		}
 		n, err := in.Read(c[:])
 		if n == 1 && c[0] == '\n' {
 			ok = true

@@ -35,6 +35,17 @@ func TestMain(m *testing.M) {
 		}
 		time.Sleep(200 * time.Millisecond)
 		os.Exit(7)
+	case "quit":
+		LikeC()
+		for range 2 {
+			c := make(chan os.Signal, 1)
+			stop := NotifyDefault(c, syscall.SIGQUIT)
+			syscall.Kill(os.Getpid(), syscall.SIGQUIT)
+			<-c
+			stop()
+		}
+		println("taken")
+		syscall.Kill(os.Getpid(), syscall.SIGQUIT)
 	default:
 		LikeC()
 		sig, _ := strconv.Atoi(what)
@@ -128,5 +139,13 @@ func TestEveryTool(t *testing.T) {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("%s: main does not begin with%q", name, strings.TrimPrefix(want, "\nfunc main() {"))
 		}
+	}
+}
+
+// SIGQUIT can be taken for a while, and ends the process again then.
+func TestNotifyDefault(t *testing.T) {
+	ws, out := runSelf(t, "quit")
+	if !ws.Signaled() || ws.Signal() != syscall.SIGQUIT || out != "taken\n" {
+		t.Errorf("wait status %#x, output %.60q", ws, out)
 	}
 }
