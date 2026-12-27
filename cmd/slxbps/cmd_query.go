@@ -23,20 +23,6 @@ func (e *env) capture(tool string, args []string) (string, int) {
 	return b.String(), rv
 }
 
-// noPackage says that info found no package of that name where it was
-// to look.
-func (e *env) noPackage(pkg string) {
-	if from := e.opts["from"]; len(from) > 0 {
-		where := "repository"
-		if len(from) > 1 {
-			where = "repositories"
-		}
-		e.errorf("no package %s in the %s %s", pkg, where, strings.Join(redact(from), ", "))
-		return
-	}
-	e.errorf("no package %s, installed or in the repositories", pkg)
-}
-
 // upgrades asks xbps-install what an upgrade would do. Its dry run
 // prints a line for each package: pkgver, action, architecture,
 // repository, installed size, download size.
@@ -374,9 +360,7 @@ func init() {
 					}
 				}
 				if _, rv := query(repo, "pkgver"); rv != 0 {
-					e.errorf("no package %s, installed or in the repositories", pkg)
-					e.didYouMean([]string{pkg}, false)
-					status = int(syscall.ENOENT)
+					status = e.noPackage(pkg)
 					continue
 				}
 				if i > 0 {

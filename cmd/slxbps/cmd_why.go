@@ -3,7 +3,6 @@ package main
 import (
 	"sort"
 	"strings"
-	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -34,14 +33,9 @@ func runWhy(e *env, args []string) int {
 	status := exitOK
 	list := []jsonWhy{}
 	for i, arg := range args {
-		d := h.PkgdbGetPkg(arg)
+		d := pkgdbPkg(h, arg)
 		if d == nil {
-			d = h.PkgdbGetVirtualpkg(arg)
-		}
-		if d == nil {
-			e.errorf("%s is not installed", arg)
-			e.didYouMean([]string{arg}, true)
-			status = int(syscall.ENOENT)
+			status = e.notInstalled(arg)
 			continue
 		}
 		pkgver := d.Str("pkgver")

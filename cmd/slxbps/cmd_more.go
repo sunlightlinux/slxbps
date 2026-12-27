@@ -123,7 +123,6 @@ func (e *env) sayNoPackage(pkg string, mode []string) {
 		}
 	}
 	e.noPackage(pkg)
-	e.didYouMean([]string{pkg}, false)
 }
 
 // dependencyGraph writes the full dependency tree of pkg as a graph
@@ -441,9 +440,7 @@ func init() {
 					// installed.
 					pkg := e.opts.last("package", "")
 					if !e.installed(pkg) {
-						e.errorf("%s is not installed", pkg)
-						e.didYouMean([]string{pkg}, true)
-						return int(syscall.ENOENT)
+						return e.notInstalled(pkg)
 					}
 					args = append(args, "--", pkg)
 				case len(a) > 0:

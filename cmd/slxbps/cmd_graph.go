@@ -57,12 +57,7 @@ func runGraph(e *env, pkgs []string) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	installed := func(p string) *plist.Dict {
-		if d := h.PkgdbGetPkg(p); d != nil {
-			return d
-		}
-		return h.PkgdbGetVirtualpkg(p)
-	}
+	installed := func(p string) *plist.Dict { return pkgdbPkg(h, p) }
 	if len(pkgs) == 0 {
 		db := h.Pkgdb()
 		for _, name := range db.Keys() {
@@ -84,8 +79,7 @@ func runGraph(e *env, pkgs []string) int {
 			d = availablePkg(h, p)
 		}
 		if d == nil {
-			e.errorf("no package %s, installed or in the repositories", p)
-			e.didYouMean([]string{p}, false)
+			e.noPackage(p)
 			missing = true
 			continue
 		}

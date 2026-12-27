@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"strings"
-	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -265,20 +264,14 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 		var d *plist.Dict
 		source := "installed"
 		if !e.available(pkg) {
-			if d = h.PkgdbGetPkg(pkg); d == nil {
-				d = h.PkgdbGetVirtualpkg(pkg)
-			}
+			d = pkgdbPkg(h, pkg)
 		}
 		if d == nil {
 			source = "repository"
-			if d, _ = h.RpoolGetPkg(pkg); d == nil {
-				d, _ = h.RpoolGetVirtualpkg(pkg)
-			}
+			d = availablePkg(h, pkg)
 		}
 		if d == nil {
-			e.noPackage(pkg)
-			e.didYouMean([]string{pkg}, false)
-			status = int(syscall.ENOENT)
+			status = e.noPackage(pkg)
 			continue
 		}
 		props := jsonValue(d).(map[string]any)

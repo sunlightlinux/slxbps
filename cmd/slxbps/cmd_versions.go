@@ -168,9 +168,7 @@ func downgradeTarget(e *env, name string) (*xbps.Handle, history.State, int) {
 		return nil, nil, exitFailure
 	}
 	if _, ok := cur[name]; !ok {
-		e.errorf("%s is not installed", name)
-		e.didYouMean([]string{name}, true)
-		return nil, nil, int(syscall.ENOENT)
+		return nil, nil, e.notInstalled(name)
 	}
 	h, err := e.handle()
 	if err != nil {

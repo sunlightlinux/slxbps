@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -92,6 +93,31 @@ func abs(n int) int {
 
 // suggestMost is how many names one "did you mean" gives.
 const suggestMost = 3
+
+// noPackage says that there is no package of that name where the
+// command was to look, with the names meant, and returns the status for
+// it.
+func (e *env) noPackage(pkg string) int {
+	if from := e.opts["from"]; len(from) > 0 {
+		where := "repository"
+		if len(from) > 1 {
+			where = "repositories"
+		}
+		e.errorf("no package %s in the %s %s", pkg, where, strings.Join(redact(from), ", "))
+	} else {
+		e.errorf("no package %s, installed or in the repositories", pkg)
+	}
+	e.didYouMean([]string{pkg}, false)
+	return int(syscall.ENOENT)
+}
+
+// notInstalled says that no package of that name is installed, with the
+// names of installed ones meant, and returns the status for it.
+func (e *env) notInstalled(pkg string) int {
+	e.errorf("%s is not installed", pkg)
+	e.didYouMean([]string{pkg}, true)
+	return int(syscall.ENOENT)
+}
 
 // didYouMean says, for each of names that is no package, the package
 // names it is close to: installed ones, or with installedOnly false,

@@ -4,7 +4,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -123,6 +122,15 @@ func treeMark(n *depNode) string {
 	return ""
 }
 
+// pkgdbPkg is the installed package that p, a name, a pkgver or a
+// pattern, stands for, a virtual one last; nil for none.
+func pkgdbPkg(h *xbps.Handle, p string) *plist.Dict {
+	if d := h.PkgdbGetPkg(p); d != nil {
+		return d
+	}
+	return h.PkgdbGetVirtualpkg(p)
+}
+
 // availablePkg is the package of the repositories that p, a name, a
 // pkgver or a pattern, stands for, a virtual one last; nil for none.
 func availablePkg(h *xbps.Handle, p string) *plist.Dict {
@@ -170,14 +178,7 @@ func dependencyTree(e *env, pkg string, reverse bool) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	// As xbps_pkgdb_get_pkg_fulldeptree() and its rpool twin: a
-	// package by its name or a pattern, then a virtual one.
-	installed := func(p string) *plist.Dict {
-		if d := h.PkgdbGetPkg(p); d != nil {
-			return d
-		}
-		return h.PkgdbGetVirtualpkg(p)
-	}
+	installed := func(p string) *plist.Dict { return pkgdbPkg(h, p) }
 	available := func(p string) *plist.Dict { return availablePkg(h, p) }
 	get := installed
 	fromRepos := e.opts.has("available") || installed(pkg) == nil
@@ -209,9 +210,7 @@ func dependencyTree(e *env, pkg string, reverse bool) int {
 	}
 	t := depTree(pkg, onceEach(lookup))
 	if t.Missing {
-		e.errorf("no package %s, installed or in the repositories", pkg)
-		e.didYouMean([]string{pkg}, false)
-		return int(syscall.ENOENT)
+		return e.noPackage(pkg)
 	}
 	for _, l := range renderTree(t) {
 		e.printf("%s\n", e.shown(l))
