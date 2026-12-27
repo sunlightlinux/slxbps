@@ -360,6 +360,14 @@ a line behind it the tools run, with the cache or root directory, or the
 architecture, of the shorter name. slxbps ends with the error whatever
 follows. One case in `uhelper.cases`.
 
+## A pattern with a bracket behind `*?`
+
+glibc's fnmatch(3) with `FNM_PERIOD` says that `*?[.]` does not match
+`a.`, though only a period at the start of the name is special; slxbps
+says that it does, which is what POSIX has. 19 of 304 million random
+pairs of a pattern and a name differ, all of this kind. One case in
+`uhelper.cases`.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the
