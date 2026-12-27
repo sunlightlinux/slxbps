@@ -61,12 +61,18 @@ func (e *env) paint(w io.Writer, sgr, s string) string {
 // "?" for each control character but the tab, and for what is not
 // UTF-8: for a text that somebody else wrote.
 func plain(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r != '\t' && (r == utf8.RuneError || unicode.IsControl(r)) {
-			return '?'
+	var b strings.Builder
+	for i, n := 0, 0; i < len(s); i += n {
+		var r rune
+		r, n = utf8.DecodeRuneInString(s[i:])
+		// U+FFFD itself takes three bytes, a byte that is no letter one.
+		if r != '\t' && unicode.IsControl(r) || r == utf8.RuneError && n == 1 {
+			b.WriteByte('?')
+		} else {
+			b.WriteString(s[i : i+n])
 		}
-		return r
-	}, s)
+	}
+	return b.String()
 }
 
 // cellColors are the colours of the values of the table columns that

@@ -93,7 +93,7 @@ func TestNoCommandDrivesTheTerminal(t *testing.T) {
 // has a tool write it: its tab stays, what is not UTF-8 is a "?". In a
 // table the tab is one too, for the columns to stay.
 func TestOneWayToShowAText(t *testing.T) {
-	const text, want = "a-1_1 - one\ttwo \xff\x9b1m", "a-1_1 - one\ttwo ??1m"
+	const text, want = "a-1_1 - one\ttwo \xff\x9b1m \ufffd", "a-1_1 - one\ttwo ??1m \ufffd"
 	onTerminal(t, 200)
 	var out, errb strings.Builder
 	e := &env{stdout: &out, stderr: &errb, opts: options{"no-color": {""}}}
