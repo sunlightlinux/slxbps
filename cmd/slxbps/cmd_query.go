@@ -1167,11 +1167,16 @@ func runSearchFile(e *env, a []string) int {
 		} else {
 			// As it comes: from the repositories it comes slowly.
 			r = e.forTerminal(false, func(out io.Writer) int {
-				if out == nil {
+				terminal := out != nil
+				if !terminal {
 					out = e.out()
 				}
 				c := &countLines{w: out}
-				rv := e.run("xbps-query", args, c)
+				out = c
+				if terminal {
+					out = live{c}
+				}
+				rv := e.run("xbps-query", args, out)
 				found = c.n
 				return rv
 			})

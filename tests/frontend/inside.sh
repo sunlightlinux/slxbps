@@ -2386,6 +2386,29 @@ t 0 "timeout 20 slxbps -r $d/froot history >/dev/null"
 has "00099999.plist: not a regular file"
 t 1 "timeout 20 slxbps -r $d/froot -y history --undo"
 rm -rf "$d/froot"
+# On a terminal search-file shows what is found while the tool still
+# looks: the last package is a FIFO, which it waits on.
+mkdir -p slow live/usr/share/q; echo q >live/usr/share/q/f
+(cd slow && /ref/xbps-create -q -A noarch -n qa-1.0_1 -s "q" ../live && /ref/xbps-create -q -A noarch -n qz-1.0_1 -s "q" ../live)
+/ref/xbps-rindex -a "$d"/slow/*.xbps >/dev/null 2>&1
+rm slow/qz-1.0_1.noarch.xbps; mkfifo slow/qz-1.0_1.noarch.xbps
+cat >live.py <<'X'
+import os, pty, select, signal, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[1], sys.argv[1:])
+out, end = b"", time.time() + 10
+while b"\n" not in out and time.time() < end:
+    if select.select([fd], [], [], 0.2)[0]:
+        out += os.read(fd, 4096)
+print(out.decode().replace("\r", ""), end="")
+os.kill(pid, signal.SIGTERM)
+os.waitpid(pid, 0)
+X
+t 0 "python3 live.py slxbps --no-color -r $d/root --ignore-conf-repos -R $d/slow search-file -a '*/q/f'"
+is <<'X'
+qa-1.0_1: /usr/share/q/f (regular file)
+X
 # With no repository, a name that is not installed is said to be
 # nowhere, and a virtual package is the installed one that provides it.
 P0="slxbps -r $d/root --ignore-conf-repos"

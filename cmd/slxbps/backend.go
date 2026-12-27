@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/term"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -232,6 +233,12 @@ type apart struct {
 	err io.Writer
 }
 
+// live, as the output of a tool, has it write as to a terminal, for a
+// run that takes its time: C, and the tools of slxbps as it does,
+// writes to a pipe only when it has some kilobytes, and what was found
+// would be shown long after.
+type live struct{ io.Writer }
+
 // runTool runs a tool with the terminal this command has, and returns
 // its exit status: 128 plus the signal for one that a signal ended, as
 // a shell reports it.
@@ -263,6 +270,21 @@ func runTool(tool string, args []string, out io.Writer) int {
 	if b, ok := out.(*teeErr); ok {
 		cmd.Stdout, cmd.Stderr = os.Stdout, io.MultiWriter(os.Stderr, b)
 	}
+	shown := func() {}
+	if l, ok := out.(live); ok {
+		cmd.Stdout = l.Writer
+		// Without one (no /dev/pts in a chroot) it is a pipe.
+		if here, tty, err := term.OpenPair(); err == nil {
+			cmd.Stdout = tty
+			done := make(chan struct{})
+			go func() {
+				// Ends with EIO once nobody has the other end.
+				io.Copy(l.Writer, here)
+				close(done)
+			}()
+			shown = func() { tty.Close(); <-done; here.Close() }
+		}
+	}
 	// A signal meant for the operation is the tool's to act on: it is in
 	// the middle of a transaction and knows how to stop. This process
 	// goes on, to wait for it, record what it did and clean up. Ctrl-C
@@ -289,6 +311,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 		err = cmd.Wait()
 		close(done)
 	}
+	shown()
 	var ee *exec.ExitError
 	switch {
 	case err == nil:

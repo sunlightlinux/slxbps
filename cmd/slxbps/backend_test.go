@@ -3,9 +3,12 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/sunlightlinux/slxbps/internal/term"
 )
 
 // A signal sent to slxbps while a tool runs does not end slxbps: it
@@ -71,5 +74,36 @@ func TestPassphraseOnlyToSigning(t *testing.T) {
 	want := "xbps-install none /home/of/the/test\nxbps-reconfigure none /home/of/the/test\nxbps-rindex none /home/of/the/test\nxbps-rindex secret /home/of/the/test\n"
 	if data, _ := os.ReadFile(seen); string(data) != want {
 		t.Errorf("got\n%swant\n%s", data, want)
+	}
+}
+
+// On a terminal search-file shows what is found as it is found: the
+// tool writes to a terminal, by line, and not to a pipe, by block. Its
+// lines are plain there all the same, and as they are in a pipe.
+func TestSearchFileAsItComes(t *testing.T) {
+	if here, tool, err := term.OpenPair(); err != nil {
+		t.Skip("no terminal to be had here:", err)
+	} else {
+		here.Close()
+		tool.Close()
+	}
+	dir := t.TempDir()
+	script := "#!/bin/sh\n[ -t 1 ] && to=terminal || to=pipe\nprintf 'a-1_1: /%s\\033[2J (regular file)\\nb-1_1: /x (link)\\n' $to\nexit 3\n"
+	if err := os.WriteFile(filepath.Join(dir, "xbps-query"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SLXBPS_TOOLS", dir)
+	search := func() (string, int) {
+		var out, errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: runTool}
+		rv := dispatch(e, []string{"-r", t.TempDir(), "search-file", "x"})
+		return out.String(), rv
+	}
+	if out, rv := search(); out != "a-1_1: /pipe\033[2J (regular file)\nb-1_1: /x (link)\n" || rv != 3 {
+		t.Errorf("in a pipe: %q, status %d", out, rv)
+	}
+	onTerminal(t, 80)
+	if out, rv := search(); out != "a-1_1: /terminal?[2J (regular file)\nb-1_1: /x (link)\n" || rv != 3 {
+		t.Errorf("on a terminal: %q, status %d", out, rv)
 	}
 }

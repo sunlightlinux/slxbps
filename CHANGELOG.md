@@ -83,6 +83,10 @@ All notable changes to slxbps are documented here. Format follows
   every message of `slxbps` itself. An escape sequence in a description
   or in a file name could retitle the terminal or rewrite the screen. In
   a pipe the output is as it was, and so is the file of `show-file`.
+- `slxbps search-file` on a terminal shows each file when it is found.
+  From the repositories, where every package may have to be fetched, the
+  lines came some kilobytes at a time; `xbps-query -Ro` itself held them
+  back to the end on a terminal, where the C tool writes by line.
 - `slxbps list-newest --since` finds what was noticed since then also
   where the clock was put back in between: it stopped at the first
   earlier time.

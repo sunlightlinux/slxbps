@@ -834,6 +834,7 @@ func ownedby(h *xbps.Handle, pat string, repoMode, useRegex bool) int {
 			return int(syscall.EINVAL)
 		}
 	}
+	tty := term.IsTTY(os.Stdout)
 	matchFiles := func(filesd *plist.Dict, pkgver string) {
 		for _, key := range filesd.Keys() {
 			var typestr string
@@ -868,6 +869,11 @@ func ownedby(h *xbps.Handle, pat string, repoMode, useRegex bool) int {
 				}
 				fmt.Fprintf(out, "%s: %s%s (%s)\n", pkgver, file, arrow, typestr)
 			}
+		}
+		// C writes to a terminal by line: of the repositories, the
+		// next package may take its time to come.
+		if tty {
+			out.Flush()
 		}
 	}
 
