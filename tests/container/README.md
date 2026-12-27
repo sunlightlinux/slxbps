@@ -29,7 +29,9 @@ differing.
 `cases/*.pcases` are cases that need a privileged container: real runs
 of `xbps-uchroot` and `xbps-uunshare`, which the default seccomp filter
 and capability set refuse (the `.cases` files of those tools pin the
-errors that leaves). They are not part of a plain run:
+errors that leaves), and in `install.pcases` a root directory on a
+small tmpfs, where unpacking runs out of inodes and of room. They are
+not part of a plain run:
 
 ```bash
 PRIVILEGED=1 KEEP_IMAGE=1 ./tests/container/run.sh cases/uchroot.pcases cases/uunshare.pcases

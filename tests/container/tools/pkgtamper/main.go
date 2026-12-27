@@ -15,6 +15,16 @@
 //	oddtype           a member ./usr/share/t/odd of type 'Z', with data
 //	global            a pax global header and a regular file
 //	                  ./usr/share/t/after
+//	members           the members ARG describes, separated by ";", each
+//	                  "TYPE|NAME|LINK|MODE|DATA|UID|GID|UNAME|GNAME|FORMAT":
+//	                  TYPE is f (file), l (symlink), h (hard link), p
+//	                  (FIFO), c or b (a device, LINK "MAJOR,MINOR"), d
+//	                  (directory) or any other character as the type
+//	                  flag itself; NAME, LINK and DATA take the escapes
+//	                  of a Go string ("\n", "\xff"); FORMAT is pax
+//	                  (default), gnu or ustar, and "+xattr" after it
+//	                  adds extended attributes to a pax header.
+//	                  Fields at the end may be left out
 //
 // With VARIANT short and ARG "MEMBER:SIZE", OUT is IN up to MEMBER,
 // whose header says SIZE bytes, with the data it has and nothing after
@@ -207,6 +217,68 @@ func main() {
 		die(tw.WriteHeader(&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "pax_global_header",
 			PAXRecords: map[string]string{"comment": "x"}, Format: tar.FormatPAX}))
 		add(&tar.Header{Name: "./usr/share/t/after", Typeflag: tar.TypeReg, Mode: 0o644}, "data\n")
+	case "members":
+		for _, spec := range strings.Split(arg, ";") {
+			f := append(strings.Split(spec, "|"), make([]string, 10)...)
+			str := func(v string) string {
+				u, err := strconv.Unquote(`"` + strings.ReplaceAll(v, `"`, `\"`) + `"`)
+				die(err)
+				return u
+			}
+			num := func(v string, base int) int64 {
+				if v == "" {
+					return 0
+				}
+				n, err := strconv.ParseInt(v, base, 64)
+				die(err)
+				return n
+			}
+			h := &tar.Header{Name: str(f[1]), Linkname: str(f[2]), Mode: num(f[3], 8),
+				Uid: int(num(f[5], 10)), Gid: int(num(f[6], 10)), Uname: f[7], Gname: f[8], ModTime: when}
+			data := str(f[4])
+			switch f[0] {
+			case "f":
+				h.Typeflag = tar.TypeReg
+			case "l":
+				h.Typeflag = tar.TypeSymlink
+			case "h":
+				h.Typeflag = tar.TypeLink
+			case "p":
+				h.Typeflag = tar.TypeFifo
+			case "d":
+				h.Typeflag = tar.TypeDir
+			case "c", "b":
+				h.Typeflag = tar.TypeChar
+				if f[0] == "b" {
+					h.Typeflag = tar.TypeBlock
+				}
+				major, minor, _ := strings.Cut(f[2], ",")
+				h.Linkname, h.Devmajor, h.Devminor = "", num(major, 10), num(minor, 10)
+			default:
+				h.Typeflag = f[0][0]
+			}
+			format, xattr := strings.CutSuffix(f[9], "+xattr")
+			switch format {
+			case "", "pax":
+				h.Format = tar.FormatPAX
+			case "gnu":
+				h.Format = tar.FormatGNU
+			case "ustar":
+				h.Format = tar.FormatUSTAR
+			default:
+				die(fmt.Errorf("unknown format %q", format))
+			}
+			if xattr {
+				h.PAXRecords = map[string]string{
+					"SCHILY.xattr.user.pkgtamper":      "v",
+					"SCHILY.xattr.security.capability": "\x01\x00\x00\x02\x00\x20\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+				}
+			}
+			h.Size = int64(len(data))
+			die(tw.WriteHeader(h))
+			_, err := io.WriteString(tw, data)
+			die(err)
+		}
 	default:
 		die(fmt.Errorf("unknown variant %q", variant))
 	}

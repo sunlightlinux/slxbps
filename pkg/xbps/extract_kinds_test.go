@@ -209,3 +209,22 @@ func TestUnpackConfFileAndSymlinks(t *testing.T) {
 		t.Errorf("outside the root directory: %v", ents)
 	}
 }
+
+// The owner of a member is the user and the group its header names, as
+// the system the tool runs on knows them, and the numbers only for a
+// name that is empty or that nobody has: libarchive's standard lookup.
+func TestIDCacheNamesBeforeNumbers(t *testing.T) {
+	var ids idCache
+	for _, c := range []struct {
+		name string
+		id   int
+		want int
+	}{{"root", 4321, 0}, {"", 4321, 4321}, {"no-such-user-slxbps", 4321, 4321}} {
+		if got := ids.uid(c.name, c.id); got != c.want {
+			t.Errorf("uid(%q, %d) = %d, want %d", c.name, c.id, got, c.want)
+		}
+		if got := ids.gid(c.name, c.id); got != c.want {
+			t.Errorf("gid(%q, %d) = %d, want %d", c.name, c.id, got, c.want)
+		}
+	}
+}
