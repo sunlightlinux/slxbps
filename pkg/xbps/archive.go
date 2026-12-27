@@ -29,15 +29,24 @@ import (
 // format behind a gzip, bzip2, xz, lz4 or zstd filter (or none); the
 // filter is detected from the stream, never from the file name.
 
+// errArchiveClosed is what a read of an archive after its Close gives.
+var errArchiveClosed = errors.New("archive is closed")
+
 // Archive is an open tar stream.
 type Archive struct {
-	*tar.Reader
+	tr      *tar.Reader // not embedded: every read goes through closed
 	closers []io.Closer
+	closed  bool
 }
 
 // Close releases the decompressor and the underlying file or
-// connection.
+// connection. Nothing can be read after it: the decompressor may be
+// another archive's by then. A second Close does nothing.
 func (a *Archive) Close() error {
+	if a.closed {
+		return nil
+	}
+	a.closed = true
 	var first error
 	for i := len(a.closers) - 1; i >= 0; i-- {
 		if err := a.closers[i].Close(); err != nil && first == nil {
@@ -50,12 +59,23 @@ func (a *Archive) Close() error {
 // Next is the next member. A pax global header is not one: libarchive
 // reads it as attributes and goes on, where archive/tar hands it over.
 func (a *Archive) Next() (*tar.Header, error) {
+	if a.closed {
+		return nil, errArchiveClosed
+	}
 	for {
-		hdr, err := a.Reader.Next()
+		hdr, err := a.tr.Next()
 		if err != nil || hdr.Typeflag != tar.TypeXGlobalHeader {
 			return hdr, err
 		}
 	}
+}
+
+// Read reads from the member Next returned last.
+func (a *Archive) Read(b []byte) (int, error) {
+	if a.closed {
+		return 0, errArchiveClosed
+	}
+	return a.tr.Read(b)
 }
 
 type closerFunc func()
@@ -119,7 +139,7 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 		a.Close()
 		return nil, err
 	}
-	a.Reader = tar.NewReader(src)
+	a.tr = tar.NewReader(src)
 	return a, nil
 }
 

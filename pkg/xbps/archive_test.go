@@ -3,6 +3,7 @@ package xbps
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"io"
 	"syscall"
 	"testing"
@@ -249,6 +250,24 @@ func TestArchivesDoNotShareADecoder(t *testing.T) {
 		a.Close()
 		whole(c, 2)
 		c.Close()
+
+		// What is read of a closed archive is not the next one's, which
+		// has the decoder now, and takes nothing from it.
+		a = open(one)
+		io.CopyN(io.Discard, a, 5)
+		a.Close()
+		b = open(two)
+		if n, err := a.Read(make([]byte, 64<<10)); n != 0 || !errors.Is(err, errArchiveClosed) {
+			t.Fatalf("read of a closed archive: %d bytes, %v", n, err)
+		}
+		if hdr, err := a.Next(); hdr != nil || !errors.Is(err, errArchiveClosed) {
+			t.Fatalf("next member of a closed archive: %v, %v", hdr, err)
+		}
+		if err := a.Close(); err != nil {
+			t.Fatalf("closed again: %v", err)
+		}
+		whole(b, 2)
+		b.Close()
 
 		d := open(damaged)
 		if _, err := io.Copy(io.Discard, d); err == nil {
