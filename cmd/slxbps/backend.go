@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/term"
@@ -239,6 +240,9 @@ type apart struct {
 // would be shown long after.
 type live struct{ io.Writer }
 
+// toolsRunning counts the tools that run: a signal is theirs then.
+var toolsRunning atomic.Int32
+
 // runTool runs a tool with the terminal this command has, and returns
 // its exit status: 128 plus the signal for one that a signal ended, as
 // a shell reports it.
@@ -297,6 +301,8 @@ func runTool(tool string, args []string, out io.Writer) int {
 	// goes on, to wait for it, record what it did and clean up. Ctrl-C
 	// on a terminal reaches the tool by itself; one sent to this
 	// process alone is passed on.
+	toolsRunning.Add(1)
+	defer toolsRunning.Add(-1)
 	sigs := make(chan os.Signal, 4)
 	notifyStop(sigs)
 	defer signal.Stop(sigs)

@@ -3,7 +3,10 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"sync"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -29,14 +32,11 @@ func (e *env) asIfHeld(names []string) (back func(), rv int) {
 		e.errorf("%v", err)
 		return back, exitFailure
 	}
-	root, err := shadowRoot(h, names)
-	if root != "" {
-		back = func() { os.RemoveAll(root) }
-	}
+	root, remove, err := guarded(func() (string, error) { return shadowRoot(h, names) })
 	if err != nil {
-		back()
+		remove()
 		e.errorf("%v", err)
-		return func() {}, exitFailure
+		return back, exitFailure
 	}
 	// What is asked of the repositories there is not of the handle of
 	// this system, nor the other way round.
@@ -49,7 +49,7 @@ func (e *env) asIfHeld(names []string) (back func(), rv int) {
 	e.opts["rootdir"], e.opts["config"], e.opts["cachedir"] = []string{root}, []string{h.Confdir}, []string{h.Cachedir}
 	back = func() {
 		e.opts, e.repos = opts, repos
-		os.RemoveAll(root)
+		remove()
 	}
 	// A "rootdir" in the configuration goes before the option: the
 	// tools would then look at the system itself.
@@ -59,6 +59,50 @@ func (e *env) asIfHeld(names []string) (back func(), rv int) {
 		return func() {}, exitFailure
 	}
 	return back, exitOK
+}
+
+// exitNow ends this command; tests replace it.
+var exitNow = os.Exit
+
+// guarded has make make a directory, and gives it with what removes it.
+// A signal that would end this command in between removes it first. While
+// a tool runs the signal is the tool's, as runTool has it, and this
+// command goes on to its end and removes it there.
+func guarded(create func() (string, error)) (dir string, remove func(), err error) {
+	sigs, done := make(chan os.Signal, 4), make(chan struct{})
+	notifyStop(sigs)
+	// Held while the directory is made or removed: what is half made
+	// is removed when it is whole.
+	var mu sync.Mutex
+	gone := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if dir != "" {
+			os.RemoveAll(dir)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	go func() {
+		for {
+			select {
+			case s := <-sigs:
+				if toolsRunning.Load() == 0 {
+					gone()
+					exitNow(128 + int(s.(syscall.Signal)))
+				}
+			case <-done:
+				return
+			}
+		}
+	}()
+	remove = sync.OnceFunc(func() {
+		signal.Stop(sigs)
+		close(done)
+		gone()
+	})
+	dir, err = create()
+	return dir, remove, err
 }
 
 // shadowRoot makes the directory of asIfHeld, and returns it when it was
@@ -87,7 +131,9 @@ func shadowRoot(h *xbps.Handle, names []string) (root string, err error) {
 		return root, err
 	}
 	for _, de := range ents {
-		if de.Name() == xbps.PkgdbFile {
+		// (The lock is of the database beside it: what took it here
+		// would hold up the system.)
+		if de.Name() == xbps.PkgdbFile || de.Name() == "lock" {
 			continue
 		}
 		if err := os.Symlink(filepath.Join(h.Metadir, de.Name()), filepath.Join(meta, de.Name())); err != nil {

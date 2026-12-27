@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -329,6 +330,7 @@ func TestExcludeInADryRun(t *testing.T) {
 	for _, dir := range []string{"var/tmp", "usr/share/xbps.d", "var/db/xbps/https___e_org_r"} {
 		os.MkdirAll(filepath.Join(r, dir), 0o755)
 	}
+	os.WriteFile(filepath.Join(r, "var/db/xbps/lock"), nil, 0o600)
 	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
 	before, _ := os.ReadFile(db)
 	excl := filepath.Join(t.TempDir(), "excl")
@@ -356,6 +358,10 @@ func TestExcludeInADryRun(t *testing.T) {
 				if p.Hold != (name != "b") {
 					held += name
 				}
+			}
+			// Its lock is not the system's.
+			if exists(filepath.Join(h.Metadir, "lock")) {
+				t.Errorf("%q: the lock of the system is there", line)
 			}
 			if held != "" || !exists(filepath.Join(shown, "usr/share/xbps.d")) || !exists(filepath.Join(h.Metadir, "https___e_org_r")) {
 				t.Errorf("%q: wrong of %q, or the links are not there", line, held)
@@ -385,6 +391,60 @@ func TestExcludeInADryRun(t *testing.T) {
 	f := &fake{}
 	if _, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "list-upgrades", "-x", "a"); rv != exitFailure || len(f.calls) != 0 || !strings.Contains(stderr, "the configuration names the root directory") {
 		t.Errorf("rootdir in the configuration: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+}
+
+// A signal while no tool runs ends the command, and what guarded made is
+// gone, also when it was not whole yet; while a tool runs it is left to
+// that.
+func TestGuardedDirectory(t *testing.T) {
+	ended := make(chan int, 1)
+	defer func(f func(int)) { exitNow = f }(exitNow)
+	exitNow = func(rv int) { ended <- rv }
+	self := os.Getpid()
+	if self <= 1 {
+		t.Fatal(self)
+	}
+	base := t.TempDir()
+	made := filepath.Join(base, "made")
+	_, remove, err := guarded(func() (string, error) {
+		os.MkdirAll(filepath.Join(made, "a"), 0o755)
+		syscall.Kill(self, syscall.SIGTERM)
+		time.Sleep(50 * time.Millisecond)
+		return made, os.WriteFile(filepath.Join(made, "a/late"), nil, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case rv := <-ended:
+		if rv != 128+int(syscall.SIGTERM) || exists(made) {
+			t.Errorf("status %d; is there: %v", rv, exists(made))
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the signal did not end the command")
+	}
+	remove()
+
+	_, remove, err = guarded(func() (string, error) { return made, os.MkdirAll(made, 0o755) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	toolsRunning.Add(1)
+	syscall.Kill(self, syscall.SIGTERM)
+	select {
+	case rv := <-ended:
+		t.Errorf("ended with %d while a tool ran", rv)
+	case <-time.After(200 * time.Millisecond):
+	}
+	toolsRunning.Add(-1)
+	if !exists(made) {
+		t.Error("removed while a tool ran")
+	}
+	remove()
+	remove()
+	if exists(made) {
+		t.Error("left")
 	}
 }
 
