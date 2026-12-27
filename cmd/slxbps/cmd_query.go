@@ -641,7 +641,9 @@ func init() {
 			"\n" +
 			"XBPS fetches an index only when the server has one newer than the copy\n" +
 			"here. With --force every index is fetched whole again, which mends a copy\n" +
-			"that was damaged; one that cannot be fetched keeps the copy it had.",
+			"that was damaged; one that cannot be fetched keeps the copy it had.\n" +
+			"\n" +
+			"\"history\" lists it when an index changed; --no-history leaves it out.",
 		runs: "xbps-install -S [-i --repository=URL...]",
 		flags: []flag{
 			{"force", 'f', "", "Fetch every index again, changed or not"},
@@ -664,13 +666,15 @@ func init() {
 			if rv := e.writable(h.Metadir); rv != exitOK {
 				return rv
 			}
-			if e.opts.has("force") && !e.opts.has("memory-sync") {
-				restore := dateIndexesToEpoch(e, h)
-				rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
-				restore(rv)
-				return rv
-			}
-			return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
+			return e.recordedUpdate(h, func() int {
+				if e.opts.has("force") && !e.opts.has("memory-sync") {
+					restore := dateIndexesToEpoch(e, h)
+					rv := e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
+					restore(rv)
+					return rv
+				}
+				return e.run("xbps-install", e.toolArgs("xbps-install", "-S"), nil)
+			})
 		},
 	})
 

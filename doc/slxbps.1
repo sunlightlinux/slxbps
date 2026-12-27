@@ -1436,6 +1436,11 @@ damaged; one that cannot be fetched keeps the copy it had (eopkg's
 .Fl -force ) .
 .El
 .Pp
+.Cm history
+lists it when an index changed;
+.Fl -no-history
+leaves it out.
+.Pp
 Runs
 .Ql xbps-install -S Op -i --repository=URL... .
 .El
@@ -1454,6 +1459,25 @@ removed
 and changed the marks of
 .Pq Ql * .
 With the number of an operation, list the packages it changed.
+.Pp
+An
+.Cm update-repo
+that found an index changed is listed too, as eopkg does: how many packages
+came to the indexes
+.Pq Ql + ,
+are at another version
+.Pq Ql ~
+and are gone
+.Pq Ql - ,
+or how many indexes had none before to be compared with; with its number,
+the same for each repository.
+It changed no package, so
+.Fl -takeback
+and
+.Fl -revert
+of it are refused, and
+.Fl -undo
+passes over it.
 .Bl -tag -width Ds
 .It Fl l , Fl -last Ar N
 List only the last
@@ -1524,6 +1548,7 @@ would undo.
 Remove all but the newest
 .Ar N
 operations from the record.
+Repository updates are not counted; the newest 50 of them are kept.
 Every entry holds the whole list of packages; the states removed cannot be
 gone back to.
 .It Fl -unverified

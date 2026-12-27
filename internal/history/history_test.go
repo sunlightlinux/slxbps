@@ -481,3 +481,77 @@ func TestAddClearsWhatWasLeft(t *testing.T) {
 		t.Errorf("in the directory: %s", got)
 	}
 }
+
+// An entry as slxbps 1.54.0 wrote it is read, and what is added to an
+// entry for an update of repositories leaves the rest as that release
+// reads it: format 1, and the packages as they were.
+func TestEntryOfAnEarlierRelease(t *testing.T) {
+	const old = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>command</key>
+	<array>
+		<string>slxbps</string>
+		<string>install</string>
+		<string>foo</string>
+	</array>
+	<key>date</key>
+	<string>2026-12-10T08:00:00Z</string>
+	<key>format</key>
+	<integer>1</integer>
+	<key>id</key>
+	<integer>1</integer>
+	<key>packages</key>
+	<dict>
+		<key>foo</key>
+		<dict>
+			<key>pkgver</key>
+			<string>foo-1.0_1</string>
+			<key>state</key>
+			<string>installed</string>
+		</dict>
+	</dict>
+	<key>status</key>
+	<integer>0</integer>
+	<key>type</key>
+	<string>install</string>
+</dict>
+</plist>
+`
+	s := Open(t.TempDir())
+	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.file(1), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.Load(1)
+	if err != nil || first.Repos != nil || !first.State.Equal(state("foo-1.0_1")) {
+		t.Fatalf("%+v, %v", first, err)
+	}
+	// Written again it is the same file, byte for byte.
+	if again := &(Entry{ID: 1, Date: first.Date, Type: first.Type, Command: first.Command, State: first.State}); string(plist.Externalize(again.dict())) != old {
+		t.Errorf("written anew:\n%s", plist.Externalize(again.dict()))
+	}
+	want := []RepoUpdate{
+		{URL: "https://example.org/a", Before: strings.Repeat("0", 64), After: strings.Repeat("1", 64), Packages: 7, Compared: true, New: 3, Updated: 2, Gone: 1},
+		{URL: "https://example.org/b", After: strings.Repeat("2", 64), Packages: -1},
+	}
+	if err := s.Add(&Entry{Date: first.Date, Type: UpdateRepo, State: first.State, Repos: want}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := plist.DictFromFile(s.file(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := d.GetNumber("format"); f.Int64() != 1 || d.GetDict("packages").GetDict("foo").Str("pkgver") != "foo-1.0_1" {
+		t.Errorf("not what 1.54.0 reads:\n%s", plist.Externalize(d))
+	}
+	if en, err := s.Load(2); err != nil || !reflect.DeepEqual(en.Repos, want) {
+		t.Errorf("read back %+v, %v", en, err)
+	}
+	if s.isUpdate(1) || !s.isUpdate(2) {
+		t.Errorf("isUpdate: %v %v, not false true", s.isUpdate(1), s.isUpdate(2))
+	}
+}

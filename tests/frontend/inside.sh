@@ -1179,13 +1179,15 @@ dated
 X
 
 # One package configured again; that changes no package, and the
-# record gets what was found changed before it, no more.
+# record gets no more than it had: what the update-repo that mended the
+# index found changed before it, and that update.
 t 0 $S configure-pending -f A
 has "A: configured successfully."
 hasnot "B: "
-t 0 "$S history | tail -n 1 | sed 's/  */ /g' | cut -d' ' -f1,4"
+t 0 "$S history | tail -n 2 | sed 's/  */ /g' | cut -d' ' -f1,4-7"
 is <<'X'
-10 external
+10 external +1 ~0 -0
+11 update-repo 1 new index
 X
 # info: the record as XBPS keeps it, of the installed package or of
 # the one the repository has.
@@ -2568,6 +2570,30 @@ X
 t 2 $N update-repo remote nosuch
 is <<'X'
 slxbps: no repository nosuch: "slxbps list-repo" lists them
+X
+# Each of those is in the history, and one that finds packages new and
+# gone says how many; one that finds nothing changed is not. There is no
+# way back from one.
+mkdir -p hp/usr/share/hist
+t 0 "$N -y install A >/dev/null 2>&1"
+(cd repo2 && for p in H1-1.0_1 H2-1.0_1; do /ref/xbps-create -q -A noarch -n $p -s "new there" ../hp >/dev/null && /ref/xbps-rindex -a "$d/repo2/$p.noarch.xbps" >/dev/null 2>&1; done; touch -d '+5 seconds' *-repodata)
+t 0 "for i in 1 2; do yes | $N update-repo later >/dev/null 2>&1; done; rm repo2/H1-1.0_1.noarch.xbps; /ref/xbps-rindex -c $d/repo2 >/dev/null 2>&1; touch -d '+10 seconds' repo2/*-repodata; $N update-repo later >/dev/null 2>&1; $N history | awk '{\$2 = \$3 = \"\"; print}' | sed 's/-r .*nroot //'"
+is <<'X'
+NO  CHANGES COMMAND
+1  install +1 ~0 -0 -y install A
+2  update-repo indexes +2 ~0 -0 update-repo later
+3  update-repo indexes +0 ~0 -1 update-repo later
+X
+t 0 "$N history 3 | tail -2 | awk '{print \$1, \$3, \$4, \$5}'; $N --json history 3 | grep -c -e '\"before\": \"[0-9a-f]*\"' -e '\"gone\": 1'"
+is <<'X'
+REPOSITORY NEW UPDATED GONE
+URL/repo2 0 0 1
+2
+X
+t 1 $N -y history --takeback 3
+is <<'X'
+slxbps: history: operation 3 fetched indexes of repositories: it changed no package, and an index is not gone back to
+slxbps: "slxbps history --takeback 1" goes back to the packages of that time
 X
 
 # upgrade --from: what one repository has, though another, asked first,

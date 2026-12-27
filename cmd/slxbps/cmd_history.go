@@ -34,6 +34,11 @@ func init() {
 			"otherwise, with xbps-install say, is noticed at the next operation and\n" +
 			"recorded as \"external\".\n" +
 			"\n" +
+			"An \"update-repo\" that found an index changed is listed too, as eopkg does:\n" +
+			"how many packages came to the indexes (+), are at another version (~) and\n" +
+			"are gone (-), and with its number, for each repository. It changed no\n" +
+			"package, so there is nothing to go back to or to take back.\n" +
+			"\n" +
 			"--takeback N brings the packages back to what they were after operation N:\n" +
 			"packages installed since are removed, packages removed since are installed,\n" +
 			"and the others return to the version, and the build of it, they had.\n" +
@@ -53,7 +58,8 @@ func init() {
 			"this: only which packages are installed, at which version, and their marks.\n" +
 			"\n" +
 			"Every entry holds the whole list of packages. --keep N removes the oldest\n" +
-			"entries and leaves N; the states removed cannot be gone back to.\n" +
+			"entries and leaves N, repository updates not counted, of which the newest\n" +
+			"50 are kept; the states removed cannot be gone back to.\n" +
 			"history-keep=N in /etc/slxbps.conf does that each time an operation is\n" +
 			"recorded.",
 		flags: []flag{
@@ -199,12 +205,17 @@ func runHistory(e *env, args []string) int {
 			e.errorf("history: %v", err)
 			return exitFailure
 		}
-		if len(ids) <= keep {
+		old, err := st.Old(keep)
+		if err != nil {
+			e.errorf("history: %v", err)
+			return exitFailure
+		}
+		if len(old) == 0 {
 			e.printf("The record has %d operations: nothing to remove.\n", len(ids))
 			return exitOK
 		}
 		if e.opts.has("dry-run") {
-			e.printf("Operations %d to %d would be removed from the record.\n", ids[0], ids[len(ids)-keep-1])
+			e.printf("Operations %d to %d would be removed from the record.\n", old[0], old[len(old)-1])
 			return exitOK
 		}
 		gone, err := st.Prune(keep)
@@ -253,7 +264,8 @@ func undoTarget(st *history.Store, cur history.State) (*history.Entry, error) {
 		if err != nil {
 			continue
 		}
-		if !history.MakePlan(cur, en.State).Empty() {
+		// The operation before an update of repositories has its state.
+		if en.Type != history.UpdateRepo && !history.MakePlan(cur, en.State).Empty() {
 			return en, nil
 		}
 	}
@@ -330,6 +342,9 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		if en.Type == "snapshot" || !known {
 			changes = fmt.Sprintf("%d packages", len(en.State))
 		}
+		if en.Type == history.UpdateRepo {
+			changes = repoChanges(en.Repos)
+		}
 		what := en.Type
 		if en.Status != 0 {
 			what += fmt.Sprintf(" (failed: %d)", en.Status)
@@ -384,6 +399,10 @@ func showOperation(e *env, st *history.Store, id int) int {
 		e.printf("Status:    failed with %d\n", en.Status)
 	}
 	e.printf("Packages:  %d afterwards\n", len(en.State))
+	if en.Type == history.UpdateRepo {
+		e.showRepoUpdates(en.Repos)
+		return exitOK
+	}
 	if !known {
 		if idx == 0 {
 			e.printf("\nThe oldest entry of the record: it has the packages that were there, not what changed.\n")
@@ -452,6 +471,9 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
+	if target.Type == history.UpdateRepo {
+		return e.noWayBack(st, target)
+	}
 	return goTo(e, cur, target.State, wayTo{
 		record: "takeback",
 		same:   fmt.Sprintf("The packages are as they were after operation %d: nothing to do.", id),
@@ -482,6 +504,9 @@ func revert(e *env, st *history.Store, cur history.State, id int) int {
 	if err != nil {
 		e.errorf("history: %v", err)
 		return exitFailure
+	}
+	if en.Type == history.UpdateRepo {
+		return e.noWayBack(st, en)
 	}
 	var before history.State
 	switch {

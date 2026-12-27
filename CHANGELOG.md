@@ -148,6 +148,14 @@ All notable changes to slxbps are documented here. Format follows
   files of a package with the size each has in it, the largest first,
   and the sum; of the installed package, one of the repositories or a
   package file, and with `--json`.
+- `history` lists an `update-repo` that found an index changed, as
+  eopkg's does: how many packages came to the indexes, are at another
+  version and are gone; `history N` for each repository, `--json` with
+  the SHA-256 of each index before and after. There is no way back from
+  one: `--takeback` and `--revert` of it are refused and `--undo` passes
+  over it. `--keep` and `history-keep` do not count them, and the newest
+  50 are kept. The format of the entries is the same, and an earlier
+  slxbps lists one as an operation that changed no package.
 - An option of eopkg that slxbps has not, as `--component`,
   `--security-only`, `--bandwidth-limit`, `--username` or `--exclude`
   of `install`, is answered

@@ -150,6 +150,20 @@ type jsonOperation struct {
 	Command  []string     `json:"command"`
 	Packages int          `json:"packages"`
 	Changes  *jsonChanges `json:"changes"`
+	// Repositories is there for an update of them only.
+	Repositories []jsonRepoUpdate `json:"repositories,omitempty"`
+}
+
+// jsonRepoUpdate is a repository whose index an update-repo changed;
+// the counts are null where they are not known.
+type jsonRepoUpdate struct {
+	Repository string `json:"repository"`
+	Before     string `json:"before"` // SHA-256, empty where there was no index
+	After      string `json:"after"`
+	Packages   *int   `json:"packages"`
+	New        *int   `json:"new"`
+	Updated    *int   `json:"updated"`
+	Gone       *int   `json:"gone"`
 }
 
 type jsonWhy struct {
@@ -181,6 +195,16 @@ func jsonOp(en *history.Entry, prev history.State, known bool) jsonOperation {
 	if known {
 		c := toJSONChanges(history.Diff(prev, en.State))
 		op.Changes = &c
+	}
+	for _, u := range en.Repos {
+		j := jsonRepoUpdate{Repository: u.URL, Before: u.Before, After: u.After}
+		if u.Packages >= 0 {
+			j.Packages = &u.Packages
+		}
+		if u.Compared {
+			j.New, j.Updated, j.Gone = &u.New, &u.Updated, &u.Gone
+		}
+		op.Repositories = append(op.Repositories, j)
 	}
 	return op
 }

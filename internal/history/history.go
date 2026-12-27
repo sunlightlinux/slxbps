@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -133,6 +134,63 @@ type Entry struct {
 	Command []string
 	Status  int
 	State   State
+	// Repos are, of an entry of the type UpdateRepo, the repositories
+	// whose index changed. The packages did not: the entry has them
+	// as the one before it, for a release that knows nothing of Repos
+	// reads it as an operation that changed none.
+	Repos []RepoUpdate
+}
+
+// UpdateRepo is the Type of an entry for indexes that were fetched. It
+// has no state of its own to go back to.
+const UpdateRepo = "update-repo"
+
+// RepoUpdate is what fetching the index of a repository changed.
+type RepoUpdate struct {
+	URL string
+	// Before and After are the SHA-256 of the index; Before is empty
+	// when there was none.
+	Before, After string
+	// Packages is how many the index has, -1 when it cannot be read.
+	Packages int
+	// Compared says that both indexes were read. New are the packages
+	// that came, Updated those at another version, Gone those it has
+	// no more.
+	Compared           bool
+	New, Updated, Gone int
+}
+
+func (u RepoUpdate) dict() *plist.Dict {
+	d := plist.NewDict()
+	d.SetString("url", u.URL)
+	if u.Before != "" {
+		d.SetString("before", u.Before)
+	}
+	d.SetString("after", u.After)
+	if u.Packages >= 0 {
+		d.Set("packages", plist.Int(int64(u.Packages)))
+	}
+	if u.Compared {
+		d.Set("new", plist.Int(int64(u.New)))
+		d.Set("updated", plist.Int(int64(u.Updated)))
+		d.Set("gone", plist.Int(int64(u.Gone)))
+	}
+	return d
+}
+
+func repoUpdateFromDict(d *plist.Dict) RepoUpdate {
+	u := RepoUpdate{URL: d.Str("url"), Before: d.Str("before"), After: d.Str("after"), Packages: -1}
+	count := func(key string, n *int) bool {
+		v, ok := d.GetNumber(key)
+		if ok {
+			*n = int(v.Int64())
+		}
+		return ok
+	}
+	count("packages", &u.Packages)
+	n, up, g := count("new", &u.New), count("updated", &u.Updated), count("gone", &u.Gone)
+	u.Compared = n && up && g
+	return u
 }
 
 func (e *Entry) dict() *plist.Dict {
@@ -167,6 +225,13 @@ func (e *Entry) dict() *plist.Dict {
 		pkgs.Set(name, pd)
 	}
 	d.Set("packages", pkgs)
+	if len(e.Repos) > 0 {
+		repos := plist.NewArray()
+		for _, u := range e.Repos {
+			repos.Add(u.dict())
+		}
+		d.Set("repositories", repos)
+	}
 	return d
 }
 
@@ -211,6 +276,15 @@ func entryFromDict(d *plist.Dict) (*Entry, error) {
 			return nil, fmt.Errorf("package %s: bad pkgver %q", name, p.Pkgver)
 		}
 		e.State[name] = p
+	}
+	if repos := d.GetArray("repositories"); repos != nil {
+		for i, o := range repos.Items() {
+			rd, ok := o.(*plist.Dict)
+			if !ok {
+				return nil, fmt.Errorf("repository %d: not a dictionary", i+1)
+			}
+			e.Repos = append(e.Repos, repoUpdateFromDict(rd))
+		}
 	}
 	return e, nil
 }
@@ -264,10 +338,33 @@ func (s *Store) IDs() ([]int, error) {
 	return ids, nil
 }
 
-// Prune removes the oldest entries so that keep are left, and returns
-// the numbers of those removed. The numbers of the others stay, and a
-// new entry still gets the one after the highest.
-func (s *Store) Prune(keep int) ([]int, error) {
+// updateEnd is how the file of an entry of the type UpdateRepo ends:
+// "type" is the last key of an entry.
+const updateEnd = "\t<key>type</key>\n\t<string>" + UpdateRepo + "</string>\n</dict>\n</plist>\n"
+
+// isUpdate says whether an entry is of the type UpdateRepo, from the
+// end of its file: an entry has every package installed, and a record
+// is long. One that ends otherwise is taken for an operation.
+func (s *Store) isUpdate(id int) bool {
+	f, err := os.Open(s.file(id))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || fi.Size() < int64(len(updateEnd)) {
+		return false
+	}
+	end := make([]byte, len(updateEnd))
+	_, err = f.ReadAt(end, fi.Size()-int64(len(end)))
+	return err == nil && string(end) == updateEnd
+}
+
+// Old returns the entries before the newest keep operations, the
+// oldest first. The updates of repositories are not counted: fetched
+// every night, they would take the place of the states there are to go
+// back to.
+func (s *Store) Old(keep int) ([]int, error) {
 	if keep < 1 {
 		return nil, errors.New("at least one entry is kept")
 	}
@@ -275,17 +372,60 @@ func (s *Store) Prune(keep int) ([]int, error) {
 	if err != nil || len(ids) <= keep {
 		return nil, err
 	}
-	gone := ids[:len(ids)-keep]
-	for i, id := range gone {
+	for i := len(ids) - 1; i >= 0; i-- {
+		if s.isUpdate(ids[i]) {
+			continue
+		}
+		if keep--; keep == 0 {
+			return ids[:i], nil
+		}
+	}
+	return nil, nil
+}
+
+// Prune removes the oldest entries so that keep operations are left,
+// with the updates of repositories since the first of them, and returns
+// the numbers of those removed. The numbers of the others stay, and a
+// new entry still gets the one after the highest.
+func (s *Store) Prune(keep int) ([]int, error) {
+	gone, err := s.Old(keep)
+	if err != nil {
+		return nil, err
+	}
+	return s.remove(gone)
+}
+
+// PruneUpdates removes the oldest updates of repositories so that keep
+// of them are left. What the operations around them changed is as well
+// known without them: an update has the packages of the entry before.
+func (s *Store) PruneUpdates(keep int) error {
+	ids, err := s.IDs()
+	if err != nil {
+		return err
+	}
+	ids = slices.DeleteFunc(ids, func(id int) bool { return !s.isUpdate(id) })
+	if len(ids) <= keep {
+		return nil
+	}
+	_, err = s.remove(ids[:len(ids)-keep])
+	return err
+}
+
+// remove removes entries, and returns those that are gone.
+func (s *Store) remove(ids []int) ([]int, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	for i, id := range ids {
 		if err := os.Remove(s.file(id)); err != nil {
-			return gone[:i], err
+			return ids[:i], err
 		}
 	}
 	if d, err := os.Open(s.Dir); err == nil {
 		d.Sync()
 		d.Close()
 	}
-	return gone, nil
+	return ids, nil
 }
 
 // Load reads one entry.

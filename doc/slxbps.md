@@ -117,7 +117,7 @@ $ slxbps --json status | jq .upgrades
 | — | `repack` | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--package PACKAGE` the groups of one package (`-l PACKAGE`); `--set PACKAGE` runs `-s` |
-| `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S`; `update-repo REPO...`, by name in `list-repo` or URL, only those (`-i --repository=URL`), as eopkg; `-f` fetches every index whole again, as eopkg's `--force` (the copies are dated to the epoch, and get their date back where the fetch fails) |
+| `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S`, recorded in the history when an index changed; `update-repo REPO...`, by name in `list-repo` or URL, only those (`-i --repository=URL`), as eopkg; `-f` fetches every index whole again, as eopkg's `--force` (the copies are dated to the epoch, and get their date back where the fetch fails) |
 | `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
 | `add-repo` (`ar`) | `add-repo` (`ar`) | writes `xbps.d`; `-S` fetches its index at once, as eopkg does |
 | `remove-repo` (`rr`) | `remove-repo` (`rr`) | writes `xbps.d` |
@@ -477,7 +477,7 @@ removed once released; new ones may be added.
 | `list-installed --date` | the list of `list-installed`, each with `install_date` as the package database has it (`2026-12-08 13:40 EET`, or empty), the latest first |
 | `list-installed --needed-by` | the list of `list-installed`, each with `needed_by`: from a requested package down to the one that needs this one directly, as `why` has it without the package itself; the nearest only; empty when none needs it |
 | `list-installed --long` | the list of `list-installed`, each with `short_desc`, `homepage` and `changelog`, each left out when the package has none |
-| `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` of `{name, old, new}` |
+| `history N` | one operation: `{id, date, type, status, command, packages, changes}`, the date in UTC as RFC 3339, `changes` (null where what changed is not known: a snapshot that starts a record, the oldest entry left by `--keep`, an unreadable one) with the lists `installed`, `upgraded`, `downgraded`, `rebuilt`, `removed`, `marked` of `{name, old, new}`; of an `update-repo`, `repositories` too: a list of `{repository, before, after, packages, new, updated, gone}`, the SHA-256 of the index before (empty where there was none) and after, and the counts, null where they are not known |
 | `info PACKAGE...` | list of `{pkgver, source, properties}`: `source` is `installed`, `repository`, or `file` for a package file given (its `repository` property is then the file), and `properties` the record of the package as XBPS keeps it, under XBPS's own names (`short_desc`, `run_depends`, `installed_size`, ...); not with `--files`, `--deps`, `--revdeps` |
 | `needs-restart` | `{processes: [{pid, command, uid, files, packages, service}], reboot, kernel, partial, elsewhere}`: `service` left out when the init system names none: `files` the paths gone, `packages` those that have them now, `reboot` true when the running kernel's modules are gone, `partial` true when not run as root (not every process can be read, or listed under hidepid), `elsewhere` the processes of containers or other root directories that run replaced files of their own, left out |
 | `merge-conf` | list of `{file, package, new, newest}`: the configuration files with new versions waiting, `newest` the one merging takes; with `--json` nothing is changed |
@@ -678,7 +678,8 @@ reads the state until after it has recorded the new one, and a second
 slxbps says that it waits and waits. The tools lock the package
 database themselves, for one run each; an operation here is several
 runs, and without the lock two operations at once would each record
-the other's change as their own. Going back, `history --snapshot` and
+the other's change as their own. `update-repo` holds it from before it
+reads the indexes, to record what it changed of them. Going back, `history --snapshot` and
 `--keep`, `delete-cache`, `repack` and the commands that change the
 repositories hold it too, from before they read the state, the record
 or the files. Queries and dry runs take no lock. With `-r DIR` where
@@ -728,6 +729,38 @@ Packages:  2 afterwards
 ```
 
 `+` installed, `~` version changed, `-` removed, `*` marks changed.
+
+An `update-repo` that found an index changed is an entry too, as it is
+in eopkg's history. It says what became of the indexes, not of the
+packages installed, which are those of the entry before it:
+
+```
+$ slxbps history
+NO  DATE              OPERATION    CHANGES            COMMAND
+2   2026-12-08 10:53  upgrade      +0 ~2 -0           -y upgrade
+3   2026-12-09 08:00  update-repo  indexes +3 ~41 -1  update-repo
+$ slxbps history 3
+Operation 3: update-repo, 2026-12-09 08:00:12
+Command:   slxbps update-repo
+Packages:  2 afterwards
+
+REPOSITORY                        PACKAGES  NEW  UPDATED  GONE
+https://repo.example.org/current  14939     3    41       1
+```
+
+`list-newest` names those packages. An index fetched for the first
+time, or in place of one that could not be read, has nothing to be
+compared with (`1 new index`). `--json` has the SHA-256 of each index
+before and after. Nothing is written when no index changed, nor in a
+root directory without packages, whose record starts with the first
+operation that installs some; and what
+`upgrade` or `--sync` fetches on the way makes no entry of its own.
+There is no way back from such an entry, since XBPS has only the index
+the server has now: `--takeback N` and `--revert N` of one are refused,
+with the number of the operation that has the packages of that time,
+and `--undo` passes over it. An earlier slxbps lists it as an operation
+that changed no package.
+
 `history --snapshot` records the present state on request.
 
 ### Going back
@@ -930,7 +963,9 @@ cannot be gone back to; the others are not affected.
 
 Every entry holds the whole list of packages, some hundred bytes a
 package. `slxbps history --keep N` removes the oldest entries and
-leaves the newest N; the others keep their numbers. For the oldest
+leaves the newest N; the others keep their numbers. Repository updates
+are not counted, so that one a night does not take the place of the
+states to go back to; the newest 50 of them are kept. For the oldest
 entry left, what it changed is no longer known: the list shows how
 many packages it has, and its `changes` in JSON is `null`.
 
@@ -965,7 +1000,7 @@ download-retries=3
 |---|---|---|
 | `repack` | `true`, `false` | Operations that replace or remove versions repack them first, as with `--repack` (see [Going back](#going-back)); `--no-repack` leaves it out for one run |
 | `download-retries` | 0 to 10 | A run of `xbps-install` that a download stopped (a package or its signature that could not be fetched) is run again, up to N times, waiting 2 s, then twice as long each time, at most a minute, as with `--retry N`; `--retry 0` leaves it out for one run. XBPS downloads and checks every package before it unpacks one, so such a run changed nothing, and what it downloaded whole stays in the cache |
-| `history-keep` | 1 to 1000000 | Each time an operation is recorded, the oldest entries of the history go and the newest N stay, as `history --keep N` does by hand. With 1 only the present state is left and there is nothing to go back to; a change made outside slxbps takes an entry too |
+| `history-keep` | 1 to 1000000 | Each time an operation is recorded, the oldest entries of the history go and the newest N stay, as `history --keep N` does by hand. With 1 only the present state is left and there is nothing to go back to; a change made outside slxbps takes an entry too, an `update-repo` is not counted |
 
 Every entry of the history holds the whole list of packages, so a
 record that is never cut grows by that much per operation. The states
