@@ -2049,6 +2049,25 @@ Nothing after a
 .Ql \&?
 in a URL is hidden.
 .It
+On a terminal, a control character that a package, an index or a file name
+brings, and a byte that is not UTF-8, is shown as
+.Ql \&?
+by the commands that list or explain: an escape sequence there would drive
+the terminal.
+A tab stays, but in a table.
+The lines of
+.Cm search ,
+.Cm list-installed
+and
+.Cm list-available
+are cut to the width of the terminal, counted in letters: one with letters
+that take two columns wraps.
+A pipe or a file gets the text whole and as it is.
+Not covered are the file that
+.Cm show-file
+prints, what the tools and the scripts of packages print themselves while
+they change or check something, and what the tools say on standard error.
+.It
 A change that the user may not make is refused before anything is
 asked or run, with what to do: run it as root.
 .El

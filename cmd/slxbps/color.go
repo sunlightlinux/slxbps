@@ -58,11 +58,11 @@ func (e *env) paint(w io.Writer, sgr, s string) string {
 }
 
 // plain is s without what would drive the terminal it is shown on, a
-// "?" for each control character but the tab: for a text that somebody
-// else wrote.
+// "?" for each control character but the tab, and for what is not
+// UTF-8: for a text that somebody else wrote.
 func plain(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r != '\t' && unicode.IsControl(r) {
+		if r != '\t' && (r == utf8.RuneError || unicode.IsControl(r)) {
 			return '?'
 		}
 		return r

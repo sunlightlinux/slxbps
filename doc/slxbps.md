@@ -48,8 +48,23 @@ downgrade), the states of `check`, `list-keys` and `list-pending`, the
 installed mark and what the patterns found in `search`, and the
 `slxbps:` of its errors. What goes to a pipe or a file is the text it
 always was. `--no-color`, `NO_COLOR` (any value) and `TERM=dumb` leave
-the terminal without colours. On a terminal `search` also cuts its
-lines to the width, as `xbps-query` does.
+the terminal without colours.
+
+On a terminal, `search`, `list-installed` and `list-available` also cut
+their lines to its width, as `xbps-query` does. The width is counted in
+letters: a line with letters that take two columns (Chinese, Japanese,
+Korean, most emoji) is cut too late, and wraps.
+
+What a package, an index or a file name brings may have an escape
+sequence in it, which would retitle the terminal or rewrite what it
+shows. The commands that list or explain show each control character,
+and each byte that is not UTF-8, as `?`; a tab stays, but in a table.
+That is for a terminal alone: a pipe or a file gets the text whole and as
+it is. Not covered are the file that `show-file` prints, which is shown
+as `cat` would show it; what the xbps tools print themselves while they
+change something or check it (`install`, `upgrade`, `remove`, `check`,
+the scripts of the packages with them); and what they say on standard
+error.
 
 A session, to show what there is:
 

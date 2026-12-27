@@ -226,7 +226,7 @@ func init() {
 			for _, l := range strings.SplitAfter(out, "\n") {
 				if !strings.HasPrefix(l, "[*]") {
 					text, end := strings.CutSuffix(l, "\n")
-					e.printf("%s", e.shown(text))
+					e.printf("%s", cutToTerminal(e.shown(text)))
 					if end {
 						e.printf("\n")
 					}

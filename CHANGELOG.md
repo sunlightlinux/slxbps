@@ -80,9 +80,12 @@ All notable changes to slxbps are documented here. Format follows
   explains, as `search` and the tables did: `info`, `list-installed`,
   `list-available`, `files`, `depends`, `search --property`,
   `alternatives`, `history`, `merge-conf`, `delete-cache --dry-run` and
-  every message of `slxbps` itself. An escape sequence in a description
+  every message of `slxbps` itself; what is not UTF-8 is a "?" too, and
+  a tab stays but in a table. An escape sequence in a description
   or in a file name could retitle the terminal or rewrite the screen. In
   a pipe the output is as it was, and so is the file of `show-file`.
+  doc/slxbps.md says what is not covered. `list-available --uninstalled`
+  is cut to the width of the terminal, as `list-available` is.
 - `slxbps search-file` on a terminal shows each file when it is found.
   From the repositories, where every package may have to be fetched, the
   lines came some kilobytes at a time; `xbps-query -Ro` itself held them

@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 
@@ -92,25 +90,22 @@ var servicesOf = func(pids []int) map[int]string {
 // servicesTime is how long servicesOf asks, for all processes.
 const servicesTime = 5 * time.Second
 
-// visible is s for a terminal: a control character, which a process
-// can put in its name to move the cursor or rewrite the screen of the
-// root who reads it, and what is not UTF-8, are each a "?".
+// visible is s, a value in a table or in a sentence, for a terminal: as
+// plain has it, for a process can put in its name what moves the cursor
+// or rewrites the screen of the root who reads it, and the tab too as a
+// "?", which would move what comes after it to another column.
 func visible(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == utf8.RuneError || unicode.IsControl(r) {
-			return '?'
-		}
-		return r
-	}, s)
+	return strings.ReplaceAll(plain(s), "\t", "?")
 }
 
-// shown is s, which a package or an index brought, for standard output:
-// as visible has it on a terminal, as it is in a pipe or a file.
+// shown is s, a text which a package or an index brought, for standard
+// output: as plain has it on a terminal, which is how the lines of the
+// tools are shown there, and as it is in a pipe or a file.
 func (e *env) shown(s string) string {
 	if !isTerminal(e.stdout) {
 		return s
 	}
-	return visible(s)
+	return plain(s)
 }
 
 // shownErr is shown for standard error: for a name in a complaint.
@@ -118,7 +113,7 @@ func (e *env) shownErr(s string) string {
 	if !isTerminal(e.stderr) {
 		return s
 	}
-	return visible(s)
+	return plain(s)
 }
 
 // jsonRestart is needs-restart --json.

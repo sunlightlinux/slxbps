@@ -81,7 +81,35 @@ func TestNoCommandDrivesTheTerminal(t *testing.T) {
 	if out, _ := run("list-installed"); !strings.HasPrefix(out, "a?]0;x...\n") {
 		t.Errorf("list-installed in 10 columns: %q", out)
 	}
+	if out, _ := run("list-available --uninstalled"); !strings.HasPrefix(out, "a?]0;x...\n") {
+		t.Errorf("list-available --uninstalled in 10 columns: %q", out)
+	}
 	if out, _ := run("files EVIL"); !strings.Contains(out, "text\n") {
 		t.Errorf("files in 10 columns: %q", out)
+	}
+}
+
+// A text is shown on a terminal in one way, whether slxbps writes it or
+// has a tool write it: its tab stays, what is not UTF-8 is a "?". In a
+// table the tab is one too, for the columns to stay.
+func TestOneWayToShowAText(t *testing.T) {
+	const text, want = "a-1_1 - one\ttwo \xff\x9b1m", "a-1_1 - one\ttwo ??1m"
+	onTerminal(t, 200)
+	var out, errb strings.Builder
+	e := &env{stdout: &out, stderr: &errb, opts: options{"no-color": {""}}}
+	e.run = func(_ string, _ []string, w io.Writer) int { io.WriteString(w, text+"\n"); return 0 }
+	e.query(nil, false)
+	e.printf("%s\n", e.shown(text))
+	e.errorf("%s", text)
+	if got := out.String(); got != want+"\n"+want+"\n" {
+		t.Errorf("%q", got)
+	}
+	if got := errb.String(); got != "slxbps: "+want+"\n" {
+		t.Errorf("an error: %q", got)
+	}
+	out.Reset()
+	e.table([]string{"A", "B"}, [][]string{{"x\ty", "z"}})
+	if got := out.String(); got != "A    B\nx?y  z\n" {
+		t.Errorf("a table: %q", got)
 	}
 }
