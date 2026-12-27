@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -183,10 +182,9 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 	// A usage error before anything else is said.
 	keep := 0
 	if e.opts.has("last") {
-		n, err := strconv.Atoi(e.opts.last("last", ""))
-		if err != nil || n < 1 {
-			e.errorf("history: invalid number %q", e.opts.last("last", ""))
-			return exitUsage
+		n, rv := e.historyNumber("number", e.opts.last("last", ""))
+		if rv != exitOK {
+			return rv
 		}
 		keep = n
 	}
@@ -196,9 +194,7 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 		return exitFailure
 	}
 	if len(ids) == 0 && !e.opts.has("json") {
-		e.printf("No operation is recorded yet. The first one done through slxbps starts the history;\n" +
-			"\"slxbps history --snapshot\" starts it now.\n")
-		return exitOK
+		return sayNoHistory(e)
 	}
 	events, last, lastID, errs := packageEvents(st, ids, names)
 	for _, err := range errs {
@@ -247,15 +243,7 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 		}
 		var rows [][]string
 		for _, ev := range events {
-			what := ev.Type
-			if ev.Status != 0 {
-				what += fmt.Sprintf(" (failed: %d)", ev.Status)
-			}
-			cmd := "-"
-			if len(ev.Command) > 1 {
-				cmd = strings.Join(ev.Command[1:], " ")
-			}
-			row := []string{strconv.Itoa(ev.ID), ev.Date.Local().Format("2006-01-02 15:04"), what}
+			row, cmd := operationCells(ev.ID, ev.Date, ev.Type, ev.Status, ev.Command)
 			if len(names) > 1 {
 				row = append(row, ev.Name)
 			}

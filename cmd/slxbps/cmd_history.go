@@ -147,133 +147,160 @@ func runHistory(e *env, args []string) int {
 	case e.opts.has("package"):
 		return packageHistory(e, st, cur)
 	case e.opts.has("since"):
-		// The difference a takeback to N would undo.
-		id, err := strconv.Atoi(e.opts.last("since", ""))
-		if err != nil || id < 1 {
-			e.errorf("history: invalid number %q", e.opts.last("since", ""))
-			return exitUsage
-		}
-		en, err := st.Load(id)
-		if err != nil {
-			e.errorf("%v", err)
-			return exitFailure
-		}
-		c := history.Diff(en.State, cur)
-		if e.opts.has("json") {
-			return e.jsonOut(toJSONChanges(c))
-		}
-		lines := changeLines(c)
-		if len(lines) == 0 {
-			e.printf("The packages are as they were after operation %d.\n", id)
-			return exitOK
-		}
-		e.printf("Since operation %d (%s, %s):\n\n%s\n", id, en.Type,
-			en.Date.Local().Format("2006-01-02 15:04"), strings.Join(lines, "\n"))
-		return exitOK
+		return changesSince(e, st, cur)
 	case e.opts.has("snapshot"):
-		if e.opts.has("dry-run") {
-			return exitOK
-		}
-		// As what records an operation: not with settings that
-		// cannot be understood, and nothing is recorded then.
-		set, rv := e.settings()
+		return takeSnapshot(e, st, cur)
+	case e.opts.has("undo"):
+		return undoLast(e, st, cur)
+	case e.opts.has("keep"):
+		return keepNewest(e, st)
+	case e.opts.has("revert"):
+		id, rv := e.historyNumber("operation number", e.opts.last("revert", ""))
 		if rv != exitOK {
 			return rv
 		}
-		// On an empty record this snapshot is the first entry itself.
-		if ids, err := st.IDs(); err != nil || len(ids) > 0 {
-			if err == nil {
-				err = catchUp(st, cur)
-			}
-			if err != nil {
-				e.errorf("history: %v", err)
-				return exitFailure
-			}
+		return revert(e, st, cur, id)
+	case e.opts.has("takeback"):
+		id, rv := e.historyNumber("operation number", e.opts.last("takeback", ""))
+		if rv != exitOK {
+			return rv
 		}
-		entry := &history.Entry{Date: time.Now(), Type: "snapshot", Command: redact(e.argv), State: cur}
-		if err := st.Add(entry); err != nil {
-			e.errorf("history: %v", err)
-			return exitFailure
+		return takeback(e, st, cur, id)
+	case len(args) == 1:
+		id, rv := e.historyNumber("operation number", args[0])
+		if rv != exitOK {
+			return rv
 		}
-		e.printf("Recorded the present state as operation %d: %d packages.\n", entry.ID, len(cur))
-		pruneBySetting(e, st, set)
+		return showOperation(e, st, id)
+	}
+	return listHistory(e, st, cur)
+}
+
+// historyNumber reads a number the command was given, of an operation
+// or of how many: 1 or more. what is what the message calls it.
+func (e *env) historyNumber(what, value string) (int, int) {
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 1 {
+		e.errorf("history: invalid %s %q", what, value)
+		return 0, exitUsage
+	}
+	return n, exitOK
+}
+
+// changesSince is history --since: what is not as it was after an
+// operation.
+func changesSince(e *env, st *history.Store, cur history.State) int {
+	// The difference a takeback to N would undo.
+	id, rv := e.historyNumber("number", e.opts.last("since", ""))
+	if rv != exitOK {
+		return rv
+	}
+	en, err := st.Load(id)
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	c := history.Diff(en.State, cur)
+	if e.opts.has("json") {
+		return e.jsonOut(toJSONChanges(c))
+	}
+	lines := changeLines(c)
+	if len(lines) == 0 {
+		e.printf("The packages are as they were after operation %d.\n", id)
 		return exitOK
-	case e.opts.has("undo"):
-		// The last change is the last operation, or what was done
-		// since without a record.
-		en, err := undoTarget(st, cur)
+	}
+	e.printf("Since operation %d (%s, %s):\n\n%s\n", id, en.Type,
+		en.Date.Local().Format("2006-01-02 15:04"), strings.Join(lines, "\n"))
+	return exitOK
+}
+
+// takeSnapshot is history --snapshot.
+func takeSnapshot(e *env, st *history.Store, cur history.State) int {
+	if e.opts.has("dry-run") {
+		return exitOK
+	}
+	// As what records an operation: not with settings that
+	// cannot be understood, and nothing is recorded then.
+	set, rv := e.settings()
+	if rv != exitOK {
+		return rv
+	}
+	// On an empty record this snapshot is the first entry itself.
+	if ids, err := st.IDs(); err != nil || len(ids) > 0 {
+		if err == nil {
+			err = catchUp(st, cur)
+		}
 		if err != nil {
 			e.errorf("history: %v", err)
 			return exitFailure
 		}
-		if en == nil {
-			e.errorf("history: nothing to undo: the record has no state other than the present one")
-			return exitFailure
-		}
-		return takeback(e, st, cur, en.ID)
-	case e.opts.has("keep"):
-		keep, err := strconv.Atoi(e.opts.last("keep", ""))
-		if err != nil || keep < 1 {
-			e.errorf("history: invalid number %q", e.opts.last("keep", ""))
-			return exitUsage
-		}
-		old, err := st.Old(keep)
-		if err != nil {
-			e.errorf("history: %v", err)
-			return exitFailure
-		}
-		if len(old) == 0 {
-			ops, updates, err := st.Count()
-			if err != nil {
-				e.errorf("history: %v", err)
-				return exitFailure
-			}
-			e.printf("The record has %s: nothing to remove.\n", countEntries(ops, updates))
-			return exitOK
-		}
-		if e.opts.has("dry-run") {
-			e.printf("Operations %d to %d would be removed from the record.\n", old[0], old[len(old)-1])
-			return exitOK
-		}
-		gone, err := st.Prune(keep)
-		if err != nil {
-			e.errorf("history: %v", err)
-			return exitFailure
-		}
+	}
+	entry := &history.Entry{Date: time.Now(), Type: "snapshot", Command: redact(e.argv), State: cur}
+	if err := st.Add(entry); err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	e.printf("Recorded the present state as operation %d: %d packages.\n", entry.ID, len(cur))
+	pruneBySetting(e, st, set)
+	return exitOK
+}
+
+// undoLast is history --undo.
+func undoLast(e *env, st *history.Store, cur history.State) int {
+	// The last change is the last operation, or what was done
+	// since without a record.
+	en, err := undoTarget(st, cur)
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	if en == nil {
+		e.errorf("history: nothing to undo: the record has no state other than the present one")
+		return exitFailure
+	}
+	return takeback(e, st, cur, en.ID)
+}
+
+// keepNewest is history --keep.
+func keepNewest(e *env, st *history.Store) int {
+	keep, rv := e.historyNumber("number", e.opts.last("keep", ""))
+	if rv != exitOK {
+		return rv
+	}
+	old, err := st.Old(keep)
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	if len(old) == 0 {
 		ops, updates, err := st.Count()
 		if err != nil {
 			e.errorf("history: %v", err)
 			return exitFailure
 		}
-		are := "are"
-		if ops+updates == 1 {
-			are = "is"
-		}
-		e.printf("Removed operations %d to %d from the record; %s %s kept.\n", gone[0], gone[len(gone)-1], countEntries(ops, updates), are)
+		e.printf("The record has %s: nothing to remove.\n", countEntries(ops, updates))
 		return exitOK
-	case e.opts.has("revert"):
-		id, err := strconv.Atoi(e.opts.last("revert", ""))
-		if err != nil || id < 1 {
-			e.errorf("history: invalid operation number %q", e.opts.last("revert", ""))
-			return exitUsage
-		}
-		return revert(e, st, cur, id)
-	case e.opts.has("takeback"):
-		id, err := strconv.Atoi(e.opts.last("takeback", ""))
-		if err != nil || id < 1 {
-			e.errorf("history: invalid operation number %q", e.opts.last("takeback", ""))
-			return exitUsage
-		}
-		return takeback(e, st, cur, id)
-	case len(args) == 1:
-		id, err := strconv.Atoi(args[0])
-		if err != nil || id < 1 {
-			e.errorf("history: invalid operation number %q", args[0])
-			return exitUsage
-		}
-		return showOperation(e, st, id)
 	}
-	return listHistory(e, st, cur)
+	if e.opts.has("dry-run") {
+		e.printf("Operations %d to %d would be removed from the record.\n", old[0], old[len(old)-1])
+		return exitOK
+	}
+	gone, err := st.Prune(keep)
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	ops, updates, err := st.Count()
+	if err != nil {
+		e.errorf("history: %v", err)
+		return exitFailure
+	}
+	are := "are"
+	if ops+updates == 1 {
+		are = "is"
+	}
+	e.printf("Removed operations %d to %d from the record; %s %s kept.\n", gone[0], gone[len(gone)-1], countEntries(ops, updates), are)
+	return exitOK
 }
 
 // undoTarget is the entry "history --undo" goes back to: the newest
@@ -312,6 +339,26 @@ func previousState(st *history.Store, ids []int, i int, en *history.Entry) (hist
 	return history.State{}, ids[0] == 1 && i == 0 && en.Type != "snapshot"
 }
 
+// sayNoHistory is what a list of a record without an entry says.
+func sayNoHistory(e *env) int {
+	e.printf("No operation is recorded yet. The first one done through slxbps starts the history;\n" +
+		"\"slxbps history --snapshot\" starts it now.\n")
+	return exitOK
+}
+
+// operationCells are the first cells of an operation in the tables of
+// the history, NO, DATE and OPERATION, and the last one, COMMAND.
+func operationCells(id int, date time.Time, kind string, status int, command []string) (first []string, cmd string) {
+	if status != 0 {
+		kind += fmt.Sprintf(" (failed: %d)", status)
+	}
+	cmd = "-"
+	if len(command) > 1 {
+		cmd = strings.Join(command[1:], " ")
+	}
+	return []string{strconv.Itoa(id), date.Local().Format("2006-01-02 15:04"), kind}, cmd
+}
+
 func listHistory(e *env, st *history.Store, cur history.State) int {
 	ids, err := st.IDs()
 	if err != nil {
@@ -319,16 +366,13 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		return exitFailure
 	}
 	if len(ids) == 0 && !e.opts.has("json") {
-		e.printf("No operation is recorded yet. The first one done through slxbps starts the history;\n" +
-			"\"slxbps history --snapshot\" starts it now.\n")
-		return exitOK
+		return sayNoHistory(e)
 	}
 	first := 0
 	if e.opts.has("last") {
-		n, err := strconv.Atoi(e.opts.last("last", ""))
-		if err != nil || n < 1 {
-			e.errorf("history: invalid number %q", e.opts.last("last", ""))
-			return exitUsage
+		n, rv := e.historyNumber("number", e.opts.last("last", ""))
+		if rv != exitOK {
+			return rv
 		}
 		if n < len(ids) {
 			first = len(ids) - n
@@ -371,15 +415,8 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		if en.Type == history.UpdateRepo {
 			changes = repoChanges(en.Repos)
 		}
-		what := en.Type
-		if en.Status != 0 {
-			what += fmt.Sprintf(" (failed: %d)", en.Status)
-		}
-		cmd := "-"
-		if len(en.Command) > 1 {
-			cmd = strings.Join(en.Command[1:], " ")
-		}
-		rows = append(rows, []string{strconv.Itoa(en.ID), en.Date.Local().Format("2006-01-02 15:04"), what, changes, cmd})
+		op, cmd := operationCells(en.ID, en.Date, en.Type, en.Status, en.Command)
+		rows = append(rows, append(op, changes, cmd))
 		last = en
 	}
 	if e.opts.has("json") {
