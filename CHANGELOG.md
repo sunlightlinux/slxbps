@@ -263,6 +263,12 @@ All notable changes to slxbps are documented here. Format follows
   `-r "$ROOT"` of a script gives when the variable is not set, was the
   running system, as it is to the tools of xbps, and stays so for those.
 
+- A package whose signature XBPS calls not valid because the key of its
+  repository was never accepted (`--yes` does not accept one) was
+  explained as an old copy in the cache, with the advice to clear that.
+  slxbps now names the repository and the command that asks about its
+  key.
+
 - `slxbps` run under `nohup`, or as a background job of a script, no
   longer makes its tools end on the hangup or the interrupt (SIGHUP,
   SIGINT) it was told to ignore: they ignore it too. For SIGQUIT and

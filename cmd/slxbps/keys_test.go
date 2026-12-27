@@ -5,8 +5,10 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -42,6 +44,69 @@ func acceptKey(t *testing.T, r, as, by string, bits int) string {
 		t.Fatal(err)
 	}
 	return as
+}
+
+// A signature that XBPS says is not valid because the key of the
+// repository was never accepted is said to be that, and no copy in the
+// cache; where a key is there, or that is not certain, it is not.
+func TestBadSignatureWithoutTheKey(t *testing.T) {
+	other := t.TempDir()
+	var metas [2][]byte
+	var fps [2]string
+	for i := range metas {
+		fps[i] = acceptKey(t, other, "", "Me", 2048)
+		d, err := plist.DictFromFile(filepath.Join(other, "var/db/xbps/keys", fps[i]+".plist"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		metas[i] = plist.Externalize(d)
+	}
+	uris := []string{"https://u:secret@one.example.org/r", "https://two.example.org/r"}
+	const key, copies = "was not accepted on this system", "delete-cache"
+	for _, c := range []struct {
+		name           string
+		accepted       []int
+		bad            []string
+		says, saysNot  string
+		oneSaid, twoIs bool
+	}{
+		{"neither key", nil, []string{"a-1.0_1"}, key, copies, true, false},
+		{"the other key", []int{1}, []string{"a-1.0_1"}, key, copies, true, false},
+		{"its key", []int{0}, []string{"a-1.0_1"}, copies, key, false, false},
+		{"in both, one key", []int{1}, []string{"both-1.0_1"}, copies, key, false, false},
+		{"in both, no key", nil, []string{"both-1.0_1", "a-1.0_1"}, key, copies, true, true},
+		{"in neither at that version", nil, []string{"a-9.0_1"}, copies, key, false, false},
+	} {
+		r := root(t)
+		h := &xbps.Handle{Rootdir: r}
+		if rv := h.Init(); rv != 0 {
+			t.Fatal(rv)
+		}
+		writeRepoMeta(t, filepath.Dir(repodataPath(h, uris[0])), metas[0], "a-1.0_1", "both-1.0_1")
+		writeRepoMeta(t, filepath.Dir(repodataPath(h, uris[1])), metas[1], "both-1.0_1")
+		for _, i := range c.accepted {
+			dir := filepath.Join(r, "var/db/xbps/keys")
+			os.MkdirAll(dir, 0o755)
+			os.WriteFile(filepath.Join(dir, fps[i]+".plist"), metas[i], 0o644)
+		}
+		var errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+			if tool != "xbps-install" || slices.Contains(args, "-n") {
+				return 0
+			}
+			for _, p := range c.bad {
+				io.WriteString(w, "ERROR: "+p+": the RSA signature is not valid!\n")
+			}
+			return 1
+		}}
+		rv := dispatch(e, []string{"-r", r, "-R", uris[0], "-R", uris[1], "--no-history", "-y", "install", "a"})
+		got := errb.String()
+		if rv != 1 || !strings.Contains(got, c.says) || strings.Contains(got, c.saysNot) || strings.Contains(got, "secret") ||
+			strings.Contains(got, "one.example.org") != c.oneSaid || strings.Contains(got, "two.example.org") != c.twoIs ||
+			strings.Count(got, "one.example.org") > 1 {
+			t.Errorf("%s: status %d\n%s", c.name, rv, got)
+		}
+	}
 }
 
 // list-keys: the accepted keys by fingerprint; one whose file holds

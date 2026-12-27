@@ -1997,6 +1997,13 @@ is <<'X'
 slow enough
 same
 X
+# A key that was not accepted is why a signature does not verify.
+t 1 "echo n | $B -L 0 -r $d/bwroot3 update-repo >/dev/null 2>&1; $B -L 0 -y -r $d/bwroot3 install S >bw/nokey 2>&1; rv=\$?; grep -e 'RSA signature is not valid' -e 'was not accepted' bw/nokey; grep -c delete-cache bw/nokey; (exit \$rv)"
+is <<'X'
+ERROR: S-1.0_1: the RSA signature is not valid!
+slxbps: the key of https://localhost:18475 was not accepted on this system, so that no package of it can be verified, and XBPS
+0
+X
 # The setting does it too, and a server that is not there is the same
 # error as without the limit. The tool stops reading the package when
 # it has the list of its files, so not all of it is waited for.

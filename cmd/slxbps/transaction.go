@@ -1,12 +1,15 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -196,6 +199,13 @@ func runTransaction(e *env, tool string, args []string) int {
 			bad = append(bad, pkgver)
 		}
 	}
+	var noKey []string
+	bad, noKey = keyNotAccepted(e, bad)
+	for _, uri := range noKey {
+		e.errorf("the key of %s was not accepted on this system, so that no package of it can be verified, and XBPS\n"+
+			"removed what it had downloaded. \"slxbps update-repo\" shows the key and asks (--yes does not answer\n"+
+			"that): accept it if it is the one the repository gives, and run this again.", redactURL(uri))
+	}
 	if len(bad) > 0 {
 		e.errorf("the signature of %s did not verify with the key of its repository, and XBPS removed the file.\n"+
 			"Most often the cache had a copy of the same version from another repository (Void's, from before\n"+
@@ -204,6 +214,52 @@ func runTransaction(e *env, tool string, args []string) int {
 			"or its signature is wrong: do not install it.", strings.Join(bad, ", "))
 	}
 	return rv
+}
+
+// keyNotAccepted takes, out of the packages whose signature XBPS says is
+// not valid, those there was no key to check with: every remote
+// repository that has the package at that version declares a key of which
+// this system has no file. It gives back the others, and those
+// repositories.
+func keyNotAccepted(e *env, pkgvers []string) (others, repos []string) {
+	// With --memory-sync, to look would be to fetch the indexes again.
+	if len(pkgvers) == 0 || e.opts.has("memory-sync") {
+		return pkgvers, nil
+	}
+	h, err := e.handle()
+	if err != nil {
+		return pkgvers, nil
+	}
+	h = e.repositories(h)
+	for _, pkgver := range pkgvers {
+		name, _ := xbps.PkgName(pkgver)
+		var without []string
+		all := true
+		h.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
+			if d := r.Idx.GetDict(name); d == nil || d.Str("pkgver") != pkgver || !xbps.IsRemote(r.URI) {
+				return 0
+			}
+			declared, _ := r.Idxmeta.Get("public-key").(plist.Data)
+			fp := xbps.Pubkey2fp(declared)
+			_, err := os.Lstat(filepath.Join(h.Metadir, "keys", fp+".plist"))
+			if fp == "" || !os.IsNotExist(err) {
+				all = false
+			} else {
+				without = append(without, r.URI)
+			}
+			return 0
+		})
+		if !all || len(without) == 0 {
+			others = append(others, pkgver)
+			continue
+		}
+		for _, uri := range without {
+			if !slices.Contains(repos, uri) {
+				repos = append(repos, uri)
+			}
+		}
+	}
+	return others, repos
 }
 
 // selfUpdateArgs starts the arguments of the run that updates the
