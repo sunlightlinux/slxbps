@@ -266,6 +266,18 @@ func TestAlternativesSetErrors(t *testing.T) {
 			t.Errorf("AlternativesSet(%q, %v) = %d, want %d", c.pkg, c.group, rv, c.want)
 		}
 	}
+	// What is stored in the database in place of the groups is not looked
+	// at: as upstream, nothing is done, and only the package and the
+	// group asked for are checked.
+	groups := f.h.pkgdb.Get(alternativesKey)
+	f.h.pkgdb.SetString(alternativesKey, "x")
+	if rv := f.h.AlternativesSet("a", nil); rv != 0 {
+		t.Errorf("groups that are no dictionary: %d, want 0", rv)
+	}
+	if rv := f.h.AlternativesSet("a", &vi); rv != int(syscall.ENOENT) {
+		t.Errorf("groups that are no dictionary, and another group: %d", rv)
+	}
+	f.h.pkgdb.Set(alternativesKey, groups)
 	// An entry without a target is refused, where it is first applied:
 	// with -1, which is what 0.60.7 returns (an errno only later).
 	bad := altPkg("bad", "1_1", map[string][]string{"x": {"onlylink"}})

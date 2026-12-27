@@ -194,10 +194,12 @@ func (h *Handle) createAltSymlinks(a *plist.Array, grname string) int {
 // it. It returns 0, an errno (ENOENT when there is nothing to set), or
 // -1.
 func (h *Handle) AlternativesSet(pkgname string, group *string) int {
-	alternatives := h.pkgdb.GetDict(alternativesKey)
-	if alternatives == nil {
+	// Upstream asks only whether there is something under the key: where
+	// that is no dictionary, no group is found in it and nothing is done.
+	if h.pkgdb.Get(alternativesKey) == nil {
 		return int(syscall.ENOENT)
 	}
+	alternatives := h.pkgdb.GetDict(alternativesKey)
 	pkgd := h.PkgdbGetPkg(pkgname)
 	if pkgd == nil {
 		return int(syscall.ENOENT)

@@ -202,6 +202,9 @@ All notable changes to slxbps are documented here. Format follows
 - A repository whose `stage.plist` is no property list is refused with
   "reading stage: (null)", the text of xbps 0.60.7, where "invalid
   property list" was printed.
+- `xbps-alternatives -s` on a package database whose groups are no
+  dictionary does nothing and ends with status 0, as with xbps 0.60.7;
+  it failed with "No such file or directory" and 1.
 
 - `slxbps` run under `nohup`, or as a background job of a script, no
   longer makes its tools end on the hangup or the interrupt (SIGHUP,
