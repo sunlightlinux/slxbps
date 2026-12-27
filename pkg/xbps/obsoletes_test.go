@@ -169,3 +169,29 @@ func TestObsoletesOutsidePathDoesNotKeepADirectory(t *testing.T) {
 		t.Errorf("the package removes %q, want %q", got, want)
 	}
 }
+
+// The root directory may be given by a name that is a symlink to it,
+// while a link inside names it by its real path: that is inside too.
+func TestUnderRootByItsRealName(t *testing.T) {
+	inRoot(t)
+	root, _ := os.Getwd()
+	alias := filepath.Join(filepath.Dir(root), "rl")
+	if err := os.Symlink("root", alias); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll("usr/t.real", 0o755)
+	if err := os.Symlink(filepath.Join(root, "usr/t.real"), "usr/t"); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(filepath.Join(filepath.Dir(root), "outside"), "usr/out")
+	os.Symlink(root+"2/x", "usr/beside")
+	h := &Handle{Rootdir: alias}
+	if !h.underRoot("/usr/t/file", false) {
+		t.Error("a link that names the root directory by its real path is taken for one that leads out")
+	}
+	for _, p := range []string{"/usr/out/file", "/usr/beside/file"} {
+		if h.underRoot(p, false) {
+			t.Errorf("%s is taken for a path inside the root directory", p)
+		}
+	}
+}

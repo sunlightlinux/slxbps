@@ -2,6 +2,7 @@ package xbps
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -60,11 +61,20 @@ func (h *Handle) underRoot(path string, follow bool) bool {
 		}
 		at = at[:len(at)-1]
 		if strings.HasPrefix(tgt, "/") {
-			// The kernel starts again at its own root.
-			if tgt != h.Rootdir && !strings.HasPrefix(tgt, h.Rootdir+"/") {
-				return false
+			// The kernel starts again at its own root. The root
+			// directory may be named as it was given or, when
+			// that name is itself a symlink, by its real path;
+			// a link that names it through yet another symlink
+			// counts as leading out.
+			root := h.Rootdir
+			if tgt != root && !strings.HasPrefix(tgt, root+"/") {
+				real, err := filepath.EvalSymlinks(h.Rootdir)
+				if err != nil || real == "/" || tgt != real && !strings.HasPrefix(tgt, real+"/") {
+					return false
+				}
+				root = real
 			}
-			at, tgt = at[:0], tgt[len(h.Rootdir):]
+			at, tgt = at[:0], tgt[len(root):]
 		}
 		todo = append(strings.Split(tgt, "/"), todo...)
 	}
