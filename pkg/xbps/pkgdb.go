@@ -1,8 +1,6 @@
 package xbps
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"strings"
 	"syscall"
@@ -201,14 +199,10 @@ func (h *Handle) pkgdbLoad() syscall.Errno {
 			return 0
 		}
 	}
-	rv := syscall.EINVAL
-	if errors.Is(err, fs.ErrNotExist) {
-		rv = syscall.ENOENT
+	rv := errno(err)
+	if rv == syscall.ENOENT {
 		h.pkgdb = plist.NewDict()
 	} else {
-		if !errors.Is(err, plist.ErrSyntax) || errors.Is(err, plist.ErrRange) {
-			rv = errno(err)
-		}
 		Errorf("cannot access to pkgdb: %s\n", Strerror(rv))
 	}
 	h.pkgdbRv = rv

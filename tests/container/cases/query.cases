@@ -129,6 +129,8 @@ mkdir -p e1 && xbps-query -r e1 --cat=/x foo
 xbps-query -r /nonexistent -l
 ! mkdir -p e2/var/db/xbps && echo garbage > e2/var/db/xbps/pkgdb-0.38.plist && xbps-query -r e2 -l
 ! mkdir -p e2/var/db/xbps && echo garbage > e2/var/db/xbps/pkgdb-0.38.plist && xbps-query -r e2 -S foo
+# the size of <data> that is too large, for 64 bits or for the memory, has an errno
+for v in 18446744073709551616 18446744073709551616x -0x10000000000000000 9223372036854775807; do mkdir -p e3/var/db/xbps && printf '<plist version="1.0"><dict><key>a</key><dict><key>x</key><data size="%s">YWJj</data></dict></dict></plist>\n' $v > e3/var/db/xbps/pkgdb-0.38.plist && xbps-query -r e3 -l; echo "$v $?"; done 2>&1
 # repository mode against the synced index
 xbps-query -R xbps
 xbps-query -RS xbps

@@ -19,16 +19,15 @@ import (
 // returns NULL, and xbps turns that into EINVAL), so neither do we.
 var ErrSyntax = errors.New("plist: invalid property list")
 
-// ErrRange is the ErrSyntax of a number that does not fit in 64 bits.
-// It is the one refusal that leaves an errno behind, strtoll's ERANGE,
-// and the tools print it and end with it.
-var ErrRange error = rangeError{}
+// errnoError is the ErrSyntax of the two refusals that leave an errno
+// behind, which the tools print and end with: ERANGE, of strtoll() and
+// strtoul(), for an <integer> or the size of <data> that does not fit in
+// 64 bits, and ENOMEM, of malloc(), for a size there can be no memory for.
+type errnoError syscall.Errno
 
-type rangeError struct{}
-
-func (rangeError) Error() string        { return "plist: number out of range" }
-func (rangeError) Is(target error) bool { return target == ErrSyntax }
-func (rangeError) Unwrap() error        { return syscall.ERANGE }
+func (e errnoError) Error() string        { return "plist: " + syscall.Errno(e).Error() }
+func (e errnoError) Is(target error) bool { return target == ErrSyntax }
+func (e errnoError) Unwrap() error        { return syscall.Errno(e) }
 
 // MaxKey is PDK_MAXKEY: proplib refuses dictionary keys longer than this.
 const MaxKey = 128
@@ -37,6 +36,10 @@ const MaxKey = 128
 // this parser recurses, so a hostile file must not be able to exhaust
 // the stack. Real xbps data nests five or six levels deep.
 const maxDepth = 512
+
+// maxAlloc is more than a process can have: the address space of the
+// largest machines XBPS is built for has 48 bits.
+const maxAlloc = 1 << 48
 
 const xmlHeader = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
 	"<!DOCTYPE plist PUBLIC \"-//Apple Computer//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
@@ -160,7 +163,7 @@ type parser struct {
 	attrVal  string
 	hasAttr  bool
 
-	outOfRange bool // a number was refused for its size
+	errno syscall.Errno // what a refusal left behind, see errnoError
 
 	// The entries of the dictionaries and the elements of the arrays
 	// being read, those of the innermost last: each gets a slice of its
@@ -502,8 +505,11 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 		var size uint64
 		sized := p.hasAttr
 		if sized {
+			if p.tagAttr != "size" {
+				return nil, false
+			}
 			var ok bool
-			if size, ok = dataSize(p.attrVal); !ok || p.tagAttr != "size" {
+			if size, ok = p.dataSize(p.attrVal); !ok {
 				return nil, false
 			}
 		}
@@ -581,7 +587,7 @@ func (p *parser) parseNumber() (Number, bool) {
 		p.pos = i
 	}
 	if overflow {
-		p.outOfRange = true
+		p.errno = syscall.ERANGE
 		return Number{}, false
 	}
 	if forceUnsigned {
@@ -596,7 +602,7 @@ func (p *parser) parseNumber() (Number, bool) {
 			// character; behind a space it goes on to
 			// strtoull(), which negates.
 			if minus {
-				p.outOfRange = true
+				p.errno = syscall.ERANGE
 				return Number{}, false
 			}
 			return Uint(-v), true
@@ -612,7 +618,7 @@ func (p *parser) parseNumber() (Number, bool) {
 // dataSize reads the size attribute of <data> as proplib does, which is
 // with the strtoul(s, &end, 0) of C23, which knows "0b", taking all
 // of s.
-func dataSize(s string) (uint64, bool) {
+func (p *parser) dataSize(s string) (uint64, bool) {
 	s = strings.TrimLeft(s, " \t\n\v\f\r")
 	neg := false
 	if s != "" && (s[0] == '+' || s[0] == '-') {
@@ -627,8 +633,20 @@ func dataSize(s string) (uint64, bool) {
 	case len(s) > 1 && s[0] == '0':
 		base, s = 8, s[1:]
 	}
-	v, err := strconv.ParseUint(s, base, 64)
-	if err != nil {
+	// strtoul() stops at what is no digit, and says that the number
+	// before it is too large.
+	digits := 0
+	for digits < len(s) {
+		if _, err := strconv.ParseUint(s[digits:digits+1], base, 8); err != nil {
+			break
+		}
+		digits++
+	}
+	v, err := strconv.ParseUint(s[:digits], base, 64)
+	if errors.Is(err, strconv.ErrRange) {
+		p.errno = syscall.ERANGE
+	}
+	if err != nil || digits < len(s) {
 		return 0, false
 	}
 	if neg {
@@ -637,6 +655,12 @@ func dataSize(s string) (uint64, bool) {
 	// SIZE_MAX, which "-1" gives, stands for 1.
 	if v == math.MaxUint64 {
 		v = 1
+	}
+	// proplib allocates that much before it looks at the data. How much
+	// less than the address space is too much depends on the system.
+	if v >= maxAlloc {
+		p.errno = syscall.ENOMEM
+		return 0, false
 	}
 	return v, true
 }
@@ -736,8 +760,8 @@ func internalize(xml string, whole bool) (Object, error) {
 	}
 	o, ok := p.parseObject(0)
 	if !ok {
-		if p.outOfRange {
-			return nil, ErrRange
+		if p.errno != 0 {
+			return nil, errnoError(p.errno)
 		}
 		return nil, ErrSyntax
 	}

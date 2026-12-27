@@ -156,6 +156,10 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- A `<data>` element whose `size` does not fit in 64 bits is refused with
+  "Numerical result out of range", and one whose size no memory can hold
+  with "Cannot allocate memory", as with xbps 0.60.7, and not with
+  "Invalid argument".
 - A zstd frame with a window over 128 MiB is refused, as by xbps
   0.60.7. One of up to 512 MiB was read, with that much memory.
 - Numbers in a property list are read as by xbps 0.60.7: `0b11` is 3,

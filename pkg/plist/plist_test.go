@@ -349,6 +349,20 @@ func TestNumbers(t *testing.T) {
 			t.Errorf("%s: %v, want out of range %v", in, err, rng)
 		}
 	}
+	for in, want := range map[string]error{
+		`size="18446744073709551616"`: syscall.ERANGE, `size="18446744073709551616x"`: syscall.ERANGE,
+		`size=" -18446744073709551616"`: syscall.ERANGE, `size="0x10000000000000000"`: syscall.ERANGE,
+		`size="02000000000000000000000 "`: syscall.ERANGE,
+		`size="9223372036854775807"`:      syscall.ENOMEM, `size="-2"`: syscall.ENOMEM,
+		`size="5"`: nil, `size="18446744073709551615"`: nil, `size="x"`: nil, `size="1x8446744073709551616"`: nil,
+		`size="281474976710656x"`: nil, `sizes="18446744073709551616"`: nil,
+	} {
+		_, err := InternalizeDict(`<plist><dict><key>d</key><data ` + in + `>YWJj</data></dict></plist>`)
+		var e syscall.Errno
+		if !errors.Is(err, ErrSyntax) || errors.As(err, &e) != (want != nil) || (want != nil && e != want) {
+			t.Errorf("%s: %v, want %v", in, err, want)
+		}
+	}
 	if !Equal(Int(5), Uint(5)) || Equal(Int(-1), Uint(1<<64-1)) {
 		t.Error("mixed-signedness equality")
 	}

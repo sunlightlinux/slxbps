@@ -16,9 +16,11 @@ disappears as well as if a new one appears.
   ENOENT.
 - slxbps: reports that the database cannot be read and fails.
 
-A number that does not fit in 64 bits is the one mistake in it that has
-an errno of its own, ERANGE: both say "cannot access to pkgdb: Numerical
-result out of range" and fail with it. There `xbps-install -u` ends with
+Two mistakes in it have an errno of their own, and both say it, "cannot
+access to pkgdb: Numerical result out of range" say, and fail with it: a
+number that does not fit in 64 bits, ERANGE, the `size` of a `<data>`
+element too, and such a size that there can be no memory for, ENOMEM
+(from 2^48 on; what the system refuses below that is EINVAL here). There `xbps-install -u` ends with
 a segmentation fault and `xbps-alternatives -l` with an assertion in C,
 and with the error alone here.
 
