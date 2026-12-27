@@ -206,6 +206,24 @@ func purgeLeftover(e *env, leftover map[string][]string) int {
 	return rv
 }
 
+// installRepacking is installWithSelfUpdate, with a package file made
+// first, when repacking, of each version that is to go. Which those are
+// is told by a dry run, and a dry run fetches no index: args have no -S
+// then, and with syncFirst the indexes are fetched by a run of their
+// own ahead of it.
+func installRepacking(e *env, args []string, repacking, syncFirst bool) int {
+	if syncFirst {
+		if rv := e.fetchIndexes(nil); rv != 0 {
+			return rv
+		}
+	}
+	var before func([]string)
+	if repacking {
+		before = func(args []string) { repackBefore(e, "xbps-install", args) }
+	}
+	return installWithSelfUpdate(e, args, before)
+}
+
 // downloadOnly says whether the arguments of xbps-install have the
 // option to download and install nothing.
 func downloadOnly(args []string) bool {
@@ -403,8 +421,6 @@ func init() {
 				}
 				args = append(args, "--repository="+repo)
 			}
-			// As for an upgrade: the dry run that tells what to repack
-			// fetches no index, so they are fetched first.
 			repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
 			syncFirst := repacking && e.opts.has("sync")
 			args = append(args, e.toolArgs("xbps-install")...)
@@ -421,16 +437,7 @@ func init() {
 				e.dryRunFetchesNothing()
 			}
 			rv = e.recorded("install", func() int {
-				var before func([]string)
-				if repacking {
-					before = func(args []string) { repackBefore(e, "xbps-install", args) }
-				}
-				if syncFirst {
-					if rv := e.fetchIndexes(nil); rv != 0 {
-						return rv
-					}
-				}
-				return installWithSelfUpdate(e, args, before)
+				return installRepacking(e, args, repacking, syncFirst)
 			})
 			// Also when it failed: a package whose script failed is
 			// in the database and in the record all the same.
@@ -624,9 +631,6 @@ func init() {
 					return rv
 				}
 			}
-			// What is to be repacked is told by a dry run, and a dry
-			// run fetches no index: with --repack they are fetched by
-			// a run of their own, first.
 			repacking, rv := e.wantRepack()
 			if rv != exitOK {
 				return rv
@@ -675,17 +679,7 @@ func init() {
 				if rv != exitOK {
 					return rv
 				}
-				var before func([]string)
-				if repacking {
-					before = func(args []string) { repackBefore(e, "xbps-install", args) }
-				}
-				if syncFirst {
-					if rv = e.fetchIndexes(nil); rv != 0 {
-						release()
-						return rv
-					}
-				}
-				rv = installWithSelfUpdate(e, args, before)
+				rv = installRepacking(e, args, repacking, syncFirst)
 				if hrv := release(); rv == 0 {
 					rv = hrv
 				}
