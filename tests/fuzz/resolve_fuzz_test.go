@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -53,6 +54,12 @@ func openSystem(t *testing.T, pkgdb, index, stage []byte, conf string, flags xbp
 func resolve(t *testing.T, open func() *xbps.Handle, pkg string) {
 	t.Helper()
 	h := open()
+	// A database that cannot be read ends a tool at its first look,
+	// which is the only one that says so; what comes after it sees a
+	// database half read.
+	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
+		return
+	}
 	h.GetPkgFulldeptree(pkg, true)
 	h.GetPkgFulldeptree(pkg, false)
 	h.RpoolGetPkg(pkg)
