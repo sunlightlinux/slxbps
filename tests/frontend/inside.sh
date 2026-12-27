@@ -2827,6 +2827,10 @@ is <<'X'
 slxbps: upgrade: --rootdir up2: that is the name of a repository, and the option, -r for short, takes the root directory of a system
 "slxbps upgrade --from up2" asks that repository alone; a new root directory of that name is --rootdir ./up2
 X
+t 64 "$F -r '' -y remove nosuch"
+is <<'X'
+slxbps: remove: --rootdir is empty: the running system is --rootdir /, or no such option
+X
 t 0 "(cd nodir && $F -r newroot add-repo up2 $d/up2 && $F -r ./up3 add-repo up2 $d/up2 && ls)"
 is <<'X'
 added: up2 (DIR/up2)

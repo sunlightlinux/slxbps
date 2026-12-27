@@ -153,13 +153,20 @@ func (e *env) repositoryIsNoName(c *command) int {
 // command would work on a new, empty root directory of that name in
 // place of the system. The repositories are those of the command line
 // without that option.
+//
+// An empty one is refused too: XBPS takes it for "/", and it is what
+// -r "$ROOT" of a script gives when the variable is not set.
 func (e *env) rootdirIsNoName(c *command) int {
 	dirs := e.opts["rootdir"]
 	if len(dirs) == 0 {
 		return exitOK
 	}
 	dir := dirs[len(dirs)-1]
-	if dir == "" || strings.Contains(dir, "/") {
+	if dir == "" {
+		e.errorf("%s: --rootdir is empty: the running system is --rootdir /, or no such option", c.name)
+		return exitUsage
+	}
+	if strings.Contains(dir, "/") {
 		return exitOK
 	}
 	if fi, err := os.Stat(dir); err == nil && fi.IsDir() {

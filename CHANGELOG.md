@@ -223,6 +223,9 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps index --signed-by` refuses a name with a control character:
   `xbps-rindex` signs with it, and no `xbps-install` of slxbps would
   import the key of that repository.
+- `slxbps -r ""` is a usage error. An empty root directory, what
+  `-r "$ROOT"` of a script gives when the variable is not set, was the
+  running system, as it is to the tools of xbps, and stays so for those.
 
 - `slxbps` run under `nohup`, or as a background job of a script, no
   longer makes its tools end on the hangup or the interrupt (SIGHUP,

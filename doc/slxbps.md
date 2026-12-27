@@ -200,7 +200,9 @@ a URL or a directory here, is refused with the command that asks that
 one alone (`upgrade --from NAME`, `list-available NAME`). So is one given
 to `-r`, which is `--repository` in eopkg and `--rootdir` here, unless a
 directory of that name is there; a new root directory named as a
-repository is written as a path (`-r ./NAME`). A command that changes the
+repository is written as a path (`-r ./NAME`). An empty root directory
+(`-r "$ROOT"` in a script, the variable not set) is refused: the tools
+take it for `/`, C and Go alike. A command that changes the
 system, run by a user who may not write where it changes, says so before it asks or does anything.
 
 ## Coming from apt, dnf or pacman

@@ -74,3 +74,16 @@ func TestWritable(t *testing.T) {
 		t.Errorf("download into the system's cache: %d %q", rv, stderr)
 	}
 }
+
+// An empty root directory, a variable of a script that is not set, is a
+// mistake and not the running system.
+func TestEmptyRootdir(t *testing.T) {
+	for _, args := range [][]string{
+		{"-r", "", "-y", "remove", "a"}, {"--rootdir=", "list-installed"}, {"upgrade", "-y", "-r", ""}, {"-r", "/x", "-r", "", "status"},
+	} {
+		f := &fake{}
+		if out, stderr, rv := slx(t, f, args...); rv != exitUsage || len(f.calls) != 0 || out != "" || !strings.Contains(stderr, ": --rootdir is empty: ") {
+			t.Errorf("%q: status %d, ran %q, %q", args, rv, f.calls, stderr)
+		}
+	}
+}
