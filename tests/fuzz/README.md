@@ -56,6 +56,7 @@ The rest, what each claims:
 | `FuzzRepodata` | `tests/fuzz` | any index, stage and package database: every question and transaction ends |
 | `FuzzResolve` | `tests/fuzz` | the same for generated dependencies, virtual packages and cycles |
 | `FuzzRemoveInstalled` | `tests/fuzz` | a files list and alternatives change nothing outside the root on removal |
+| `FuzzInstall` | `tests/fuzz` | a committed transaction with a package of any members and files list changes nothing outside the root |
 | `FuzzUnpackMembers` | `pkg/xbps` | the members of a package, in any order, change nothing outside the root |
 | `FuzzConfRepositories` | `tests/fuzz` | the library and the `slxbps` command see the same repositories |
 | `FuzzCmpverOrder` | `tests/fuzz` | `cmpver` is an order, and dependency patterns agree with it |
