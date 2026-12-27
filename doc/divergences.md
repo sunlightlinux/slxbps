@@ -131,6 +131,18 @@ Upstream checks packages on one thread per processor and the messages
 come as the threads finish. slxbps takes the index in order. The cases
 sort the output.
 
+## `xbps-rindex` does not undo what another one did meanwhile
+
+Who has the lock of a repository removes the lock file when it is done.
+Upstream takes the lock of a file that is no longer there, while the
+next `xbps-rindex` makes and locks a new one: two write one index, and
+the packages the first of them added are lost. slxbps looks, once it
+has the lock, whether the file it locked is still the one in the
+repository, and otherwise waits for the new one. Its own lock file is
+the only one it removes.
+
+One case in `rindex.cases`.
+
 ## `xbps-checkvers`: the reason a `$(command)` failed
 
 Upstream ends "Shell cmd failed: ... for template ..." with the text of
