@@ -2369,6 +2369,25 @@ is <<'X'
 myawk-1.0_1
 myawk-1.0_1 - awk
 X
+# A name is one package to every command: with a newer myawk in the
+# repository, still the provider that is installed; and once a repository
+# has a package of the very name, that one.
+mkdir p3 p4
+(cd p3 && /ref/xbps-create -q -A noarch -n myawk-2.0_1 -s "awk" --provides "awk-0_1" ../empty)
+(cd p4 && /ref/xbps-create -q -A noarch -n awk-9_1 -s "the awk" ../empty)
+/ref/xbps-rindex -a "$d"/p3/*.xbps >/dev/null 2>&1; /ref/xbps-rindex -a "$d"/p4/*.xbps >/dev/null 2>&1
+for w in "p3 myawk-1.0_1" "p4 awk-9_1"; do
+    A="slxbps -r $d/root --ignore-conf-repos -R $d/${w% *}"
+    t 0 "$A info -p pkgver awk; $A --json info -p pkgver awk | grep -c '\"pkgver\": \"${w#* }\"'; $A depends -t awk; $A rdepends -t awk; $A graph awk | grep _1; $A blame awk | grep Package"
+    is <<X
+${w#* }
+2
+${w#* }
+${w#* }
+	"${w#* }"$([ "$w" = "p3 myawk-1.0_1" ] && echo ' [style=filled, fillcolor=lightblue]');
+Package:    ${w#* }
+X
+done
 
 # The hook of a shell for a command it does not find: what has it, as
 # the indexes say; the shell's own message when nothing does, or the

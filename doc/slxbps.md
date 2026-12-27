@@ -436,6 +436,12 @@ An answer that is not whole is no success either. The status is `1` when
 - `check --conf-files` cannot read the list of files of a package that
   has configuration files; the other packages are listed all the same.
 
+A name is the same package to every command that shows one: the
+installed package of that name; else the one of the repositories, as
+`xbps-query -R` finds it; else, for a virtual package (`awk`), the
+installed package that provides it, and then one of the repositories
+that does. With `--available` the installed ones are left out.
+
 A package name that is not found, by `install`, `remove`, `info`,
 `depends`, `why`, `check` and the others that take one, gets after
 the error the names it is close to: one or two letters off, or two

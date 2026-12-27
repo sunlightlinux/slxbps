@@ -261,18 +261,14 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 	list := []jsonInfo{}
 	status := exitOK
 	for _, pkg := range pkgs {
-		var d *plist.Dict
-		source := "installed"
-		if !e.available(pkg) {
-			d = pkgdbPkg(h, pkg)
-		}
-		if d == nil {
-			source = "repository"
-			d = availablePkg(h, pkg)
-		}
+		d, installed, _ := e.packageOf(h, pkg)
 		if d == nil {
 			status = e.noPackage(pkg)
 			continue
+		}
+		source := "repository"
+		if installed {
+			source = "installed"
 		}
 		props := jsonValue(d).(map[string]any)
 		if repo, ok := props["repository"].(string); ok {

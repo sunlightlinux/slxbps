@@ -181,7 +181,8 @@ func dependencyTree(e *env, pkg string, reverse bool) int {
 	installed := func(p string) *plist.Dict { return pkgdbPkg(h, p) }
 	available := func(p string) *plist.Dict { return availablePkg(h, p) }
 	get := installed
-	fromRepos := e.opts.has("available") || installed(pkg) == nil
+	_, isInstalled, _ := e.packageOf(h, pkg)
+	fromRepos := !isInstalled
 	if fromRepos {
 		get = available
 	}

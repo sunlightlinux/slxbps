@@ -689,24 +689,20 @@ func runInfo(e *env, pkgs []string) int {
 		if i > 0 && len(mode) == 0 {
 			e.printf("\n")
 		}
-		rv := int(syscall.ENOENT)
-		if !e.available(pkg) {
-			rv = run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), nil)
-			if rv == 0 && len(mode) == 0 && !e.opts.has("short") && e.fromFile[pkg] == "" {
-				e.repositoryNote(pkg)
-			}
-		}
+		var rv int
 		if file := e.fromFile[pkg]; file != "" {
 			// Where it comes from is the file, not the
 			// repository made of it for this run.
 			var out strings.Builder
 			rv = run("xbps-query", e.toolArgs("xbps-query", append(append([]string{"-R"}, mode...), "--", pkg)...), &out)
 			e.printf("%s", strings.ReplaceAll(out.String(), e.fileRepo, file))
-		} else if rv == int(syscall.ENOENT) {
-			args := append([]string{"-R"}, mode...)
-			rv = run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), nil)
+		} else {
+			var installed string
+			rv, installed = e.askQuery(run, pkg, mode, nil)
+			if rv == 0 && installed != "" && len(mode) == 0 {
+				e.repositoryNote(installed)
+			}
 		}
-		rv = e.askProvider(run, pkg, mode, rv, nil)
 		if rv == int(syscall.ENOENT) {
 			e.sayNoPackage(pkg, mode)
 		}
@@ -723,23 +719,27 @@ func runBlame(e *env, pkgs []string) int {
 		{"source-revisions", "Sources"}, {"repository", "Repository"},
 		{"homepage", "Home page"}, {"changelog", "Changes"},
 	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
 	status := 0
 	for i, pkg := range pkgs {
-		query := func(repo bool, prop string) (string, int) {
-			args := []string{"-p", prop, "--", pkg}
-			if repo {
+		d, installed, virtual := e.packageOf(h, pkg)
+		of := pkg
+		if virtual {
+			of = d.Str("pkgver")
+		}
+		query := func(prop string) (string, int) {
+			args := []string{"-p", prop, "--", of}
+			if !installed {
 				args = append([]string{"-R"}, args...)
 			}
 			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", args...))
 			return strings.TrimSpace(out), rv
 		}
-		repo := e.opts.has("available")
-		if !repo {
-			if _, rv := query(false, "pkgver"); rv != 0 {
-				repo = true
-			}
-		}
-		if _, rv := query(repo, "pkgver"); rv != 0 {
+		if _, rv := query("pkgver"); rv != 0 {
 			status = e.noPackage(pkg)
 			continue
 		}
@@ -747,7 +747,7 @@ func runBlame(e *env, pkgs []string) int {
 			e.printf("\n")
 		}
 		for _, p := range props {
-			if v, _ := query(repo, p[0]); v != "" {
+			if v, _ := query(p[0]); v != "" {
 				if p[0] == "repository" {
 					v = redactURL(v)
 				}

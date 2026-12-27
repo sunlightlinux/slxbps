@@ -73,11 +73,8 @@ func runGraph(e *env, pkgs []string) int {
 	var ri revIndex
 	missing := false
 	for _, p := range pkgs {
-		d := installed(p)
-		fromRepos := d == nil || e.opts.has("available")
-		if fromRepos {
-			d = availablePkg(h, p)
-		}
+		d, isInstalled, _ := e.packageOf(h, p)
+		fromRepos := !isInstalled
 		if d == nil {
 			e.noPackage(p)
 			missing = true

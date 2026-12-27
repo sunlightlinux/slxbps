@@ -508,3 +508,80 @@ func TestSearchPropertyRepeated(t *testing.T) {
 		t.Errorf("once: status %d, ran %q, %q", rv, f.calls, stderr)
 	}
 }
+
+// Every command takes a name for the same package: a package that has
+// the name, installed or in a repository, before one that provides it,
+// and an installed provider before one of the repositories.
+func TestNameIsOnePackage(t *testing.T) {
+	fixtureProvides = map[string][]string{"tool-2.0_1": {"virt-2_1"}}
+	fixtureDepends = map[string][]string{"user-1_1": {"virt>=0"}}
+	defer func() { fixtureProvides, fixtureDepends = nil, nil }()
+	r := root(t, "tool-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	s := strings.Replace(string(data), "<key>state</key>", "<key>provides</key><array><string>virt-1_1</string></array><key>state</key>", 1)
+	os.WriteFile(db, []byte(s), 0o644)
+	os.WriteFile(filepath.Join(r, "var/db/xbps/.tool-files.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>files</key><array><dict><key>file</key><string>/usr/bin/of-tool-1.0_1</string></dict></array></dict></plist>
+`), 0o644)
+	real, provider := filepath.Join(t.TempDir(), "real"), filepath.Join(t.TempDir(), "provider")
+	writeRepo(t, real, "virt-1.0_1", "user-1_1")
+	writeRepo(t, provider, "tool-2.0_1", "user-1_1")
+	conf := filepath.Join(r, "etc/xbps.d")
+	os.MkdirAll(conf, 0o755)
+	for _, c := range []struct{ repo, want string }{{real, "virt-1.0_1"}, {provider, "tool-1.0_1"}} {
+		os.WriteFile(filepath.Join(conf, "r.conf"), []byte("repository="+c.repo+"\n"), 0o644)
+		// The tool, which finds an installed package by its name alone,
+		// and answers with the package it was asked for.
+		run := func(out *strings.Builder) func(string, []string, io.Writer) int {
+			return func(tool string, args []string, w io.Writer) int {
+				if w == nil {
+					w = out
+				}
+				h := &xbps.Handle{Rootdir: r}
+				h.Init()
+				pkg := args[len(args)-1]
+				if strings.Contains(strings.Join(args, " "), "-R") {
+					d, _ := h.RpoolGetPkg(pkg)
+					if d == nil {
+						d, _ = h.RpoolGetVirtualpkg(pkg)
+					}
+					if d == nil {
+						return int(syscall.ENOENT)
+					}
+					if strings.Contains(strings.Join(args, " "), "--cat=/files.plist") {
+						io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>files</key><array><dict><key>file</key><string>/usr/bin/of-`+d.Str("pkgver")+`</string></dict></array></dict></plist>
+`)
+						return 0
+					}
+					io.WriteString(w, d.Str("pkgver")+"\n")
+					return 0
+				}
+				d := h.PkgdbGetPkg(pkg)
+				if d == nil {
+					return int(syscall.ENOENT)
+				}
+				io.WriteString(w, d.Str("pkgver")+"\n")
+				return 0
+			}
+		}
+		for _, line := range []string{
+			"info virt", "info -p pkgver virt", "info -s virt", "info -x virt", "--json info virt", "blame virt",
+			"files virt", "files --size virt", "--json files virt", "show-file virt /x",
+			"depends virt", "--json depends virt", "depends --tree virt", "depends --graph virt",
+			"rdepends virt", "rdepends --tree virt", "graph virt",
+		} {
+			var out, errb strings.Builder
+			e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: run(&out)}
+			rv := dispatch(e, append([]string{"-r", r}, strings.Fields(line)...))
+			other := "tool-"
+			if strings.HasPrefix(c.want, "tool-") {
+				other = "tool-2.0_1"
+			}
+			if rv != 0 || !strings.Contains(out.String(), c.want) || strings.Contains(out.String(), other) {
+				t.Errorf("%s, want %s: status %d, %q, %q", line, c.want, rv, out.String(), errb.String())
+			}
+		}
+	}
+}

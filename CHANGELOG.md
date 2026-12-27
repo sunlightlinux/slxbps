@@ -27,6 +27,19 @@ All notable changes to slxbps are documented here. Format follows
   the user another fingerprint than that of the key imported. See
   doc/divergences.md.
 
+### Fixed
+
+- `slxbps`: a name is the same package to every command. Where an
+  installed package provides what is asked for and a repository has a
+  package of that very name, `info` and `files` showed the
+  repository's, and `info --json`, `depends --tree`, `rdepends --tree`
+  and `graph` the installed one; where the repositories have only a
+  newer version of the provider, `info`, `blame`, `depends` and
+  `rdepends` showed that one, and `files` and `info --json` the one
+  installed. A package that has the name comes first, installed or in a
+  repository, as `xbps-query` and `xbps-query -R` find it, then the
+  installed package that provides it, then one of the repositories.
+
 ## [1.55.0] - 2026-12-27
 
 What the repository index says, which is not signed, no longer decides

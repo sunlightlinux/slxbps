@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // queryPackage runs xbps-query in a mode for one package: the installed
@@ -21,22 +23,13 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 	if e.opts.has("json") {
 		out = &buf
 	}
-	rv := int(syscall.ENOENT)
 	pkgs, done, frv := e.queryFiles([]string{pkg})
 	defer done()
 	if frv != exitOK {
 		return frv
 	}
 	pkg = pkgs[0]
-	if !e.available(pkg) {
-		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(mode, "--", pkg)...), out)
-	}
-	if rv == int(syscall.ENOENT) {
-		buf.Reset()
-		args := append([]string{"-R"}, mode...)
-		rv = e.run("xbps-query", e.toolArgs("xbps-query", append(args, "--", pkg)...), out)
-	}
-	rv = e.askProvider(e.run, pkg, mode, rv, out)
+	rv, _ := e.askQuery(e.run, pkg, mode, out)
 	if rv == int(syscall.ENOENT) {
 		e.sayNoPackage(pkg, mode)
 	}
@@ -61,54 +54,92 @@ func readsFiles(mode []string) bool {
 	return len(mode) > 0 && (mode[0] == "-f" || strings.HasPrefix(mode[0], "--cat="))
 }
 
-// packageOf is the package that pkg names, as queryPackage asks for
-// it: the installed one, or that of the repositories, or else, with
-// virtual, one that provides pkg; nil for none.
-func (e *env) packageOf(pkg string) (d *plist.Dict, installed, virtual bool) {
-	h, err := e.handle()
-	if err != nil {
-		return nil, false, false
-	}
-	local := !e.available(pkg)
-	if local {
+// packageOf is the package that pkg, a name, a pkgver or a pattern,
+// stands for, in every command: the installed one of that name, or that
+// of the repositories, as xbps-query and then xbps-query -R find it, or
+// else, with virtual, one that provides pkg, the installed one first;
+// nil for none. A package that has the name is never passed over for
+// one that provides it. With --available, or for a package file, the
+// installed ones are not looked at.
+func (e *env) packageOf(h *xbps.Handle, pkg string) (d *plist.Dict, installed, virtual bool) {
+	if !e.available(pkg) {
 		if d := h.PkgdbGetPkg(pkg); d != nil {
 			return d, true, false
+		}
+		if d := installedProvider(h, pkg); d != nil {
+			return d, true, true
 		}
 	}
 	if d, _ := h.RpoolGetPkg(pkg); d != nil {
 		return d, false, false
 	}
-	if local {
-		if d := h.PkgdbGetVirtualpkg(pkg); d != nil {
-			return d, true, true
-		}
-	}
 	d, _ = h.RpoolGetVirtualpkg(pkg)
-	return d, false, true
+	return d, false, d != nil
 }
 
-// askProvider asks xbps-query again, with run, when it ended with rv
-// because no package has the name pkg: of the package that provides it.
-// The tool finds one of the repositories itself in the modes that read
-// no files, and in none one that is installed. ENOTSUP is how it ends,
-// saying nothing, when there is no repository to ask: that no package
-// was found is ENOENT here, with one or without.
-func (e *env) askProvider(run func(string, []string, io.Writer) int, pkg string, mode []string, rv int, out io.Writer) int {
+// installedProvider is the installed package that provides pkg, when no
+// package has that name, installed or in the repositories; nil for
+// none. The indexes are read only when there is one.
+func installedProvider(h *xbps.Handle, pkg string) *plist.Dict {
+	if h.PkgdbGetPkg(pkg) != nil {
+		return nil
+	}
+	d := h.PkgdbGetVirtualpkg(pkg)
+	if d == nil {
+		return nil
+	}
+	if real, _ := h.RpoolGetPkg(pkg); real != nil {
+		return nil
+	}
+	return d
+}
+
+// askQuery runs xbps-query, with run, in a mode for the package that
+// pkg stands for, as packageOf has it. The tool finds the installed one
+// and, with -R, that of the repositories; of one that provides pkg it
+// finds only those of the repositories, in the modes that read no
+// files, and is asked by the pkgver otherwise. installed is the package
+// asked for when that is an installed one.
+func (e *env) askQuery(run func(string, []string, io.Writer) int, pkg string, mode []string, out io.Writer) (rv int, installed string) {
+	ask := func(of string) int {
+		return run("xbps-query", e.toolArgs("xbps-query", append(slices.Clone(mode), "--", of)...), out)
+	}
+	if !e.available(pkg) {
+		if rv = ask(pkg); rv != int(syscall.ENOENT) {
+			return rv, pkg
+		}
+		if h, err := e.handle(); err == nil {
+			if d := installedProvider(h, pkg); d != nil {
+				return ask(d.Str("pkgver")), d.Str("pkgver")
+			}
+		}
+	}
+	return e.askRepos(run, pkg, mode, out), ""
+}
+
+// askRepos is askQuery of the repositories alone. ENOTSUP is how the
+// tool ends, saying nothing, when there is no repository to ask: that no
+// package was found is ENOENT here, with one or without.
+func (e *env) askRepos(run func(string, []string, io.Writer) int, pkg string, mode []string, out io.Writer) int {
+	ask := func(of string) int {
+		// What it wrote of a package it did not find is no answer.
+		if b, ok := out.(*bytes.Buffer); ok {
+			b.Reset()
+		}
+		return run("xbps-query", e.toolArgs("xbps-query", append(append([]string{"-R"}, mode...), "--", of)...), out)
+	}
+	rv := ask(pkg)
 	if rv == int(syscall.ENOTSUP) {
 		rv = int(syscall.ENOENT)
 	}
-	if rv != int(syscall.ENOENT) {
-		return rv
+	if rv == int(syscall.ENOENT) && readsFiles(mode) {
+		if h, err := e.handle(); err == nil {
+			if d, installed, virtual := e.packageOf(h, pkg); d != nil && virtual && !installed {
+				rv = ask(d.Str("pkgver"))
+			}
+		}
 	}
-	d, installed, virtual := e.packageOf(pkg)
-	if d == nil || !virtual || (!installed && !readsFiles(mode)) {
-		return rv
-	}
-	args := append([]string{}, mode...)
-	if !installed {
-		args = append([]string{"-R"}, args...)
-	}
-	return run("xbps-query", e.toolArgs("xbps-query", append(args, "--", d.Str("pkgver"))...), out)
+	return rv
 }
 
 // sayNoPackage says why xbps-query, in a mode, ended with ENOENT for
@@ -117,9 +148,11 @@ func (e *env) askProvider(run func(string, []string, io.Writer) int, pkg string,
 // files from beside the package database.
 func (e *env) sayNoPackage(pkg string, mode []string) {
 	if readsFiles(mode) {
-		if d, _, _ := e.packageOf(pkg); d != nil {
-			e.errorf("the files of %s cannot be read", pkg)
-			return
+		if h, err := e.handle(); err == nil {
+			if d, _, _ := e.packageOf(h, pkg); d != nil {
+				e.errorf("the files of %s cannot be read", pkg)
+				return
+			}
 		}
 	}
 	e.noPackage(pkg)
@@ -147,8 +180,18 @@ func dependencyGraph(e *env, pkg string) int {
 	// the current directory to say. A file nobody can make leaves it
 	// to its defaults.
 	args := []string{"-c", "/proc/self/nonexistent", "-f"}
-	if e.opts.has("available") || !e.installed(pkg) {
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	d, installed, virtual := e.packageOf(h, pkg)
+	if !installed {
 		args = append(args, "-R")
+	}
+	// The tool knows a package by its own name alone.
+	if d != nil && virtual {
+		pkg = d.Str("pkgver")
 	}
 	return e.run("xbps-dgraph", e.toolArgs("xbps-dgraph", append(args, "--", pkg)...), nil)
 }
@@ -186,45 +229,32 @@ func filesBySize(e *env, pkg string) int {
 		return rv
 	}
 	pkg = pkgs[0]
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
 	var files *plist.Dict
 	if !e.available(pkg) {
-		h, err := e.handle()
-		if err != nil {
-			e.errorf("%v", err)
-			return exitFailure
+		of := pkg
+		if d := installedProvider(h, pkg); d != nil {
+			of = d.Str("pkgver")
 		}
-		files = h.PkgdbGetPkgFiles(pkg)
+		files = h.PkgdbGetPkgFiles(of)
 	}
 	if files == nil {
-		mode := "--cat=/files.plist"
-		out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", mode, "--", pkg))
-		// As askProvider: of the package that provides pkg, the list
-		// beside the package database when that one is installed.
-		if rv == int(syscall.ENOENT) || rv == int(syscall.ENOTSUP) {
-			d, installed, virtual := e.packageOf(pkg)
-			switch {
-			case d == nil || !virtual:
-			case installed:
-				if h, err := e.handle(); err == nil {
-					files = h.PkgdbGetPkgFiles(d.Str("pkgver"))
-				}
-			default:
-				out, rv = e.capture("xbps-query", e.toolArgs("xbps-query", "-R", mode, "--", d.Str("pkgver")))
-			}
+		var out bytes.Buffer
+		mode := []string{"--cat=/files.plist"}
+		rv := e.askRepos(e.run, pkg, mode, &out)
+		if rv == int(syscall.ENOENT) {
+			e.sayNoPackage(pkg, mode)
 		}
-		if files == nil {
-			if rv == int(syscall.ENOENT) || rv == int(syscall.ENOTSUP) {
-				rv = int(syscall.ENOENT)
-				e.sayNoPackage(pkg, []string{mode})
-			}
-			if rv != 0 {
-				return rv
-			}
-			var err error
-			if files, err = plist.InternalizeDict([]byte(out)); err != nil {
-				e.errorf("%s: its list of files cannot be read: %v", pkg, err)
-				return exitFailure
-			}
+		if rv != 0 {
+			return rv
+		}
+		if files, err = plist.InternalizeDict(out.Bytes()); err != nil {
+			e.errorf("%s: its list of files cannot be read: %v", pkg, err)
+			return exitFailure
 		}
 	}
 	list := []jsonSizedFile{}
