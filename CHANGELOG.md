@@ -43,6 +43,11 @@ All notable changes to slxbps are documented here. Format follows
   that `merge-conf` lists: one that two packages have was counted twice,
   and so was a path that is not a clean one, which `merge-conf` leaves
   out.
+- `slxbps`: a mistyped command or option that is as near to several is
+  told them all, in the order of their names (`holp`: "Did you mean one
+  of: help, hold?"), where it was told the one that is first in the
+  program. Two letters swapped (`hodl`) count as one mistake there too,
+  as they do for package names.
 
 ## [1.55.0] - 2026-12-27
 

@@ -1111,6 +1111,8 @@ t 2 $S why nothing
 has "nothing is not installed"
 t 64 $S instal B
 has 'Did you mean "install"?'
+t 64 $S holp
+has 'Did you mean one of: help, hold?'
 t 0 $S help install
 has "Runs: xbps-install PACKAGE..."
 t 0 $S -V

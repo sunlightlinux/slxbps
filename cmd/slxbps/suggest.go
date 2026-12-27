@@ -38,6 +38,24 @@ func editDistance(a, b string) int {
 	return prev[len(rb)]
 }
 
+// nearest returns, of the candidates, those with the fewest edits from
+// name, at most most: each of them when several are as near, by name,
+// so that the answer is not that of the order they come in.
+func nearest(name string, candidates []string, most int) []string {
+	var near []string
+	for _, c := range candidates {
+		switch d := editDistance(name, c); {
+		case d > most:
+		case d < most:
+			near, most = []string{c}, d
+		default:
+			near = append(near, c)
+		}
+	}
+	slices.Sort(near)
+	return slices.Compact(near)
+}
+
 // similarNames returns, of the candidates, at most most that are a
 // few edits from name, the closest first and then by name. Case does
 // not count. How many edits are allowed grows with the name: one in a

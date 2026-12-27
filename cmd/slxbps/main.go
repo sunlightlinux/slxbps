@@ -232,12 +232,8 @@ func dispatch(e *env, args []string) int {
 	}
 	if c == nil {
 		e.errorf("unknown command %q", rest[0])
-		switch s := suggest(rest[0]); len(s) {
-		case 0:
-		case 1:
-			fmt.Fprintf(e.stderr, "Did you mean %q?\n", s[0])
-		default:
-			fmt.Fprintf(e.stderr, "Did you mean one of: %s?\n", strings.Join(s, ", "))
+		if s := suggest(rest[0]); len(s) > 0 {
+			fmt.Fprintln(e.stderr, meant(s))
 		}
 		fmt.Fprint(e.stderr, "Try \"slxbps help\".\n")
 		return exitUsage
@@ -387,45 +383,22 @@ func init() {
 	}
 }
 
-// suggest returns the commands s may have been meant for: those whose
-// name s begins, or else the one a letter or two away.
+// suggest returns the commands s may have been meant for, by name:
+// those whose name s begins, or else those nearest to it, all that are
+// as near, a letter or two away.
 func suggest(s string) []string {
-	var begun []string
-	best, bestDist := "", 3
+	var begun, names []string
 	for _, c := range commands {
 		if len(s) >= 2 && strings.HasPrefix(c.name, s) {
 			begun = append(begun, c.name)
 		}
-		if d := distance(s, c.name); d < bestDist {
-			best, bestDist = c.name, d
-		}
+		names = append(names, c.name)
 	}
-	sort.Strings(begun)
-	if len(begun) == 0 && best != "" {
-		return []string{best}
+	if len(begun) > 0 {
+		sort.Strings(begun)
+		return begun
 	}
-	return begun
-}
-
-// distance is the edit distance between two short words.
-func distance(a, b string) int {
-	prev := make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		cur := make([]int, len(b)+1)
-		cur[0] = i
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-		}
-		prev = cur
-	}
-	return prev[len(b)]
+	return nearest(s, names, 2)
 }
 
 func init() {

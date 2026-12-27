@@ -70,8 +70,8 @@ func parse(args []string, flags []flag, opts options, stopAtOperand bool) (opera
 				if why, ok := eopkgOnlyOptions[name]; ok {
 					return nil, nil, fmt.Errorf("unknown option --%s\n--%s is eopkg's: %s", name, name, why)
 				}
-				if near := nearestLong(flags, name); near != "" {
-					return nil, nil, fmt.Errorf("unknown option --%s\nDid you mean \"--%s\"?", name, near)
+				if near := nearestLong(flags, name); len(near) > 0 {
+					return nil, nil, fmt.Errorf("unknown option --%s\n%s", name, meant(near))
 				}
 				return nil, nil, fmt.Errorf("unknown option --%s", name)
 			}
@@ -253,18 +253,27 @@ func eopkgCheckConfig(args []string) error {
 	return nil
 }
 
-// nearestLong is the long option of flags nearest to name, a word
-// mistyped: within two edits, and no more than half the word away, so
-// that a short one is not "corrected" into anything. "" when none is.
-func nearestLong(flags []flag, name string) string {
-	best, bestDist := "", 3
+// nearestLong are the long options of flags nearest to name, a word
+// mistyped, with their dashes: within two edits, and no more than half
+// the word away, so that a short one is not "corrected" into anything.
+func nearestLong(flags []flag, name string) []string {
+	var names []string
 	for _, f := range flags {
-		if f.long == "" {
-			continue
-		}
-		if d := distance(name, f.long); d < bestDist && 2*d <= len(name) {
-			best, bestDist = f.long, d
+		if f.long != "" {
+			names = append(names, f.long)
 		}
 	}
-	return best
+	near := nearest(name, names, min(2, len(name)/2))
+	for i := range near {
+		near[i] = "--" + near[i]
+	}
+	return near
+}
+
+// meant asks whether one of near was meant.
+func meant(near []string) string {
+	if len(near) == 1 {
+		return fmt.Sprintf("Did you mean %q?", near[0])
+	}
+	return "Did you mean one of: " + strings.Join(near, ", ") + "?"
 }

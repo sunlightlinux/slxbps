@@ -112,3 +112,39 @@ func TestDidYouMean(t *testing.T) {
 		}
 	}
 }
+
+// A mistyped command, or option, that is as near to several gets them
+// all, by name, and not the one that is registered first; two letters
+// swapped are one mistake.
+func TestSuggestNearest(t *testing.T) {
+	was := commands
+	defer func() { commands = was }()
+	for range 2 {
+		for s, want := range map[string][]string{
+			"holp":     {"help", "hold"},
+			"xdepends": {"depends", "rdepends"},
+			"emport":   {"export", "import"},
+			"hodl":     {"hold"},
+			"isntall":  {"install"},
+			"zzzz":     nil,
+		} {
+			if got := suggest(s); !slices.Equal(got, want) {
+				t.Errorf("suggest(%q) = %q, want %q", s, got, want)
+			}
+		}
+		commands = slices.Clone(commands)
+		slices.Reverse(commands)
+	}
+	for _, flags := range [][]flag{{{long: "sort"}, {long: "size"}, {long: "last"}}, {{long: "last"}, {long: "size"}, {long: "sort"}}} {
+		for name, want := range map[string]string{
+			"sixe": "Did you mean \"--size\"?", "lsat": "Did you mean \"--last\"?", "sost": "Did you mean \"--sort\"?",
+			"sirt": "Did you mean \"--sort\"?", "sizt": "Did you mean \"--size\"?", "sire": "Did you mean \"--size\"?",
+			"sore": "Did you mean \"--sort\"?", "sote": "Did you mean one of: --size, --sort?", "sirz": "Did you mean one of: --size, --sort?",
+		} {
+			_, _, err := parse([]string{"--" + name}, flags, options{}, false)
+			if err == nil || !strings.HasSuffix(err.Error(), "\n"+want) {
+				t.Errorf("--%s: %v, want %s", name, err, want)
+			}
+		}
+	}
+}
