@@ -108,7 +108,9 @@ func newBzip2Streams(br *bufio.Reader) *bzip2Streams {
 
 func (b *bzip2Streams) Read(p []byte) (int, error) {
 	// A block is decoded whole before any of it is given, so that the
-	// input is right behind a block, or at the start.
+	// input is right behind a block, or at the start. A Read passes one
+	// block end and no more: every block gives a byte or an error, as a
+	// block of nothing has no place for its origPtr.
 	if b.in.moved {
 		b.in.look()
 	}

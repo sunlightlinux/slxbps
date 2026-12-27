@@ -6,8 +6,10 @@ import (
 	"compress/bzip2"
 	"compress/gzip"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -77,6 +79,49 @@ func TestBzip2Streams(t *testing.T) {
 					t.Errorf("fill %d: byte %d changed, then %q: %q and no error", s.fill, i, tail, got)
 				}
 			}
+		}
+	}
+}
+
+// A bzip2 block of no bytes is an error. If it were not, the reader would
+// go on to the next block, or stream, and bzip2Input would not look at
+// what is between them.
+func TestBzip2EmptyBlock(t *testing.T) {
+	var bits strings.Builder
+	put := func(n int, v uint64) { fmt.Fprintf(&bits, "%0*b", n, v) }
+	put(48, bzip2Block)
+	put(32, 0)     // checksum
+	put(1, 0)      // not randomized
+	put(24, 0)     // origPtr
+	put(16, 1<<15) // of the 256 bytes the first 16 are used
+	put(16, 1<<15) // and of those the first
+	put(3, 2)      // tables
+	put(15, 1)     // selectors
+	put(1, 0)      // the first table
+	for range 2 {  // the lengths of the codes 0, 10 and 11
+		put(5, 1)
+		put(1, 0)
+		put(3, 0b100) // one longer
+		put(1, 0)
+	}
+	put(2, 0b11) // the end of the block
+	put(48, bzip2End)
+	put(32, 0)
+	for bits.Len()%8 != 0 {
+		put(1, 0)
+	}
+	in := []byte("BZh9")
+	for s := bits.String(); s != ""; s = s[8:] {
+		b, err := strconv.ParseUint(s[:8], 2, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in = append(in, byte(b))
+	}
+	for _, tail := range []string{"", "x"} {
+		got, err := io.ReadAll(newBzip2Streams(bufio.NewReader(strings.NewReader(string(in) + tail))))
+		if len(got) != 0 || err == nil || !strings.Contains(err.Error(), "origPtr out of bounds") {
+			t.Errorf("then %q: %q, %v", tail, got, err)
 		}
 	}
 }
