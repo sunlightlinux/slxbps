@@ -558,6 +558,14 @@ failures that leave it both dictionaries (a package of another version
 than the index says). Nothing is unpacked in either. One case in
 `install.cases`, a package that ends inside `files.plist`.
 
+## A gzip member whose checksum is wrong is refused
+
+libarchive does not look at the CRC and the length at the end of a gzip
+stream, so that xbps 0.60.7 takes a package or a repository that was
+damaged in a way that can still be decompressed. slxbps says
+"failed to open archive: ... Invalid argument", as both do for the
+other compressions. One case in `rindex.cases`.
+
 ## A property list of more than 1 GiB inside an archive is refused
 
 `index.plist`, `index-meta.plist` and `stage.plist` of a repository,

@@ -134,6 +134,13 @@ All notable changes to slxbps are documented here. Format follows
   of the root directory, printed the full path of what it leads to;
   xbps 0.60.7 cuts it by the length of the root directory's path. The
   message is the same again.
+- A small package that is cut short or damaged behind its metadata was
+  taken for a good one by `xbps-rindex -a`, which put it in the index:
+  only as much was decompressed as was needed to find `props.plist`.
+  xbps 0.60.7 decompresses 64 KiB or more before it looks at anything,
+  and says "failed to open archive". So does slxbps now, for gzip,
+  bzip2, xz and zstd. What follows the end of a gzip or bzip2 stream
+  and is no other stream is left alone, as libarchive does.
 
 ## [1.55.0] - 2026-12-27
 

@@ -2,9 +2,71 @@ package xbps
 
 import (
 	"bufio"
+	"bytes"
+	"compress/bzip2"
+	"compress/gzip"
+	"errors"
 	"io"
 	"syscall"
 )
+
+// firstBlock reads the first n bytes src gives, as a filter of
+// libarchive does before anything is looked at: it hands over a block
+// when it is full or the stream has ended, and not what it had before
+// an error. So a small package that is damaged or cut short, wherever
+// it is, cannot be opened at all, though the member that is looked for
+// may be readable. The error of a filter is ARCHIVE_ERRNO_MISC, which
+// xbps_archive_errno() makes EINVAL.
+func firstBlock(src io.Reader, n int) (io.Reader, error) {
+	b := make([]byte, n)
+	got := 0
+	for got < n {
+		m, err := src.Read(b[got:])
+		got += m
+		if err == io.EOF {
+			return bytes.NewReader(b[:got]), nil
+		}
+		if err != nil && got < n {
+			return nil, errno(err)
+		}
+	}
+	return io.MultiReader(bytes.NewReader(b), src), nil
+}
+
+// gzipMembers reads the members of a gzip stream one after another up
+// to what is no gzip header, which libarchive leaves alone, and Go's
+// reader takes for an error.
+type gzipMembers struct {
+	zr *gzip.Reader
+	br *bufio.Reader
+}
+
+func (g *gzipMembers) Read(p []byte) (int, error) {
+	n, err := g.zr.Read(p)
+	if err != io.EOF {
+		return n, err
+	}
+	if magic, _ := g.br.Peek(3); !bytes.Equal(magic, []byte{0x1f, 0x8b, 8}) {
+		return n, io.EOF
+	}
+	if err := g.zr.Reset(g.br); err != nil {
+		return n, err
+	}
+	g.zr.Multistream(false)
+	return n, nil
+}
+
+// bzip2Streams does for bzip2 what gzipMembers does for gzip.
+type bzip2Streams struct{ r io.Reader }
+
+func (b bzip2Streams) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	var bad bzip2.StructuralError
+	if errors.As(err, &bad) && bad == "bad magic value in continuation file" {
+		err = io.EOF
+	}
+	return n, err
+}
 
 // archiveBid is what archive_read_open() does before it returns:
 // read the start of the stream, through the filter, and see that it
