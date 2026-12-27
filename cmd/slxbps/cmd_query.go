@@ -1177,6 +1177,10 @@ func runSearchFile(e *env, a []string) int {
 			})
 		}
 		fail(r)
+		// The tool ends with that and says nothing.
+		if r == int(syscall.EINVAL) && e.opts.has("regex") {
+			e.errorf("search-file: %s is not a regular expression", p)
+		}
 		if r == 0 && found == 0 {
 			e.errorf("no %s has %s", where, p)
 			fail(int(syscall.ENOENT))

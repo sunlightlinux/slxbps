@@ -2390,6 +2390,8 @@ myawk-1.0_1
 myawk-1.0_1 - awk
 X
 t 0 "$P0 check awk"
+t 22 "$P0 search-file -e '('"
+has "slxbps: search-file: ( is not a regular expression"
 # A name is one package to every command: with a newer myawk in the
 # repository, still the provider that is installed; and once a repository
 # has a package of the very name, that one.

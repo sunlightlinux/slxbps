@@ -618,3 +618,15 @@ func TestNameIsOnePackage(t *testing.T) {
 		}
 	}
 }
+
+// A regular expression that is none is said: the tool ends with EINVAL
+// and says nothing, where that of search does.
+func TestSearchFileBadRegex(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	f := &fake{answers: answers{"xbps-query -r " + r + " -o --regex -- (": {rv: 22}}}
+	for _, args := range [][]string{{}, {"--json"}, {"--quiet"}} {
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r, "search-file", "-e", "("}, args...)...); rv != 22 || stderr != "slxbps: search-file: ( is not a regular expression\n" {
+			t.Errorf("%q: status %d, %q", args, rv, stderr)
+		}
+	}
+}

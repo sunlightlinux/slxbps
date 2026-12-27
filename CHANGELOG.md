@@ -81,6 +81,8 @@ All notable changes to slxbps are documented here. Format follows
   a list of files under a name that has none.
 - `slxbps history --last` with something that is no number is a usage
   error where nothing is recorded yet too.
+- `slxbps search-file --regex` says that a regular expression is none; it
+  ended with status 22 and no word.
 
 ## [1.55.0] - 2026-12-27
 
