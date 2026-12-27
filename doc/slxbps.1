@@ -1431,6 +1431,9 @@ Needs
 .It Fl -signed-by Ar NAME
 Who signs, as the repository is to say it:
 .Ql name <address> .
+A name with a control character is refused, as
+.Xr xbps-install 1
+does not import the key of such a repository.
 .It Fl -compression Ar FORMAT
 Compress the index with
 .Ql none ,

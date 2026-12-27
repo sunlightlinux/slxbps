@@ -660,6 +660,12 @@ func TestIndex(t *testing.T) {
 			t.Errorf("%q: status %d", args, rv)
 		}
 	}
+	for _, by := range []string{"Me\n", "Me\x1b[8m", "Me\u009b2K", "\x7fMe"} {
+		f = &fake{}
+		if _, stderr, rv := slx(t, f, "-r", r, "index", "--sign-key", key, "--signed-by", by, signed); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "--signed-by has a control character") {
+			t.Errorf("signed by %q: status %d, ran %q, %q", by, rv, f.calls, stderr)
+		}
+	}
 	notKey := filepath.Join(t.TempDir(), "not.pem")
 	os.WriteFile(notKey, []byte("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"), 0o600)
 	for bad, why := range map[string]string{key + ".no": "cannot be read", filepath.Join(dir, "README"): "is not a key in PEM", notKey: "is not a private RSA key"} {

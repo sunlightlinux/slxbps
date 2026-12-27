@@ -499,6 +499,10 @@ characters of ASCII and the C1 set are refused. A byte 0x80-0x9F that is
 not part of a UTF-8 character counts as a C1 control, so a name written
 in Windows-1252 or Shift-JIS can be refused. One case in `install.cases`.
 
+`xbps-rindex --sign --signedby NAME` writes any name into the index, as
+upstream does: whoever signs decides nothing for whoever imports. `slxbps
+index --signed-by` refuses such a name.
+
 ## An alternative's link outside the root directory is refused
 
 The path of a link is the root directory, the directory of the target

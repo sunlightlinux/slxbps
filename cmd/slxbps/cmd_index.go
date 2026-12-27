@@ -328,6 +328,12 @@ func runIndex(e *env, a []string) int {
 		e.errorf("index: --sign-key and --signed-by go together: the key, and who the repository says signed it")
 		return exitUsage
 	}
+	// xbps-rindex signs with any name; xbps-install refuses the key of a
+	// repository that has such a one.
+	if !xbps.Printable(by) {
+		e.errorf("index: --signed-by has a control character: xbps-install does not import the key of a repository whose signer has one in the name")
+		return exitUsage
+	}
 	// xbps-rindex looks at the name when it writes, after it
 	// has read every package.
 	format := e.opts.last("compression", "")

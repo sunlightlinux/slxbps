@@ -214,6 +214,9 @@ All notable changes to slxbps are documented here. Format follows
   `too-short` and ends with status 1; it was `ok`, though nothing is
   verified with it. `slxbps status` says the same of a repository signed
   with one, in place of "NOT ACCEPTED".
+- `slxbps index --signed-by` refuses a name with a control character:
+  `xbps-rindex` signs with it, and no `xbps-install` of slxbps would
+  import the key of that repository.
 
 - `slxbps` run under `nohup`, or as a background job of a script, no
   longer makes its tools end on the hangup or the interrupt (SIGHUP,

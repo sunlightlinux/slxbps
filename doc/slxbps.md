@@ -363,7 +363,10 @@ repository is signed, and so is every package the index names that
 has no signature made with that key: one with none, one signed with
 an earlier key, one whose file was replaced since. A key of less than
 1024 bits is refused: `xbps-install` verifies nothing with one, and so a
-signature made with it counts as none here.
+signature made with it counts as none here. So is a name for
+`--signed-by` with a control character in it, a line break say:
+`xbps-rindex` takes it, and `xbps-install` does not import the key of
+such a repository.
 
 `--compression FORMAT` writes the index compressed with `none`, `gzip`,
 `bzip2`, `lz4`, `xz` or `zstd`, the format `xbps-rindex` uses when not

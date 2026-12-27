@@ -84,10 +84,10 @@ func (h *Handle) RpoolSync(uri string) int {
 	return 0
 }
 
-// printable says whether s can be shown on a terminal as it is: no
+// Printable says whether s can be shown on a terminal as it is: no
 // control character of ASCII (escape, carriage return, newline,
 // backspace, ...) or of the C1 set, in UTF-8 or as a byte of its own.
-func printable(s string) bool {
+func Printable(s string) bool {
 	for i := 0; i < len(s); {
 		r, n := utf8.DecodeRuneInString(s[i:])
 		if r == utf8.RuneError && n == 1 {
@@ -141,7 +141,7 @@ func (r *Repo) KeyImport() syscall.Errno {
 	// question that decides what is trusted, and it is the index's to
 	// choose: with control characters in it a terminal would show
 	// another fingerprint and another question than the ones asked.
-	if !printable(signedby) {
+	if !Printable(signedby) {
 		Dbgf("[repo] `%s': signature-by has control characters\n", r.URI)
 		return syscall.EINVAL
 	}
