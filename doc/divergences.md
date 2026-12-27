@@ -95,6 +95,15 @@ fault, or a failed assertion with a later entry. slxbps prints
 `xbps-create: ERROR: invalid alternative` and exits 1, which is what
 upstream does since commit 7277357c. Three cases in `create.cases`.
 
+## `xbps-create` with a hard link whose path is long
+
+xbps 0.60.7 keeps the files of a package in a dictionary by their path,
+whose keys have a limited length, and ignores that a path of more than
+about 128 characters did not get in. When a file of such a path has a hard
+link in the package it ends with "Inconsistent results from
+xbps_dictionary_t and linked list!" and makes no package. slxbps
+makes it. One case in `create.cases`.
+
 ## Removing a package whose alternative is malformed
 
 A package can carry an alternative that is not `link:target`
@@ -580,12 +589,13 @@ written yet lost:
   architecture, and adds the other packages of the command line.
 - `xbps-create`: a symlink with `./` in its target that leads to an
   existing file outside the destination directory, whose path is
-  shorter than that of the directory. xbps 0.60.7 reads past the end of
-  the path, and an assertion fails if there is nothing there. slxbps
-  takes what is there as empty.
+  shorter than that of the directory, or to that directory itself. xbps
+  0.60.7 reads past the end of the path in the first case, and an
+  assertion fails if there is nothing there. slxbps takes what is there
+  as empty.
 
 One case in `pkgdb.cases`, two in `reconfigure.cases`, three in
-`rindex.cases`, one in `create.cases`.
+`rindex.cases`, two in `create.cases`.
 
 ## `xbps-pkgdb` with a root directory given through a short symlink
 
