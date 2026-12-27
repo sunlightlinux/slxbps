@@ -177,12 +177,23 @@ func (p *parser) skipComment() bool {
 	return false
 }
 
+// endTag is findTag(name, wantEnd) for the end tag that most often
+// follows at once, "</name>".
+func (p *parser) endTag(name string) bool {
+	rest := p.s[p.pos:]
+	if n := len(name); len(rest) > n+2 && rest[0] == '<' && rest[1] == '/' && rest[2:n+2] == name && rest[n+2] == '>' {
+		p.pos += n + 3
+		return true
+	}
+	return p.findTag(name, wantEnd)
+}
+
 // findTag is _prop_object_internalize_find_tag: locate the next tag,
 // optionally requiring a name, and leave pos just past it.
 func (p *parser) findTag(name string, want int) bool {
 	for {
-		cp := p.pos
-		for isSpace(p.at(cp)) {
+		s, cp := p.s, p.pos
+		for cp < len(s) && isSpace(s[cp]) {
 			cp++
 		}
 		if p.at(cp) != '<' {
@@ -221,11 +232,11 @@ func (p *parser) findTag(name string, want int) bool {
 			p.tagEnd = false
 		}
 		start := cp
-		for c := p.at(cp); !isSpace(c) && c != '/' && c != '>'; c = p.at(cp) {
-			if c == 0 {
-				return false
-			}
+		for cp < len(s) && !isSpace(s[cp]) && s[cp] != '/' && s[cp] != '>' {
 			cp++
+		}
+		if cp == len(s) {
+			return false
 		}
 		p.tagName = p.s[start:cp]
 		if name != "" && p.tagName != name {
@@ -400,7 +411,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 			if !ok {
 				return nil, false
 			}
-			if !p.findTag("key", wantEnd) || !p.findTag("", wantStart) {
+			if !p.endTag("key") || !p.findTag("", wantStart) {
 				return nil, false
 			}
 			o, ok := p.parseObject(depth + 1)
@@ -430,7 +441,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 			return nil, false
 		}
 		s, ok := p.decodeString(-1)
-		if !ok || !p.findTag("string", wantEnd) {
+		if !ok || !p.endTag("string") {
 			return nil, false
 		}
 		return String(s), true
@@ -439,7 +450,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 			return nil, false
 		}
 		n, ok := p.parseNumber()
-		if !ok || !p.findTag("integer", wantEnd) {
+		if !ok || !p.endTag("integer") {
 			return nil, false
 		}
 		return n, true
@@ -451,7 +462,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 			return Data(nil), true
 		}
 		d, ok := p.parseData()
-		if !ok || !p.findTag("data", wantEnd) {
+		if !ok || !p.endTag("data") {
 			return nil, false
 		}
 		return d, true

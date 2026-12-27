@@ -184,6 +184,52 @@ func TestInternalizeLeniency(t *testing.T) {
 	}
 }
 
+// The parser gathers the entries of the dictionaries that are open in
+// one slice: keys out of order and keys that come twice must stay
+// within their own dictionary, and the last value of a key is its.
+func TestInternalizeKeysInAnyOrder(t *testing.T) {
+	const in = `<plist version="1.0"><dict>
+<key>m</key><array><string>1</string><dict><key>b</key><string>x</string><key>a</key><string>y</string><key>b</key><string>z</string></dict><string>2</string></array>
+<key>z</key><dict><key>q</key><true/><key>c</key><array><array><string>in</string></array></array></dict>
+<key>a</key><string>first</string>
+<key>z2</key><!-- c --><integer>1</integer>
+<key>m2</key><dict></dict>
+<key>a</key><string>last &amp; only</string>
+</dict></plist>`
+	d, err := InternalizeDict([]byte(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := NewDict()
+	inner := NewDict()
+	inner.SetString("a", "y")
+	inner.SetString("b", "z")
+	m := NewArray()
+	m.AddString("1")
+	m.Add(inner)
+	m.AddString("2")
+	want.Set("m", m)
+	z, c, cc := NewDict(), NewArray(), NewArray()
+	cc.AddString("in")
+	c.Add(cc)
+	z.SetBool("q", true)
+	z.Set("c", c)
+	want.Set("z", z)
+	want.Set("z2", Int(1))
+	want.Set("m2", NewDict())
+	want.SetString("a", "last & only")
+	if got := Externalize(d); !bytes.Equal(got, Externalize(want)) {
+		t.Errorf("got\n%s", got)
+	}
+	// Adding to one that was read must not reach into another.
+	d.GetDict("z").SetString("aa", "new")
+	d.GetArray("m").AddString("3")
+	inner.SetString("bb", "")
+	if d.GetArray("m").Get(1).(*Dict).Len() != 2 || d.GetDict("z").Len() != 3 || d.Len() != 5 {
+		t.Errorf("a change of one dictionary shows in another:\n%s", Externalize(d))
+	}
+}
+
 func TestNumbers(t *testing.T) {
 	for in, want := range map[string]Number{
 		"0":                    Int(0),
