@@ -8,6 +8,57 @@ import (
 	"io"
 )
 
+// blockReader gives what src has in blocks, as a filter of libarchive
+// does: a block is handed over when it is full or the stream has ended,
+// and nothing of it when there was an error before that. So a small
+// package that is damaged or cut short, wherever it is, cannot be opened
+// at all, and what is behind the end marker of the tar archive counts
+// when it is in the block of the marker. The error of a filter is
+// ARCHIVE_ERRNO_MISC, which xbps_archive_errno() makes EINVAL.
+type blockReader struct {
+	src io.Reader
+	buf []byte // the block
+	r   int    // what was read of it
+	w   int    // what is in it
+	err error  // what comes after it
+}
+
+func newBlockReader(src io.Reader, size int) *blockReader {
+	return &blockReader{src: src, buf: make([]byte, size)}
+}
+
+func (b *blockReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if b.r == b.w {
+		if b.err == nil {
+			b.fill()
+		}
+		if b.r == b.w {
+			return 0, b.err
+		}
+	}
+	n := copy(p, b.buf[b.r:b.w])
+	b.r += n
+	return n, nil
+}
+
+func (b *blockReader) fill() {
+	b.r, b.w = 0, 0
+	for b.w < len(b.buf) && b.err == nil {
+		var n int
+		n, b.err = b.src.Read(b.buf[b.w:])
+		b.w += n
+	}
+	if b.err != nil && b.err != io.EOF {
+		b.err = errno(b.err)
+		if b.w < len(b.buf) {
+			b.w = 0
+		}
+	}
+}
+
 // gzipMembers reads the members of a gzip stream one after another up
 // to what is no header of one, which libarchive leaves alone and Go's
 // reader takes for an error.

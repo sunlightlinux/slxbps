@@ -169,6 +169,12 @@ All notable changes to slxbps are documented here. Format follows
   written and the mode it was made with. It has the size, owner, mode
   and times that the package gives it, as with xbps 0.60.7; that the
   package failed to unpack is said as before.
+- A large package compressed with xz or zstd that was damaged at its
+  very end, or had something behind it, was installed; xbps 0.60.7
+  fails to unpack it. The data of every compression comes in blocks as
+  large as libarchive's, and none of a block that has an error in it is
+  used. (Damage that came after the package was put in the repository
+  index is found by its hash before that.)
 
 ## [1.55.0] - 2026-12-27
 

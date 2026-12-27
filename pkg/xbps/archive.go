@@ -104,7 +104,7 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 	br := bufio.NewReaderSize(r, 64<<10)
 	magic, _ := br.Peek(6)
 	var src io.Reader = br
-	first := 0 // how much libarchive's filter gives at a time
+	block := 0 // how much libarchive's filter gives at a time
 	switch {
 	case bytes.HasPrefix(magic, []byte{0x1f, 0x8b}):
 		zr, err := gzip.NewReader(br)
@@ -114,16 +114,16 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 		}
 		a.closers = append(a.closers, zr)
 		zr.Multistream(false)
-		src, first = &gzipMembers{zr, br}, 64<<10
+		src, block = &gzipMembers{zr, br}, 64<<10
 	case bytes.HasPrefix(magic, []byte("BZh")):
-		src, first = newBzip2Streams(br), 64<<10
+		src, block = newBzip2Streams(br), 64<<10
 	case bytes.HasPrefix(magic, []byte{0xfd, '7', 'z', 'X', 'Z', 0x00}):
 		xr, err := xz.NewReader(br)
 		if err != nil {
 			a.Close()
 			return nil, err
 		}
-		src, first = xr, 64<<10
+		src, block = xr, 64<<10
 	case bytes.HasPrefix(magic, []byte{0x04, 0x22, 0x4d, 0x18}):
 		src = lz4.NewReader(br)
 	case bytes.HasPrefix(magic, []byte{0x28, 0xb5, 0x2f, 0xfd}):
@@ -145,14 +145,10 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 			}
 			zr = nil
 		}))
-		src, first = zr, 128<<10
+		src, block = zr, 128<<10
 	}
-	if first != 0 {
-		var err error
-		if src, err = firstBlock(src, first); err != nil {
-			a.Close()
-			return nil, err
-		}
+	if block != 0 {
+		src = newBlockReader(src, block)
 	}
 	in, err := archiveBid(src)
 	if err != nil {
@@ -268,7 +264,8 @@ func readEntry(r io.Reader, hdr *tar.Header) (string, error) {
 	var b strings.Builder
 	b.Grow(int(hdr.Size))
 	if _, err := io.CopyN(&b, r, hdr.Size); err != nil {
-		if err == io.EOF || err == io.ErrUnexpectedEOF {
+		if err == io.EOF || err == io.ErrUnexpectedEOF || errno(err) == syscall.EINVAL {
+			// The archive ends here, or its filter gave up.
 			Errorf("failed to read archive entry: %s: %s\n", hdr.Name, truncatedTar)
 			return "", syscall.EINVAL
 		}
