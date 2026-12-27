@@ -237,6 +237,11 @@ script -qec 'stty cols 3; xbps-query -l' /dev/null
 script -qec 'stty cols 200; xbps-query -S zlib' /dev/null
 script -qec 'stty cols 200; NO_COLOR=1 xbps-query -S zlib' /dev/null
 script -qec 'stty cols 200; xbps-query -p pkgver,run_depends xbps' /dev/null
+# and its order: a line is on the terminal when it is written, before the error that comes after it. One package a repository, for the C tool reads those of one in several threads
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && mkdir r1 r2 r3 && mv repo/A-1.0_1* r1 && mv repo/B-1.0_1* r2 && mv repo/P-1.0_1* r3 && for r in r1 r2 r3; do /ref/xbps-rindex -a $d/$r/*.xbps >/dev/null 2>&1; done; rm r2/*.xbps; script -qec "xbps-query -i --repository=$d/r1 --repository=$d/r2 -Ro '/usr/*'" /dev/null | sed "s#$d#DIR#g"
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && mkdir r1 r2 r3 && mv repo/A-1.0_1* r1 && mv repo/B-1.0_1* r2 && mv repo/P-1.0_1* r3 && for r in r1 r2 r3; do /ref/xbps-rindex -a $d/$r/*.xbps >/dev/null 2>&1; done; echo junk >r2/x86_64-repodata; script -qec "xbps-query -i --repository=$d/r1 --repository=$d/r2 --repository=$d/r3 -L" /dev/null | sed "s#$d#DIR#g"
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && mkdir r1 r3 && mv repo/A-1.0_1* r1 && mv repo/P-1.0_1* r3 && for r in r1 r3; do /ref/xbps-rindex -a $d/$r/*.xbps >/dev/null 2>&1; done; script -qec "stty cols 200; xbps-query -d -i --repository=$d/r1 --repository=$d/r3 -L" /dev/null | sed "s#$d#DIR#g;/ GIT: /d"
+d=$(sh /ct/fixtures/txn-repo.sh) && cd $d && xbps-install -y -r $d/root -i --repository=$d/repo A B P >/dev/null 2>&1; sed -i '/<key>P<\/key>/,$s/short_desc/short_desk/' $d/root/var/db/xbps/pkgdb-0.38.plist; script -qec "stty cols 200; xbps-query -d -r $d/root -l; xbps-query -r $d/root -s test" /dev/null | sed "s#$d#DIR#g;/ GIT: /d"
 # a cache directory the library has no room for
 d=$(mktemp -d) && for n in 480 511 600; do xbps-query -r $d -c $(printf "%0${n}d" 1) -l; echo "$n $?"; done 2>&1
 ! d=$(mktemp -d) && xbps-query -r $d -c $(printf "/%0599d" 1) -l

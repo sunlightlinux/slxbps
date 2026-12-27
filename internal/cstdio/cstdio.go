@@ -19,33 +19,60 @@ import (
 // bufSize is glibc's buffer for a pipe or a regular file (st_blksize).
 const bufSize = 4096
 
-var (
-	out = bufio.NewWriterSize(os.Stdout, bufSize)
-	tty = term.IsTTY(os.Stdout)
-)
-
-type writer struct{}
-
-func (writer) Write(p []byte) (int, error) {
-	n, err := out.Write(p)
-	if err == nil && tty && bytes.IndexByte(p, '\n') >= 0 {
-		err = out.Flush()
-	}
-	return n, err
+// Writer is a stdout: on a terminal each line goes out when it is
+// whole, what comes after the last newline waits, and in a pipe or a
+// file everything does until the buffer is full.
+type Writer struct {
+	b   *bufio.Writer
+	tty bool
 }
+
+// New is the standard output with a buffer of size bytes.
+func New(size int) *Writer {
+	return &Writer{b: bufio.NewWriterSize(os.Stdout, size), tty: term.IsTTY(os.Stdout)}
+}
+
+func (w *Writer) Write(p []byte) (int, error) {
+	i := -1
+	if w.tty {
+		i = bytes.LastIndexByte(p, '\n')
+	}
+	if i < 0 {
+		return w.b.Write(p)
+	}
+	n, err := w.b.Write(p[:i+1])
+	if err == nil {
+		err = w.b.Flush()
+	}
+	if err != nil {
+		return n, err
+	}
+	m, err := w.b.Write(p[i+1:])
+	return n + m, err
+}
+
+func (w *Writer) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
+
+func (w *Writer) WriteByte(c byte) error {
+	_, err := w.Write([]byte{c})
+	return err
+}
+
+// Flush is fflush().
+func (w *Writer) Flush() error { return w.b.Flush() }
 
 // Out is stdout as C buffers it. Use it for everything a C tool sends
 // to stdout with printf or puts.
-var Out writer
+var Out = New(bufSize)
 
 // Printf is printf().
 func Printf(format string, a ...any) { fmt.Fprintf(Out, format, a...) }
 
 // Flush is fflush(stdout).
-func Flush() { out.Flush() }
+func Flush() { Out.Flush() }
 
 // Exit is exit(): flush, then leave.
 func Exit(code int) {
-	out.Flush()
+	Out.Flush()
 	os.Exit(code)
 }

@@ -103,8 +103,10 @@ All notable changes to slxbps are documented here. Format follows
   is cut to the width of the terminal, as `list-available` is.
 - `slxbps search-file` on a terminal shows each file when it is found.
   From the repositories, where every package may have to be fetched, the
-  lines came some kilobytes at a time; `xbps-query -Ro` itself held them
-  back to the end on a terminal, where the C tool writes by line.
+  lines came some kilobytes at a time.
+- `xbps-query` writes to a terminal by line in every mode, as the C tool
+  does. It held up to 64 KiB back, so that what `-Ro` or `-L` found came
+  at the end, and after the errors that it had come before.
 - `slxbps list-newest --since` finds what was noticed since then also
   where the clock was put back in between: it stopped at the first
   earlier time.

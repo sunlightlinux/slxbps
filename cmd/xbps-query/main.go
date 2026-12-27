@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/internal/term"
@@ -19,7 +19,9 @@ import (
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
-var out = bufio.NewWriterSize(os.Stdout, 64<<10)
+// out is stdout, by line on a terminal as C has it. The buffer for a
+// pipe is larger than C's: a list of all packages is long.
+var out = cstdio.New(64 << 10)
 
 func exit(code int) {
 	out.Flush()
@@ -834,7 +836,6 @@ func ownedby(h *xbps.Handle, pat string, repoMode, useRegex bool) int {
 			return int(syscall.EINVAL)
 		}
 	}
-	tty := term.IsTTY(os.Stdout)
 	matchFiles := func(filesd *plist.Dict, pkgver string) {
 		for _, key := range filesd.Keys() {
 			var typestr string
@@ -869,11 +870,6 @@ func ownedby(h *xbps.Handle, pat string, repoMode, useRegex bool) int {
 				}
 				fmt.Fprintf(out, "%s: %s%s (%s)\n", pkgver, file, arrow, typestr)
 			}
-		}
-		// C writes to a terminal by line: of the repositories, the
-		// next package may take its time to come.
-		if tty {
-			out.Flush()
 		}
 	}
 
