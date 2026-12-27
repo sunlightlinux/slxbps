@@ -142,6 +142,12 @@ type parser struct {
 	tagEmpty bool // <tag/>
 	tagAttr  string
 	hasAttr  bool
+
+	// The entries of the dictionaries and the elements of the arrays
+	// being read, those of the innermost last: each gets a slice of its
+	// own, of the size it needs, when its end is reached.
+	ents  []entry
+	items []Object
 }
 
 const (
@@ -347,6 +353,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 		if p.tagEmpty {
 			return a, true
 		}
+		base := len(p.items)
 		for {
 			if !p.findTag("", wantEither) {
 				return nil, false
@@ -355,13 +362,15 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 				if p.tagName != "array" {
 					return nil, false
 				}
+				a.items = append(a.items, p.items[base:]...)
+				p.items = p.items[:base]
 				return a, true
 			}
 			o, ok := p.parseObject(depth + 1)
 			if !ok {
 				return nil, false
 			}
-			a.Add(o)
+			p.items = append(p.items, o)
 		}
 	case "dict":
 		if p.hasAttr {
@@ -371,6 +380,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 		if p.tagEmpty {
 			return d, true
 		}
+		base := len(p.ents)
 		for {
 			if !p.findTag("", wantEither) {
 				return nil, false
@@ -379,6 +389,8 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 				if p.tagName != "dict" {
 					return nil, false
 				}
+				d.ents = append(d.ents, p.ents[base:]...)
+				p.ents = p.ents[:base]
 				return d, true
 			}
 			if p.tagName != "key" || p.tagEmpty {
@@ -392,9 +404,18 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 				return nil, false
 			}
 			o, ok := p.parseObject(depth + 1)
-			if !ok || !d.Set(key, o) {
+			if !ok || key == "" {
 				return nil, false
 			}
+			if n := len(p.ents); n == base || p.ents[n-1].key < key {
+				// What a file holds comes in this order.
+				p.ents = append(p.ents, entry{key, o})
+				continue
+			}
+			// Another order, or a key that is there already.
+			of := Dict{ents: p.ents[base:]}
+			of.Set(key, o)
+			p.ents = append(p.ents[:base], of.ents...)
 		}
 	case "true", "false":
 		if p.hasAttr || !p.tagEmpty {
