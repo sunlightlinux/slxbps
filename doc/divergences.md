@@ -326,6 +326,18 @@ the first dot wherever that is. slxbps prints "invalid archive entry"
 and skips it, as upstream does after 0.60.7 (commit b8345365). One
 case in `install.cases`.
 
+## A member whose path is longer than a path can be is refused
+
+libarchive extracts a member whose path is longer than `PATH_MAX`
+(4096 bytes) by going into its directories one at a time, and so
+xbps-install 0.60.7 installs a package with a file 25 directories of
+200 characters down. slxbps gives the whole path to the system, which
+answers `ENAMETOOLONG`: "[unpack] failed to extract file `...': File
+name too long", and the transaction fails with status 36; the
+members before it are extracted by then, as with any member that
+fails. A file name of more than 255 bytes is refused by both. One
+case in `install.cases`; `TestExtractOddMembers` holds the error.
+
 ## A package whose metadata cannot be read fails the transaction
 
 Before it unpacks anything, the library reads `props.plist`,
