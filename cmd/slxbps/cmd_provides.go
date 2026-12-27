@@ -168,10 +168,7 @@ func runProvides(e *env, names []string) int {
 		}
 	}
 	if e.opts.has("json") {
-		if rv := e.jsonOut(found); rv != exitOK {
-			return rv
-		}
-		return status
+		return e.jsonFound(found, status)
 	}
 	if len(found) == 0 {
 		return status

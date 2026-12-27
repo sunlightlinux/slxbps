@@ -528,7 +528,12 @@ What slxbps prints for people, tables and sentences, is not meant to
 be parsed and may change. With `--json` the commands that list
 something print one JSON document instead, and nothing else on
 standard output; diagnostics stay on standard error and the exit status
-is the same. An empty result is `[]`. Fields are not renamed or
+is the same. An empty result is `[]`. A command that takes several names
+(`info`, `blame`, `why`, `provides`, `search-file`, `check`, `check
+--conf-files`) gives those that are something; one that is not is said on
+standard error, and the status is 2, or that of a check that failed. With
+none left the document is `[]`: the status tells it from a check that
+found nothing wrong. Fields are not renamed or
 removed once released; new ones may be added.
 
 | Command | Result |

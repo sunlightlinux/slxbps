@@ -68,9 +68,7 @@ func runWhy(e *env, args []string) int {
 		}
 	}
 	if e.opts.has("json") {
-		if rv := e.jsonOut(list); rv != exitOK {
-			return rv
-		}
+		return e.jsonFound(list, status)
 	}
 	return status
 }

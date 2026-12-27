@@ -480,6 +480,9 @@ func init() {
 			if len(pkgs) > 0 {
 				var names []string
 				if names, status = e.checkable(pkgs); len(names) == 0 {
+					if e.opts.has("json") {
+						return e.jsonFound([]jsonFault{}, status)
+					}
 					return status
 				}
 				args = append(e.toolArgs("xbps-pkgdb", append(only, "--")...), names...)
@@ -815,8 +818,8 @@ func runBlame(e *env, pkgs []string) int {
 			}
 		}
 	}
-	if e.opts.has("json") && status == exitOK {
-		return e.jsonOut(list)
+	if e.opts.has("json") {
+		return e.jsonFound(list, status)
 	}
 	return status
 }

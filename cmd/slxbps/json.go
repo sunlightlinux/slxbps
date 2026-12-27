@@ -250,8 +250,8 @@ func jsonValue(o plist.Object) any {
 
 // jsonInfoOf finds the records of the packages named: the installed
 // one, or the one of the repositories when it is not installed or
-// --available is given. One that is nowhere is an error, and then
-// nothing is written.
+// --available is given. One that is nowhere is said, and is the status;
+// the list, nil when nothing could be looked for, has the others.
 func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 	h, err := e.handle()
 	if err != nil {
@@ -297,8 +297,18 @@ func jsonInfoOf(e *env, pkgs []string) ([]jsonInfo, int) {
 
 func jsonInfoRun(e *env, pkgs []string) int {
 	list, status := jsonInfoOf(e, pkgs)
-	if status != exitOK {
+	if list == nil {
 		return status
 	}
-	return e.jsonOut(list)
+	return e.jsonFound(list, status)
+}
+
+// jsonFound writes the document of a command that was given several
+// names: what it has of those that are something, an empty list for none.
+// The others were said on standard error, and are the status.
+func (e *env) jsonFound(list any, status int) int {
+	if rv := e.jsonOut(list); rv != exitOK {
+		return rv
+	}
+	return status
 }

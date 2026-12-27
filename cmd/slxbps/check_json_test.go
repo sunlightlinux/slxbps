@@ -62,7 +62,7 @@ func TestCheckJSON(t *testing.T) {
 		t.Errorf("nothing wrong: status %d, %q", rv, out)
 	}
 	f := &fake{}
-	if out, stderr, rv := slx(t, f, "-r", r, "--json", "check", "c"); rv != 2 || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "c is not installed") {
+	if out, stderr, rv := slx(t, f, "-r", r, "--json", "check", "c"); rv != 2 || out != "[]\n" || len(f.calls) != 0 || !strings.Contains(stderr, "c is not installed") {
 		t.Errorf("not installed: status %d, ran %q, %q %q", rv, f.calls, out, stderr)
 	}
 	// The others are checked all the same, by their names.

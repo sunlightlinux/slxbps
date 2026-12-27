@@ -199,14 +199,14 @@ func TestJSONInfo(t *testing.T) {
 	if compact(got) != want {
 		t.Fatalf("got  %s\nwant %s", compact(got), want)
 	}
-	// One that is nowhere: an error, and no document with the others.
+	// One that is nowhere is said, and is the status; the others are there.
 	f := &fake{}
 	out, stderr, rv := slx(t, f, "--json", "-r", r, "info", "a", "nope")
-	if rv != 2 || out != "" || !strings.Contains(stderr, "no package nope") || len(f.calls) != 0 {
+	if rv != 2 || !strings.Contains(out, `"a-1.0_1"`) || strings.Contains(out, "nope") || !strings.Contains(stderr, "no package nope") || len(f.calls) != 0 {
 		t.Fatalf("status %d, ran %q, out %q, stderr %q", rv, f.calls, out, stderr)
 	}
 	// --available looks in the repositories only, and there are none.
-	if out, _, rv := slx(t, &fake{}, "--json", "-r", r, "info", "-a", "a"); rv != 2 || out != "" {
+	if out, _, rv := slx(t, &fake{}, "--json", "-r", r, "info", "-a", "a"); rv != 2 || out != "[]\n" {
 		t.Fatalf("--available: status %d, out %q", rv, out)
 	}
 	// --property leaves those named, where the package has them.
@@ -434,5 +434,59 @@ func TestJSONQueryPackage(t *testing.T) {
 	f = &fake{answers: answers{"xbps-query --fulldeptree -x -- app": {out: "a-1_1\n", rv: 19}}}
 	if out, _, rv := slx(t, f, "--json", "depends", "--full", "app"); rv != 19 || out != "" {
 		t.Errorf("failed: status %d, %q", rv, out)
+	}
+}
+
+// Every command that takes several names gives, with --json, a document
+// of those that are something; one that is not is said, and the status.
+func TestJSONOfSeveralNames(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-2.0_1")
+	answer := func(out string) struct {
+		out string
+		rv  int
+	} {
+		return struct {
+			out string
+			rv  int
+		}{out, 0}
+	}
+	for _, c := range []struct {
+		line, has string
+		answers   []string // a call, and what it prints
+	}{
+		{"info", `"pkgver":"b-2.0_1"`, nil},
+		{"why", `"b-2.0_1"`, nil},
+		{"blame", `"pkgver":"b-2.0_1"`, []string{"xbps-query -r ROOT -p pkgver -- b", "b-2.0_1\n"}},
+		{"check", `"file":"/x"`, []string{"xbps-pkgdb -r ROOT -- b", "ERROR: b: hash mismatch for /x.\n"}},
+		{"check --conf-files", `"package":"b"`, nil},
+		{"provides", `"name":"b"`, []string{"xbps-query -r ROOT -Rs --regex --property=provides -- ^(cmd:)?b-[^-]+$", "b-2.0_1: cmd:b-2.0_1 (/r)\n"}},
+		{"search-file", `"path":"/b"`, []string{"xbps-query -r ROOT -o -- /b", "b-2.0_1: /b (regular file)\n"}},
+	} {
+		os.WriteFile(filepath.Join(r, "var/db/xbps/.b-files.plist"), []byte(`<plist version="1.0"><dict><key>conf_files</key><array><dict><key>file</key><string>/etc/gone</string><key>sha256</key><string>00</string></dict></array></dict></plist>`), 0o644)
+		f := &fake{answers: map[string]struct {
+			out string
+			rv  int
+		}{"xbps-query -r " + r + " -p pkgver -- nope": {"", 2}, "xbps-query -r " + r + " -R -p pkgver -- nope": {"", 2}}}
+		if c.answers != nil {
+			f.answers[strings.Replace(c.answers[0], "ROOT", r, 1)] = answer(c.answers[1])
+		}
+		names := []string{"nope", "b", "nope"}
+		if c.line == "search-file" {
+			names[1] = "/b"
+		}
+		for _, only := range []bool{false, true} {
+			if only {
+				names = names[:1]
+			}
+			out, stderr, rv := slx(t, f, append(append([]string{"--json", "-r", r}, strings.Fields(c.line)...), names...)...)
+			var list []any
+			if err := json.Unmarshal([]byte(out), &list); err != nil {
+				t.Errorf("%s %q: %v: %q, ran %q", c.line, names, err, out, f.calls)
+				continue
+			}
+			if want := !only; rv != 2 || strings.Contains(compact(list), c.has) != want || (len(list) == 0) == want || !strings.Contains(stderr, "nope") {
+				t.Errorf("%s %q: status %d, %s, %q, ran %q", c.line, names, rv, compact(list), stderr, f.calls)
+			}
+		}
 	}
 }

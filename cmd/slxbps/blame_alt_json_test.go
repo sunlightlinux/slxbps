@@ -39,7 +39,7 @@ func TestBlameJSON(t *testing.T) {
 	if got := compact(jsonOf(t, f, 0, "-r", r, "blame", "v")); got != `[{"pkgver":"a-1.0_1","source":"installed"}]` {
 		t.Errorf("a virtual package: %s", got)
 	}
-	if out, stderr, rv := slx(t, f, "-r", r, "--json", "blame", "nothing"); rv != 2 || out != "" {
+	if out, stderr, rv := slx(t, f, "-r", r, "--json", "blame", "nothing"); rv != 2 || out != "[]\n" {
 		t.Errorf("nothing: status %d, %q, %q", rv, out, stderr)
 	}
 	out, _, _ := slx(t, f, "-r", r, "blame", "a")

@@ -74,6 +74,16 @@ All notable changes to slxbps are documented here. Format follows
   renew; with any subset and any of the views, and `--json`.
 - `help COMMAND...` describes several commands, as eopkg's does.
 
+### Changed
+
+- `slxbps`: `info --json` with several names, one of which is no package,
+  gives the others, and an empty list for none, as `why`, `provides` and
+  `search-file` do; it gave no document at all. The status is 2, as it
+  was. `blame --json` and `check --json` do the same. `check --conf-files`
+  lists the packages that are installed of those named, takes a pkgver, a
+  pattern or a virtual package as `check` does, and ends with 2 for one
+  that is not installed; it stopped at that one.
+
 ### Fixed
 
 - `slxbps`: a package file that cannot be read to its end is said to be

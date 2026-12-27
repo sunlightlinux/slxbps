@@ -1300,8 +1300,10 @@ t 0 "$S --json info --available A D | $J '[(p[\"pkgver\"], p[\"source\"], p[\"pr
 is <<'X'
 [('A-1.1_1', 'repository', 'noarch', False), ('D-1.0_1', 'repository', 'noarch', False)]
 X
-t 2 $S --json info A nothere
+# One that is nowhere is said, and the others are in the document.
+t 2 "$S --json info A nothere >json.out 2>json.err; rv=\$?; $J '[p[\"pkgver\"] for p in d]' <json.out; cat json.err; (exit \$rv)"
 is <<'X'
+['A-1.0_1']
 slxbps: no package nothere, installed or in the repositories
 X
 t 64 $S --json show-file A /usr/bin/a
@@ -3068,6 +3070,7 @@ t 2 $CK --json check CJ
 is <<'X'
 slxbps: CJ is not installed
 slxbps: CJ: did you mean CK?
+[]
 X
 # check --config is eopkg's name of --conf-files, and the global option
 # here: the package after it is not taken for a directory.

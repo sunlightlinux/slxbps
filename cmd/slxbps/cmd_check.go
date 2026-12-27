@@ -68,22 +68,16 @@ func checkConfFiles(e *env, names []string) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
+	list := []jsonConfFile{}
+	status := exitOK
 	if len(names) == 0 {
 		names = cur.Names()
 	} else {
-		for _, n := range names {
-			if _, ok := cur[n]; !ok {
-				e.errorf("check: %s is not installed", n)
-				e.didYouMean([]string{n}, true)
-				return int(syscall.ENOENT)
-			}
+		if names, status = e.checkable(names); len(names) == 0 && !e.opts.has("json") {
+			return status
 		}
-		names = append([]string{}, names...)
 		sort.Strings(names)
-		names = slices.Compact(names)
 	}
-	list := []jsonConfFile{}
-	status := exitOK
 	for _, n := range names {
 		filesd := h.PkgdbGetPkgFiles(n)
 		if filesd == nil {
@@ -123,10 +117,7 @@ func checkConfFiles(e *env, names []string) int {
 		}
 	}
 	if e.opts.has("json") {
-		if rv := e.jsonOut(list); rv != exitOK {
-			return rv
-		}
-		return status
+		return e.jsonFound(list, status)
 	}
 	if len(list) == 0 {
 		if status == exitOK {
