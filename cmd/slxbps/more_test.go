@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -445,6 +446,27 @@ func TestGuardedDirectory(t *testing.T) {
 	remove()
 	if exists(made) {
 		t.Error("left")
+	}
+}
+
+// A signal is never left to nobody: runTool takes them before the tool
+// counts as running, and until after it does no more.
+func TestSignalsOfATool(t *testing.T) {
+	defer func() { notifySignals, stopSignals = signal.Notify, signal.Stop }()
+	var running []int32
+	notifySignals = func(c chan<- os.Signal, s ...os.Signal) {
+		running = append(running, toolsRunning.Load())
+		signal.Notify(c, s...)
+	}
+	stopSignals = func(c chan<- os.Signal) {
+		running = append(running, toolsRunning.Load())
+		signal.Stop(c)
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "xbps-query"), []byte("#!/bin/sh\nexit 3\n"), 0o755)
+	t.Setenv("SLXBPS_TOOLS", dir)
+	if rv := runTool("xbps-query", nil, io.Discard); rv != 3 || len(running) < 2 || slices.Max(running) != 0 {
+		t.Errorf("status %d, tools running when the signals are taken and left: %v", rv, running)
 	}
 }
 

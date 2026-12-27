@@ -249,6 +249,10 @@ type live struct{ io.Writer }
 // toolsRunning counts the tools that run: a signal is theirs then.
 var toolsRunning atomic.Int32
 
+// How the signals of notifyStop are taken and given up; the tests replace
+// these.
+var notifySignals, stopSignals = signal.Notify, signal.Stop
+
 // runTool runs a tool with the terminal this command has, and returns
 // its exit status: 128 plus the signal for one that a signal ended, as
 // a shell reports it.
@@ -307,11 +311,15 @@ func runTool(tool string, args []string, out io.Writer) int {
 	// goes on, to wait for it, record what it did and clean up. Ctrl-C
 	// on a terminal reaches the tool by itself; one sent to this
 	// process alone is passed on.
-	toolsRunning.Add(1)
-	defer toolsRunning.Add(-1)
+	//
+	// The signals are taken before the tool counts as running, and until
+	// it does no more: in between, guarded has them too, and none is
+	// left to nobody.
 	sigs := make(chan os.Signal, 4)
 	notifyStop(sigs)
-	defer signal.Stop(sigs)
+	defer stopSignals(sigs)
+	toolsRunning.Add(1)
+	defer toolsRunning.Add(-1)
 	winch := make(chan os.Signal, 1)
 	if pty != nil {
 		signal.Notify(winch, syscall.SIGWINCH)
@@ -367,7 +375,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 func notifyStop(c chan<- os.Signal) {
 	for _, s := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		if !signal.Ignored(s) {
-			signal.Notify(c, s)
+			notifySignals(c, s)
 		}
 	}
 }
