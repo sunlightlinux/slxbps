@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
@@ -31,6 +32,30 @@ import (
 // GODEBUG variable takes away (rsa1024min=0): what is trusted is not
 // left to the environment.
 const minRSABits = 1024
+
+// maxSigSize is how much of a signature file is read. A signature is
+// as long as the modulus of its key, and the size of a key is kept in
+// 16 bits (public-key-size): 8 KiB at most. A longer file is not a
+// signature, and what a repository serves under that name is not read
+// into memory whole.
+const maxSigSize = 64 << 10
+
+// readSignature reads a signature file, or says that it is none.
+func readSignature(sigfile string) ([]byte, error) {
+	f, err := os.Open(sigfile)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	sig, err := io.ReadAll(io.LimitReader(f, maxSigSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(sig) > maxSigSize {
+		return nil, syscall.EFBIG
+	}
+	return sig, nil
+}
 
 // rsaVerifyHash is rsa_verify_hash(): the key is a PEM
 // SubjectPublicKeyInfo ("PUBLIC KEY"), as PEM_read_bio_RSA_PUBKEY reads.
@@ -83,7 +108,7 @@ func (r *Repo) VerifySignature(sigfile string, digest *[sha256.Size]byte) bool {
 	if !ok {
 		return false
 	}
-	sig, err := os.ReadFile(sigfile)
+	sig, err := readSignature(sigfile)
 	if err != nil {
 		Dbgf("can't open signature file %s: %s\n", sigfile, err)
 		return false

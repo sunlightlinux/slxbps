@@ -14,6 +14,11 @@ All notable changes to slxbps are documented here. Format follows
   only because the Go library does by default, and
   `GODEBUG=rsa1024min=0` in the environment of `xbps-install` made it
   accept them again. See doc/divergences.md.
+- A signature file is read up to 64 KiB and no further. What a
+  repository serves as `<package>.sig2` was read into memory whole
+  before it was looked at, however large: a file of some gigabytes
+  under that name took as much memory of `xbps-install` before it was
+  found not to be a signature.
 
 ## [1.55.0] - 2026-12-27
 
