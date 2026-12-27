@@ -96,9 +96,10 @@ func init() {
 	}, &command{
 		name: "blame", alias: "bl", group: "Queries", operand: "PACKAGE...",
 		summary: "Show who maintains a package and where it comes from",
-		long: "Shows, for each package, its maintainer, the revision of the sources it\n" +
-			"was built from, the repository it came from, when it was installed, its\n" +
-			"home page and where its changes are listed.",
+		long: "Shows, for each package, its maintainer, when it was built and from what\n" +
+			"revision of the sources, when it was installed and from which\n" +
+			"repository, its home page and where its changes are listed.",
+		json: true,
 		runs: "xbps-query [-R] -p maintainer,... PACKAGE",
 		flags: []flag{
 			{"available", 'a', "", "Show the package of the repositories, installed or not"},
@@ -736,9 +737,23 @@ func runInfo(e *env, pkgs []string) int {
 	return status
 }
 
+// jsonBlame is what blame says of a package. Source is where that is
+// from: the package installed, or the one of the repositories.
+type jsonBlame struct {
+	Pkgver          string `json:"pkgver"`
+	Source          string `json:"source"`
+	Maintainer      string `json:"maintainer,omitempty"`
+	BuildDate       string `json:"build_date,omitempty"`
+	InstallDate     string `json:"install_date,omitempty"`
+	SourceRevisions string `json:"source_revisions,omitempty"`
+	Repository      string `json:"repository,omitempty"`
+	Homepage        string `json:"homepage,omitempty"`
+	Changelog       string `json:"changelog,omitempty"`
+}
+
 func runBlame(e *env, pkgs []string) int {
 	props := [][2]string{
-		{"pkgver", "Package"}, {"maintainer", "Maintainer"}, {"install-date", "Installed"},
+		{"pkgver", "Package"}, {"maintainer", "Maintainer"}, {"build-date", "Built"}, {"install-date", "Installed"},
 		{"source-revisions", "Sources"}, {"repository", "Repository"},
 		{"homepage", "Home page"}, {"changelog", "Changes"},
 	}
@@ -748,6 +763,7 @@ func runBlame(e *env, pkgs []string) int {
 		return exitFailure
 	}
 	status := 0
+	list := []jsonBlame{}
 	for i, pkg := range pkgs {
 		d, installed, virtual := e.packageOf(h, pkg)
 		of := pkg
@@ -766,6 +782,17 @@ func runBlame(e *env, pkgs []string) int {
 			status = e.noPackage(pkg)
 			continue
 		}
+		if e.opts.has("json") {
+			value := func(prop string) string { v, _ := query(prop); return v }
+			source := "repository"
+			if installed {
+				source = "installed"
+			}
+			list = append(list, jsonBlame{Pkgver: value("pkgver"), Source: source, Maintainer: value("maintainer"),
+				BuildDate: value("build-date"), InstallDate: value("install-date"), SourceRevisions: value("source-revisions"),
+				Repository: redactURL(value("repository")), Homepage: value("homepage"), Changelog: value("changelog")})
+			continue
+		}
 		if i > 0 {
 			e.printf("\n")
 		}
@@ -781,6 +808,9 @@ func runBlame(e *env, pkgs []string) int {
 				e.printf("%-11s %s\n", p[1]+":", strings.Join(lines, "\n            "))
 			}
 		}
+	}
+	if e.opts.has("json") && status == exitOK {
+		return e.jsonOut(list)
 	}
 	return status
 }

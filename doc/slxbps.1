@@ -251,6 +251,8 @@ and
 .Cm merge-conf ,
 .Cm search-file ,
 .Cm versions ,
+.Cm blame ,
+.Cm alternatives ,
 .Cm export
 and
 .Cm check
@@ -742,9 +744,14 @@ after.
 .Ss Queries
 .Bl -tag -width Ds
 .It Cm blame , Cm bl Ar PACKAGE...
-Show, for each package, its maintainer, the revision of the sources it was
-built from, the repository it came from, when it was installed, its home
-page and where its changes are listed.
+Show, for each package, its maintainer, when it was built and from what
+revision of the sources, when it was installed and from which repository,
+its home page and where its changes are listed.
+With
+.Fl -json ,
+a list of
+.Ql {pkgver, source, maintainer, build_date, install_date, source_revisions, repository, homepage, changelog} ,
+each left out when the package does not say.
 .Bl -tag -width Ds
 .It Fl a , Fl -available
 Show the package of the repositories, installed or not.
@@ -1705,6 +1712,19 @@ is refused, as the tool has no such option; nothing is changed.
 without
 .Fl -set
 is an error.
+With
+.Fl -json
+the groups are a list of
+.Ql {group, current, packages} ,
+.Ql packages
+being a list of
+.Ql {package, links}
+and
+.Ql links
+of
+.Ql {link, target} ;
+not with
+.Fl -set .
 .Bl -tag -width Ds
 .It Fl s , Fl -set Ar PACKAGE
 Make this package the current alternative.

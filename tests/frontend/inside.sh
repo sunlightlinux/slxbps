@@ -913,6 +913,10 @@ has " - ALT1 (current)"
 t 0 $S alternatives nothing
 is <<'X'
 X
+t 0 "$S --json alternatives --package ALT2 | tr -d ' \n'; echo"
+is <<'X'
+[{"group":"alt","current":"ALT1","packages":[{"package":"ALT2","links":[{"link":"/usr/bin/alt","target":"/usr/bin/alt2"}]}]}]
+X
 t 0 $S alternatives --set ALT2
 is <<'X'
 Removing 'alt' alternatives group symlink: /usr/bin/alt
@@ -1002,6 +1006,11 @@ t 2 $S info nothing
 has "no package nothing, installed or in the repositories"
 t 0 $S blame B
 has "Package:    B-1.0_1"
+t 0 "$S --json blame -a B | grep -e pkgver -e source"
+is <<'X'
+    "pkgver": "B-1.1_1",
+    "source": "repository",
+X
 t 0 $S search-file /usr/bin/a
 has "A-1.0_1: /usr/bin/a (regular file)"
 t 0 $S search A

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -496,7 +497,8 @@ func init() {
 			{"group", 'g', "GROUP", "With --set: only in this group"},
 			{"package", 0, "PACKAGE", "List the alternatives this installed package has"},
 		},
-		max: 1,
+		json: true,
+		max:  1,
 		run: func(e *env, a []string) int {
 			if !e.opts.has("set") {
 				if e.opts.has("group") {
@@ -519,12 +521,20 @@ func init() {
 				case len(a) > 0:
 					args = append(args, "-g", a[0])
 				}
+				// JSON writes what a package brought in its own way.
+				if e.opts.has("json") {
+					return jsonAlternatives(e, strings.Join(a, ""), e.opts.last("package", ""))
+				}
 				return e.forTerminal(false, func(out io.Writer) int {
 					return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), out)
 				})
 			}
 			if len(a) > 0 || e.opts.has("package") {
 				e.errorf("alternatives: with --set the group is given with --group, and not --package")
+				return exitUsage
+			}
+			if e.opts.has("json") {
+				e.errorf("alternatives: --json lists; not with --set")
 				return exitUsage
 			}
 			if noDryRun(e, "alternatives") {
@@ -544,4 +554,59 @@ func init() {
 func (e *env) installed(pkg string) bool {
 	h, err := e.handle()
 	return err == nil && h.PkgdbGetPkg(pkg) != nil
+}
+
+// jsonAlternative is a group of alternatives: the package its links lead
+// to, and those that are in it.
+type jsonAlternative struct {
+	Group    string           `json:"group"`
+	Current  string           `json:"current"`
+	Packages []jsonAltPackage `json:"packages"`
+}
+
+type jsonAltPackage struct {
+	Package string        `json:"package"`
+	Links   []jsonAltLink `json:"links"`
+}
+
+// jsonAltLink is a symbolic link of a group and the file of the package
+// it leads to when that is the current one.
+type jsonAltLink struct {
+	Link   string `json:"link"`
+	Target string `json:"target"`
+}
+
+// jsonAlternatives is alternatives --json: the groups, by name, or the
+// one named, or those of the package pkg with it alone, as the package
+// database has them.
+func jsonAlternatives(e *env, group, pkg string) int {
+	h, err := e.database()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	if d := h.PkgdbGetPkg(pkg); pkg != "" && d != nil {
+		pkg, _ = xbps.PkgName(d.Str("pkgver"))
+	}
+	groups := alternativeGroups(h.Pkgdb())
+	list := []jsonAlternative{}
+	for _, g := range slices.Sorted(maps.Keys(groups)) {
+		if (group != "" && g != group) || (pkg != "" && !slices.Contains(groups[g], pkg)) {
+			continue
+		}
+		a := jsonAlternative{Group: g, Current: groups[g][0], Packages: []jsonAltPackage{}}
+		for _, name := range groups[g] {
+			if pkg != "" && name != pkg {
+				continue
+			}
+			p := jsonAltPackage{Package: name, Links: []jsonAltLink{}}
+			for _, l := range h.PkgdbGetPkg(name).GetDict("alternatives").GetArray(g).Strings() {
+				link, target, _ := strings.Cut(l, ":")
+				p.Links = append(p.Links, jsonAltLink{link, target})
+			}
+			a.Packages = append(a.Packages, p)
+		}
+		list = append(list, a)
+	}
+	return e.jsonOut(list)
 }

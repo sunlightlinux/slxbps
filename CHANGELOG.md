@@ -67,6 +67,8 @@ All notable changes to slxbps are documented here. Format follows
   `changed`, `unreadable`, `link`, `dependency`, `alternative`,
   `metadata`) and the file, dependency or group. It was for
   `--conf-files` and `--cache` only.
+- `blame --json` and `alternatives --json`, of all groups, of one, or of
+  one package; `blame` says when the package was built.
 
 ### Fixed
 
