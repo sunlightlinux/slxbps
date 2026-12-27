@@ -15,11 +15,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/sunlightlinux/slxbps/internal/statefile"
 )
 
 const (
@@ -93,29 +94,11 @@ func Diff(old, new map[string]string) []Change {
 // readLimited reads a regular file of at most max bytes; one that is
 // not there is no data and no error.
 func readLimited(path string, max int64) ([]byte, error) {
-	fi, err := os.Lstat(path)
-	if os.IsNotExist(err) {
+	data, err := statefile.Read(path, max)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s: not a regular file", path)
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > max {
-		return nil, fmt.Errorf("%s: larger than %d bytes", path, max)
-	}
-	return data, nil
+	return data, err
 }
 
 // TempPrefix begins the name of a file that is being written, beside
@@ -148,8 +131,15 @@ func writeFile(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	syncDir(filepath.Dir(path))
+	return nil
 }
+
+// syncDir is replaced by the tests.
+var syncDir = statefile.SyncDir
 
 func readState(rootdir string) (*state, error) {
 	st := &state{Format: format, Repositories: map[string]*known{}}

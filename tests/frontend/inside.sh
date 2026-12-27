@@ -2377,6 +2377,13 @@ is <<'X'
 PACKAGE          PROVIDES
 [*] myawk-1.0_1  virtual awk
 X
+# A FIFO in place of an entry of the history is not waited on.
+cp -a "$d/root" "$d/froot"; mkdir -p "$d/froot/var/db/slxbps/history"
+rm -f "$d/froot/var/db/slxbps/history/00099999.plist"; mkfifo "$d/froot/var/db/slxbps/history/00099999.plist"
+t 0 "timeout 20 slxbps -r $d/froot history >/dev/null"
+has "00099999.plist: not a regular file"
+t 1 "timeout 20 slxbps -r $d/froot -y history --undo"
+rm -rf "$d/froot"
 # With no repository, a name that is not installed is said to be
 # nowhere, and a virtual package is the installed one that provides it.
 P0="slxbps -r $d/root --ignore-conf-repos"

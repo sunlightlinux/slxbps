@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/sunlightlinux/slxbps/internal/statefile"
 )
 
 // setMode sets a mark of installed packages, or takes one off: mode is
@@ -228,11 +230,15 @@ func (e *env) putBackLifted(rootdir string) {
 	}
 }
 
+// maxNote is the most that is read of a note: a name a line, and never
+// more of them than there are packages.
+const maxNote = 16 << 20
+
 // notedNames reads the note of held packages: the names in it that
 // are package names. The file is slxbps's own; all the same, what
 // goes from it to a tool is a name.
 func notedNames(note string) []string {
-	data, _ := os.ReadFile(note)
+	data, _ := statefile.Read(note, maxNote)
 	var names []string
 	for _, n := range strings.Fields(string(data)) {
 		if plainName(n) {
@@ -245,7 +251,11 @@ func notedNames(note string) []string {
 // writeNote leaves names in the note, or no note when there are none.
 func writeNote(note string, names []string) error {
 	if len(names) == 0 {
-		if err := os.Remove(note); err != nil && !os.IsNotExist(err) {
+		// The marks are as they should be: after a power loss the note
+		// must not be there again, to change them once more.
+		if err := os.Remove(note); err == nil {
+			syncDir(filepath.Dir(note))
+		} else if !os.IsNotExist(err) {
 			return err
 		}
 		return nil
@@ -260,7 +270,6 @@ func writeNote(note string, names []string) error {
 	// run could not set, and on a full disk nothing would be left of
 	// them. The mark is changed next, and the note is for the run that
 	// a power loss ends.
-	clearStale(filepath.Dir(note), noteTemp)
 	tmp, err := os.CreateTemp(filepath.Dir(note), noteTemp+"*")
 	if err != nil {
 		return err
@@ -286,18 +295,13 @@ func writeNote(note string, names []string) error {
 	return nil
 }
 
-// noteTemp begins the name of a note that is being written. There is
-// one writer, the holder of the lock.
+// noteTemp begins the name of a note that is being written. What a run
+// that was killed left goes when the lock is taken (lockForChange), and
+// not here: without the lock, it may be another's that is written now.
 const noteTemp = ".note-"
 
-// syncDir has the names in a directory written to the disk. One of a
-// file system that cannot do it fails nothing.
-func syncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
-		d.Sync()
-		d.Close()
-	}
-}
+// syncDir is replaced by the tests.
+var syncDir = statefile.SyncDir
 
 // settleNote leaves in the note the names that are still to be done,
 // after a run. One that cannot be written is said: with the names of

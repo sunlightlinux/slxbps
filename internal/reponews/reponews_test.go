@@ -202,3 +202,24 @@ func TestBounds(t *testing.T) {
 		t.Errorf("no file: %v", err)
 	}
 }
+
+// A file is on the disk under its name when writeFile returns.
+func TestWriteFileSyncsTheDirectory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state")
+	old := syncDir
+	t.Cleanup(func() { syncDir = old })
+	var saw []string
+	syncDir = func(dir string) {
+		b, _ := os.ReadFile(path)
+		saw = append(saw, dir+": "+string(b))
+	}
+	for _, v := range []string{"1", "2"} {
+		if err := writeFile(path, []byte(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Dir(path)
+	if want := []string{dir + ": 1", dir + ": 2"}; !reflect.DeepEqual(saw, want) {
+		t.Errorf("the file, when its directory was synced: %q, want %q", saw, want)
+	}
+}

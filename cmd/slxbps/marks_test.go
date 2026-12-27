@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // A note is replaced and not written over: on a full disk, or without
@@ -114,5 +116,94 @@ func TestLeftTemporaryFiles(t *testing.T) {
 	}
 	if !slices.Equal(left, []string{".note-dir", "lock", "other"}) {
 		t.Errorf("left: %q", left)
+	}
+}
+
+// A note that is taken away is gone from the disk too: there again
+// after a power loss, the next operation would change marks by it.
+func TestNoteRemovalIsSynced(t *testing.T) {
+	note := filepath.Join(t.TempDir(), "hold-lifted")
+	old := syncDir
+	t.Cleanup(func() { syncDir = old })
+	var there []bool
+	syncDir = func(dir string) {
+		_, err := os.Lstat(note)
+		there = append(there, err == nil)
+	}
+	for _, names := range [][]string{{"a"}, nil, nil} {
+		if err := writeNote(note, names); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(there, []bool{true, false}) {
+		t.Errorf("the note, when its directory was synced: %v", there)
+	}
+}
+
+// Without the lock, a file under a temporary name may be a note that
+// another slxbps writes now.
+func TestNoteLeavesOthersFiles(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(dir, noteTemp+"other")
+	os.WriteFile(other, []byte("b\n"), 0o600)
+	if err := writeNote(filepath.Join(dir, "hold-lifted"), []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(other); err != nil {
+		t.Error("the note that another writes was removed")
+	}
+}
+
+// A FIFO in place of a file of slxbps, in a root directory that others
+// may write, is refused and not waited on; so is a link.
+func TestStateFilesAreRegular(t *testing.T) {
+	for _, c := range []struct {
+		path string
+		says bool
+		args []string
+	}{
+		{"history/00000002.plist", true, []string{"history"}},
+		{"history/00000002.plist", true, []string{"history", "2"}},
+		{"history/00000002.plist", false, []string{"--json", "status"}},
+		{"history/00000002.plist", true, []string{"-y", "history", "--undo"}},
+		{"history/00000002.plist", false, []string{"hold", "a"}},
+		{"held-for-upgrade", false, []string{"hold", "a"}},
+		{"hold-lifted", false, []string{"hold", "a"}},
+		{"repo-index", false, []string{"update-repo"}},
+		{"repo-news", true, []string{"list-newest"}},
+	} {
+		for _, link := range []bool{false, true} {
+			r := root(t, "a-1.0_1")
+			slx(t, &fake{}, "-r", r, "snapshot")
+			path := filepath.Join(r, statePath, c.path)
+			os.MkdirAll(filepath.Dir(path), 0o755)
+			os.Remove(path)
+			fifo := path
+			if link {
+				fifo = filepath.Join(t.TempDir(), "fifo")
+				os.Symlink(fifo, path)
+			}
+			if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			line := strings.Join(c.args, " ")
+			done := make(chan string, 1)
+			go func() {
+				_, stderr, _ := slx(t, &fake{}, append([]string{"-r", r}, c.args...)...)
+				done <- stderr
+			}()
+			select {
+			case stderr := <-done:
+				if c.says && !strings.Contains(stderr, "not a regular file") {
+					t.Errorf("%s with %s a FIFO (through a link: %v): %q", line, c.path, link, stderr)
+				}
+			case <-time.After(5 * time.Second):
+				t.Errorf("%s waits on a FIFO that is %s (through a link: %v)", line, c.path, link)
+				// Its reader goes on, for the test to end.
+				if f, err := os.OpenFile(fifo, os.O_RDWR, 0); err == nil {
+					defer f.Close()
+				}
+			}
+		}
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sunlightlinux/slxbps/internal/statefile"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -348,7 +349,7 @@ const updateEnd = "\t<key>type</key>\n\t<string>" + UpdateRepo + "</string>\n</d
 // end of its file: an entry has every package installed, and a record
 // is long. One that ends otherwise is taken for an operation.
 func (s *Store) isUpdate(id int) bool {
-	f, err := os.Open(s.file(id))
+	f, err := statefile.Open(s.file(id))
 	if err != nil {
 		return false
 	}
@@ -435,20 +436,25 @@ func (s *Store) remove(ids []int) ([]int, error) {
 			return ids[:i], err
 		}
 	}
-	if d, err := os.Open(s.Dir); err == nil {
-		d.Sync()
-		d.Close()
-	}
+	syncDir(s.Dir)
 	return ids, nil
 }
 
+// maxEntry is the most that is read of an entry: ten thousand packages
+// are two megabytes.
+const maxEntry = 64 << 20
+
 // Load reads one entry.
 func (s *Store) Load(id int) (*Entry, error) {
-	d, err := plist.DictFromFile(s.file(id))
+	data, err := statefile.Read(s.file(id), maxEntry)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("no operation %d in the history", id)
+	}
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("no operation %d in the history", id)
-		}
+		return nil, err
+	}
+	d, err := plist.InternalizeDict(data)
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", s.file(id), err)
 	}
 	e, err := entryFromDict(d)
@@ -531,12 +537,7 @@ func (s *Store) Add(e *Entry) error {
 // syncDir has the directory's entries written to the disk. That it
 // cannot be done, on a file system that syncs no directory, fails
 // nothing, as in Prune. The tests replace it.
-var syncDir = func(dir string) {
-	if d, err := os.Open(dir); err == nil {
-		d.Sync()
-		d.Close()
-	}
-}
+var syncDir = statefile.SyncDir
 
 // leftAfter is the age from which a file under a temporary name is
 // one that a writer left behind: writing an entry takes no hour.

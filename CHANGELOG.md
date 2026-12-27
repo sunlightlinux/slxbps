@@ -66,7 +66,12 @@ All notable changes to slxbps are documented here. Format follows
   interrupted operation left, as every other operation does; and whoever
   cannot take the lock leaves the notes alone.
   The files that a killed `slxbps` was writing in `/var/db/slxbps` go
-  with the next operation.
+  with the next operation. A note that is taken away, and what
+  `list-newest` keeps, are synced with their directory.
+- `slxbps`: a FIFO or a symbolic link in place of an entry of the
+  history, or of another file of `/var/db/slxbps`, in a root directory
+  that others can write, is refused as no regular file. `history`,
+  `status` and every operation waited on a FIFO for ever.
 - `slxbps history --undo` refuses when the entry of the state to go back
   to cannot be read. It took the entry before that one, and so back more
   than the last change, without a word.
