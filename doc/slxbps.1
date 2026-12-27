@@ -1781,6 +1781,20 @@ only in this group.
 .It Fl -package Ar PACKAGE
 List the groups of this installed package, with what it brings to each.
 Not with a group.
+.It Fl a , Fl -available
+List the groups, or the one named, with the packages of the repositories that
+have them, installed or not: what there is to be a
+.Dq vi .
+With
+.Fl -json
+each package has its
+.Ql pkgver
+too, and
+.Ql current
+is the installed one, or empty.
+When no package has the group, the status is 1, with
+.Fl -json
+and an empty list too.
 .El
 .Pp
 Runs
@@ -2790,6 +2804,9 @@ Make nvi the vi of the system:
 .Pp
 The groups of vim:
 .Dl $ slxbps alternatives --package vim
+.Pp
+Every package of the repositories that can be the vi:
+.Dl $ slxbps alternatives --available vi
 .Pp
 Verify every installed package:
 .Dl $ slxbps check

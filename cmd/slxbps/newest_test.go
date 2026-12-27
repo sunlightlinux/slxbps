@@ -73,6 +73,10 @@ func writeRepoSums(t *testing.T, dir string, sums map[string]string) {
 	writeRepo(t, dir, pkgvers...)
 }
 
+// fixtureAlternatives are, by pkgver and group, the links of the
+// packages that writeRepo writes.
+var fixtureAlternatives map[string]map[string][]string
+
 // writeRepoMeta is writeRepo with the index-meta.plist given: what
 // says whether the repository is signed.
 func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
@@ -108,6 +112,17 @@ func writeRepoMeta(t *testing.T, dir string, meta []byte, pkgvers ...string) {
 				}
 				d.Set(key, a)
 			}
+		}
+		if groups := fixtureAlternatives[p]; groups != nil {
+			alts := plist.NewDict()
+			for g, links := range groups {
+				a := plist.NewArray()
+				for _, l := range links {
+					a.AddString(l)
+				}
+				alts.Set(g, a)
+			}
+			d.Set("alternatives", alts)
 		}
 		index.Set(p[:strings.LastIndexByte(p, '-')], d)
 	}

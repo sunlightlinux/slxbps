@@ -489,13 +489,16 @@ func init() {
 			"leads to the one that is current. Without an option, lists the groups, or\n" +
 			"the one named, with the installed packages of each and the current one;\n" +
 			"with --package, the groups of one package and what it brings to each.\n" +
+			"With --available, the packages of the repositories in place of those\n" +
+			"installed: what there is to be a \"vi\".\n" +
 			"With --set, makes the package the current one of every group it is in,\n" +
 			"or of the one given with --group.",
-		runs: "xbps-alternatives -l [-g GROUP | PACKAGE] | xbps-alternatives -s PACKAGE [-g GROUP]",
+		runs: "xbps-alternatives -l [-R] [-g GROUP | PACKAGE] | xbps-alternatives -s PACKAGE [-g GROUP]",
 		flags: []flag{
 			{"set", 's', "PACKAGE", "Make this package the current alternative"},
 			{"group", 'g', "GROUP", "With --set: only in this group"},
 			{"package", 0, "PACKAGE", "List the alternatives this installed package has"},
+			{"available", 'a', "", "List the packages of the repositories that have alternatives"},
 		},
 		json: true,
 		max:  1,
@@ -504,6 +507,13 @@ func init() {
 				if e.opts.has("group") {
 					e.errorf("alternatives: --group goes with --set; to list a group, name it")
 					return exitUsage
+				}
+				if e.opts.has("available") {
+					if e.opts.has("package") {
+						e.errorf("alternatives: --package is an installed one; not with --available")
+						return exitUsage
+					}
+					return availableAlternatives(e, strings.Join(a, ""))
 				}
 				args := []string{"-l"}
 				switch {
@@ -529,8 +539,8 @@ func init() {
 					return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), out)
 				})
 			}
-			if len(a) > 0 || e.opts.has("package") {
-				e.errorf("alternatives: with --set the group is given with --group, and not --package")
+			if len(a) > 0 || e.opts.has("package") || e.opts.has("available") {
+				e.errorf("alternatives: with --set the group is given with --group, and not --package or --available")
 				return exitUsage
 			}
 			if e.opts.has("json") {
@@ -549,6 +559,82 @@ func init() {
 	})
 }
 
+// availableAlternatives is alternatives --available: the groups that the
+// packages of the repositories have, or the one named.
+func availableAlternatives(e *env, group string) int {
+	if !e.opts.has("json") {
+		args := []string{"-l", "-R"}
+		if e.opts.has("ignore-conf-repos") {
+			args = append(args, "-i")
+		}
+		for _, url := range e.opts["repository"] {
+			args = append(args, "--repository="+url)
+		}
+		if group != "" {
+			args = append(args, "-g", group)
+		}
+		return e.forTerminal(false, func(out io.Writer) int {
+			return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), out)
+		})
+	}
+	h, err := e.database()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	current := alternativeGroups(h.Pkgdb())
+	groups := map[string]*jsonAlternative{}
+	seen := map[string]bool{}
+	h.RpoolForeach(func(r *xbps.Repo, _ *bool) int {
+		if r.Idx == nil {
+			return 0
+		}
+		for _, name := range r.Idx.Keys() {
+			d := r.Idx.GetDict(name)
+			alts, pkgver := d.GetDict("alternatives"), d.Str("pkgver")
+			// A version that two repositories have is that of the first.
+			if alts == nil || seen[pkgver] {
+				continue
+			}
+			seen[pkgver] = true
+			for _, g := range alts.Keys() {
+				if group != "" && g != group {
+					continue
+				}
+				if groups[g] == nil {
+					groups[g] = &jsonAlternative{Group: g}
+					if c := current[g]; len(c) > 0 {
+						groups[g].Current = c[0]
+					}
+				}
+				groups[g].Packages = append(groups[g].Packages, jsonAltPackage{Package: name, Pkgver: pkgver, Links: altLinks(alts, g)})
+			}
+		}
+		return 0
+	})
+	list := []jsonAlternative{}
+	for _, g := range slices.Sorted(maps.Keys(groups)) {
+		list = append(list, *groups[g])
+	}
+	status := exitOK
+	if len(list) == 0 {
+		// As the tool has it without --json, in its words.
+		e.errorf("no alternatives groups found")
+		status = exitFailure
+	}
+	return e.jsonFound(list, status)
+}
+
+// altLinks are the links of a group in the alternatives of a package.
+func altLinks(alts *plist.Dict, group string) []jsonAltLink {
+	links := []jsonAltLink{}
+	for _, l := range alts.GetArray(group).Strings() {
+		link, target, _ := strings.Cut(l, ":")
+		links = append(links, jsonAltLink{link, target})
+	}
+	return links
+}
+
 // installed says whether the package database has pkg, by name or
 // pkgver; one that cannot be read has nothing.
 func (e *env) installed(pkg string) bool {
@@ -556,8 +642,8 @@ func (e *env) installed(pkg string) bool {
 	return err == nil && h.PkgdbGetPkg(pkg) != nil
 }
 
-// jsonAlternative is a group of alternatives: the package its links lead
-// to, and those that are in it.
+// jsonAlternative is a group of alternatives: the installed package its
+// links lead to, and those that are in it.
 type jsonAlternative struct {
 	Group    string           `json:"group"`
 	Current  string           `json:"current"`
@@ -566,6 +652,7 @@ type jsonAlternative struct {
 
 type jsonAltPackage struct {
 	Package string        `json:"package"`
+	Pkgver  string        `json:"pkgver,omitempty"` // with --available
 	Links   []jsonAltLink `json:"links"`
 }
 
@@ -599,12 +686,7 @@ func jsonAlternatives(e *env, group, pkg string) int {
 			if pkg != "" && name != pkg {
 				continue
 			}
-			p := jsonAltPackage{Package: name, Links: []jsonAltLink{}}
-			for _, l := range h.PkgdbGetPkg(name).GetDict("alternatives").GetArray(g).Strings() {
-				link, target, _ := strings.Cut(l, ":")
-				p.Links = append(p.Links, jsonAltLink{link, target})
-			}
-			a.Packages = append(a.Packages, p)
+			a.Packages = append(a.Packages, jsonAltPackage{Package: name, Links: altLinks(h.PkgdbGetPkg(name).GetDict("alternatives"), g)})
 		}
 		list = append(list, a)
 	}

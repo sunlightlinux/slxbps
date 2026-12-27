@@ -85,3 +85,56 @@ func TestAlternativesJSON(t *testing.T) {
 		t.Errorf("--set: status %d, ran %q, %q", rv, f.calls, stderr)
 	}
 }
+
+// alternatives --available asks the repositories: the tool with the
+// options it has for them, which it otherwise is not given, and --json
+// their indexes, each version once, the current one that of the system.
+func TestAlternativesAvailable(t *testing.T) {
+	r := root(t)
+	fixtureAlternatives = map[string]map[string][]string{
+		"nvi-1.0_1": {"vi": {"vi:/usr/bin/nvi"}},
+		"vim-9.0_1": {"vi": {"vi:/usr/bin/vim"}, "ex": {"ex:/usr/bin/vim"}},
+		"vim-9.1_1": {"vi": {"vi:/usr/bin/vim"}},
+	}
+	defer func() { fixtureAlternatives = nil }()
+	one, two := t.TempDir(), t.TempDir()
+	writeRepo(t, one, "nvi-1.0_1", "vim-9.0_1", "other-1_1")
+	writeRepo(t, two, "nvi-1.0_1", "vim-9.1_1")
+	os.WriteFile(filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>_XBPS_ALTERNATIVES_</key><dict><key>vi</key><array><string>nvi</string></array></dict></dict></plist>
+`), 0o644)
+	pkg := func(name, version, links string) string {
+		return `{"links":[` + links + `],"package":"` + name + `","pkgver":"` + name + "-" + version + `"}`
+	}
+	vi := func(target string) string { return `{"link":"vi","target":"/usr/bin/` + target + `"}` }
+	ex := `{"current":"","group":"ex","packages":[` + pkg("vim", "9.0_1", `{"link":"ex","target":"/usr/bin/vim"}`) + "]}"
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "[" + ex + `,{"current":"nvi","group":"vi","packages":[` + pkg("nvi", "1.0_1", vi("nvi")) + "," + pkg("vim", "9.0_1", vi("vim")) + "," + pkg("vim", "9.1_1", vi("vim")) + "]}]"},
+		{[]string{"ex"}, "[" + ex + "]"},
+	} {
+		f := &fake{}
+		if got := compact(jsonOf(t, f, 0, append([]string{"-r", r, "-R", one, "-R", two, "alternatives", "-a"}, c.args...)...)); got != c.want || len(f.calls) != 0 {
+			t.Errorf("%q: ran %q\n got %s\nwant %s", c.args, f.calls, got, c.want)
+		}
+	}
+	// A group that no package has is a failure of the tool, which says so:
+	// the status is that with --json too.
+	f := &fake{}
+	if out, stderr, rv := slx(t, f, "-r", r, "-R", one, "--json", "alternatives", "-a", "nothing"); rv != exitFailure || strings.TrimSpace(out) != "[]" || !strings.Contains(stderr, "no alternatives groups found") {
+		t.Errorf("no such group: status %d, %q, %q", rv, out, stderr)
+	}
+	f = &fake{}
+	if _, _, rv := slx(t, f, "-r", r, "-R", one, "--ignore-conf-repos", "alternatives", "--available", "vi"); rv != 0 ||
+		len(f.calls) != 1 || f.calls[0] != "xbps-alternatives -r "+r+" -l -R -i --repository="+one+" -g vi" {
+		t.Errorf("status %d, ran %q", rv, f.calls)
+	}
+	for _, with := range [][]string{{"--package", "nvi"}, {"--set", "nvi"}} {
+		f := &fake{}
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r, "alternatives", "-a"}, with...)...); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "--available") {
+			t.Errorf("with %q: status %d, ran %q, %q", with, rv, f.calls, stderr)
+		}
+	}
+}

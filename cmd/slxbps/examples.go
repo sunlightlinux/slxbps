@@ -189,6 +189,7 @@ var examples = map[string][]example{
 		{"slxbps alternatives", "the groups, with their packages and the current one"},
 		{"slxbps alternatives --set nvi", "make nvi the vi of the system"},
 		{"slxbps alternatives --package vim", "the groups of vim"},
+		{"slxbps alternatives --available vi", "every package of the repositories that can be the vi"},
 	},
 	"check": {
 		{"slxbps check", "verify every installed package"},

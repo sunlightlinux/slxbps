@@ -42,6 +42,7 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | a limit for the speed of the downloads, as eopkg's `--bandwidth-limit` | done: `--bandwidth-limit KB`, `bandwidth-limit=KB`; slxbps is a SOCKS proxy for the tools it runs, which have no limit of their own |
 | one repository alone, by its name, as eopkg's `--repository` and `update-repo REPO` | done: `--from` of `upgrade`, `list-upgrades`, `info`, `fetch` and `search`; `update-repo REPOSITORY...`, `list-newest REPOSITORY...`, `list-available REPOSITORY...`; `enable-repo`, `disable-repo` and `remove-repo` of several |
 | the dependencies of a whole system, or of several packages, as one graph | done: `graph`, `--reverse`; `xbps-dgraph` has one package a graph |
+| what the repositories have for a group of alternatives; a search in the descriptions alone | done: `alternatives --available`; `search --description` |
 | components and delta packages, as eopkg has | not planned: XBPS has nothing under them; their commands say so and what to use instead |
 
 ## Proposed

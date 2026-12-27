@@ -100,6 +100,10 @@ All notable changes to slxbps are documented here. Format follows
   the regular expression, in their description, as `--name` does for the
   name: with several patterns, `--installed`, `--from` and `--json`.
   eopkg's `--summary` is answered with it.
+- `slxbps alternatives --available [GROUP]` lists the packages of the
+  repositories that have a group of alternatives, installed or not (every
+  package that can be a `vi`), with `--json` too: the repository mode of
+  `xbps-alternatives`, which the front end did not reach.
 
 ### Changed
 

@@ -169,7 +169,7 @@ _slxbps() {
 		graph) opts='-a --available --reverse -o --output' ;;
 		files|fl) opts='-a --available -s --size' ;;
 		show-file|cat) opts='-a --available' ;;
-		alternatives|alt) opts='-s --set -g --group --package' ;;
+		alternatives|alt) opts='-a --available -s --set -g --group --package' ;;
 		esac
 		COMPREPLY=($(compgen -W "$opts $global_opts" -- "$cur"))
 		return

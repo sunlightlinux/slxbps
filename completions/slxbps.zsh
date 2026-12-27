@@ -434,6 +434,7 @@ _slxbps() {
 				'(-s --set)'{-s,--set}'[make this package the current alternative]:package:_slxbps_installed' \
 				'(-g --group)'{-g,--group}'[with --set: only in this group]:group:' \
 				'--package[list the alternatives of this installed package]:package:_slxbps_installed' \
+				'(-a --available)'{-a,--available}'[list the packages of the repositories that have alternatives]' \
 				'1:group:' ;;
 		help|\?)
 			_describe -t commands 'slxbps command' commands ;;

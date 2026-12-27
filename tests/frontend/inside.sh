@@ -949,6 +949,20 @@ t 0 "$S --json alternatives --package ALT2 | tr -d ' \n'; echo"
 is <<'X'
 [{"group":"alt","current":"ALT1","packages":[{"package":"ALT2","links":[{"link":"/usr/bin/alt","target":"/usr/bin/alt2"}]}]}]
 X
+# Of the repositories, installed or not.
+t 0 $S alternatives --available alt
+has " - ALT1-1.0_1"
+has "  - /usr/bin/alt:/usr/bin/alt2"
+hasnot "(current)"
+t 0 "$S --json alternatives -a | tr -d ' \n'; echo"
+is <<'X'
+[{"group":"alt","current":"ALT1","packages":[{"package":"ALT1","pkgver":"ALT1-1.0_1","links":[{"link":"/usr/bin/alt","target":"/usr/bin/alt1"}]},{"package":"ALT2","pkgver":"ALT2-1.0_1","links":[{"link":"/usr/bin/alt","target":"/usr/bin/alt2"}]}]}]
+X
+t 1 $S alternatives --available nothing
+has "no alternatives groups found"
+t 1 $S --json alternatives --available nothing
+has "no alternatives groups found"
+has "[]"
 t 0 $S alternatives --set ALT2
 is <<'X'
 Removing 'alt' alternatives group symlink: /usr/bin/alt
@@ -1026,7 +1040,7 @@ X
 t 0 $S history 4
 has "  marked     A-1.0_1"
 t 0 $S help alternatives
-has "Runs: xbps-alternatives -l [-g GROUP | PACKAGE] | xbps-alternatives -s PACKAGE"
+has "Runs: xbps-alternatives -l [-R] [-g GROUP | PACKAGE] | xbps-alternatives -s"
 d=$d_keep S=$S_keep; cd "$d"
 
 # ---------------------------------------------------------------- the rest
