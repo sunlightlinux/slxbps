@@ -1060,6 +1060,14 @@ E-1.0_1.noarch.xbps
 E-1.0_1.noarch.xbps.sig2
 0
 X
+# --from several times: a package of each.
+mkdir -p r8 e8/usr/share/r8
+(cd r8 && /ref/xbps-create -q -A noarch -n R8-1.0_1 -s "of another" ../e8 >/dev/null && /ref/xbps-rindex -a "$d/r8/R8-1.0_1.noarch.xbps" >/dev/null 2>&1)
+t 0 "slxbps -r $d/fqroot -R $d/repo -R $d/r8 --ignore-conf-repos fetch -o dl4 --from $d/r8 --from $d/repo E R8 >/dev/null 2>&1; ls dl4 | grep -v sig2 | grep -e ^E -e ^R8"
+is <<'X'
+E-1.0_1.noarch.xbps
+R8-1.0_1.noarch.xbps
+X
 t 0 $S list-installed
 hasnot "E-1.0_1"
 t 0 $S delete-cache

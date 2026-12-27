@@ -739,18 +739,19 @@ func init() {
 		long: "Downloads the packages named, and what they depend on that is not\n" +
 			"installed, into a directory: the current one, or the one given. Their\n" +
 			"signatures are verified as for an installation. With --from, from that\n" +
-			"repository alone, as eopkg's \"fetch --repo\": what it does not have is\n" +
-			"not found. The packages of a repository that is a directory are copied,\n" +
+			"repository alone, as eopkg's \"fetch --repo\", or those named when it is\n" +
+			"given again, the first asked first: what they do not have is not found.\n" +
+			"The packages of a repository that is a directory are copied,\n" +
 			"once they are found to be what its index has.",
-		runs: "xbps-install -D -y -c DIR [-i --repository=URL] PACKAGE...",
+		runs: "xbps-install -D -y -c DIR [-i --repository=URL...] PACKAGE...",
 		flags: []flag{
 			{"output", 'o', "DIR", "Directory for the packages (default: the current one)"},
-			{"from", 0, "REPOSITORY", "Download from this repository only, by its name in list-repo or its URL"},
+			{"from", 0, "REPOSITORY", "Download from this repository only, by its name in list-repo or its URL; may be repeated"},
 		},
 		min: 1, max: -1,
 		run: func(e *env, pkgs []string) int {
 			if e.opts.has("from") {
-				if rv := e.onlyRepository(e.opts.last("from", "")); rv != exitOK {
+				if rv := e.onlyRepository(e.opts["from"]...); rv != exitOK {
 					return rv
 				}
 			}

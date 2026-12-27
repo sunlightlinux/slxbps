@@ -86,3 +86,22 @@ func TestFetchFromLocalRepository(t *testing.T) {
 		t.Errorf("another file: status %d, %q, left %q", rv, stderr, left())
 	}
 }
+
+// fetch --from given several times asks those repositories, in the
+// order given, and one named twice once.
+func TestFetchFromSeveral(t *testing.T) {
+	r := root(t)
+	for _, n := range []string{"one", "two", "three"} {
+		slx(t, &fake{}, "-r", r, "add-repo", n, "https://example.org/"+n)
+	}
+	f := &fake{}
+	_, stderr, rv := slx(t, f, "-r", r, "fetch", "-o", "/dl", "--from", "three", "--from=one", "--from", "https://example.org/three", "foo")
+	want := "xbps-install -r " + r + " -c /dl --repository=https://example.org/three --repository=https://example.org/one -i -y -D -- foo"
+	if rv != 0 || stderr != "" || len(f.calls) != 1 || f.calls[0] != want {
+		t.Errorf("status %d, %q, ran %q\nwant %q", rv, stderr, f.calls, want)
+	}
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "fetch", "--from", "one", "--from", "nosuch", "foo"); rv != 2 || len(f.calls) != 0 || !strings.Contains(stderr, "no repository nosuch") {
+		t.Errorf("one not there: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
+}
