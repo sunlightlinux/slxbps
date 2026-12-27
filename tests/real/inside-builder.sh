@@ -2,37 +2,21 @@
 # inside-builder.sh — runs in the reference container; see builder.sh.
 #
 # Every command is run with the C tools and with the Go tools, each in
-# a directory of its own, /w/ref and /w/slx. Standard output with the
-# exit status, and standard error, must be the same. The one thing
+# a directory of its own, /w/ref and /w/slx. Standard output, standard
+# error and the exit status must be the same, and the status the one the
+# command is to end with (lib.sh). The one thing
 # masked is the revision after "GIT:", which xbps-dgraph writes in the
 # first line of a graph.
 set -u
 
 MIRROR="${MIRROR:-https://repo-default.voidlinux.org/current}"
-fail=0
-n=0
-
-# same NAME COMMAND: @T@ is the tools' directory, @W@ the working one.
-same() {
-    name=$1; shift
-    for t in ref slx; do
-        cmd=$(echo "$*" | sed "s#@T@#/$t#g;s#@W@#/w/$t#g")
-        (eval "$cmd") 2>/tmp/$t.err | sed "s#/w/$t#W#g;s/ GIT: [^ ]* / GIT: REV /" >/tmp/$t.out
-        sed -i "s#/w/$t#W#g" /tmp/$t.err
-    done
-    n=$((n + 1))
-    if ! cmp -s /tmp/ref.out /tmp/slx.out || ! cmp -s /tmp/ref.err /tmp/slx.err; then
-        echo "DIFF $name"
-        diff /tmp/ref.out /tmp/slx.out | head -n "${VERBOSE:-8}"
-        diff /tmp/ref.err /tmp/slx.err | head -n "${VERBOSE:-8}"
-        fail=1
-    fi
-}
+. /real/lib.sh
 
 mkdir -p /etc/xbps.d /w/ref /w/slx /c
 echo "repository=$MIRROR" >/etc/xbps.d/00-repository-main.conf
-/ref/xbps-install -Sy git >/tmp/tools.log 2>&1 ||
-    { echo "builder: cannot install git"; tail -n 5 /tmp/tools.log; exit 1; }
+# tar reads an index through the program of its compression.
+/ref/xbps-install -Sy git zstd xz lz4 bzip2 >/tmp/tools.log 2>&1 ||
+    { echo "builder: cannot install git and the compressors"; tail -n 5 /tmp/tools.log; exit 1; }
 git clone -q --depth 1 https://github.com/void-linux/void-packages.git /vp ||
     { echo "builder: cannot clone void-packages"; exit 1; }
 # xbps-checkvers prints in the order readdir() gives the templates:
@@ -45,26 +29,33 @@ templates=$(ls /w/ref/vp/srcpkgs | wc -l)
 # and against the installed packages; the second run reads the cache
 # the first wrote, and the cache itself is compared.
 C="@T@/xbps-checkvers -D @W@/vp"
-same "checkvers"             "$C; echo \$?"
-same "checkvers, cached"     "$C; echo \$?"
+# Without -s and -I only what is installed is looked at, and there may
+# be nothing to say.
+same -q "checkvers"          "$C"
+same -q "checkvers, cached"  "$C"
 same "checkvers cache file"  "sha256sum <@W@/vp/.xbps-checkvers-0.58.plist"
-same "checkvers -s"          "$C -s; echo \$?"
-same "checkvers -I"          "$C -I; echo \$?"
-same "checkvers -I -s"       "$C -I -s; echo \$?"
-same "checkvers -e"          "$C -e; echo \$?"
-same "checkvers -f"          "$C -s -f '%n|%r|%s|%t|%R'; echo \$?"
-same "checkvers -m"          "$C -m -s bash gcc linux no-such-package; echo \$?"
-same "checkvers --staging"   "$C --staging; echo \$?"
+same "checkvers -s"          "$C -s"
+same "checkvers -I"          "$C -I"
+same "checkvers -I -s"       "$C -I -s"
+same "checkvers -e"          "$C -e"
+same "checkvers -f"          "$C -s -f '%n|%r|%s|%t|%R'"
+same "checkvers -m"          "$C -m -s bash gcc linux no-such-package"
+same -q "checkvers --staging" "$C --staging"
 
 # xbps-dgraph: graphs of real packages, from the repository and from
 # the package database.
 for p in bash gcc git perl xbps curl 'bash>=5' no-such-package; do
     for mode in "-R -f" "-R -m" "-f" "-m"; do
-        same "dgraph $mode $p" "@T@/xbps-dgraph $mode '$p'; echo \$?"
+        # gcc and curl are not installed in the image.
+        case "$p:$mode" in
+            no-such-package:* | gcc:-f | gcc:-m | curl:-f | curl:-m) want=1 ;;
+            *) want=0 ;;
+        esac
+        same -s $want "dgraph $mode $p" "@T@/xbps-dgraph $mode '$p'"
     done
 done
-same "dgraph -M -R -f"       "@T@/xbps-dgraph -M -R -f curl; echo \$?"
-same "dgraph -g"             "cd @W@ && @T@/xbps-dgraph -g; echo \$?; cat xbps-dgraph.conf"
+same "dgraph -M -R -f"       "@T@/xbps-dgraph -M -R -f curl"
+same "dgraph -g"             "cd @W@ && @T@/xbps-dgraph -g && cat xbps-dgraph.conf"
 
 # xbps-rindex: real packages indexed, signed, cleaned.
 /ref/xbps-install -c /c -yD bash coreutils perl git gcc >/tmp/dl.log 2>&1 ||
@@ -76,18 +67,19 @@ for t in ref slx; do
     cp /keys/rsa.pem /keys/pkcs8.pem /w/$t/
 done
 R="@T@/xbps-rindex"
-member() { echo "tar -xOf @W@/repo/x86_64-repodata $1 | sha256sum"; }
-same "rindex -a"             "$R -a @W@/repo/*.xbps 2>&1 | sort; $(member index.plist)"
-same "rindex -a, again"      "$R -a @W@/repo/*.xbps 2>&1 | sort; $(member index.plist)"
-same "rindex -f -a"          "$R -f -a @W@/repo/bash-*.xbps 2>&1; $(member index.plist)"
-same "rindex -s"             "$R --privkey @W@/rsa.pem --signedby 'Test <t@example.org>' -s @W@/repo 2>&1; $(member index-meta.plist); $(member index.plist)"
-same "rindex -S"             "$R --privkey @W@/rsa.pem --signedby 'Test <t@example.org>' -S @W@/repo/*.xbps 2>&1 | sort; cd @W@/repo && sha256sum *.sig2"
-same "rindex -S, again"      "$R --privkey @W@/rsa.pem -S @W@/repo/bash-*.xbps 2>&1"
-same "rindex -s, PKCS#8 key" "$R --privkey @W@/pkcs8.pem --signedby Other -s @W@/repo 2>&1; $(member index-meta.plist)"
-same "rindex -c"             "rm @W@/repo/perl-5*.xbps; $R -c @W@/repo 2>&1 | sort; $(member index.plist)"
-same "rindex -C -c"          "echo x >>\$(ls @W@/repo/git-2*.xbps); $R -C -c @W@/repo 2>&1 | sort; $(member index.plist)"
-same "rindex -r"             "cp /c/perl-5*.xbps @W@/repo/; $R -r @W@/repo 2>&1 | sort; ls @W@/repo"
-same "rindex --compression"  "for c in none gzip bzip2 lz4 xz zstd; do $R --compression \$c -f -a @W@/repo/bash-*.xbps >/dev/null 2>&1; echo \$c \$?; $(member index.plist); done"
+member() { echo "tar -xOf @W@/repo/x86_64-repodata $1 >@W@/member && sha256sum <@W@/member"; }
+same "rindex -a"             "sorted $R -a @W@/repo/*.xbps && $(member index.plist)"
+same "rindex -a, again"      "sorted $R -a @W@/repo/*.xbps && $(member index.plist)"
+same "rindex -f -a"          "$R -f -a @W@/repo/bash-*.xbps 2>&1 && $(member index.plist)"
+same "rindex -s"             "$R --privkey @W@/rsa.pem --signedby 'Test <t@example.org>' -s @W@/repo 2>&1 && $(member index-meta.plist) && $(member index.plist)"
+same "rindex -S"             "sorted $R --privkey @W@/rsa.pem --signedby 'Test <t@example.org>' -S @W@/repo/*.xbps && cd @W@/repo && sha256sum *.sig2"
+same -q "rindex -S, again"   "$R --privkey @W@/rsa.pem -S @W@/repo/bash-*.xbps 2>&1"
+same "rindex -s, PKCS#8 key" "$R --privkey @W@/pkcs8.pem --signedby Other -s @W@/repo 2>&1 && $(member index-meta.plist)"
+same "rindex -c"             "rm @W@/repo/perl-5*.xbps && sorted $R -c @W@/repo && $(member index.plist)"
+same "rindex -C -c"          "echo x >>\$(ls @W@/repo/git-2*.xbps) && sorted $R -C -c @W@/repo && $(member index.plist)"
+same "rindex -r"             "cp /c/perl-5*.xbps @W@/repo/ && sorted $R -r @W@/repo && ls @W@/repo"
+# GNU tar does not tell lz4 by itself.
+same "rindex --compression"  "for c in none gzip bzip2 lz4 xz zstd; do $R --compression \$c -f -a @W@/repo/bash-*.xbps >/dev/null 2>&1 && echo \$c && tar \$([ \$c = lz4 ] && echo -Ilz4) -xOf @W@/repo/x86_64-repodata index.plist >@W@/member && sha256sum <@W@/member || exit 1; done"
 
 # Each reads the signed repository the other made.
 for pair in "ref slx" "slx ref"; do

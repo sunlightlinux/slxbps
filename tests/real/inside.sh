@@ -22,8 +22,11 @@ RANDOM_FILES='\./var/lib/dbus/machine-id|\./var/cache/ldconfig/aux-cache|\./boot
 fail=0
 START=$(date +%s)
 
+. /real/lib.sh
+
 # both NAME COMMAND...: the command with each set of tools; @R@ is the
-# root, @C@ its cache.
+# root, @C@ its cache. With the C tools it has to succeed: two runs that
+# fail alike leave two roots alike.
 both() {
     name=$1; shift
     for t in ref slx; do
@@ -31,6 +34,7 @@ both() {
         (PATH=/$t:/usr/bin:/bin; eval "$cmd") >/tmp/$t.out 2>&1
         echo "exit status $?" >>/tmp/$t.out
     done
+    ended 0 /tmp/ref.out || { echo "DIFF [status] $name: the C tools failed: $(tail -n 3 /tmp/ref.out)"; fail=1; }
     compare "$name"
 }
 

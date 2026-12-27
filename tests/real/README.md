@@ -48,6 +48,11 @@ The mirrors limit clients that do not send xbps's request headers
 (see `fetch.cases`); a "Too Many Requests" here means the headers
 changed.
 
+A comparison holds only if the C tools did what was asked: a step that
+ends with another status, or two runs with nothing to compare, is a
+difference, however alike the two are (`lib.sh`). `selftest.sh` proves
+it, without a container; `tests/container/selftest.sh` runs it.
+
 ## The builder's tools
 
 ```sh

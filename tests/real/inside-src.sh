@@ -23,6 +23,7 @@ fail=0
 /ref/xbps-install -R "$MIRROR" -Sy git zstd >/tmp/tools.log 2>&1 ||
     { echo "xbps-src: cannot install git and zstd"; tail -n 5 /tmp/tools.log; exit 1; }
 useradd -m -G xbuilder build
+. /real/lib.sh
 cd /home/build
 su build -c 'git clone -q --depth 1 https://github.com/void-linux/void-packages.git' ||
     { echo "xbps-src: cannot clone void-packages"; exit 1; }
@@ -74,7 +75,7 @@ for p in hostdir-ref/binpkgs/*.xbps; do
         # Members in the archive's order: mode, owner, size, time, name.
         tar --numeric-owner -tvf hostdir-$t/binpkgs/"$b" >/tmp/members-$t
     done
-    if ! [ -s /tmp/sums-ref ] || ! diff /tmp/members-ref /tmp/members-slx >/tmp/d1 || ! diff /tmp/sums-ref /tmp/sums-slx >/tmp/d2; then
+    if ! alike /tmp/members-ref /tmp/members-slx >/tmp/d1 || ! alike /tmp/sums-ref /tmp/sums-slx >/tmp/d2; then
         echo "DIFF $b"; head -n "${VERBOSE:-10}" /tmp/d1 /tmp/d2; fail=1
     fi
     n=$((n + 1))
@@ -86,7 +87,9 @@ for t in ref slx; do
             sed '/<key>filename-sha256<\/key>/{n;d};/<key>filename-size<\/key>/{n;d}'
     done >/tmp/index-$t
 done
-if ! [ -s /tmp/index-ref ] || ! diff /tmp/index-ref /tmp/index-slx >/tmp/d3; then
+[ $n -gt 0 ] || { echo "DIFF no package was built"; fail=1; }
+# The names of the indexes alone are no index.
+if ! grep -q '<key>pkgver</key>' /tmp/index-ref || ! alike /tmp/index-ref /tmp/index-slx >/tmp/d3; then
     echo "DIFF the index"; head -n "${VERBOSE:-10}" /tmp/d3; fail=1
 fi
 

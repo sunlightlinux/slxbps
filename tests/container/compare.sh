@@ -14,6 +14,12 @@ ref=/tmp/ref slx=/tmp/slx
 mkdir -p $ref $slx /tmp/w
 cd /tmp/w
 : >a; printf 'abc\nbca' >b
+# A tool that is not among the Go ones would be run from /usr/bin, the
+# C one, and compare equal.
+for t in /ref/xbps-*; do
+	t=${t##*/}
+	[ -x "/slx/$t" ] || { echo "no Go tool: $t"; exit 2; }
+done
 total=0 failed=0 diverged=0
 for cases; do
 # A file that cannot be read is no case that passed.

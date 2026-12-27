@@ -38,10 +38,12 @@ done
 
 fail=0
 # Two runs that failed alike (no mirror, say) leave two equal systems.
-grep -q '^all: status 0' "$out/ref.steps" ||
-    { echo "update: the C tools did not update the system"; cat "$out/ref.steps"; fail=1; }
+. "$REAL_DIR/lib.sh"
+if ! grep -q '^all: status 0' "$out/ref.steps" || grep -q 'status [1-9]' "$out/ref.steps"; then
+    echo "update: the C tools did not update the system"; cat "$out/ref.steps"; fail=1
+fi
 for what in steps tree sums pkgdb; do
-    if ! [ -s "$out/ref.$what" ] || ! diff "$out/ref.$what" "$out/slx.$what" >"$out/diff"; then
+    if ! alike "$out/ref.$what" "$out/slx.$what" >"$out/diff"; then
         echo "DIFF [$what]"; head -n "${VERBOSE:-10}" "$out/diff"; fail=1
     fi
 done

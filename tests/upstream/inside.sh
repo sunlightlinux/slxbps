@@ -54,4 +54,5 @@ if [ "$differ" -ne 0 ]; then
     fi
 fi
 echo "upstream: $total tests, $refpass pass with the C tools, $slxpass with the Go tools in front, $differ differ"
-[ "$total" -gt 0 ] && [ "$differ" -eq 0 ]
+# Tests that all fail with both say nothing of either.
+[ "$total" -gt 0 ] && [ "$refpass" -gt 0 ] && [ "$differ" -eq 0 ]
