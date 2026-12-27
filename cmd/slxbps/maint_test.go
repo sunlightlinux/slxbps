@@ -97,7 +97,7 @@ func TestAlternativesPackage(t *testing.T) {
 func TestEopkgOnly(t *testing.T) {
 	for line, says := range map[string]string{
 		"clean":        "slxbps: clean is a command of eopkg that slxbps has not: eopkg clean removes stale locks",
-		"rdb":          "rdb is a command of eopkg that slxbps has not: the package database of XBPS is one file",
+		"lc -r":        "lc is a command of eopkg that slxbps has not",
 		"lc":           "XBPS has no components",
 		"emerge foo":   "xbps-src",
 		"delta a b":    "no delta packages",

@@ -78,6 +78,11 @@ Five things are its own.
   validated when read, since what it says becomes arguments of
   `xbps-install` and `xbps-remove`: every package name must be the name
   of its version string, and names are passed after `--`.
+- **The copy of the package database**
+  (`<rootdir>/var/db/slxbps/pkgdb.plist`), which `rebuild-db` puts back,
+  is written by root and trusted as the database is; whoever may not
+  read the database may not read the copy. It is not written through a
+  symbolic link that another user may have made.
 - **Going back** installs old versions. From a repository that is the
   usual installation, with the usual verification. From the cache, a
   package is used only when its `.sig2` verifies with the stored key of

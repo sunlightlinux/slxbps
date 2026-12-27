@@ -3717,6 +3717,50 @@ rm v10/var/db/xbps/pkgdb-0.38.plist
 t 0 $W check
 t 0 $W check --only files
 
+# ---------------------------------------------------------------- a lost package database
+w=$(sh /ct/fixtures/txn-repo.sh); R="slxbps -r $w/root --ignore-conf-repos -R $w/repo"; db=$w/root/var/db/xbps/pkgdb-0.38.plist
+t 0 "$R -y install C ALT1 && $R hold B && cmp $db $w/root/var/db/slxbps/pkgdb.plist"
+cp $db $w/good
+t 0 $R rebuild-db
+has "The package database can be read: 4 packages. It is left as it is."
+# Cut short, and gone: the tools have nothing to go by.
+head -c 700 $w/good >$db
+t 1 $R -y install E
+has "\"slxbps rebuild-db\" can put back the copy slxbps has of it"
+t 0 "$R -n rdb && cmp -n 700 $w/good $db"
+has "It agrees with the lists of files on the disk."
+t 0 "$R -y rebuild-db && cmp $db $w/good && /ref/xbps-pkgdb -r $w/root -a"
+has "The package database is back."
+t 0 "wc -c <$w/root/var/db/slxbps/pkgdb.broken"
+is <<'X'
+700
+X
+rm $db
+t 1 $R -y install E
+has "there are packages: \"slxbps rebuild-db\" puts back the copy of it"
+t 0 "echo n | $R rebuild-db; ls $db 2>/dev/null | wc -l"
+has "Do you want to put the copy back? [y/N]"
+t 0 "$R -y rebuild-db && cmp $db $w/good && $R list-installed --hold && $R -y install E"
+has "B-1.0_1"
+# Changed by the tools alone since the copy was made: named, and put
+# right by installing or removing again.
+t 0 "/ref/xbps-remove -y -r $w/root E ALT1 && /ref/xbps-install -y -r $w/root -i --repository=$w/repo F1 && rm $db"
+t 1 $R -y rebuild-db
+has "the copy has packages whose list of files is gone:"
+has "  ALT1"
+has "the copy lacks packages whose list of files is on the disk:"
+has "  F1"
+t 0 "$R -y rebuild-db --force 2>/dev/null && $R -y install --force F1 && $R -y remove -f ALT1 E"
+t 0 $R rebuild-db
+hasnot "slxbps install --force"
+t 0 "$R list-installed; /ref/xbps-pkgdb -r $w/root -a"
+has "F1-1.0_1"
+hasnot "ALT1-1.0_1"
+rm -f $db $w/root/var/db/slxbps/pkgdb.plist
+t 1 $R -y rebuild-db --force
+has "Without one it cannot be rebuilt. Nothing was changed."
+rm -rf $w
+
 if [ -n "${STEPS:-}" ] && [ "$steps" != "$STEPS" ]; then
     echo "FAIL [$tools] $steps steps ran, tools/stats counts $STEPS"
     fails=$((fails + 1))

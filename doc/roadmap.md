@@ -20,7 +20,7 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 
 | Addition | State |
 |----------|-------|
-| `slxbps`: one front end with eopkg's subcommands, running the tools | done: 52 commands, over the Go tools and the C ones |
+| `slxbps`: one front end with eopkg's subcommands, running the tools | done: 53 commands, over the Go tools and the C ones |
 | history of operations, `--takeback` to an earlier state | done: versions from the repositories or, signature verified, from the cache; the list with what each changed (`--long`), of one kind or time (`--type`, `--after`, `--before`) |
 | the updates of the repositories in the history, as eopkg has them | done: what each index gained and lost; no way back from one, and not counted by `--keep` |
 | repositories by name: add, remove, enable, disable, priority | done: files of `xbps.d`, system files overridden and not edited |
@@ -43,6 +43,7 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | one repository alone, by its name, as eopkg's `--repository` and `update-repo REPO` | done: `--from` of `upgrade`, `list-upgrades`, `info`, `fetch` and `search`; `update-repo REPOSITORY...`, `list-newest REPOSITORY...`, `list-available REPOSITORY...`; `enable-repo`, `disable-repo` and `remove-repo` of several |
 | the dependencies of a whole system, or of several packages, as one graph | done: `graph`, `--reverse`; `xbps-dgraph` has one package a graph |
 | the files of a package in detail, and a download without the dependencies, as eopkg's `info --files` and `fetch` | done: `files --long` (type, size, SHA256, target); `fetch --no-deps` |
+| a package database that is lost or damaged put back, as eopkg's `rebuild-db` | done: from a copy kept after each operation, held against the lists of files on the disk; nothing is made up without one |
 | what the repositories have for a group of alternatives; a search in the descriptions alone | done: `alternatives --available`; `search --description` |
 | components and delta packages, as eopkg has | not planned: XBPS has nothing under them; their commands say so and what to use instead |
 

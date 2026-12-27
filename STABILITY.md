@@ -49,8 +49,10 @@ XBPS, and what it promises is that they stay the ones XBPS has.
   configuration of XBPS only as files of `xbps.d` that XBPS reads, so
   the C tools go on working beside it (what else it changes it says:
   `merge-conf` merges configuration files, `remove --purge` removes
-  those a removal leaves, `remove-key` takes a key away); and the
-  history under `var/db/slxbps` is read by every later release.
+  those a removal leaves, `remove-key` takes a key away, and
+  `rebuild-db`, where no package database can be read, puts back a
+  copy of what a tool had written, under the lock the tools take); and
+  the history under `var/db/slxbps` is read by every later release.
 - **The Go packages under `pkg/` are not a public API.** Import them at
   your own risk; they change with the port.
 

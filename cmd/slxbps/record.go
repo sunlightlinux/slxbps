@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
@@ -24,7 +26,11 @@ func (e *env) database() (*xbps.Handle, error) {
 		return nil, err
 	}
 	if rv := h.PkgdbInit(); rv != 0 && rv != syscall.ENOENT {
-		return nil, fmt.Errorf("cannot read the package database: %s", xbps.Strerror(rv))
+		hint := ""
+		if _, err := os.Lstat(filepath.Join(h.Rootdir, pkgdbCopyPath)); err == nil && rv == syscall.EINVAL {
+			hint = "; \"slxbps rebuild-db\" can put back the copy slxbps has of it"
+		}
+		return nil, fmt.Errorf("cannot read the package database: %s%s", xbps.Strerror(rv), hint)
 	}
 	return h, nil
 }
@@ -93,6 +99,11 @@ func (e *env) recorded(kind string, op func() int) int {
 		return rv
 	}
 	defer unlock()
+	if h, err := e.handle(); err == nil && !e.opts.has("download-only") {
+		if rv := e.pkgdbLost(h); rv != exitOK {
+			return rv
+		}
+	}
 	// The settings say how the operation is recorded. A file that
 	// cannot be understood stops it here, before anything changes.
 	set, rv := e.settings()
@@ -164,10 +175,19 @@ func (e *env) recorded(kind string, op func() int) int {
 		e.errorf("history: %v", err)
 		return rv
 	}
-	if entry == nil && after.Equal(before) {
+	// The entry first: a signal leaves little time, and the copy of the
+	// database can be made by the next operation, the entry cannot.
+	changed := entry != nil || !after.Equal(before)
+	if changed {
+		err = record(rv, after)
+	}
+	if h, err := e.handle(); err == nil {
+		e.keepPkgdb(h)
+	}
+	if !changed {
 		return rv
 	}
-	if err := record(rv, after); err != nil {
+	if err != nil {
 		e.errorf("history: %v", err)
 		return rv
 	}

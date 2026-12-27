@@ -93,7 +93,7 @@ completions and the manual page of `slxbps`, which are its own.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); setuid root where the package makes it so, as with upstream's (`make install` does not) |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
-| `slxbps` | not part of XBPS: 52 commands in front of the tools above, the history, listed by kind or date and with what each operation changed, with takeback, undo and the revert of one operation, a run a download stopped tried again, a limit for the speed of the downloads, packages that every upgrade leaves out (`exclude=`), downloads without the dependencies, the files of a package in detail, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
+| `slxbps` | not part of XBPS: 53 commands in front of the tools above, the history, listed by kind or date and with what each operation changed, with takeback, undo and the revert of one operation, a run a download stopped tried again, a limit for the speed of the downloads, packages that every upgrade leaves out (`exclude=`), downloads without the dependencies, the files of a package in detail, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, a lost package database put back, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 
@@ -235,7 +235,7 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 737 test functions, upstream's ATF cases among them
+go test ./...                             # 744 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 2179 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools

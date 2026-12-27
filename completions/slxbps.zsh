@@ -161,6 +161,7 @@ _slxbps() {
 		'mc:merge the new versions of configuration files'
 		'cp:configure packages that were unpacked and not configured'
 		'delete-cache:remove downloaded packages that are no longer of use'
+		'rebuild-db:put back a package database that is lost or damaged'
 		'repack:make package files of installed packages, to go back to them later'
 		'dc:remove downloaded packages that are no longer of use'
 		'depends:list what a package depends on'
@@ -399,6 +400,9 @@ _slxbps() {
 				'(-x --deps)'{-x,--deps}'[with packages named, their dependencies too]' \
 				'*'{-i,--ignore}'[with none named, leave this package out]:package:_slxbps_installed' \
 				'*:package:_slxbps_installed' ;;
+		rebuild-db|rdb)
+			_arguments $global \
+				'(-f --force)'{-f,--force}'[put the copy back though the files of some packages disagree with it]' ;;
 		delete-cache|dc)
 			_arguments $global \
 				'(-a --all)'{-a,--all}'[also remove the packages the history could go back with]' \

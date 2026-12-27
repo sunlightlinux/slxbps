@@ -254,6 +254,9 @@ func takeSnapshot(e *env, st *history.Store, cur history.State) int {
 		e.errorf("history: %v", err)
 		return exitFailure
 	}
+	if h, err := e.handle(); err == nil {
+		e.keepPkgdb(h)
+	}
 	e.printf("Recorded the present state as operation %d: %d packages.\n", entry.ID, len(cur))
 	pruneBySetting(e, st, set)
 	return exitOK

@@ -32,6 +32,17 @@ All notable changes to slxbps are documented here. Format follows
   directory the link pointed to, and `chown()` followed such a link to
   give the caller what it pointed to. See doc/divergences.md.
 
+### Added
+
+- `slxbps rebuild-db` (`rdb`) puts back a package database that is
+  missing or cannot be read, from the copy that slxbps now keeps in
+  `/var/db/slxbps/pkgdb.plist` after each operation it records and with
+  `history --snapshot`. The copy is held against the lists of files on
+  the disk first; where packages were changed since without slxbps they
+  are named, and only `--force` goes on. Without a copy nothing is made
+  up. A command that would change the packages of a root whose database
+  is missing, while the lists and the copy are there, refuses to begin.
+
 ### Fixed
 
 - `xbps-remove -O` removes nothing, names the repository and exits 1

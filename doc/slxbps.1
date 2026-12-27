@@ -44,7 +44,6 @@ A command of eopkg that
 has not
 .Po
 .Cm clean ,
-.Cm rebuild-db ,
 .Cm list-components ,
 .Cm delta ,
 .Cm build ,
@@ -2172,6 +2171,57 @@ It changes nothing and fetches nothing.
 Runs
 .Ql xbps-install -un ,
 for the upgrades.
+.It Cm rebuild-db , Cm rdb
+Put back a package database that is missing or cannot be read.
+XBPS has what is installed in that one file, and nothing on the disk says it
+again;
+.Nm
+keeps a copy of it,
+.Pa /var/db/slxbps/pkgdb.plist ,
+after each operation that changes the packages and with
+.Ql history --snapshot .
+The copy is held against the lists of files that XBPS keeps of each package
+beside the database.
+Where they disagree the tools ran since without
+.Nm :
+the packages are named, nothing is changed and the status is 1.
+There is a question before the copy is put back;
+.Fl -yes
+answers it, and
+.Fl -dry-run
+says what there is.
+The damaged database is kept as
+.Pa /var/db/slxbps/pkgdb.broken ,
+or with
+.Ql .1 ,
+.Ql .2
+and so on after that name when there is one already.
+Without a copy nothing is made up, and the status is 1.
+.Pp
+A database that can be read is left as it is, and held against the same
+lists; the status is 1 when they disagree.
+.Pp
+What is put back is the database as it was when the copy was made.
+What the
+.Ql xbps-*
+tools, or
+.Nm
+with
+.Fl -no-history ,
+which does not renew the copy, changed since is undone without a word where
+no list of files changed with it: hold, repository locks, automatic and
+manual marks, the states of packages, the alternatives chosen.
+The date of the copy is printed.
+.Pp
+While the database is missing, with the packages and the copy there, the
+commands that change the packages refuse to begin.
+To begin anew with none of the packages registered, remove the copy.
+.Bl -tag -width Ds
+.It Fl f , Fl -force
+Put the copy back though the files of some packages disagree with it.
+.Ql slxbps install --force PACKAGE
+then has XBPS register a package again.
+.El
 .It Cm repack Ar PACKAGE...
 Make, for each installed package named, a package file of the version that
 is installed, out of its files as they are on the system, and keep it in
@@ -2610,6 +2660,13 @@ A hold or repository lock set in between stays; automatic or manual, set in
 between with
 .Xr xbps-pkgdb 1 ,
 is set as noted.
+.It Pa /var/db/slxbps/pkgdb.plist
+The package database as it was after the last operation, for
+.Cm rebuild-db .
+.It Pa /var/db/slxbps/pkgdb.broken
+What
+.Cm rebuild-db
+replaced.
 .It Pa /var/db/slxbps/files
 Copies of the package files that
 .Cm install
@@ -2989,6 +3046,9 @@ The directories, repositories and settings XBPS works with:
 .Pp
 The packages, repositories, upgrades, cache and history, at a glance:
 .Dl $ slxbps status
+.Pp
+Put back a package database that is lost, from the copy slxbps has:
+.Dl $ slxbps rebuild-db
 .Pp
 Keep a package file of the installed firefox, to go back to:
 .Dl $ slxbps repack firefox

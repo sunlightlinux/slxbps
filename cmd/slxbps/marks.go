@@ -547,23 +547,28 @@ func writeNote(note string, names []string) error {
 		}
 		return nil
 	}
+	return writeState(note, []byte(strings.Join(names, "\n")+"\n"), 0o644)
+}
+
+// writeState writes a file of slxbps's state, whole or not at all.
+func writeState(path string, data []byte, mode os.FileMode) error {
 	// Not through a link: under a root directory another user may
 	// write, it could point at any file root has.
-	if fi, err := os.Lstat(note); err == nil && !fi.Mode().IsRegular() {
-		return fmt.Errorf("%s is no regular file", note)
+	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s is no regular file", path)
 	}
-	// The note that is there stays until the new one is whole and on
-	// the disk: the names in it are of packages whose marks an earlier
-	// run could not set, and on a full disk nothing would be left of
-	// them. The mark is changed next, and the note is for the run that
-	// a power loss ends.
-	tmp, err := os.CreateTemp(filepath.Dir(note), noteTemp+"*")
+	// The file that is there stays until the new one is whole and on
+	// the disk: the names in a note are of packages whose marks an
+	// earlier run could not set, and on a full disk nothing would be
+	// left of them. The mark is changed next, and the note is for the
+	// run that a power loss ends.
+	tmp, err := os.CreateTemp(filepath.Dir(path), noteTemp+"*")
 	if err != nil {
 		return err
 	}
-	_, err = tmp.WriteString(strings.Join(names, "\n") + "\n")
+	_, err = tmp.Write(data)
 	if err == nil {
-		err = tmp.Chmod(0o644)
+		err = tmp.Chmod(mode)
 	}
 	if err == nil {
 		err = tmp.Sync()
@@ -572,19 +577,19 @@ func writeNote(note string, names []string) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(tmp.Name(), note)
+		err = os.Rename(tmp.Name(), path)
 	}
 	if err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
-	syncDir(filepath.Dir(note))
+	syncDir(filepath.Dir(path))
 	return nil
 }
 
-// noteTemp begins the name of a note that is being written. What a run
-// that was killed left goes when the lock is taken (lockForChange), and
-// not here: without the lock, it may be another's that is written now.
+// noteTemp begins the name of such a file that is being written. What a
+// run that was killed left goes when the lock is taken (lockForChange),
+// and not here: without the lock, it may be another's that is written now.
 const noteTemp = ".note-"
 
 // syncDir is replaced by the tests.

@@ -133,6 +133,7 @@ $ slxbps --json status | jq .upgrades
 | `merge-conf` (`mc`) | — | the configuration files with a `FILE.new-VERSION` that XBPS left beside them: `diff -u` of each, then keep yours, use the new one (yours kept as `FILE.old`, the file replaced at once), or leave both; `-k` / `-u` for all without asking (pacdiff, etc-update) |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again, `-x` their dependencies too); `-i PACKAGE` leaves one out of all |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--only files,dependencies,alternatives,pkgdb` some of the checks (`--checks`); `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`; here `--config` is the global option, and `check --config PACKAGE` is refused with the name of this one); `--cache` holds the downloaded packages against their signatures and the indexes |
+| `rebuild-db` (`rdb`) | `rebuild-db` (`rdb`) | puts back a package database that is missing or cannot be read, from the copy kept after each operation; eopkg makes its indexes again from the metadata of each package, which XBPS does not keep |
 | `repack` | — | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O`, `-a -U` is `-OO`; `--keep-newest N` spares versions |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--package PACKAGE` the groups of one package (`-l PACKAGE`); `--available` those of the packages of the repositories (`-R -l`), status 1 when none has the group; `--set PACKAGE` runs `-s` |
@@ -180,12 +181,11 @@ cut. A root without the directory is not asked.
 
 What eopkg has and this command does not, because XBPS has nothing
 under it: components (`list-components`, `-c`), delta packages
-(`delta`), building (`build`, `emerge`: that is `xbps-src`), `rebuild-db` (the package database is one file;
-`check` reports what is wrong with it).
+(`delta`), building (`build`, `emerge`: that is `xbps-src`).
 
 A mistyped command is answered with the nearest one, a prefix with the
 commands it begins. A command of eopkg that slxbps has not (`clean`,
-`rebuild-db`, `list-components`, `delta`, `build`, `emerge`, and their
+`list-components`, `delta`, `build`, `emerge`, and their
 short names) is answered with why, and with what comes nearest. So
 are options: a mistyped one with the nearest, one of eopkg's with the
 name it has here (`--reinstall` is `--force`, `--bypass-update-repo`
@@ -1228,6 +1228,41 @@ eopkg does; in a pipe nothing is added to what the tools print.
 
 The manual page is [slxbps.1](slxbps.1); bash and zsh completions are
 in [completions/](../completions).
+
+### A package database that is lost
+
+XBPS has the packages installed, their versions, dependencies and marks
+in one file, `/var/db/xbps/pkgdb-0.38.plist`. The lists of files beside
+it have no version, and the record of slxbps has no dependencies: once
+that file is gone or cut short, nothing on the disk says all of it
+again, and to XBPS the system is empty. So slxbps keeps a copy,
+`/var/db/slxbps/pkgdb.plist`, byte for byte, after each operation that
+is recorded; `history --snapshot` makes one at any time.
+
+`rebuild-db` puts it back, after a question; `-n` says what there is.
+First the copy is held against the lists of files on the disk, whose
+hashes it has. Where the xbps tools changed a package since, without
+slxbps, the two disagree: the packages are named and nothing is changed.
+With `--force` the copy is put back all the same, and `slxbps install
+--force PACKAGE` has XBPS register the package again. The damaged database is kept, as
+`/var/db/slxbps/pkgdb.broken`, or `pkgdb.broken.1` and so on when there
+is one already.
+
+What is put back is the database as it was when the copy was made. What
+changed since without a list of files changing cannot be seen, and is
+undone without a word: a hold, a repository lock, an automatic or manual
+mark, the state of a package (unpacked, configured) or the choice of an
+alternative made with the xbps tools. The same goes for an operation
+with `--no-history`, which does not renew the copy. The date of the copy
+is printed; look at `list-installed --hold` and the like after it.
+Without a copy nothing is made up, and the status is 1.
+
+With a database that can be read nothing is changed; it is held against
+the same lists, and the packages that disagree are named, with status 1.
+While the database is missing and the lists and the copy are there, the
+commands that change packages refuse to begin: the first package
+installed would be all there is in a new database. To begin anew with
+none of the packages registered, remove the copy.
 
 ## Settings
 

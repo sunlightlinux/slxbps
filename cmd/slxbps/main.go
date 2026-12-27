@@ -444,7 +444,6 @@ func init() {
 		"emerge em":          "packages are built with xbps-src, from a void-packages tree",
 		"delta dt":           "XBPS has no delta packages: an upgrade fetches the whole package",
 		"list-components lc": "XBPS has no components; the meta packages (base-system, ...) group packages, and \"slxbps depends\" lists what one brings",
-		"rebuild-db rdb":     "the package database of XBPS is one file, which \"slxbps check --only pkgdb\" checks",
 		"clean":              "eopkg clean removes stale locks, and slxbps leaves none: its lock goes when the operation ends, killed or not; \"slxbps delete-cache\" removes downloaded packages",
 	} {
 		for _, n := range strings.Fields(names) {

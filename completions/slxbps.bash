@@ -53,7 +53,7 @@ _slxbps() {
 		repo-priority rp update-repo ur history hs check
 		configure-pending cp merge-conf mc delete-cache dc depends deps rdepends rdeps graph
 		files fl show-file cat mark repolock repounlock alternatives alt
-		status st config cfg repack export import versions vs downgrade help ?'
+		status st config cfg rebuild-db rdb repack export import versions vs downgrade help ?'
 
 	# The command is the first word that is not an option or the
 	# argument of one.
@@ -171,6 +171,7 @@ _slxbps() {
 		update-repo|ur) opts='-f --force' ;;
 		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;
 		merge-conf|mc) opts='-k --keep -u --use-new' ;;
+		rebuild-db|rdb) opts='-f --force' ;;
 		delete-cache|dc) opts='-a --all -U --uninstalled --keep-newest' ;;
 		check) opts='--conf-files --reinstall --unverified --cache --only' ;;
 		depends|deps) opts='-a --available --full -t --tree --graph' ;;

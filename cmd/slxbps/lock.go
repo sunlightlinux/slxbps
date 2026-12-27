@@ -187,7 +187,7 @@ var asRoot = func() bool { return os.Geteuid() == 0 }
 // that another user than root could have put there.
 var stateLinks = []string{
 	"var", "var/db", statePath,
-	history.Path, keptPath, lockPath, heldNotePath, reponews.StatePath, reponews.NewsPath,
+	history.Path, keptPath, lockPath, heldNotePath, pkgdbCopyPath, pkgdbBrokenPath, reponews.StatePath, reponews.NewsPath,
 	liftedNotes[0].path, liftedNotes[1].path, marksNotePath,
 }
 
