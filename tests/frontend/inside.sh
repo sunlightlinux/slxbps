@@ -2422,10 +2422,12 @@ X
 # With no repository, a name that is not installed is said to be
 # nowhere, and a virtual package is the installed one that provides it.
 P0="slxbps -r $d/root --ignore-conf-repos"
-for q in "files tool" "files --size tool" "info tool" "depends tool" "rdepends tool" "info -a tool"; do
+for q in "files tool" "files --size tool" "info tool" "depends tool" "rdepends tool"; do
     t 2 $P0 $q
     has "slxbps: no package tool, installed or in the repositories"
 done
+t 2 $P0 info -a tool
+has "slxbps: no package tool in the repositories"
 t 0 "$P0 info -p pkgver awk; $P0 info -s awk; $P0 depends awk; $P0 rdepends awk"
 is <<'X'
 myawk-1.0_1

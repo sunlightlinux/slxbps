@@ -508,7 +508,11 @@ func TestQueryWithoutRepository(t *testing.T) {
 				name = "nope"
 			}
 			out, stderr, rv := ask(noRepo, line)
-			if rv != int(syscall.ENOENT) || out != "" || !strings.HasPrefix(stderr, "slxbps: no package "+name+", installed or in the repositories\n") {
+			where := ", installed or in the repositories\n"
+			if slices.Contains(f, "-a") {
+				where = " in the repositories\n"
+			}
+			if rv != int(syscall.ENOENT) || out != "" || !strings.HasPrefix(stderr, "slxbps: no package "+name+where) {
 				t.Errorf("%s, the tool ending with %d: status %d, %q, %q", line, noRepo, rv, out, stderr)
 			}
 		}
@@ -636,6 +640,22 @@ func TestNameIsOnePackage(t *testing.T) {
 			if rv != 0 || !strings.Contains(out.String(), c.want) || strings.Contains(out.String(), other) {
 				t.Errorf("%s, want %s: status %d, %q, %q", line, c.want, rv, out.String(), errb.String())
 			}
+		}
+	}
+}
+
+// With --available the installed packages are not looked at, and are not
+// named to who mistyped one.
+func TestNoPackageAvailable(t *testing.T) {
+	r, repo := root(t, "toolbox-1.0_1"), filepath.Join(t.TempDir(), "repo")
+	writeRepo(t, repo, "toolbax-1.0_1")
+	for line, want := range map[string]string{
+		"depends --tree toolbux":    "slxbps: no package toolbux, installed or in the repositories\nslxbps: toolbux: did you mean toolbax or toolbox?\n",
+		"depends --tree -a toolbux": "slxbps: no package toolbux in the repositories\nslxbps: toolbux: did you mean toolbax?\n",
+	} {
+		_, stderr, rv := slx(t, &fake{}, append([]string{"-r", r, "--ignore-conf-repos", "-R", repo}, strings.Fields(line)...)...)
+		if rv != 2 || stderr != want {
+			t.Errorf("%s: status %d, %q", line, rv, stderr)
 		}
 	}
 }

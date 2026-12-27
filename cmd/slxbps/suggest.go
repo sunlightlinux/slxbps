@@ -122,6 +122,8 @@ func (e *env) noPackage(pkg string) int {
 			where = "repositories"
 		}
 		e.errorf("no package %s in the %s %s", pkg, where, strings.Join(redact(from), ", "))
+	} else if e.opts.has("available") {
+		e.errorf("no package %s in the repositories", pkg)
 	} else {
 		e.errorf("no package %s, installed or in the repositories", pkg)
 	}
@@ -139,7 +141,7 @@ func (e *env) notInstalled(pkg string) int {
 
 // didYouMean says, for each of names that is no package, the package
 // names it is close to: installed ones, or with installedOnly false,
-// those of the repositories too. It is for after a failure: the
+// those of the repositories too, or alone with --available. It is for after a failure: the
 // indexes are read only then. A pattern, a file or a virtual package
 // is left out.
 func (e *env) didYouMean(names []string, installedOnly bool) {
@@ -148,8 +150,10 @@ func (e *env) didYouMean(names []string, installedOnly bool) {
 		return
 	}
 	var candidates []string
-	if cur, _, err := e.snapshot(); err == nil {
-		candidates = cur.Names()
+	if installedOnly || !e.opts.has("available") {
+		if cur, _, err := e.snapshot(); err == nil {
+			candidates = cur.Names()
+		}
 	}
 	if !installedOnly {
 		h = e.repositories(h)
