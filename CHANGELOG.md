@@ -113,8 +113,6 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps`: an unknown option that is a letter of several bytes (`-é`) is
   named as it was typed, not by its first byte.
 
-### Fixed
-
 - `xbps-rindex` that waited for the lock of a repository went on with
   the lock of a file that whoever had it had just removed, as xbps
   0.60.7 does, while a third one locked a new file: both wrote the

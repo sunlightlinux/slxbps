@@ -1,9 +1,9 @@
 package main
 
 import (
+	"io"
 	"os"
 	"testing"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -40,6 +40,17 @@ func writeIndex(t *testing.T, dir string, pkgvers ...string) {
 	}
 }
 
+// waitSignal is a Stderr that tells of what is written to it.
+type waitSignal chan struct{}
+
+func (w waitSignal) Write(p []byte) (int, error) {
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+	return len(p), nil
+}
+
 // A package added while -s waits for the lock is in the signed index.
 func TestSignRepoKeepsWhatWasAddedMeanwhile(t *testing.T) {
 	h, dir := testHandle(t), t.TempDir()
@@ -49,10 +60,13 @@ func TestSignRepoKeepsWhatWasAddedMeanwhile(t *testing.T) {
 		t.Fatal(e)
 	}
 	privkey, signedby := keys+"rsa.pem", "me"
+	waits := make(waitSignal, 1)
+	defer func(old io.Writer) { xbps.Stderr = old }(xbps.Stderr)
+	xbps.Stderr = waits
 	done := make(chan int)
 	go func() { done <- signRepo(h, dir, &privkey, &signedby, "none") }()
-	// By now it has read the index and waits.
-	time.Sleep(500 * time.Millisecond)
+	// It says so when it waits, and has read the index by then.
+	<-waits
 	writeIndex(t, dir, "a-1_1", "b-1_1")
 	xbps.RepoUnlock(dir, "x86_64", lock)
 	lock.Close()

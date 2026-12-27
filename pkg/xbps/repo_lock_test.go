@@ -1,9 +1,9 @@
 package xbps
 
 import (
+	"io"
 	"os"
 	"testing"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -20,6 +20,17 @@ func lockHeld(t *testing.T, dir string) bool {
 	return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == unix.EWOULDBLOCK
 }
 
+// waitSignal is a Stderr that tells of what is written to it.
+type waitSignal chan struct{}
+
+func (w waitSignal) Write(p []byte) (int, error) {
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+	return len(p), nil
+}
+
 // Who waited for the lock has the lock everybody else sees, though the
 // file it waited for was removed by the one before.
 func TestRepoLockAfterWait(t *testing.T) {
@@ -28,6 +39,9 @@ func TestRepoLockAfterWait(t *testing.T) {
 	if e != 0 {
 		t.Fatal(e)
 	}
+	waits := make(waitSignal, 1)
+	defer func(old io.Writer) { Stderr = old }(Stderr)
+	Stderr = waits
 	second := make(chan *os.File)
 	go func() {
 		f, e := RepoLock(dir, "x86_64")
@@ -36,9 +50,8 @@ func TestRepoLockAfterWait(t *testing.T) {
 		}
 		second <- f
 	}()
-	// Give it the time to open the file and wait; were it later, the
-	// test would pass for nothing but not fail.
-	time.Sleep(200 * time.Millisecond)
+	// It has the file open when it says that it waits.
+	<-waits
 	RepoUnlock(dir, "x86_64", first)
 	first.Close()
 	f := <-second
