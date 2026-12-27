@@ -94,6 +94,11 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps`: what a tool prints on a terminal, or with `2>&1`, is shown
+  in the order the tool wrote it. Its errors and its question took
+  another way than its other output, and an error could be shown behind
+  what came after it. A daemon that the script of a package starts is
+  not waited for any more when the tool has ended.
 - `slxbps`: a package file that cannot be read to its end is said to be
   that, with its path and the reason, and is never installed.
   `history --takeback`, `--undo`, `--revert`, `downgrade` and `check

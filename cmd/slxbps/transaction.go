@@ -194,7 +194,10 @@ func runTransaction(e *env, tool string, args []string) int {
 	}
 	var bad []string
 	for _, l := range strings.Split(w.String(), "\n") {
-		l = strings.TrimPrefix(l, "ERROR: ")
+		// Behind the progress of a download, when the terminal has both.
+		if i := strings.LastIndex(l, "ERROR: "); i >= 0 {
+			l = l[i+len("ERROR: "):]
+		}
 		if pkgver, ok := strings.CutSuffix(l, ": the RSA signature is not valid!"); ok {
 			bad = append(bad, pkgver)
 		}

@@ -2552,6 +2552,45 @@ t 0 "python3 live.py slxbps --no-color -r $d/root --ignore-conf-repos -R $d/slow
 is <<'X'
 qa-1.0_1: /usr/share/q/f (regular file)
 X
+# The question comes when all of what it is about is on the terminal,
+# and with "2>&1 | cat" too; an interrupt there ends the tool.
+cat >ask.py <<'X'
+import os, pty, select, sys, time
+answer, tail, cmd = sys.argv[1].encode().decode("unicode_escape").encode(), sys.argv[2], sys.argv[3]
+early, statuses = 0, set()
+for _ in range(10):
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp("sh", ["sh", "-c", "exec " + cmd + tail])
+    out, end, asked = b"", time.time() + 20, False
+    while time.time() < end:
+        if not select.select([fd], [], [], 0.2)[0]:
+            continue
+        try:
+            got = os.read(fd, 4096)
+        except OSError:
+            break
+        out += got
+        if not asked and b"[Y/n]" in out:
+            asked = True
+            before = out[:out.index(b"[Y/n]")]
+            early += b"ask" not in before or b"disk:" not in before
+            os.write(fd, answer)
+    if not asked:
+        print("no question:", out)
+    statuses.add(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+print("too early:", early, "status", sorted(statuses))
+X
+mkdir -p askr askp && echo a >askp/a
+(cd askr && /ref/xbps-create -q -A noarch -n ask-1.0_1 -s "a" ../askp && /ref/xbps-rindex -a *.xbps >/dev/null 2>&1)
+Q="slxbps -r $d/askroot --ignore-conf-repos -R $d/askr install ask"
+t 1 "python3 ask.py 'n\\n' '' '$Q'; python3 ask.py '\\x03' '' '$Q'; python3 ask.py 'n\\n' ' 2>&1 | cat' '$Q'; ls askroot | grep -c '^a\$'"
+is <<'X'
+too early: 0 status [0]
+too early: 0 status [130]
+too early: 0 status [0]
+0
+X
 # With no repository, a name that is not installed is said to be
 # nowhere, and a virtual package is the installed one that provides it.
 P0="slxbps -r $d/root --ignore-conf-repos"

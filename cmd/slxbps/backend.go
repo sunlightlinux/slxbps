@@ -227,9 +227,10 @@ type both struct{ bytes.Buffer }
 type errOnly struct{ bytes.Buffer }
 
 // teeErr, as the output of a tool, passes its standard error on as it
-// comes and keeps a copy, and leaves its standard output where it
-// goes: for a run whose complaints the user sees, and slxbps reads
-// after to say more of them.
+// comes and keeps a copy: for a run whose complaints the user sees, and
+// slxbps reads after to say more of them. Standard output goes where it
+// goes; when that is where standard error goes too (a terminal, 2>&1),
+// the copy has both, because they are passed on as one.
 type teeErr struct{ bytes.Buffer }
 
 // apart, as the output of a tool, takes its standard output and its
@@ -253,13 +254,31 @@ var toolsRunning atomic.Int32
 // these.
 var notifySignals, stopSignals = signal.Notify, signal.Stop
 
+// filter makes of a place where the user sees the output of a tool one
+// that shows it otherwise. flush is called when the output has ended.
+type filter func(w io.Writer) (filtered io.Writer, flush func())
+
 // runTool runs a tool with the terminal this command has, and returns
 // its exit status: 128 plus the signal for one that a signal ended, as
 // a shell reports it.
 func runTool(tool string, args []string, out io.Writer) int {
+	return runFiltered(tool, args, out, nil)
+}
+
+// runFiltered is runTool, with what the tool writes to the standard
+// output and standard error of this command, now or later (apart), passed
+// through f, when there is one. What this command reads itself is as the tool wrote it.
+func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	var stderr io.Writer = os.Stderr
+	through := &passage{}
 	if b, ok := out.(*apart); ok {
 		out, stderr = b.Writer, b.err
+		if f != nil {
+			// What is held back is shown as well, later.
+			var flush func()
+			stderr, flush = f(stderr)
+			through.flush = append(through.flush, flush)
+		}
 	}
 	path, err := toolPath(tool)
 	if err != nil {
@@ -284,27 +303,9 @@ func runTool(tool string, args []string, out io.Writer) int {
 	if b, ok := out.(*errOnly); ok {
 		cmd.Stdout, cmd.Stderr = os.Stdout, b
 	}
-	if b, ok := out.(*teeErr); ok {
-		cmd.Stdout, cmd.Stderr = os.Stdout, io.MultiWriter(os.Stderr, b)
-	}
-	shown := func() {}
-	var pty *os.File
-	if l, ok := out.(live); ok {
-		cmd.Stdout = l.Writer
-		// Without one (no /dev/pts in a chroot) it is a pipe.
-		if here, tty, err := term.OpenPair(); err == nil {
-			cmd.Stdout = tty
-			done := make(chan struct{})
-			go func() {
-				// Ends with EIO once nobody has the other end.
-				io.Copy(l.Writer, here)
-				close(done)
-			}()
-			shown = func() { tty.Close(); <-done; here.Close() }
-			pty = tty
-			// It is as large as ours, and stays so: see winch.
-			term.CopySize(pty, os.Stdout)
-		}
+	if err := connect(cmd, through, out, f); err != nil {
+		fmt.Fprintf(stderr, "slxbps: cannot run %s: %v\n", path, err)
+		return 126
 	}
 	// A signal meant for the operation is the tool's to act on: it is in
 	// the middle of a transaction and knows how to stop. This process
@@ -320,8 +321,13 @@ func runTool(tool string, args []string, out io.Writer) int {
 	defer stopSignals(sigs)
 	toolsRunning.Add(1)
 	defer toolsRunning.Add(-1)
+	// What is passed on may have nowhere to go (| head): the tool is to
+	// find that out as it would by itself, and this process to go on.
+	broken := make(chan os.Signal, 1)
+	signal.Notify(broken, syscall.SIGPIPE)
+	defer signal.Stop(broken)
 	winch := make(chan os.Signal, 1)
-	if pty != nil {
+	if through.tty != nil {
 		signal.Notify(winch, syscall.SIGWINCH)
 		defer signal.Stop(winch)
 	}
@@ -339,7 +345,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 				case s := <-winch:
 					// The kernel told the tool when our terminal
 					// changed, which was before its own did.
-					term.CopySize(pty, os.Stdout)
+					term.CopySize(through.tty, os.Stdout)
 					cmd.Process.Signal(s)
 				case <-done:
 					return
@@ -350,7 +356,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 		close(done)
 		<-ended
 	}
-	shown()
+	through.finish()
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
@@ -364,6 +370,69 @@ func runTool(tool string, args []string, out io.Writer) int {
 		fmt.Fprintf(stderr, "slxbps: cannot run %s: %v\n", path, err)
 		return 126
 	}
+}
+
+// connect gives cmd the outputs that out and f ask for beyond what it
+// has: those that are passed on, through r.
+func connect(cmd *exec.Cmd, r *passage, out io.Writer, f filter) error {
+	var copied io.Writer // of the standard error, and what is one with it
+	if b, ok := out.(*teeErr); ok {
+		cmd.Stdout, copied = os.Stdout, b
+	}
+	terminal := cmd.Stdout == os.Stdout && term.IsTTY(os.Stdout)
+	l, isLive := out.(live)
+	if isLive {
+		cmd.Stdout, terminal = l.Writer, true
+	}
+	// What the user sees of it: through the filter, and then the copy.
+	shown := func(w *os.File, copied io.Writer) io.Writer {
+		var to io.Writer = w
+		if f != nil {
+			through, flush := f(w)
+			r.flush = append(r.flush, flush)
+			to = through
+		}
+		if copied != nil {
+			to = io.MultiWriter(to, copied)
+		}
+		return to
+	}
+	stdout := cmd.Stdout == os.Stdout && f != nil
+	stderr := cmd.Stderr == os.Stderr && (f != nil || copied != nil)
+	// To one place the tool writes in one stream. Two would come out in
+	// an order of their own: the question before the list it is about.
+	if stderr && cmd.Stdout == os.Stdout && onePlace(os.Stdout, os.Stderr) {
+		end, err := r.add(shown(os.Stdout, copied), terminal)
+		if err == nil {
+			cmd.Stdout, cmd.Stderr = end, end
+			return r.start()
+		}
+		// Without a terminal to give it (no /dev/pts in a chroot) the
+		// standard output stays what it is, if it may.
+	}
+	if stdout || isLive {
+		to := cmd.Stdout
+		if stdout {
+			to = shown(os.Stdout, nil)
+		}
+		end, err := r.add(to, terminal)
+		if err != nil {
+			end, err = r.add(to, false)
+		}
+		if err != nil {
+			return err
+		}
+		cmd.Stdout = end
+	}
+	if stderr {
+		end, err := r.add(shown(os.Stderr, copied), false)
+		if err != nil {
+			r.close()
+			return err
+		}
+		cmd.Stderr = end
+	}
+	return r.start()
 }
 
 // notifyStop relays to c the signals that ask a run to stop. A hangup

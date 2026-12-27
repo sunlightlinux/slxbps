@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -135,7 +137,9 @@ func TestSizeOfTheToolsTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("SLXBPS_TOOLS", dir)
+	told := make(chan struct{})
 	go func() {
+		defer close(told)
 		for i := 0; i < 200; i++ {
 			if _, err := os.Stat(started); err == nil {
 				break
@@ -149,6 +153,7 @@ func TestSizeOfTheToolsTerminal(t *testing.T) {
 	if rv := runTool("xbps-query", nil, live{&out}); rv != 5 || out.String() != "33 101\n33 77\n" {
 		t.Errorf("status %d, %q", rv, out.String())
 	}
+	<-told
 }
 
 // On a terminal search-file shows what is found as it is found: the
@@ -179,5 +184,84 @@ func TestSearchFileAsItComes(t *testing.T) {
 	onTerminal(t, 80)
 	if out, rv := search(); out != "a-1_1: /terminal?[2J (regular file)\nb-1_1: /x (link)\n" || rv != 3 {
 		t.Errorf("on a terminal: %q, status %d", out, rv)
+	}
+}
+
+// fakeTool puts a script in the place of xbps-install.
+func fakeTool(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "xbps-install"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SLXBPS_TOOLS", dir)
+}
+
+// shownIn is what run shows with both outputs of this command in one
+// place, a terminal or a pipe.
+func shownIn(t *testing.T, terminal bool, run func()) string {
+	t.Helper()
+	open := os.Pipe
+	if terminal {
+		open = term.OpenPair
+	}
+	here, ours, err := open()
+	if err != nil {
+		t.Skip("no terminal to be had here:", err)
+	}
+	defer here.Close()
+	seen := make(chan string)
+	go func() {
+		data, _ := io.ReadAll(here)
+		seen <- string(data)
+	}()
+	stdout, stderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = ours, ours
+	defer func() { os.Stdout, os.Stderr = stdout, stderr }()
+	run()
+	ours.Close()
+	return <-seen
+}
+
+// Where standard output and standard error of a tool are one place, all
+// is shown in the order the tool wrote it, and the tool still finds a
+// terminal where there is one.
+func TestToolOutputInOrder(t *testing.T) {
+	fakeTool(t, "[ -t 1 ] && echo terminal\ni=0; while [ $i -lt 300 ]; do echo out $i; echo err $i >&2; i=$((i+1)); done\nprintf 'Do you want to continue? [Y/n] ' >&2; echo; exit 5\n")
+	var want strings.Builder
+	for i := range 300 {
+		fmt.Fprintf(&want, "out %d\nerr %d\n", i, i)
+	}
+	want.WriteString("Do you want to continue? [Y/n] \n")
+	for _, terminal := range []bool{true, false} {
+		var w teeErr
+		got := shownIn(t, terminal, func() {
+			if rv := runTool("xbps-install", nil, &w); rv != 5 {
+				t.Errorf("status %d", rv)
+			}
+		})
+		if rest, ok := strings.CutPrefix(got, "terminal\n"); ok != terminal || rest != want.String() {
+			t.Errorf("terminal %v: not in order, or not all of it:\n%.300s", terminal, got)
+		}
+		if !strings.Contains(w.String(), "err 299\n") {
+			t.Errorf("terminal %v: the copy: %.300q", terminal, w.String())
+		}
+	}
+}
+
+// A daemon that a script of a package started has the outputs of the
+// tool still, and is not waited for.
+func TestDaemonIsNotWaitedFor(t *testing.T) {
+	fakeTool(t, "sleep 4 &\necho done; echo last >&2; exit 5\n")
+	for _, terminal := range []bool{true, false} {
+		got := shownIn(t, terminal, func() {
+			start := time.Now()
+			if rv := runTool("xbps-install", nil, &teeErr{}); rv != 5 || time.Since(start) > 3*time.Second {
+				t.Errorf("terminal %v: status %d after %v", terminal, rv, time.Since(start))
+			}
+		})
+		if got != "done\nlast\n" {
+			t.Errorf("terminal %v: %q", terminal, got)
+		}
 	}
 }
