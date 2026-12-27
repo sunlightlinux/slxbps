@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/sunlightlinux/slxbps/internal/term"
 )
 
@@ -104,6 +106,48 @@ func TestPassphraseOnlyToSigning(t *testing.T) {
 	want := "xbps-install none /home/of/the/test\nxbps-reconfigure none /home/of/the/test\nxbps-rindex none /home/of/the/test\nxbps-rindex secret /home/of/the/test\n"
 	if data, _ := os.ReadFile(seen); string(data) != want {
 		t.Errorf("got\n%swant\n%s", data, want)
+	}
+}
+
+// A tool that is given a terminal of its own finds it as large as the
+// one this command has, and is told when that changes.
+func TestSizeOfTheToolsTerminal(t *testing.T) {
+	here, ours, err := term.OpenPair()
+	if err != nil {
+		t.Skip("no terminal to be had here:", err)
+	}
+	defer here.Close()
+	defer ours.Close()
+	size := func(cols uint16) {
+		if err := unix.IoctlSetWinsize(int(ours.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 33, Col: cols}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	size(101)
+	stdout := os.Stdout
+	os.Stdout = ours
+	defer func() { os.Stdout = stdout }()
+	dir := t.TempDir()
+	started := filepath.Join(dir, "started")
+	script := "#!/bin/sh\ntrap 'stty size <&1; exit 5' WINCH\nstty size <&1\n: >" + started + "\n" +
+		"i=0; while [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done\n"
+	if err := os.WriteFile(filepath.Join(dir, "xbps-query"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SLXBPS_TOOLS", dir)
+	go func() {
+		for i := 0; i < 200; i++ {
+			if _, err := os.Stat(started); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		unix.IoctlSetWinsize(int(ours.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 33, Col: 77})
+		syscall.Kill(os.Getpid(), syscall.SIGWINCH)
+	}()
+	var out strings.Builder
+	if rv := runTool("xbps-query", nil, live{&out}); rv != 5 || out.String() != "33 101\n33 77\n" {
+		t.Errorf("status %d, %q", rv, out.String())
 	}
 }
 

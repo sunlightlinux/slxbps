@@ -271,6 +271,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 		cmd.Stdout, cmd.Stderr = os.Stdout, io.MultiWriter(os.Stderr, b)
 	}
 	shown := func() {}
+	var pty *os.File
 	if l, ok := out.(live); ok {
 		cmd.Stdout = l.Writer
 		// Without one (no /dev/pts in a chroot) it is a pipe.
@@ -283,6 +284,9 @@ func runTool(tool string, args []string, out io.Writer) int {
 				close(done)
 			}()
 			shown = func() { tty.Close(); <-done; here.Close() }
+			pty = tty
+			// It is as large as ours, and stays so: see winch.
+			term.CopySize(pty, os.Stdout)
 		}
 	}
 	// A signal meant for the operation is the tool's to act on: it is in
@@ -293,15 +297,26 @@ func runTool(tool string, args []string, out io.Writer) int {
 	sigs := make(chan os.Signal, 4)
 	notifyStop(sigs)
 	defer signal.Stop(sigs)
+	winch := make(chan os.Signal, 1)
+	if pty != nil {
+		signal.Notify(winch, syscall.SIGWINCH)
+		defer signal.Stop(winch)
+	}
 	if err = cmd.Start(); err == nil {
-		done := make(chan struct{})
+		done, ended := make(chan struct{}), make(chan struct{})
 		go func() {
+			defer close(ended)
 			for {
 				select {
 				case s := <-sigs:
 					// From a terminal the whole foreground group has it
 					// already, and the tool gets it twice: the tools
 					// have no handlers, the first one ends them.
+					cmd.Process.Signal(s)
+				case s := <-winch:
+					// The kernel told the tool when our terminal
+					// changed, which was before its own did.
+					term.CopySize(pty, os.Stdout)
 					cmd.Process.Signal(s)
 				case <-done:
 					return
@@ -310,6 +325,7 @@ func runTool(tool string, args []string, out io.Writer) int {
 		}()
 		err = cmd.Wait()
 		close(done)
+		<-ended
 	}
 	shown()
 	var ee *exec.ExitError
