@@ -112,6 +112,9 @@ The test: every changed line should trace directly to the user's request.
   both sets of tools; the two roots must be the same. Needs the
   network. Run it after touching transactions, unpacking, scripts or
   downloads.
+- `./tests/perf/run.sh` — processor time and memory of the Go tools as
+  multiples of the C tools'. Run it after touching what every package,
+  file or index entry goes through.
 - `go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 30s` — one
   fuzz target. A finding is first checked against the C binary: it may
   be upstream's behaviour, to pin rather than fix.

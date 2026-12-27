@@ -212,7 +212,7 @@ doc/man/          18 man pages (upstream's)
 demo/             the Go tools in a Void container, interactively
 Makefile          build, check, and upstream's install layout
 lib/              reserved for a C-ABI libxbps
-tests/            unit tests beside the code; container, upstream, front-end, real-package and fuzz suites
+tests/            unit tests beside the code; container, upstream, front-end, real-package, perf and fuzz suites
 tools/stats/      the counts quoted in the documentation
 ```
 
@@ -243,6 +243,7 @@ go test ./...                             # 465 test functions, upstream's ATF c
 ./tests/real/builder.sh                   # checkvers, dgraph and rindex on real data, with both
 ./tests/real/update.sh                    # a Void system of 2024 updated with both: the systems must be the same
 ./tests/real/frontend.sh                  # the slxbps command on that system: upgrade, install, undo, go back
+./tests/perf/run.sh                       # processor time and memory beside the C tools
 go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s
 ```
 

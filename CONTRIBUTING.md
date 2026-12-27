@@ -91,6 +91,10 @@ make compare  # the container, upstream and front-end suites (needs docker)
   scripts or downloads. `src.sh`, `builder.sh`, `update.sh` and
   `frontend.sh` beside it are described in
   [tests/real/README.md](tests/real/README.md).
+- **What the tools take**: `./tests/perf/run.sh` measures processor time
+  and memory of both sets of tools in the same container; a row fails for
+  a ratio, never for a time. Run it after touching what every package or
+  file goes through. See [tests/perf/README.md](tests/perf/README.md).
 - **Fuzz targets**: under `tests/fuzz`
   (`go test ./tests/fuzz -run '^$' -fuzz FuzzPlist -fuzztime 60s`).
 
@@ -138,6 +142,7 @@ gates.
 - `tests/upstream/` - upstream's shell tests and their runner
 - `tests/frontend/` - the steps of the `slxbps` command
 - `tests/real/` - real packages of Void Linux, with both sets of tools
+- `tests/perf/` - processor time and memory, beside the C tools
 - `tests/fuzz/` - fuzz targets
 - `demo/` - the Go tools in a Void container, interactively
 - `tools/stats/` - counts for the documentation

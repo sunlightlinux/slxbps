@@ -420,6 +420,10 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Tests
 
+- `tests/perf` compares the processor time and the memory of the Go tools
+  with those of the C tools, on an index of 8000 packages and a system of
+  300, in the container of `tests/container`. It asserts ratios, and is
+  run by hand.
 - The comparisons of `tests/real` no longer pass when both sets of
   tools fail alike or print nothing alike. That of `xbps-rindex` in
   `builder.sh` had compared the hash of nothing with itself: the image

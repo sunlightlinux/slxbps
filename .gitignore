@@ -8,6 +8,8 @@
 # tests/container builds the static binaries it mounts into the
 # reference container here.
 /tests/container/_build/
+# And tests/perf here.
+/tests/perf/_build/
 
 core
 core.[0-9]*
