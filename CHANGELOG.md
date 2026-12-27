@@ -101,6 +101,8 @@ All notable changes to slxbps are documented here. Format follows
   error where nothing is recorded yet too.
 - `slxbps search-file --regex` says that a regular expression is none; it
   ended with status 22 and no word.
+- `slxbps downgrade bash-5.2_1` goes to that version, as `downgrade bash
+  5.2_1` and `install` do; it said that `bash-5.2_1` is not installed.
 - `slxbps`: an unknown option that is a letter of several bytes (`-é`) is
   named as it was typed, not by its first byte.
 

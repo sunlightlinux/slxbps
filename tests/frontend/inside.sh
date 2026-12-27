@@ -326,6 +326,8 @@ VERSION  WHERE
 1.1_1    installed, DIR/repo2
 1.0_1    DIR/repo
 X
+t 64 $I downgrade A-1.1_1
+has "A-1.1_1 is the version installed"
 t 64 $I downgrade A 1.1_1
 has "A-1.1_1 is the version installed"
 

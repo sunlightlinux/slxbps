@@ -137,9 +137,9 @@ func init() {
 		downloads: true,
 		name:      "downgrade", group: "Packages", operand: "PACKAGE [VERSION]",
 		summary: "Install an older version of a package",
-		long: "Installs the version given (\"1.2_1\", or the whole \"name-1.2_1\"), or else\n" +
-			"the newest one older than the one installed, from the repositories,\n" +
-			"the cache or the package files slxbps kept: \"versions\" lists them. A\n" +
+		long: "Installs the version given (\"name 1.2_1\", or \"name-1.2_1\"), or else the\n" +
+			"newest one older than the one installed, from the repositories, the\n" +
+			"cache or the package files slxbps kept: \"versions\" lists them. A\n" +
 			"file of the cache is installed only with a signature by a key of a\n" +
 			"repository in use, as a download is. The package keeps its marks;\n" +
 			"--hold puts it on hold too, so that \"upgrade\" leaves it there.\n" +
@@ -224,6 +224,11 @@ func runVersions(e *env, a []string) int {
 }
 
 func runDowngrade(e *env, a []string) int {
+	// "tool-1.0_1" is that version of tool, as install has it: no name
+	// of a package ends as a version does.
+	if n, ok := xbps.PkgName(a[0]); ok && len(a) == 1 {
+		a = []string{n, a[0]}
+	}
 	name := a[0]
 	if !pkgnameRE.MatchString(name) {
 		e.errorf("downgrade: %q is not a package name", name)
