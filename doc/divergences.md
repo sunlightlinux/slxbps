@@ -659,6 +659,13 @@ written yet lost:
   assertion fails if there is nothing there. slxbps takes what is there
   as empty.
 
+- `xbps-install`: a package that depends on another version of itself
+  (`xx-1.0_1` needs `xx>=2`, which another repository has), after a
+  dependency that has none of its own. `repo_deps()` takes a dependency
+  of a package on itself out of the list of the package it looked at
+  last, and that one has no list. slxbps ignores the dependency, as
+  xbps does when there is a list, and installs the package.
+
 One case in `pkgdb.cases`, two in `reconfigure.cases`, three in
 `rindex.cases`, two in `create.cases`.
 
@@ -672,6 +679,8 @@ near the top, it reads past the end of the path and prints what is
 there: "modified symlink /bin points to in/usr". slxbps has nothing
 there. Both report a symlink nobody touched. One case in
 `pkgdb.cases`.
+
+`rindex.cases`, one in `create.cases`, one in `install.cases`.
 
 ## A directory of 512 characters or more is refused
 
