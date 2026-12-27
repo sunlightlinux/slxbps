@@ -5,8 +5,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -139,10 +137,8 @@ const shadowPrefix = "slxbps-dry-run-"
 func removeLeftShadows(dir string) {
 	ents, _ := os.ReadDir(dir)
 	for _, de := range ents {
-		rest, ok := strings.CutPrefix(de.Name(), shadowPrefix)
-		num, _, dash := strings.Cut(rest, "-")
-		pid, err := strconv.Atoi(num)
-		if !ok || !dash || err != nil || pid <= 1 || !de.IsDir() {
+		pid, ok := pidOfName(de.Name(), shadowPrefix)
+		if !ok || !de.IsDir() {
 			continue
 		}
 		fi, err := de.Info()
@@ -152,8 +148,9 @@ func removeLeftShadows(dir string) {
 		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid != uint32(os.Geteuid()) {
 			continue
 		}
-		// Signal 0 asks whether the process is there.
-		if syscall.Kill(pid, 0) == syscall.ESRCH {
+		// (A process that began after the directory was made has the
+		// number of the one that made it, and is another.)
+		if gone, began := processGone(pid); gone || began.After(fi.ModTime().Add(time.Minute)) {
 			os.RemoveAll(filepath.Join(dir, de.Name()))
 		}
 	}

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -282,19 +281,12 @@ func removeLeftRepos(rootdir string) {
 	state := filepath.Join(rootdir, statePath)
 	ents, _ := os.ReadDir(state)
 	for _, de := range ents {
-		rest, ok := strings.CutPrefix(de.Name(), tempRepoPrefix)
-		if !ok || !strings.Contains(rest, "-") {
+		pid, ok := pidOfName(de.Name(), tempRepoPrefix)
+		if !ok {
 			continue
 		}
-		d := filepath.Join(state, de.Name())
-		pid, err := strconv.Atoi(strings.SplitN(rest, "-", 2)[0])
-		if err != nil || pid <= 0 {
-			continue
-		}
-		// Signal 0 asks whether the process is there; EPERM says it
-		// is, of another user.
-		if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
-			os.RemoveAll(d)
+		if gone, _ := processGone(pid); gone {
+			os.RemoveAll(filepath.Join(state, de.Name()))
 		}
 	}
 }
