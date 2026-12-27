@@ -367,6 +367,58 @@ glibc's fnmatch(3) with `FNM_PERIOD` says that `*?[.]` does not match
 says that it does, which is what POSIX has. 19 of 304 million random
 pairs of a pattern and a name differ, all of this kind. One case in
 `uhelper.cases`.
+## `SSL_CRL_FILE`: which revocation lists are used
+
+As with xbps 0.60.7, every certificate of the server's chain, the
+authority's own too, has to have a list in force from its issuer that
+does not name it. The lists are checked here and not by OpenSSL, and
+these are the differences.
+
+Refused by slxbps, accepted by xbps:
+
+- a list in the file that has the name of an issuer of the chain and
+  does not verify with its key, even when a newer good one is there.
+  OpenSSL looks at the signature of the newest only. Two authorities of
+  one name, as after a change of keys, cannot both have a list there;
+- lists that are not in this file but in `SSL_CA_CERT_FILE` or, as
+  `HASH.rN`, in a directory of `SSL_CA_CERT_PATH`;
+- a list of an issuer whose name is not byte for byte the one in the
+  certificate, or of an authority without `basicConstraints` (an old
+  root of version 1).
+
+A list with a critical extension, one of some certificates only or of
+the changes since another, is not used. Alone it does not do, and the
+server is refused; beside a full list of the same issuer it is not
+looked at, and what only it revokes is accepted here and refused by
+OpenSSL. An authority's full list has to be in the file.
+
+Accepted by slxbps, possibly refused by xbps: a server whose certificate
+has several chains to an authority, when one of them passes.
+
+Reason: Go's crypto/x509 has no check for revocation, and this one is
+kept small. One case in `fetch.cases`, an old list signed by another key
+beside a good one.
+
+## The HTTP client is not libfetch
+
+- `SSL_NO_VERIFY_PEER` and `SSL_NO_VERIFY_HOSTNAME` have no effect:
+  certificates are always verified. A private authority goes in
+  `SSL_CA_CERT_FILE`.
+- `SSL_ALLOW_SSL3`, `SSL_NO_TLS1`, `SSL_NO_TLS1_1` and `SSL_NO_TLS1_2`
+  have no effect: TLS 1.2 and 1.3 are used, whatever they say.
+- A server has 30 seconds for the TLS handshake and 30 for the header of
+  its answer; libfetch waits without a limit.
+- `CONNECTION_TIMEOUT` is shared out between the addresses of a server;
+  libfetch starts with one every 250 ms and gives the last all of it.
+- `CONNECTION_TIMEOUT` is also the limit for what a SOCKS proxy says
+  before the connection is made; libfetch waits without one.
+- A SOCKS proxy may give its address as a name, and a user or password
+  for it may have 128 to 255 bytes; libfetch fails with either.
+
+Reason: the tools use Go's net/http and crypto/tls. The limits are there
+so that a server that says nothing does not hold an update for ever. Two
+cases in `fetch.cases`: `SSL_NO_VERIFY_PEER` with a certificate nobody
+vouches for, and a SOCKS proxy that never answers.
 
 ## Not implemented yet
 
