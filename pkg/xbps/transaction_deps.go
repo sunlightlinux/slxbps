@@ -273,6 +273,17 @@ func (h *Handle) repoDeps(pkgs, queued *plist.Array, pkgRepod *plist.Dict, depth
 				return int(syscall.EINVAL)
 			}
 		}
+		if ttype == TransUpdate && h.PkgdbGetPkg(reqpkgname) == nil {
+			// What is installed is another package, in a version
+			// the dependency does not take, and the repositories
+			// have it only as a virtual package of this one. It
+			// is not installed, so there is nothing to update and
+			// no installation mode to keep: upstream queues an
+			// update all the same, and fails an assertion or the
+			// transaction for want of the installed package.
+			ttype = TransInstall
+			autoinst = true
+		}
 		queued.Add(repopkgd)
 		pkgRdeps = repopkgd.GetArray("run_depends")
 		if pkgRdeps.Len() != 0 {

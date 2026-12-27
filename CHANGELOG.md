@@ -231,6 +231,13 @@ All notable changes to slxbps are documented here. Format follows
   marked as an automatic installation. xbps 0.60.7 does the same as
   slxbps did, or uses the entry it released (the package twice in the
   transaction, or a crash); see doc/divergences.md.
+- A dependency that the installed version of a package does not
+  satisfy and that the repositories have only as a virtual package of
+  another one, which is not installed: that package was queued as an
+  update, `xbps-install` printed "name ( -> version)" for it and the
+  transaction failed before anything was unpacked (status 2). It is
+  installed now, as an automatic installation.
+  xbps 0.60.7 fails an assertion there; see doc/divergences.md.
 
 ## [1.55.0] - 2026-12-27
 

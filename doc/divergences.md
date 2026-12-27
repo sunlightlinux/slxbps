@@ -663,6 +663,21 @@ a later repository, `xbps-install cc bb` ends with "MISSING: nn>=3"
 `oo` too, which nothing installed depends on: an orphan from the
 start. Eight cases in `install.cases`, two of them for what is the same.
 
+## A dependency that an installed package no longer satisfies and another package provides
+
+`dd-1.0_1` is installed, an update needs `dd>1.0_1`, and the
+repositories have no newer `dd` but a `cc-2.0_1` that provides
+`dd-9_1`. xbps 0.60.7 takes `cc-2.0_1` for the dependency and, because
+a `dd` is installed, queues it as an update, with the installation
+mode of `dd`. When `cc` is not installed there is nothing to update:
+`xbps-install -n` lists "cc-2.0_1 update", and `xbps-install -y` fails
+an assertion while it prints the summary (`show_package_list:
+Assertion `ipkgd' failed`, status 134). slxbps 1.55.0 printed
+"cc ( -> 2.0_1)" and failed the transaction before it unpacked
+anything (status 2). Now `cc-2.0_1` is installed, as an automatic
+installation, next to `dd-1.0_1`. With an older `cc` installed it is an update in both. One
+case in `deps.cases`, and one for the update.
+
 ## A virtual package that the configuration sets twice
 
 Two `virtualpkg=` lines for the same virtual package, in one file of

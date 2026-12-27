@@ -188,3 +188,36 @@ func TestPrepareHasEveryPackageOnce(t *testing.T) {
 		t.Errorf("%d of %s transactions have a package twice", twice, strconv.Itoa(seeds))
 	}
 }
+
+// dd-1.0_1 is installed and the new ee needs dd>1.0_1, which the
+// repositories have only as a virtual package of cc. cc is not
+// installed: it is installed, automatically, and not updated.
+func TestPrepareProviderOfAnInstalledPackageIsInstalled(t *testing.T) {
+	h := poolOf(t, []string{"ee-2.0_1 dd>1.0_1", "cc-2.0_1"}, []string{"dd-1.0_1", "ee-1.0_1"})
+	h.rpool[0].Idx.GetDict("cc").Set("provides", strArray("dd-9_1"))
+	for _, pkgver := range []string{"dd-1.0_1", "ee-1.0_1"} {
+		name, _ := PkgName(pkgver)
+		d := plist.NewDict()
+		d.SetString("pkgname", name)
+		d.SetString("pkgver", pkgver)
+		d.SetString("architecture", "noarch")
+		d.SetString("state", "installed")
+		h.pkgdb.Set(name, d)
+	}
+	if rv := h.TransactionUpdatePackages(); rv != 0 {
+		t.Fatalf("TransactionUpdatePackages = %d", rv)
+	}
+	if rv := h.TransactionPrepare(); rv != 0 {
+		t.Fatalf("TransactionPrepare = %d", rv)
+	}
+	if got, want := strings.Join(transactionPkgvers(h), " "), "cc-2.0_1 ee-2.0_1"; got != want {
+		t.Fatalf("the transaction is %q, want %q", got, want)
+	}
+	cc, _ := h.transd.GetArray("packages").Get(0).(*plist.Dict)
+	if tt := TransactionPkgType(cc); tt != TransInstall {
+		t.Errorf("cc-2.0_1 is of type %d, want an installation (%d)", tt, TransInstall)
+	}
+	if auto, _ := cc.GetBool("automatic-install"); !auto {
+		t.Error("cc-2.0_1 is not an automatic installation")
+	}
+}
