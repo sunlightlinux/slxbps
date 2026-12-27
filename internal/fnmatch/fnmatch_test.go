@@ -1,6 +1,10 @@
 package fnmatch
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 // Expectations are glibc fnmatch(3) results in the C locale; the same
 // inputs run against the C xbps in tests/container/cases/uhelper.cases.
@@ -60,5 +64,22 @@ func TestMatch(t *testing.T) {
 		if got := Match(c.pat, c.s, c.flags); got != c.want {
 			t.Errorf("Match(%q, %q, %d) = %v, want %v", c.pat, c.s, c.flags, got, c.want)
 		}
+	}
+}
+
+// An expression that is not closed is read to the end of the pattern to
+// find that out, for every place a '*' may end at.
+func TestMatchUnclosed(t *testing.T) {
+	const n = 3000
+	pat := "*" + strings.Repeat("[a", n)
+	start := time.Now()
+	if Match(pat, strings.Repeat("[a", n-1)+"a", 0) {
+		t.Error("matches without the last '['")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v", d)
+	}
+	if !Match(pat, "x"+strings.Repeat("[a", n), 0) {
+		t.Error("does not match itself")
 	}
 }

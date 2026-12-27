@@ -33,6 +33,13 @@ func match(p, s string) bool {
 	// earlier one.
 	pi, si := 0, 0
 	starP, starS := -1, 0
+	// What the long expressions gave, by position and character: after
+	// a '*' they are asked again and again.
+	type span struct {
+		res result
+		n   int
+	}
+	var memo map[int]span
 	for {
 		if pi < len(p) {
 			switch p[pi] {
@@ -53,7 +60,18 @@ func match(p, s string) bool {
 				}
 			case '[':
 				if si < len(s) {
-					res, n := bracket(p[pi:], s[si])
+					key := pi<<8 | int(s[si])
+					sp, seen := memo[key]
+					if !seen {
+						sp.res, sp.n = bracket(p[pi:], s[si])
+						if len(p)-pi > 64 {
+							if memo == nil {
+								memo = map[int]span{}
+							}
+							memo[key] = sp
+						}
+					}
+					res, n := sp.res, sp.n
 					switch {
 					case res == literal && s[si] == '[':
 						pi++
