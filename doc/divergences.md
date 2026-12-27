@@ -75,6 +75,11 @@ here, and rename it. A tool killed in between leaves that file.
   removes those of both. Whoever writes there holds the lock, so none is
   in use.
 
+A file is known by its name alone: one that a user put into
+`/var/db/xbps` is removed too when it is called `.plist` with exactly six
+letters or digits behind it (`.plistbackup` is one), or `.plist.` and a
+number. A directory or a link of such a name stays.
+
 One case in `install.cases`.
 
 ## `xbps-pkgdb -a` reports in the database's order
