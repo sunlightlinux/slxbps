@@ -36,6 +36,7 @@ var errArchiveClosed = errors.New("archive is closed")
 // Archive is an open tar stream.
 type Archive struct {
 	tr      *tar.Reader // not embedded: every read goes through closed
+	in      *tarInput   // what tr reads from
 	closers []io.Closer
 	closed  bool
 }
@@ -65,18 +66,28 @@ func (a *Archive) Next() (*tar.Header, error) {
 	}
 	for {
 		hdr, err := a.tr.Next()
-		if err != nil || hdr.Typeflag != tar.TypeXGlobalHeader {
-			return hdr, err
+		if err != nil {
+			return nil, a.in.endOfArchive(err)
+		}
+		a.in.member(hdr)
+		if hdr.Typeflag != tar.TypeXGlobalHeader {
+			return hdr, nil
 		}
 	}
 }
 
-// Read reads from the member Next returned last.
+// Read reads from the member Next returned last. libarchive goes over
+// the padding behind the data when it is asked for more than there is,
+// so that a member without it ends in an error and not in io.EOF.
 func (a *Archive) Read(b []byte) (int, error) {
 	if a.closed {
 		return 0, errArchiveClosed
 	}
-	return a.tr.Read(b)
+	n, err := a.tr.Read(b)
+	if err == io.EOF {
+		err = a.in.endOfData()
+	}
+	return n, err
 }
 
 type closerFunc func()
@@ -144,12 +155,13 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 			return nil, err
 		}
 	}
-	src, err := archiveBid(src)
+	in, err := archiveBid(src)
 	if err != nil {
 		a.Close()
 		return nil, err
 	}
-	a.tr = tar.NewReader(src)
+	a.in = &tarInput{r: in, zeros: true}
+	a.tr = tar.NewReader(a.in)
 	return a, nil
 }
 

@@ -74,7 +74,7 @@ func (b bzip2Streams) Read(p []byte) (int, error) {
 // ARCHIVE_ERRNO_FILE_FORMAT, which is EILSEQ; a stream that cannot be
 // read fails with the error of the read, or EINVAL when the filter
 // gave up on it.
-func archiveBid(src io.Reader) (io.Reader, error) {
+func archiveBid(src io.Reader) (*bufio.Reader, error) {
 	br := bufio.NewReaderSize(src, 4096)
 	hdr, err := br.Peek(512)
 	if len(hdr) < 512 {

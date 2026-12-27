@@ -153,6 +153,13 @@ All notable changes to slxbps are documented here. Format follows
 - A property list with a key of no characters (`<key></key>`) was
   refused, and with it a package, a repository or a package database
   that has one. xbps 0.60.7 takes it as any other key.
+- An archive that is not compressed and ends in the padding behind a
+  member was taken for a whole one. A repository index
+  (`xbps-rindex --compression none`) that was cut there, before
+  `stage.plist`, was read as an old index without a stage, and the next
+  `xbps-rindex -a` lost the staged packages. It is refused, with the
+  texts libarchive has for archives that are cut short, as xbps 0.60.7
+  refuses it; one that is cut in the zeros at its end is read, as there.
 
 ## [1.55.0] - 2026-12-27
 
