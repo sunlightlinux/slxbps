@@ -148,9 +148,10 @@ func removeLeftShadows(dir string) {
 		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid != uint32(os.Geteuid()) {
 			continue
 		}
-		// (A process that began after the directory was made has the
-		// number of the one that made it, and is another.)
-		if gone, began := processGone(pid); gone || began.After(fi.ModTime().Add(time.Minute)) {
+		// (Another process may have the number by now, and the directory
+		// stays until that one is gone: when each began is no answer, the
+		// clock may have been set in between.)
+		if processGone(pid) {
 			os.RemoveAll(filepath.Join(dir, de.Name()))
 		}
 	}

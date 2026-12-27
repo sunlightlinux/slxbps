@@ -285,7 +285,7 @@ func removeLeftRepos(rootdir string) {
 		if !ok {
 			continue
 		}
-		if gone, _ := processGone(pid); gone {
+		if processGone(pid) {
 			os.RemoveAll(filepath.Join(state, de.Name()))
 		}
 	}

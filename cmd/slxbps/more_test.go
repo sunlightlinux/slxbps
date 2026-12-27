@@ -493,8 +493,8 @@ func TestLeftShadowsAreRemoved(t *testing.T) {
 		{fmt.Sprintf("slxbps-dry-run-%d-1", dead), 25 * time.Hour, true},
 		{fmt.Sprintf("slxbps-dry-run-%d-2", dead), 23 * time.Hour, false},
 		{fmt.Sprintf("slxbps-dry-run-%d-3", alive), 23 * time.Hour, false},
-		// This process is younger than that directory.
-		{fmt.Sprintf("slxbps-dry-run-%d-8", alive), 25 * time.Hour, true},
+		// This process is younger than that directory, by the clock.
+		{fmt.Sprintf("slxbps-dry-run-%d-8", alive), 25 * time.Hour, false},
 		{"slxbps-dry-run--4", 25 * time.Hour, false},
 		{"slxbps-dry-run-x-5", 25 * time.Hour, false},
 		{fmt.Sprintf("other-%d-6", dead), 25 * time.Hour, false},

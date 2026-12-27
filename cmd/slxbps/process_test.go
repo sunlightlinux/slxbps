@@ -46,8 +46,8 @@ func TestLeftoversAskProc(t *testing.T) {
 		return p
 	}
 	good := proc(strconv.Itoa(self))
-	reused := proc(strconv.Itoa(self))
-	stat(reused, dead, time.Now())
+	later := proc(strconv.Itoa(self))
+	stat(later, dead, time.Now())
 	hidden := proc(strconv.Itoa(self))
 	os.RemoveAll(filepath.Join(hidden, "1"))
 	left := func(prefix string, pid any) string { return fmt.Sprintf("%s%v-x", prefix, pid) }
@@ -56,7 +56,8 @@ func TestLeftoversAskProc(t *testing.T) {
 		shadowsGone, reposGone []int
 	}{
 		{"/proc", good, []int{live}, []int{live}},
-		{"the number of another process now", reused, []int{live, dead}, []int{live}},
+		// As when the clock was set forward while the run is alive.
+		{"a process that began after the directory was made", later, []int{live}, []int{live}},
 		{"no /proc", t.TempDir(), nil, nil},
 		{"the /proc of another namespace", proc("77"), nil, nil},
 		{"a /proc that hides processes", hidden, nil, nil},
@@ -103,10 +104,10 @@ func TestProcessGone(t *testing.T) {
 	if _, err := os.Stat("/proc/1"); err != nil {
 		t.Skip(err)
 	}
-	if gone, began := processGone(os.Getpid()); gone || time.Since(began) > time.Hour || time.Until(began) > time.Minute {
-		t.Errorf("this process: gone %v, began %s", gone, began)
+	if processGone(os.Getpid()) {
+		t.Error("this process is gone")
 	}
-	if gone, _ := processGone(ended.ProcessState.Pid()); !gone {
+	if !processGone(ended.ProcessState.Pid()) {
 		t.Error("one that ended is there")
 	}
 }
