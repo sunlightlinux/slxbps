@@ -96,3 +96,23 @@ func TestInstallFilePutsNotesRight(t *testing.T) {
 		t.Errorf("ran %q, %q", f.calls, stderr)
 	}
 }
+
+// What a run that was killed was writing goes with the next operation,
+// and nothing else in the directory does.
+func TestLeftTemporaryFiles(t *testing.T) {
+	r := root(t, "a-1.0_1")
+	dir := filepath.Join(r, statePath)
+	os.MkdirAll(filepath.Join(dir, ".note-dir"), 0o755)
+	for _, f := range []string{".note-123", ".slxbps-123", "other"} {
+		os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600)
+	}
+	slx(t, &fake{}, "-r", r, "--no-history", "hold", "a")
+	var left []string
+	ents, _ := os.ReadDir(dir)
+	for _, de := range ents {
+		left = append(left, de.Name())
+	}
+	if !slices.Equal(left, []string{".note-dir", "lock", "other"}) {
+		t.Errorf("left: %q", left)
+	}
+}

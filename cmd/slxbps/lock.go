@@ -251,6 +251,11 @@ func (e *env) lockForChange() (unlock func(), rv int) {
 		// host, without locks, may have its repository in use.
 		if e.lockHeld {
 			removeLeftRepos(h.Rootdir)
+			// And the files that were being written: a note, and what
+			// the repositories had (the index of one can be large).
+			state := filepath.Join(h.Rootdir, statePath)
+			clearStale(state, noteTemp)
+			clearStale(state, reponews.TempPrefix)
 		}
 	}
 	return unlock, exitOK

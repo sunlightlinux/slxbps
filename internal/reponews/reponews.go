@@ -118,13 +118,19 @@ func readLimited(path string, max int64) ([]byte, error) {
 	return data, nil
 }
 
+// TempPrefix begins the name of a file that is being written, beside
+// the one it takes the place of. Both have one writer, the holder of
+// the lock of the root directory: one that is there when the lock is
+// taken was left by a run that was killed.
+const TempPrefix = ".slxbps-"
+
 // writeFile replaces path with data through a temporary file beside
 // it: a reader sees the old file or the new one.
 func writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".slxbps-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), TempPrefix+"*")
 	if err != nil {
 		return err
 	}
