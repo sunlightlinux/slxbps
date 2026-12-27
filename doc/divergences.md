@@ -338,6 +338,18 @@ written yet lost:
 One case in `pkgdb.cases`, two in `reconfigure.cases`, three in
 `rindex.cases`, one in `create.cases`.
 
+## A directory of 512 characters or more is refused
+
+The library has 512 bytes for each of its directories. What it joins or
+puts in front of a relative one is checked ("No buffer space available",
+status 1), in slxbps as in xbps. An absolute directory given with `-C`
+or `-c` is not: xbps 0.60.7 cuts it to 511 characters and uses the
+directory of that name, if there is one, for the configuration or the
+cache. slxbps refuses it with the same error. That holds for `-r` too,
+where the cut root directory passes in xbps only if it gets shorter when
+it is cleaned (`/./././...`). One case in `uhelper.cases`, one in
+`query.cases`.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

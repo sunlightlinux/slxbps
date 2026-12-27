@@ -237,3 +237,6 @@ script -qec 'stty cols 3; xbps-query -l' /dev/null
 script -qec 'stty cols 200; xbps-query -S zlib' /dev/null
 script -qec 'stty cols 200; NO_COLOR=1 xbps-query -S zlib' /dev/null
 script -qec 'stty cols 200; xbps-query -p pkgver,run_depends xbps' /dev/null
+# a cache directory the library has no room for
+d=$(mktemp -d) && for n in 480 511 600; do xbps-query -r $d -c $(printf "%0${n}d" 1) -l; echo "$n $?"; done 2>&1
+! d=$(mktemp -d) && xbps-query -r $d -c $(printf "/%0599d" 1) -l

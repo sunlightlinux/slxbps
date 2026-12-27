@@ -386,6 +386,10 @@ All notable changes to slxbps are documented here. Format follows
   its output is no terminal, as xbps does. It kept them until the file
   was there, so that a log showed nothing for a slow download, and the
   error of one that was cut came before its progress.
+- `-r`, `-C` and `-c` with a directory of more characters than the
+  library has room for (512, for `-r` with `/usr/share/xbps.d` behind it)
+  end with "No buffer space available". An absolute `-C` or `-c` that long
+  is cut by xbps, and another directory used; see doc/divergences.md.
 
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.

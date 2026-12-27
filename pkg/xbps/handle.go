@@ -156,6 +156,19 @@ func errno(err error) syscall.Errno {
 // Errno exposes the errno mapping to the command-line tools.
 func Errno(err error) syscall.Errno { return errno(err) }
 
+// cleanDir cleans one of the directories of the handle, or reports that
+// it is longer than struct xbps_handle has room for. Upstream's tools
+// cut an absolute directory given with -C, -c or -r to 511 characters
+// and use another one than was meant: that is refused here as well
+// (doc/divergences.md).
+func cleanDir(dir *string) bool {
+	if len(*dir) >= maxPath {
+		return false
+	}
+	*dir = PathClean(*dir)
+	return true
+}
+
 // Init is xbps_init(): resolve the directories, read xbps.d and settle
 // the architecture. It returns 0 or the errno upstream would return.
 func (h *Handle) Init() syscall.Errno {
@@ -176,19 +189,25 @@ func (h *Handle) Init() syscall.Errno {
 		}
 		h.Rootdir = PathPrepend(h.Rootdir, cwd)
 	}
-	h.Rootdir = PathClean(h.Rootdir)
+	if !cleanDir(&h.Rootdir) {
+		return syscall.ENOBUFS
+	}
 
 	if h.Confdir == "" {
 		h.Confdir = PathJoin(h.Rootdir, SysconfPath)
 	} else if h.Confdir[0] != '/' {
 		h.Confdir = PathPrepend(h.Confdir, h.Rootdir)
 	}
-	h.Confdir = PathClean(h.Confdir)
+	if !cleanDir(&h.Confdir) {
+		return syscall.ENOBUFS
+	}
 
 	if h.Sysconfdir == "" {
 		h.Sysconfdir = PathJoin(h.Rootdir, SysdefconfPath)
 	}
-	h.Sysconfdir = PathClean(h.Sysconfdir)
+	if !cleanDir(&h.Sysconfdir) {
+		return syscall.ENOBUFS
+	}
 
 	h.vpkgd = plist.NewDict()
 	h.vpkgdConf = plist.NewDict()
@@ -219,14 +238,18 @@ func (h *Handle) Init() syscall.Errno {
 	} else if h.Cachedir[0] != '/' {
 		h.Cachedir = PathPrepend(h.Cachedir, h.Rootdir)
 	}
-	h.Cachedir = PathClean(h.Cachedir)
+	if !cleanDir(&h.Cachedir) {
+		return syscall.ENOBUFS
+	}
 
 	if h.Metadir == "" {
 		h.Metadir = PathJoin(h.Rootdir, MetaPath)
 	} else if h.Metadir[0] != '/' {
 		h.Metadir = PathPrepend(h.Metadir, h.Rootdir)
 	}
-	h.Metadir = PathClean(h.Metadir)
+	if !cleanDir(&h.Metadir) {
+		return syscall.ENOBUFS
+	}
 
 	if p, ok := os.LookupEnv("XBPS_SYSLOG"); ok {
 		if strings.EqualFold(p, "true") {

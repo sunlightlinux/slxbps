@@ -204,3 +204,34 @@ func TestInitValueTooLong(t *testing.T) {
 		}
 	}
 }
+
+// The directories made of the root directory have to fit too: the
+// longest of them, "/usr/share/xbps.d", has 17 characters.
+func TestInitDirTooLong(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "")
+	t.Setenv("XBPS_TARGET_ARCH", "")
+	t.Chdir("/tmp")
+	rel := func(n int) string { return strings.Repeat("a", n) }
+	abs := func(n int) string { return "/" + rel(n-1) }
+	for _, c := range []struct {
+		what string
+		h    Handle
+		want syscall.Errno
+	}{
+		{"root 494", Handle{Rootdir: abs(494)}, 0},
+		{"root 495", Handle{Rootdir: abs(495)}, syscall.ENOBUFS},
+		{"root 600", Handle{Rootdir: abs(600)}, syscall.ENOBUFS},
+		{"relative root 489", Handle{Rootdir: rel(489)}, 0},
+		{"relative root 490", Handle{Rootdir: rel(490)}, syscall.ENOBUFS},
+		{"conf 511", Handle{Confdir: abs(511)}, 0},
+		{"conf 512", Handle{Confdir: abs(512)}, syscall.ENOBUFS},
+		{"relative conf 510", Handle{Confdir: rel(510)}, 0},
+		{"relative conf 511", Handle{Confdir: rel(511)}, syscall.ENOBUFS},
+		{"cache 511", Handle{Cachedir: abs(511)}, 0},
+		{"cache 512", Handle{Cachedir: abs(512)}, syscall.ENOBUFS},
+	} {
+		if rv := c.h.Init(); rv != c.want {
+			t.Errorf("%s: Init = %v, want %v", c.what, rv, c.want)
+		}
+	}
+}
