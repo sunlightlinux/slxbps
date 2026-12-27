@@ -41,3 +41,22 @@ The reference is whatever xbps the Void image ships at build time, so
 `KEEP_IMAGE=1` is what makes two runs comparable. Cases that print
 package versions compare the two tools on the same data and do not
 depend on what those versions are.
+
+## Random packages
+
+`cases/deps.cases` ends with lines that each run twenty scripts of
+`fixtures/dep-random.py`: a seed gives a set of made-up packages that
+depend on, provide, replace, conflict with and revert each other, in
+two repositories, and a few commands that install, update, remove,
+hold and lock them. A difference names the line; `VERBOSE=200` shows
+under which `== seed N` it is, and
+
+```bash
+python3 tests/container/fixtures/dep-random.py N
+```
+
+prints that script, to read or to cut down to a case of its own. More
+seeds are more cases: the script leaves out what the C tools have no
+behaviour to compare with (see its head and `doc/divergences.md`).
+Seeds 1 to 2000 gave no difference when it was written; one that does
+is either a defect or one more thing for the script to leave out.
