@@ -93,6 +93,9 @@ func (t *tarInput) member(hdr *tar.Header) {
 	default:
 		for k := range hdr.PAXRecords {
 			if strings.HasPrefix(k, "GNU.sparse.") {
+				// Size is not how much there is in the archive. So one
+				// that ends behind this member and an extended header is
+				// not found to be damaged. No package has sparse files.
 				t.next = -1
 				return
 			}
@@ -138,6 +141,7 @@ func (t *tarInput) endOfArchive(err error) error {
 	if t.err == nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return err // of what is in the archive
 	}
+	pax := t.extra == tar.TypeXHeader || t.extra == tar.TypeXGlobalHeader
 	switch {
 	case t.next < 0:
 		if t.err != nil || err == io.ErrUnexpectedEOF || t.n%512 != 0 {
@@ -151,9 +155,11 @@ func (t *tarInput) endOfArchive(err error) error {
 			return truncated(t.next-t.data, 0)
 		}
 		return truncated(t.next-t.data, t.n-t.data)
-	case t.n < t.extraEnd && t.extra == tar.TypeXHeader:
+	case t.n < t.extraEnd && pax:
+		// libarchive has another text for an attribute of more than 512
+		// bytes that is not all there.
 		return errTruncatedPax
-	case t.n < t.extraEnd && t.extra != tar.TypeXGlobalHeader:
+	case t.n < t.extraEnd:
 		// A long name of GNU tar: the last thing it says is about the
 		// padding.
 		if pad := t.next - t.extraEnd; pad != 0 {
@@ -162,8 +168,8 @@ func (t *tarInput) endOfArchive(err error) error {
 		return errTruncatedExtra
 	case t.n < t.next:
 		// The padding, which is passed over a second time when it was
-		// not there the first; a global header with its text.
-		if t.extra == tar.TypeXHeader {
+		// not there the first.
+		if pax {
 			return truncated(t.next-t.extraEnd, 0)
 		}
 		return truncated(t.next-t.extraAt, 0)

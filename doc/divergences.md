@@ -580,6 +580,14 @@ The same holds for the checksum that the header of a gzip member may
 have, and a file name or comment of more than 511 bytes in a header is
 refused as well. No package has either.
 
+## An archive that ends inside a long pax attribute
+
+When an archive ends inside an attribute of a pax header that has more
+than 512 bytes, libarchive says "Truncated tar archive detected while
+completing pax attribute" where slxbps says "... while reading pax
+attribute name", as both do for a shorter one. The status is the same.
+One case in `query.cases`.
+
 ## A package with an empty data in its metadata is not indexed
 
 The C library writes a data of no bytes, such as `xbps-create` makes of

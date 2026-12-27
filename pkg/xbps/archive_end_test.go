@@ -167,7 +167,8 @@ func TestArchiveEndBehindExtendedHeader(t *testing.T) {
 		{"gnu and nothing", gnu, 1024, none},
 		{"gnu and a piece of a header", gnu, 1100, header},
 		{"global header", global, 100, header},
-		{"global text", global, 520, "Truncated input file (needed 512 bytes, only 0 available)"},
+		{"global text", global, 520, text},
+		{"global padding", global, 1000, "Truncated input file (needed 499 bytes, only 0 available)"},
 		{"global and nothing", global, 1024, "EOF"},
 		{"global and a piece of a header", global, 1100, header},
 	} {
