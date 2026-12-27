@@ -190,8 +190,13 @@ Such a member goes to the extraction alone, which ends as upstream's
 does; the file outside stays. A directory of the root that is a
 symlink to another directory of the root is followed, as upstream
 follows any: a file below it that already has the package's contents
-is not extracted again, and the symlink stays. Under the root
-directory `/` nothing is outside. Two cases in `install.cases`.
+is not extracted again, and the symlink stays. Through such a link
+a member reaches whatever is at that place in the root, a file of
+another package included, and what is there is removed when it is of
+another type, or given the member's owner and mode when its contents
+match: that is what upstream does through any link, kept here for the
+ones that stay inside. Under the root directory `/` nothing is
+outside. Two cases in `install.cases`.
 
 ## Nothing outside the root directory is removed with a package
 
