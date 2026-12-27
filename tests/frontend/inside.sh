@@ -2012,6 +2012,13 @@ t 0 "$B -L 0 update-repo >bw/without 2>&1; echo \$? >>bw/without; $B update-repo
 is <<'X'
 2
 X
+# A limit that cannot be read is not passed over.
+t 1 "echo bandwidth-limit=x >bwroot/etc/slxbps.conf; $B update-repo"
+is <<'X'
+slxbps: DIR/bwroot/etc/slxbps.conf: line 1: bandwidth-limit is a number of KB a second from 0 to 10000000, not "x"
+nothing was fetched, as the limit for the downloads is not known; --bandwidth-limit KB, or 0, says it for one run
+X
+rm bwroot/etc/slxbps.conf
 # What SOCKS has no word for slxbps says, in the words of the tool
 # without a limit; the status is the same.
 E="slxbps -r $d/bwroot2 --ignore-conf-repos"

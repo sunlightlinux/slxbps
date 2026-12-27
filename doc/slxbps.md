@@ -1095,7 +1095,11 @@ word, a misspelt one included. Here a line that cannot be understood,
 a key that is not known or a value out of range stops every operation
 that changes the packages before it starts: a setting that is not
 applied is to be found out then, not on the day the way back is
-needed. What only reads goes on, and `slxbps status` shows the
+needed. It stops what fetches indexes or packages to the disk too
+(`update-repo`, `--sync`, `fetch`), which would pass over a
+`bandwidth-limit`; `--bandwidth-limit KB`, or 0, says the limit for one
+run. What only reads goes on, saying that no limit is applied when it may
+download, and `slxbps status` shows the
 settings, or what is wrong with the file.
 
 ## Testing

@@ -367,11 +367,21 @@ func (e *env) limitBandwidth(c *command) (stop func(), rv int) {
 			return stop, exitUsage
 		}
 	} else if c.mayDownload() || e.opts.has("memory-sync") {
-		// What is wrong with the settings is said by what reads them
-		// to change something.
-		if s, err := e.settingsQuiet(); err == nil {
+		s, err := e.settingsQuiet()
+		switch {
+		case err == nil:
 			kb = s.BandwidthLimit
+		case !e.opts.has("dry-run") && (e.fetchesIndexes() || c.name == "fetch"):
+			// As an operation that changes the packages is not begun:
+			// the limit there may be would be passed over.
+			e.errorf("%v\nnothing was fetched, as the limit for the downloads is not known; --bandwidth-limit KB, or 0, says it for one run", err)
+			return stop, exitFailure
+		case e.opts.has("available") || e.opts.has("memory-sync"):
+			// What only reads goes on.
+			e.errorf("%v; no limit for the downloads is applied", err)
 		}
+		// An operation that changes the packages reads the settings
+		// itself, says what is wrong with them and stops.
 	}
 	if kb == 0 {
 		return stop, exitOK

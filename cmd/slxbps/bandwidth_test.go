@@ -282,6 +282,42 @@ func TestLimitedEnvironment(t *testing.T) {
 	}
 }
 
+// A limit that cannot be read is not passed over: what fetches to the
+// disk is not begun, unless the option says the limit, and what only
+// reads says that there is none.
+func TestBandwidthLimitUnreadable(t *testing.T) {
+	const wrong = "slxbps.conf: line 1: bandwidth-limit is a number"
+	for _, c := range []struct {
+		line string
+		rv   int
+		ran  bool
+		says string
+	}{
+		{"update-repo", exitFailure, false, "nothing was fetched"},
+		{"list-upgrades --sync", exitFailure, false, "nothing was fetched"},
+		{"-y upgrade", exitFailure, false, "nothing was fetched"},
+		{"fetch a", exitFailure, false, "nothing was fetched"},
+		{"-y install a", exitFailure, false, ""},
+		{"-L 0 update-repo", exitOK, true, "-"},
+		{"files -a a", exitOK, true, "no limit for the downloads is applied"},
+		{"-n install a", exitFailure, false, ""},
+		{"files a", exitOK, true, "-"},
+	} {
+		r := root(t, "a-1.0_1")
+		os.MkdirAll(filepath.Join(r, "etc"), 0o755)
+		os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte("bandwidth-limit=x\n"), 0o644)
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/r", "--no-history"}, strings.Fields(c.line)...)...)
+		said := strings.Count(stderr, wrong) == 1 && strings.Contains(stderr, c.says)
+		if c.says == "-" {
+			said = stderr == ""
+		}
+		if rv != c.rv || (len(f.calls) > 0) != c.ran || !said {
+			t.Errorf("%s: status %d, ran %q, %q", c.line, rv, f.calls, stderr)
+		}
+	}
+}
+
 // --bandwidth-limit is for the commands that download, the setting for
 // them alone, and 0 is no limit.
 func TestBandwidthLimitOption(t *testing.T) {

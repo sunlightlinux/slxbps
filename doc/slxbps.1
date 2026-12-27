@@ -2318,7 +2318,10 @@ downloads take no more than
 kilobytes a second, as with
 .Fl -bandwidth-limit .
 A line that cannot be understood is an error, and no operation that changes
-the packages is started;
+the packages is started, nor one that fetches indexes or packages to the
+disk, unless
+.Fl -bandwidth-limit
+says the limit;
 .Cm status
 shows the settings, or what is wrong with the file.
 .It Pa /usr/share/slxbps/notices/ Ns Ar NAME
