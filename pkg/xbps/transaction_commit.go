@@ -1,6 +1,7 @@
 package xbps
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"io"
@@ -379,8 +380,8 @@ func (h *Handle) internalizeBinpkgKey(pkgRepod *plist.Dict) (rv int, pkgfile, ke
 				if hdr.Size < 0 || hdr.Size > maxPlistEntry {
 					return -int(syscall.ENOMEM), pkgfile, ""
 				}
-				buf := make([]byte, hdr.Size)
-				if _, err := io.ReadFull(ar, buf); err != nil {
+				buf, err := readScript(ar, hdr.Size)
+				if err != nil {
 					return -int(syscall.EIO), pkgfile, ""
 				}
 				key := "install-script"
@@ -434,6 +435,17 @@ func (h *Handle) internalizeBinpkgKey(pkgRepod *plist.Dict) (rv int, pkgfile, ke
 		pkgRepod.Remove("alternatives")
 	}
 	return 0, pkgfile, ""
+}
+
+// readScript reads the size bytes of a script of a package. Like
+// readEntry, it does not set aside more than maxPreallocate on the word
+// of the header.
+func readScript(r io.Reader, size int64) ([]byte, error) {
+	// With the room that ReadFrom wants free for its last read, so
+	// that a script of this size is not copied once more.
+	b := bytes.NewBuffer(make([]byte, 0, min(size, maxPreallocate)+bytes.MinRead))
+	_, err := io.CopyN(b, r, size)
+	return b.Bytes(), err
 }
 
 // indexAgreeKeys are the properties of a package that a transaction

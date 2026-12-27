@@ -110,8 +110,9 @@ All notable changes to slxbps are documented here. Format follows
   that is none. The search for orphans ran without end and took all the
   memory, as it does in xbps 0.60.7.
 - The size a member of an archive claims is no longer allocated before
-  its bytes are read: a repository index of a few hundred bytes could
-  claim 1 GiB, which ends a 32-bit tool. At most 64 MiB are set aside.
+  its bytes are read: a repository index or a package of a few hundred
+  bytes could claim 1 GiB for an entry or a script, which ends a 32-bit
+  tool. At most 64 MiB are set aside.
 
 - A repository at an IPv6 address (`http://[::1]/repo`) can be used:
   it was refused as an "invalid repository url". The name of the
