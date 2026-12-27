@@ -330,6 +330,7 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps -r ""` is a usage error. An empty root directory, what
   `-r "$ROOT"` of a script gives when the variable is not set, was the
   running system, as it is to the tools of xbps, and stays so for those.
+  So are `-C ""` and `-c ""`, which were the usual directories.
 
 - A package whose signature XBPS calls not valid because the key of its
   repository was never accepted (`--yes` does not accept one) was

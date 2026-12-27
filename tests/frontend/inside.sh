@@ -3007,6 +3007,12 @@ t 64 "$F -r '' -y remove nosuch"
 is <<'X'
 slxbps: remove: --rootdir is empty: the running system is --rootdir /, or no such option
 X
+t 64 "$F -c '' -y delete-cache"
+is <<'X'
+slxbps: delete-cache: --cachedir is empty: the usual directory is used without the option
+X
+t 64 "$F -C '' list-repo"
+has "--config is empty"
 t 0 "(cd nodir && $F -r newroot add-repo up2 $d/up2 && $F -r ./up3 add-repo up2 $d/up2 && ls)"
 is <<'X'
 added: up2 (DIR/up2)

@@ -83,9 +83,11 @@ A new root directory of that name is given as a path,
 .It Fl C , Fl -config Ar DIR
 Configuration directory instead of
 .Pa <rootdir>/etc/xbps.d .
+An empty one is refused.
 .It Fl c , Fl -cachedir Ar DIR
 Package cache instead of
 .Pa <rootdir>/var/cache/xbps .
+An empty one is refused.
 .It Fl R , Fl -repository Ar URL
 Use this repository before the configured ones.
 It may be repeated.

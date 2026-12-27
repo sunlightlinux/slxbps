@@ -75,14 +75,20 @@ func TestWritable(t *testing.T) {
 	}
 }
 
-// An empty root directory, a variable of a script that is not set, is a
-// mistake and not the running system.
-func TestEmptyRootdir(t *testing.T) {
+// An empty directory, a variable of a script that is not set, is a
+// mistake: not the running system, nor its configuration or its cache.
+func TestEmptyDirectory(t *testing.T) {
+	r := t.TempDir()
 	for _, args := range [][]string{
-		{"-r", "", "-y", "remove", "a"}, {"--rootdir=", "list-installed"}, {"upgrade", "-y", "-r", ""}, {"-r", "/x", "-r", "", "status"},
+		{"rootdir", "-r", "", "-y", "remove", "a"}, {"rootdir", "--rootdir=", "list-installed"},
+		{"rootdir", "upgrade", "-y", "-r", ""}, {"rootdir", "-r", "/x", "-r", "", "status"},
+		{"config", "-r", r, "-C", "", "list-repo"}, {"config", "-r", r, "upgrade", "-y", "--config="},
+		{"cachedir", "-r", r, "-c", "", "-y", "delete-cache"}, {"cachedir", "-r", r, "-c", r, "--cachedir=", "status"},
 	} {
+		option := args[0]
+		args = args[1:]
 		f := &fake{}
-		if out, stderr, rv := slx(t, f, args...); rv != exitUsage || len(f.calls) != 0 || out != "" || !strings.Contains(stderr, ": --rootdir is empty: ") {
+		if out, stderr, rv := slx(t, f, args...); rv != exitUsage || len(f.calls) != 0 || out != "" || !strings.Contains(stderr, ": --"+option+" is empty: ") {
 			t.Errorf("%q: status %d, ran %q, %q", args, rv, f.calls, stderr)
 		}
 	}

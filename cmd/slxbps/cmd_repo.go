@@ -157,15 +157,22 @@ func (e *env) repositoryIsNoName(c *command) int {
 // An empty one is refused too: XBPS takes it for "/", and it is what
 // -r "$ROOT" of a script gives when the variable is not set.
 func (e *env) rootdirIsNoName(c *command) int {
+	// So are the other two directories, which would be the usual ones.
+	for _, o := range []struct{ name, usual string }{
+		{"rootdir", "the running system is --rootdir /, or no such option"},
+		{"config", "the usual directory is used without the option"},
+		{"cachedir", "the usual directory is used without the option"},
+	} {
+		if e.opts.last(o.name, "/") == "" {
+			e.errorf("%s: --%s is empty: %s", c.name, o.name, o.usual)
+			return exitUsage
+		}
+	}
 	dirs := e.opts["rootdir"]
 	if len(dirs) == 0 {
 		return exitOK
 	}
 	dir := dirs[len(dirs)-1]
-	if dir == "" {
-		e.errorf("%s: --rootdir is empty: the running system is --rootdir /, or no such option", c.name)
-		return exitUsage
-	}
 	if strings.Contains(dir, "/") {
 		return exitOK
 	}
