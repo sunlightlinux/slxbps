@@ -74,9 +74,9 @@ func runRepack(e *env, names []string) int {
 			e.errorf("%s: not repacked: %v", n, err)
 			rv = exitFailure
 		case made:
-			e.printf("%s: made %s\n", n, file)
+			e.sayf("%s: made %s\n", n, file)
 		default:
-			e.printf("%s: %s is there already\n", n, file)
+			e.sayf("%s: %s is there already\n", n, file)
 		}
 	}
 	return rv
@@ -137,7 +137,7 @@ func repackSaying(e *env, h *xbps.Handle, name string) {
 	case err != nil:
 		e.errorf("%s: not repacked: %v", name, err)
 	case made:
-		e.printf("Kept %s\n", filepath.Base(file))
+		e.sayf("Kept %s\n", filepath.Base(file))
 	}
 }
 

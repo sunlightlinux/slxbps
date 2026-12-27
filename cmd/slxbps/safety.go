@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"sort"
 	"strings"
@@ -274,7 +273,7 @@ func safeToInstall(e *env, args []string) ([]string, int) {
 		return args, rv
 	}
 	if rv != 0 {
-		io.WriteString(e.stdout, out)
+		e.sayf("%s", out)
 		return args, rv
 	}
 	lines, _ := planLines(out)

@@ -166,7 +166,7 @@ func runDeleteCache(e *env, _ []string) int {
 		removed++
 		freed += fi.Size()
 		if e.opts.has("dry-run") {
-			e.printf("%s would be removed\n", name)
+			e.sayf("%s would be removed\n", name)
 			continue
 		}
 		if err := os.Remove(file); err != nil {
@@ -180,7 +180,7 @@ func runDeleteCache(e *env, _ []string) int {
 			os.Remove(sig)
 		}
 		if e.opts.has("verbose") {
-			e.printf("Removed %s\n", name)
+			e.sayf("Removed %s\n", name)
 		}
 	}
 	verb := "Removed"

@@ -45,7 +45,7 @@ func repoChange(e *env, what string, change func(c repoconf.Conf) ([]repoconf.Re
 	defer unlock()
 	repos, err := change(c)
 	for _, r := range repos {
-		e.printf("%s: %s (%s)\n", what, r.Name, redactURL(r.URL))
+		e.sayf("%s: %s (%s)\n", what, r.Name, redactURL(r.URL))
 	}
 	if err != nil {
 		// Which may name a URL.
@@ -295,7 +295,7 @@ func init() {
 			}
 			e.table(header, rows)
 			if len(included) > 0 {
-				e.printf("\nAlso used, from files that include= brings in, which slxbps does not manage:\n  %s\n",
+				e.sayf("\nAlso used, from files that include= brings in, which slxbps does not manage:\n  %s\n",
 					strings.Join(included, "\n  "))
 			}
 			return exitOK

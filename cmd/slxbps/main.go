@@ -85,11 +85,22 @@ type env struct {
 }
 
 func (e *env) errorf(format string, a ...any) {
-	fmt.Fprintf(e.stderr, e.paint(e.stderr, sgrBold+sgrRed, "slxbps:")+" "+format+"\n", a...)
+	text := fmt.Sprintf(format, a...)
+	// A name in it may be one that a package or an index brought.
+	if isTerminal(e.stderr) {
+		text = (&plainLines{}).lines(text)
+	}
+	fmt.Fprintf(e.stderr, "%s %s\n", e.paint(e.stderr, sgrBold+sgrRed, "slxbps:"), text)
 }
 
 func (e *env) printf(format string, a ...any) {
 	fmt.Fprintf(e.out(), format, a...)
+}
+
+// sayf is printf of a text that has no colour in it and may have, in a
+// name, what a package or an index brought: see plainOut.
+func (e *env) sayf(format string, a ...any) {
+	e.printf("%s", e.plainOut(fmt.Sprintf(format, a...)))
 }
 
 // out is standard output for what is written there in another way than

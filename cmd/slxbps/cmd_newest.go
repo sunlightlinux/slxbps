@@ -235,7 +235,7 @@ func init() {
 				return e.jsonOut(list)
 			}
 			if len(news) == 0 {
-				e.printf("Nothing new was noticed in %s yet: what they have is compared each time their indexes are fetched (\"slxbps update-repo\").\n", where)
+				e.sayf("Nothing new was noticed in %s yet: what they have is compared each time their indexes are fetched (\"slxbps update-repo\").\n", where)
 				return exitOK
 			}
 			if len(times) == 0 {

@@ -251,7 +251,7 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 		}
 		e.table(head, rows)
 	} else if rv == exitOK {
-		e.printf("No recorded operation changed %s.\n", orList(names))
+		e.sayf("No recorded operation changed %s.\n", orList(names))
 	}
 	// What changed since the last entry, outside slxbps, is not in the
 	// record yet: said, so that the list does not look like the
@@ -263,7 +263,7 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 				if p, ok := cur[n]; ok {
 					now = p.Pkgver
 				}
-				e.printf("\n%s changed outside slxbps since operation %d: now %s; the next operation records it.\n", n, lastID, now)
+				e.sayf("\n%s changed outside slxbps since operation %d: now %s; the next operation records it.\n", n, lastID, now)
 			}
 		}
 	}

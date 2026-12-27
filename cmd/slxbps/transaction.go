@@ -133,7 +133,7 @@ func runChange(e *env, tool string, args []string, more ...string) int {
 	out, rv := e.capture(tool, args)
 	lines, rest := planLines(out)
 	for _, l := range rest {
-		e.printf("%s\n", l)
+		e.sayf("%s\n", l)
 	}
 	if len(lines) == 0 {
 		return rv
@@ -145,12 +145,12 @@ func runChange(e *env, tool string, args []string, more ...string) int {
 	e.table(planHeader, rows)
 	e.printf("\n%s\n", sum)
 	for _, l := range more {
-		e.printf("%s\n", l)
+		e.sayf("%s\n", l)
 	}
 	if tool == "xbps-install" && !downloadOnly(args) {
 		if h, err := e.handle(); err == nil {
 			for _, n := range notices(e, h.Rootdir, lines) {
-				e.printf("\n%s\n", n)
+				e.sayf("\n%s\n", n)
 			}
 		}
 	}

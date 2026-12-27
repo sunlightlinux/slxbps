@@ -29,7 +29,16 @@ func queryPackage(e *env, pkg string, line func(string) any, mode ...string) int
 		return frv
 	}
 	pkg = pkgs[0]
-	rv, _ := e.askQuery(e.run, pkg, mode, out)
+	var rv int
+	if out == nil && !strings.HasPrefix(mode[0], "--cat=") {
+		rv = e.forTerminal(false, func(out io.Writer) int {
+			rv, _ := e.askQuery(e.run, pkg, mode, out)
+			return rv
+		})
+	} else {
+		// A file of a package is shown as it is, as cat(1) would.
+		rv, _ = e.askQuery(e.run, pkg, mode, out)
+	}
 	if rv == int(syscall.ENOENT) {
 		e.sayNoPackage(pkg, mode)
 	}
@@ -470,7 +479,9 @@ func init() {
 				case len(a) > 0:
 					args = append(args, "-g", a[0])
 				}
-				return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), nil)
+				return e.forTerminal(false, func(out io.Writer) int {
+					return e.run("xbps-alternatives", e.toolArgs("xbps-alternatives", args...), out)
+				})
 			}
 			if len(a) > 0 || e.opts.has("package") {
 				e.errorf("alternatives: with --set the group is given with --group, and not --package")

@@ -109,6 +109,6 @@ func showNotices(e *env, args []string) {
 	}
 	lines, _ := planLines(out)
 	for _, n := range notices(e, h.Rootdir, lines) {
-		e.printf("%s\n\n", n)
+		e.sayf("%s\n\n", n)
 	}
 }

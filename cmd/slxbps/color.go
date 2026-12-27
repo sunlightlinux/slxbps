@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -168,17 +169,7 @@ func matcher(patterns []string, regex bool) *regexp.Regexp {
 // coloured, the installed mark green and what the patterns found
 // marked.
 func (e *env) foundLine(l string, re *regexp.Regexp) string {
-	l = e.shown(l)
-	// snprintf() into a buffer of cols bytes, then "..." over the end
-	// when there is room for it; but in letters, where the tool counts
-	// bytes and may cut one in two.
-	if cols := terminalCols(); cols > 0 && utf8.RuneCountInString(l) >= cols {
-		if r := []rune(l); cols > 4 {
-			l = string(r[:cols-4]) + "..."
-		} else {
-			l = string(r[:cols-1])
-		}
-	}
+	l = cutToTerminal(e.shown(l))
 	if !e.colored(e.stdout) {
 		return l
 	}
@@ -199,4 +190,80 @@ func (e *env) foundLine(l string, re *regexp.Regexp) string {
 		})
 	}
 	return mark + rest
+}
+
+// cutToTerminal is a line of a list cut to the width of the terminal,
+// as xbps-query cuts it when it writes to one itself: snprintf() into
+// a buffer of cols bytes, then "..." over the end when there is room
+// for it; but in letters, where the tool counts bytes and may cut one
+// in two.
+func cutToTerminal(l string) string {
+	cols := terminalCols()
+	if cols <= 0 || utf8.RuneCountInString(l) < cols {
+		return l
+	}
+	r := []rune(l)
+	if cols > 4 {
+		return string(r[:cols-4]) + "..."
+	}
+	return string(r[:cols-1])
+}
+
+// query runs xbps-query and has its answer go to standard output: as
+// it comes when that is a pipe or a file; on a terminal line by line,
+// each control character that a package or an index brought as "?". A
+// list, for which the tool cuts the lines to a terminal it writes to,
+// is cut here.
+func (e *env) query(args []string, list bool) int {
+	return e.forTerminal(list, func(out io.Writer) int { return e.run("xbps-query", args, out) })
+}
+
+// forTerminal calls run with the output to give a tool: none, for it to
+// write to standard output itself, or what shows it on a terminal, see
+// query.
+func (e *env) forTerminal(list bool, run func(out io.Writer) int) int {
+	if !isTerminal(e.stdout) {
+		return run(nil)
+	}
+	w := &plainLines{w: e.out(), list: list}
+	rv := run(w)
+	w.flush()
+	return rv
+}
+
+// plainLines writes each line, when it is whole, as plain has it.
+type plainLines struct {
+	w    io.Writer
+	list bool
+	rest []byte
+}
+
+func (p *plainLines) Write(b []byte) (int, error) {
+	p.rest = append(p.rest, b...)
+	if i := bytes.LastIndexByte(p.rest, '\n'); i >= 0 {
+		io.WriteString(p.w, p.lines(string(p.rest[:i+1])))
+		p.rest = append(p.rest[:0], p.rest[i+1:]...)
+	}
+	return len(b), nil
+}
+
+func (p *plainLines) lines(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if lines[i] = plain(l); p.list {
+			lines[i] = cutToTerminal(lines[i])
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (p *plainLines) flush() { io.WriteString(p.w, p.lines(string(p.rest))) }
+
+// plainOut is the text of a tool, its lines as plain has them on a
+// terminal and as they are otherwise.
+func (e *env) plainOut(text string) string {
+	if !isTerminal(e.stdout) {
+		return text
+	}
+	return (&plainLines{}).lines(text)
 }

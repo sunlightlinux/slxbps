@@ -63,6 +63,14 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps history --undo` refuses when the entry of the state to go back
   to cannot be read. It took the entry before that one, and so back more
   than the last change, without a word.
+- `slxbps`: on a terminal, a control character that a package, an index
+  or a file name brings is shown as "?" by every command that lists or
+  explains, as `search` and the tables did: `info`, `list-installed`,
+  `list-available`, `files`, `depends`, `search --property`,
+  `alternatives`, `history`, `merge-conf`, `delete-cache --dry-run` and
+  every message of `slxbps` itself. An escape sequence in a description
+  or in a file name could retitle the terminal or rewrite the screen. In
+  a pipe the output is as it was, and so is the file of `show-file`.
 
 ## [1.55.0] - 2026-12-27
 

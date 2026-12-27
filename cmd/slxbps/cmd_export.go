@@ -455,10 +455,10 @@ func runImport(e *env, args []string) int {
 			e.errorf("import: the repository %s is not configured here: what only it has will not be found (\"slxbps add-repo\" adds it)", redactURL(r))
 		}
 		if p.empty() {
-			e.printf("Every package of %s is here, with its marks.\n", args[0])
+			e.sayf("Every package of %s is here, with its marks.\n", args[0])
 			return
 		}
-		e.printf("From %s, %d packages:\n\n%s\n\n", args[0], len(sel.Packages), strings.Join(p.lines(), "\n"))
+		e.sayf("From %s, %d packages:\n\n%s\n\n", args[0], len(sel.Packages), strings.Join(p.lines(), "\n"))
 	}
 	installArgs := func(p *importPlan) []string {
 		a := passSwitches(e, e.toolArgs("xbps-install"), "sync", "-S")

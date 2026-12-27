@@ -273,7 +273,7 @@ var stdinTerminal = func(r io.Reader) bool {
 // have it wait for a writer that never comes.
 func (e *env) showConfDiff(root string, dir *os.File, c confMerge) {
 	cannot := func(why any) {
-		e.printf("%s: cannot be compared with %s here (%v): \"diff -u\" them by hand.\n", c.File, c.Newest, why)
+		e.sayf("%s: cannot be compared with %s here (%v): \"diff -u\" them by hand.\n", c.File, c.Newest, why)
 	}
 	diff, err := lookPath("diff")
 	if err != nil {
@@ -309,19 +309,11 @@ func (e *env) showConfDiff(root string, dir *os.File, c confMerge) {
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		e.printf("%s: the new version is the same as yours.\n", c.File)
+		e.sayf("%s: the new version is the same as yours.\n", c.File)
 	case errors.As(err, &exit) && exit.ExitCode() == 1:
-		text := out.String()
 		// The files are somebody's text: on a terminal, their control
 		// characters but the tab are shown, not obeyed.
-		if isTerminal(e.stdout) {
-			lines := strings.Split(text, "\n")
-			for i := range lines {
-				lines[i] = plain(lines[i])
-			}
-			text = strings.Join(lines, "\n")
-		}
-		e.printf("%s", text)
+		e.printf("%s", e.plainOut(out.String()))
 	default:
 		cannot(err)
 	}
@@ -424,7 +416,7 @@ func runMergeConf(e *env, files []string) int {
 			what = "u"
 		case ask:
 			for {
-				e.printf("%s: keep yours (k), use the new one (u), or leave both (l)? [l] ", c.File)
+				e.sayf("%s: keep yours (k), use the new one (u), or leave both (l)? [l] ", c.File)
 				line, err := in.ReadString('\n')
 				what = strings.ToLower(strings.TrimSpace(line))
 				if what == "k" || what == "u" || what == "l" || what == "" || err != nil {
@@ -435,22 +427,22 @@ func runMergeConf(e *env, files []string) int {
 		err = nil
 		switch {
 		case what == "k" && e.opts.has("dry-run"):
-			e.printf("%s: yours would be kept, and %s removed.\n", c.File, strings.Join(c.New, " "))
+			e.sayf("%s: yours would be kept, and %s removed.\n", c.File, strings.Join(c.New, " "))
 		case what == "u" && e.opts.has("dry-run"):
-			e.printf("%s: %s would take its place, yours kept as %s.old.\n", c.File, c.Newest, c.File)
+			e.sayf("%s: %s would take its place, yours kept as %s.old.\n", c.File, c.Newest, c.File)
 		case what == "k":
 			if err = removeNew(dir, c, ""); err == nil {
-				e.printf("%s: yours is kept; %s removed.\n", c.File, strings.Join(c.New, " "))
+				e.sayf("%s: yours is kept; %s removed.\n", c.File, strings.Join(c.New, " "))
 			}
 		case what == "u":
 			var kept string
 			if kept, err = useNew(dir, c); err == nil && kept != "" {
-				e.printf("%s: the new version is in place; yours is %s.\n", c.File, kept)
+				e.sayf("%s: the new version is in place; yours is %s.\n", c.File, kept)
 			} else if err == nil {
-				e.printf("%s: the new version is in place.\n", c.File)
+				e.sayf("%s: the new version is in place.\n", c.File)
 			}
 		case ask:
-			e.printf("%s: both are left.\n", c.File)
+			e.sayf("%s: both are left.\n", c.File)
 		}
 		dir.Close()
 		if err != nil {

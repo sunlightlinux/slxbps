@@ -173,14 +173,14 @@ func init() {
 			if mode[0] == "auto" && !e.opts.has("json") {
 				list, rv := installedSubset(e, mode[0])
 				for _, p := range list {
-					e.printf("%s\n", p.Pkgver)
+					e.printf("%s\n", e.shown(p.Pkgver))
 				}
 				return rv
 			}
 			if e.opts.has("json") {
 				return jsonInstalled(e, mode[0])
 			}
-			return e.run("xbps-query", e.toolArgs("xbps-query", mode...), nil)
+			return e.query(e.toolArgs("xbps-query", mode...), mode[0] == "-l")
 		},
 	}, &command{
 		name: "list-available", alias: "la", group: "Queries", operand: "[REPOSITORY...]",
@@ -220,7 +220,7 @@ func init() {
 				return e.jsonOut(list)
 			}
 			if !e.opts.has("uninstalled") {
-				return e.run("xbps-query", e.toolArgs("xbps-query", "-Rs", ""), nil)
+				return e.query(e.toolArgs("xbps-query", "-Rs", ""), true)
 			}
 			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-Rs", ""))
 			for _, l := range strings.SplitAfter(out, "\n") {
@@ -568,7 +568,7 @@ func runSearch(e *env, a []string) int {
 	}
 	colored := e.colored(e.stdout) && !e.opts.has("property")
 	if e.opts.has("property") && !colored {
-		return e.run("xbps-query", args, nil)
+		return e.query(args, false)
 	}
 	// The tool looks in the descriptions too, and for a short
 	// word most of what it finds is there. Its lines are
@@ -676,7 +676,7 @@ func runInfo(e *env, pkgs []string) int {
 		run = func(tool string, args []string, out io.Writer) int {
 			var got strings.Builder
 			rv := e.run(tool, args, &got)
-			text := hideRepositoryPassword(got.String(), len(mode) > 0)
+			text := e.plainOut(hideRepositoryPassword(got.String(), len(mode) > 0))
 			if out == nil {
 				e.printf("%s", text)
 			} else {
@@ -695,10 +695,13 @@ func runInfo(e *env, pkgs []string) int {
 			// repository made of it for this run.
 			var out strings.Builder
 			rv = run("xbps-query", e.toolArgs("xbps-query", append(append([]string{"-R"}, mode...), "--", pkg)...), &out)
-			e.printf("%s", strings.ReplaceAll(out.String(), e.fileRepo, file))
+			e.printf("%s", e.plainOut(strings.ReplaceAll(out.String(), e.fileRepo, file)))
 		} else {
 			var installed string
-			rv, installed = e.askQuery(run, pkg, mode, nil)
+			rv = e.forTerminal(false, func(out io.Writer) (rv int) {
+				rv, installed = e.askQuery(run, pkg, mode, out)
+				return rv
+			})
 			if rv == 0 && installed != "" && len(mode) == 0 {
 				e.repositoryNote(installed)
 			}
@@ -1156,9 +1159,15 @@ func runSearchFile(e *env, a []string) int {
 			}
 		} else {
 			// As it comes: from the repositories it comes slowly.
-			c := &countLines{w: e.out()}
-			r = e.run("xbps-query", args, c)
-			found = c.n
+			r = e.forTerminal(false, func(out io.Writer) int {
+				if out == nil {
+					out = e.out()
+				}
+				c := &countLines{w: out}
+				rv := e.run("xbps-query", args, c)
+				found = c.n
+				return rv
+			})
 		}
 		fail(r)
 		if r == 0 && found == 0 {

@@ -204,7 +204,7 @@ func changesSince(e *env, st *history.Store, cur history.State) int {
 		e.printf("The packages are as they were after operation %d.\n", id)
 		return exitOK
 	}
-	e.printf("Since operation %d (%s, %s):\n\n%s\n", id, en.Type,
+	e.sayf("Since operation %d (%s, %s):\n\n%s\n", id, en.Type,
 		en.Date.Local().Format("2006-01-02 15:04"), strings.Join(lines, "\n"))
 	return exitOK
 }
@@ -453,7 +453,7 @@ func showOperation(e *env, st *history.Store, id int) int {
 	}
 	e.printf("Operation %d: %s, %s\n", en.ID, en.Type, en.Date.Local().Format("2006-01-02 15:04:05"))
 	if len(en.Command) > 0 {
-		e.printf("Command:   %s\n", strings.Join(en.Command, " "))
+		e.sayf("Command:   %s\n", strings.Join(en.Command, " "))
 	}
 	if en.Status != 0 {
 		e.printf("Status:    failed with %d\n", en.Status)
@@ -476,7 +476,7 @@ func showOperation(e *env, st *history.Store, id int) int {
 		e.printf("\nNo package changed.\n")
 		return exitOK
 	}
-	e.printf("\n%s\n", strings.Join(lines, "\n"))
+	e.sayf("\n%s\n", strings.Join(lines, "\n"))
 	return exitOK
 }
 

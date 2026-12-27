@@ -177,7 +177,7 @@ func init() {
 			e.table(header, rows)
 			for _, k := range keys {
 				for _, u := range k.Repositories {
-					e.printf("\n%s signs %s", k.Fingerprint, u)
+					e.sayf("\n%s signs %s", k.Fingerprint, u)
 				}
 			}
 			for _, k := range keys {
@@ -236,7 +236,7 @@ func init() {
 			// Of a local repository XBPS asks no signature.
 			for _, u := range key.Repositories {
 				if xbps.IsRemote(u) {
-					e.printf("%s is signed with it: its packages will be refused until the key is accepted again.\n", u)
+					e.sayf("%s is signed with it: its packages will be refused until the key is accepted again.\n", u)
 				}
 			}
 			file := filepath.Join(h.Metadir, "keys", fp+".plist")

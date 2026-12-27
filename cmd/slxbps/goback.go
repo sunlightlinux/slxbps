@@ -134,10 +134,10 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 	}
 	plan := history.MakePlan(cur, target)
 	if plan.Empty() {
-		e.printf("%s\n", w.same)
+		e.sayf("%s\n", w.same)
 		return exitOK
 	}
-	e.printf("%s\n\n%s\n\n", w.intro, strings.Join(changeLines(history.Diff(cur, target)), "\n"))
+	e.sayf("%s\n\n%s\n\n", w.intro, strings.Join(changeLines(history.Diff(cur, target)), "\n"))
 
 	h, err := e.handle()
 	if err != nil {

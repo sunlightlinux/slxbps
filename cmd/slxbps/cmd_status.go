@@ -358,7 +358,7 @@ func showStatus(e *env, s jsonStatus) {
 	default:
 		e.printf("Repositories:  %d in use\n", len(s.Repositories))
 		for _, r := range s.Repositories {
-			e.printf("  %s: %s\n", r.URL, r.text(s.Keys.Error == ""))
+			e.sayf("  %s: %s\n", r.URL, r.text(s.Keys.Error == ""))
 		}
 		switch {
 		case s.Upgrades == nil:
@@ -370,7 +370,7 @@ func showStatus(e *env, s jsonStatus) {
 		}
 	}
 	if s.Keys.Error != "" {
-		e.printf("Keys:          cannot be listed: %s\n", s.Keys.Error)
+		e.sayf("Keys:          cannot be listed: %s\n", s.Keys.Error)
 	}
 	if r := s.Restart; r != nil && (r.Processes != nil && *r.Processes > 0 || r.Reboot) {
 		var what []string
@@ -387,7 +387,7 @@ func showStatus(e *env, s jsonStatus) {
 		e.printf("Restart:       %s (\"slxbps needs-restart\")\n", strings.Join(what, "; "))
 	}
 	if s.NewsError != "" {
-		e.printf("News:          what came new to the repositories is no longer written down: %s (removing the file starts the list anew)\n", s.NewsError)
+		e.sayf("News:          what came new to the repositories is no longer written down: %s (removing the file starts the list anew)\n", s.NewsError)
 	}
 	if s.Keys.Faulty > 0 {
 		e.printf("Keys:          %d of the %s accepted %s not the key its file is named for, or cannot be read (\"slxbps list-keys\")\n",
@@ -400,7 +400,7 @@ func showStatus(e *env, s jsonStatus) {
 	e.printf("\n")
 	switch {
 	case s.Settings.Error != "":
-		e.printf("Settings:      %s\n               (what changes the packages does not start until that is put right)\n", s.Settings.Error)
+		e.sayf("Settings:      %s\n               (what changes the packages does not start until that is put right)\n", s.Settings.Error)
 	case s.Settings.Repack || s.Settings.HistoryKeep > 0 || s.Settings.DownloadRetries > 0:
 		var what []string
 		if s.Settings.Repack {
