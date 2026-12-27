@@ -124,6 +124,30 @@ func (h *Handle) computeTransactionStats() int {
 	return 0
 }
 
+// arrayHasDict reports whether d itself, not a copy or another entry of
+// the same package, is in a.
+func arrayHasDict(a *plist.Array, d *plist.Dict) bool {
+	for _, o := range a.Items() {
+		if e, _ := o.(*plist.Dict); e == d {
+			return true
+		}
+	}
+	return false
+}
+
+// supersededKeepsMode gives the entry that took the place of asked, a
+// package the user named, what naming it means: it is not an automatic
+// installation unless asked was one (xbps-install -A, or the installed
+// package's mode).
+func supersededKeepsMode(pkgs *plist.Array, asked *plist.Dict) {
+	if asked.Get("automatic-install") != nil {
+		return
+	}
+	if d := FindPkgInArray(pkgs, asked.Str("pkgname"), 0); d != nil {
+		d.Remove("automatic-install")
+	}
+}
+
 // TransactionPrepare is xbps_transaction_prepare(): complete the
 // transaction with the dependencies of its packages, in the order they
 // have to be installed, and check it. It returns 0 or
@@ -141,16 +165,34 @@ func (h *Handle) TransactionPrepare() int {
 	cnt := pkgs.Len()
 	// Each package asked for is appended again after its dependencies,
 	// and its first entry, at the head, removed afterwards.
+	//
+	// A dependency that needs a newer version of a package asked for
+	// than the one that was found for it takes that entry out of the
+	// array (transactionStore). Upstream goes on with the entry it
+	// released and with the indexes of the array as it was; here the
+	// packages asked for are the ones there were before the walk, and
+	// one that was superseded is not put back.
+	asked := make([]*plist.Dict, cnt)
+	for i := range asked {
+		asked[i], _ = pkgs.Get(i).(*plist.Dict)
+	}
 	var edges []string
-	for i := 0; i < cnt; i++ {
-		pkgd, _ := pkgs.Get(i).(*plist.Dict)
+	for _, pkgd := range asked {
 		if tt := TransactionPkgType(pkgd); tt == TransRemove || tt == TransHold {
 			continue
 		}
-		edges = append(edges, pkgd.Str("pkgver"))
+		if !arrayHasDict(pkgs, pkgd) {
+			supersededKeepsMode(pkgs, pkgd)
+			continue
+		}
 		if rv := h.transactionPkgDeps(pkgs, pkgd); rv != 0 {
 			return rv
 		}
+		if !arrayHasDict(pkgs, pkgd) {
+			supersededKeepsMode(pkgs, pkgd)
+			continue
+		}
+		edges = append(edges, pkgd.Str("pkgver"))
 		pkgs.Add(pkgd)
 	}
 	for _, pkgver := range edges {

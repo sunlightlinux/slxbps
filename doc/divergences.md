@@ -615,6 +615,28 @@ repository: URI: failed to read index: Value too large for defined
 data type". One case in `install.cases`, an index whose header says
 3 GB: the C tool allocates that and then finds the archive truncated.
 
+## A package asked for that a dependency needs in a newer version
+
+`xbps-install bb` takes `bb` from the first repository that has it,
+`bb-1.0_1`. When a dependency of the transaction then needs `bb>=1.5_1`
+and a later repository has `bb-3.0_1`, the library puts that one in the
+transaction and takes `bb-1.0_1` out of it. xbps 0.60.7 releases the
+entry there and goes on using it in `xbps_transaction_prepare()`, which
+also still counts the packages asked for by their place in the array as
+it was. What follows depends on what the allocator does with the freed
+entry: most often `bb-3.0_1` is in the transaction twice, which
+`xbps-install -n` shows and `xbps-install -y` ends with "file ...
+already installed by package bb-3.0_1" (status 17), and with other sets
+of packages the tool ends on a segmentation fault. A package asked for
+after `bb` is taken for a dependency, and its own dependencies are not
+looked at.
+
+slxbps goes on with the packages that were asked for: one that was
+superseded is not put back, the others get their dependencies and come
+after them, and the newer `bb` is, like the one it replaces, a package
+the user asked for and not an automatic installation. Two cases in
+`install.cases`.
+
 ## Metadata that makes the C tools fail an assertion
 
 Some damage in what the tools read ends the C tools on `assert(3)`

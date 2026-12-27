@@ -220,6 +220,18 @@ All notable changes to slxbps are documented here. Format follows
   where the C tools then fail with `EBADF`, this is listed in
   `doc/divergences.md` and pinned by container cases.
 
+### Fixed
+
+- `xbps-install A B`, where a dependency needs a newer `A` than the
+  first repository that has it and another repository has that one: the
+  package asked for after `A` was taken for a dependency, so that what
+  it depends on was not installed with it, and it could be unpacked
+  before the packages it needs. The packages asked for are now the ones
+  that were named, whichever of them a newer version replaces, and the
+  newer `A` is not marked as an automatic installation. xbps 0.60.7
+  uses the entry it released there (the package twice in the
+  transaction, or a crash); see doc/divergences.md.
+
 ## [1.55.0] - 2026-12-27
 
 What the repository index says, which is not signed, no longer decides
