@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,8 @@ import (
 // check --only: some of the checks of xbps-pkgdb, each once, by the
 // names it has; "deps" is "dependencies".
 func TestCheckOnly(t *testing.T) {
+	// Not the packages of the machine that runs the test.
+	r := t.TempDir()
 	for _, c := range []struct {
 		line string
 		want string
@@ -28,7 +31,7 @@ func TestCheckOnly(t *testing.T) {
 		if strings.HasPrefix(c.line, "check --only= ") {
 			args = []string{"check", "--only= files , dependencies "}
 		}
-		if _, stderr, rv := slx(t, f, args...); rv != 0 || !reflect.DeepEqual(f.calls, []string{c.want}) {
+		if _, stderr, rv := slx(t, f, append([]string{"-r", r}, args...)...); rv != 0 || !reflect.DeepEqual(f.calls, []string{strings.Replace(c.want, "xbps-pkgdb", "xbps-pkgdb -r "+r, 1)}) {
 			t.Errorf("%s: status %d, ran %q, %q", c.line, rv, f.calls, stderr)
 		}
 	}
@@ -208,5 +211,40 @@ func TestUpdateRepoForce(t *testing.T) {
 	dispatch(&env{stdin: strings.NewReader(""), stdout: &strings.Builder{}, stderr: &strings.Builder{}, run: run}, []string{"-r", r, "-R", uri, "update-repo"})
 	if !reflect.DeepEqual(during, []bool{false}) {
 		t.Errorf("without --force: %v", during)
+	}
+}
+
+// check of a name that is not installed fails and says so, as other
+// commands do, and the packages that are installed are checked all the
+// same; a virtual package is the one that provides it.
+func TestCheckNotInstalled(t *testing.T) {
+	r := root(t, "tool-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	os.WriteFile(db, []byte(strings.Replace(string(data), "<key>state</key>", "<key>provides</key><array><string>virt-1_1</string></array><key>state</key>", 1)), 0o644)
+	run := "xbps-pkgdb -r " + r + " -- "
+	for _, c := range []struct {
+		line  string
+		calls []string
+		rv    int
+		says  string
+	}{
+		{"check tool", []string{run + "tool"}, 0, ""},
+		{"check toll", nil, 2, "slxbps: toll is not installed\nslxbps: toll: did you mean tool?\n"},
+		{"check nope tool", []string{run + "tool"}, 2, "slxbps: nope is not installed\n"},
+		{"check virt", []string{run + "tool"}, 0, ""},
+		{"check --reinstall nope", nil, 2, "slxbps: nope is not installed\n"},
+		{"-n check --reinstall nope virt", []string{run + "tool"}, 2, "slxbps: nope is not installed\n"},
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...)
+		if rv != c.rv || !slices.Equal(f.calls, c.calls) || stderr != c.says {
+			t.Errorf("%s: status %d, ran %q, %q", c.line, rv, f.calls, stderr)
+		}
+	}
+	// What the check itself finds is the status.
+	f := &fake{answers: answers{run + "tool": {rv: 1}}}
+	if _, _, rv := slx(t, f, "-r", r, "check", "nope", "tool"); rv != 1 {
+		t.Errorf("a failed check: status %d", rv)
 	}
 }

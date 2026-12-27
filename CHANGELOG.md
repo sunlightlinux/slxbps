@@ -74,6 +74,11 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps list-newest --since` finds what was noticed since then also
   where the clock was put back in between: it stopped at the first
   earlier time.
+- `slxbps check PACKAGE` of a package that is not installed ends with
+  status 2, with the names it is close to, as the documentation says; it
+  ended with 0. The other packages named are checked all the same. A
+  virtual package is checked as the one that provides it: it failed for
+  a list of files under a name that has none.
 
 ## [1.55.0] - 2026-12-27
 

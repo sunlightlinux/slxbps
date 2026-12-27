@@ -171,6 +171,29 @@ func failedCheck(out string) []string {
 	return names
 }
 
+// checkable is, of the names given to check, what xbps-pkgdb is to
+// check: the installed packages, one that provides a name by its own,
+// which is what its list of files is found by. The others are said, and
+// are the status: the tool says of them that they are not installed
+// among its output, and ends with 0.
+func (e *env) checkable(pkgs []string) (names []string, status int) {
+	h, err := e.handle()
+	if err != nil || h.PkgdbInit() != 0 {
+		// The tool says what is wrong with the package database.
+		return pkgs, exitOK
+	}
+	for _, p := range pkgs {
+		if h.PkgdbGetPkg(p) != nil {
+			names = append(names, p)
+		} else if d := h.PkgdbGetVirtualpkg(p); d != nil {
+			names = append(names, d.Str("pkgname"))
+		} else {
+			status = e.notInstalled(p)
+		}
+	}
+	return names, status
+}
+
 // checkReinstall is check --reinstall: the check, then the packages
 // whose files failed it installed again as they are recorded, version
 // and build, and checked again.
@@ -197,7 +220,14 @@ func checkReinstall(e *env, pkgs []string) int {
 		}
 		defer unlock()
 	}
-	out, rv := check(pkgs)
+	names, status := e.checkable(pkgs)
+	if len(names) == 0 && len(pkgs) > 0 {
+		return status
+	}
+	out, rv := check(names)
+	if rv == exitOK {
+		rv = status
+	}
 	failed := failedCheck(out)
 	if len(failed) == 0 {
 		// Nothing that installing again would put right; the status
@@ -275,7 +305,9 @@ func checkReinstall(e *env, pkgs []string) int {
 		}
 		// Whether that put them right, and what else the check had
 		// to say: the status is that of the whole check, again.
-		_, rv = check(pkgs)
+		if _, rv = check(names); rv == exitOK {
+			rv = status
+		}
 		// A version that came from the repositories is the build
 		// they have; where that is another than the one that was
 		// installed, the files are whole and are not those.

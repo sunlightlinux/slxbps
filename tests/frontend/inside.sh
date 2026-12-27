@@ -1617,6 +1617,10 @@ t 0 $S -y remove --repack P
 has "Kept P-1.0_1.noarch.xbps"
 has "Removed \`P-1.0_1' successfully."
 t 0 $S -y history --undo
+t 2 "$S check Pp P"
+has "slxbps: Pp is not installed"
+t 2 "$S check --reinstall nope"
+has "slxbps: nope is not installed"
 t 0 "$S list-installed && $S check P"
 is <<'X'
 ii P-1.0_1 to repack
@@ -2385,6 +2389,7 @@ is <<'X'
 myawk-1.0_1
 myawk-1.0_1 - awk
 X
+t 0 "$P0 check awk"
 # A name is one package to every command: with a newer myawk in the
 # repository, still the provider that is installed; and once a repository
 # has a package of the very name, that one.

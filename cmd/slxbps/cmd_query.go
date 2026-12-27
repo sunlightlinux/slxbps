@@ -466,7 +466,14 @@ func init() {
 			if len(pkgs) == 0 {
 				return e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", append(only, "-a")...), nil)
 			}
-			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", append(only, "--")...), pkgs...), nil)
+			names, status := e.checkable(pkgs)
+			if len(names) == 0 {
+				return status
+			}
+			if rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", append(only, "--")...), names...), nil); rv != 0 {
+				return rv
+			}
+			return status
 		},
 	}, &command{
 		name: "configure-pending", alias: "cp", group: "Maintenance",
