@@ -405,6 +405,10 @@ All notable changes to slxbps are documented here. Format follows
   next tool that takes the lock of the package database removes such
   files, those of the C tools (`.plistXXXXXX`) too, and a kill leaves one
   less often.
+- The directory that `list-upgrades -x` or a dry run with `--exclude` left
+  when it was killed is removed a day later also where another process
+  has the number of that run by then. Its name says when the process
+  began, in ticks since the boot, and which boot it was.
 
 ### Tests
 

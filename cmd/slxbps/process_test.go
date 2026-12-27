@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -91,6 +92,48 @@ func TestLeftoversAskProc(t *testing.T) {
 				t.Errorf("%s: left %q\nwant %q", c.what, got, want)
 			}
 			os.RemoveAll(state)
+		}
+	}
+}
+
+// A number that is another process's by now is no reason to keep what a
+// run left: that one began at another time, or it is another boot.
+func TestShadowOfAReusedPid(t *testing.T) {
+	mine := runName(shadowPrefix)
+	parts := strings.Split(strings.TrimPrefix(mine, shadowPrefix), "-")
+	if len(parts) != 4 || parts[1] == "" || len(parts[2]) != 16 {
+		t.Skipf("/proc does not say: %q", mine)
+	}
+	name := func(start, boot string) string {
+		return fmt.Sprintf("%s%d-%s-%s-77", shadowPrefix, os.Getpid(), start, boot)
+	}
+	old := procDir
+	defer func() { procDir = old }()
+	elsewhere := t.TempDir() // the /proc of another namespace
+	os.Symlink("77", filepath.Join(elsewhere, "self"))
+	os.Mkdir(filepath.Join(elsewhere, parts[0]), 0o755)
+	os.WriteFile(filepath.Join(elsewhere, parts[0], "stat"), []byte("1 (a) S"+strings.Repeat(" 5", 40)), 0o644)
+	for _, c := range []struct {
+		what, proc, name string
+		age              time.Duration
+		goes             bool
+	}{
+		{"this run", old, mine + "77", 25 * time.Hour, false},
+		{"another start", old, name("1", parts[2]), 25 * time.Hour, true},
+		{"another start, not a day old", old, name("1", parts[2]), 23 * time.Hour, false},
+		{"another boot", old, name(parts[1], "0123456789abcdef"), 25 * time.Hour, true},
+		{"a name without the two", old, fmt.Sprintf("%s%d-77", shadowPrefix, os.Getpid()), 25 * time.Hour, false},
+		{"another start, no /proc", t.TempDir(), name("1", parts[2]), 25 * time.Hour, false},
+		{"another start, the /proc of others", elsewhere, name("1", parts[2]), 25 * time.Hour, false},
+	} {
+		procDir = c.proc
+		dir := t.TempDir()
+		d := filepath.Join(dir, c.name)
+		os.Mkdir(d, 0o700)
+		os.Chtimes(d, time.Now().Add(-c.age), time.Now().Add(-c.age))
+		removeLeftShadows(dir)
+		if exists(d) == c.goes {
+			t.Errorf("%s: there: %v, want %v", c.what, exists(d), !c.goes)
 		}
 	}
 }

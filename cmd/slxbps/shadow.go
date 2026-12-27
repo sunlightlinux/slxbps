@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -124,8 +125,7 @@ func guarded(create func() (string, error)) (dir string, remove func(), err erro
 	return dir, remove, err
 }
 
-// shadowPrefix begins the names of those directories, followed by the
-// process id and "-".
+// shadowPrefix begins the names of those directories, as runName has them.
 const shadowPrefix = "slxbps-dry-run-"
 
 // removeLeftShadows removes from dir, where one was just made, those
@@ -136,8 +136,7 @@ const shadowPrefix = "slxbps-dry-run-"
 func removeLeftShadows(dir string) {
 	ents, _ := os.ReadDir(dir)
 	for _, de := range ents {
-		pid, ok := pidOfName(de.Name(), shadowPrefix)
-		if !ok || !de.IsDir() {
+		if !strings.HasPrefix(de.Name(), shadowPrefix) || !de.IsDir() {
 			continue
 		}
 		fi, err := de.Info()
@@ -147,10 +146,7 @@ func removeLeftShadows(dir string) {
 		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid != uint32(os.Geteuid()) {
 			continue
 		}
-		// (Another process may have the number by now, and the directory
-		// stays until that one is gone: when each began is no answer, the
-		// clock may have been set in between.)
-		if processGone(pid) {
+		if runGone(de.Name(), shadowPrefix) {
 			os.RemoveAll(filepath.Join(dir, de.Name()))
 		}
 	}
@@ -161,7 +157,7 @@ func removeLeftShadows(dir string) {
 func shadowRoot(h *xbps.Handle, names []string) (root string, err error) {
 	// On the disk of the system where that can be: XBPS asks how much
 	// room there is where the root directory is.
-	name := fmt.Sprintf("%s%d-", shadowPrefix, os.Getpid())
+	name := runName(shadowPrefix)
 	if root, err = tempDirIn(filepath.Join(h.Rootdir, "var/tmp"), name); err != nil {
 		if root, err = tempDir(name); err != nil {
 			return "", err
