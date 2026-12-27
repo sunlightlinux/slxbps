@@ -366,10 +366,14 @@ in its place later; with `conflicts` taken out, two packages that
 exclude each other are installed; with `preserve` taken out, the files
 of the old version of a package that keeps them, as a kernel does,
 are removed.
+The name of the file is made of the `architecture` of the entry too,
+and the signature is of what the file holds, not of its name: a
+package built for aarch64, under the name `Q-1.0_1.x86_64.xbps` and
+with `x86_64` in the index, is installed on x86_64.
 
 slxbps reads the `props.plist` of every package of the transaction
 once all of them are downloaded and verified, and before anything is
-removed, unpacked or run: the eight properties above must be the same
+removed, unpacked or run: the properties above must be the same
 there as in the entry the transaction used, or the transaction ends
 with "FILE: [files] KEY mismatch between repodata and binpkg." and
 status 234, as it does for a `pkgver` that differs, and nothing was
@@ -396,13 +400,13 @@ removed or fetched. In two samples each of
 Void's repository (450 and 700 packages) and of Sunlight's (600 and
 1000), read on 2026-12-27, with every package that has `preserve` and
 over a hundred in all for each of `reverts`, `replaces`, `conflicts`
-and alternatives among them, the eight properties, and every other
+and alternatives among them, these properties, and every other
 one the index and the package both have, were the same. The other
 properties of an entry (`short_desc`, `homepage`, `license`,
 `installed_size`, `install-msg` and the rest) are not compared, and
 are still stored in the package database as the index has them: 768
 entries of Void's index have a `build-date` that their packages have
-not. Seven cases in `install.cases`, and one that an honest index is
+not. Eight cases in `install.cases`, and one that an honest index is
 used as before.
 
 ## An alternative's link outside the root directory is refused

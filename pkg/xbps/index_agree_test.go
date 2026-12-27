@@ -50,6 +50,9 @@ func TestInternalizeBinpkgIndexMustAgreeWithThePackage(t *testing.T) {
 			index: props{"preserve": plist.Bool(false)}, refused: "preserve"},
 		{name: "index makes it provide a library", index: props{"shlib-provides": strArray("libnosuch.so.1")}, refused: "shlib-provides"},
 		{name: "index drops a library it needs", pkg: props{"shlib-requires": strArray("libnosuch.so.1")}, refused: "shlib-requires"},
+		// A package for another machine under the name of one for
+		// this: the file is found by the architecture of the index.
+		{name: "index says another architecture", pkg: props{"architecture": plist.String("aarch64")}, refused: "architecture"},
 		{name: "index has another type", pkg: props{"replaces": strArray("old>=0")},
 			index: props{"replaces": plist.String("old>=0")}, refused: "replaces"},
 		// What is not acted on before the package is read may differ:

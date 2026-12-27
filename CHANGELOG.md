@@ -63,7 +63,9 @@ All notable changes to slxbps are documented here. Format follows
   index that had a package replace another had the other removed, one
   that had an old version revert the installed one had it put back,
   and one that changed dependencies, conflicts or `preserve` decided
-  what else was installed, or removed. See doc/divergences.md.
+  what else was installed, or removed. The `architecture` is
+  compared as well: a package for another machine under the file name
+  of one for this was installed. See doc/divergences.md.
 - A package in the cache directory that its repository has built
   again since, under the same version and with other dependencies, is
   not installed in place of the new one: it is removed from the cache

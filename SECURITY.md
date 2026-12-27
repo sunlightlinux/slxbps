@@ -185,12 +185,16 @@ the tool is, in the root directory, as the C tool does.
   itself (`TestRepoGetPkgMarksAreNotTheIndexs`).
 - What a transaction is made of before the packages are read is
   what the packages say: `run_depends`, `provides`, `conflicts`,
-  `replaces`, `reverts`, `preserve`, `shlib-provides` and
-  `shlib-requires` of the index entry must be those of the
-  `props.plist` of the verified package, or the transaction stops
-  before anything is removed, unpacked or run, where the C library
-  acts on the index alone
-  (`TestInternalizeBinpkgIndexMustAgreeWithThePackage`). The other
+  `replaces`, `reverts`, `preserve`, `shlib-provides`,
+  `shlib-requires` and `architecture` of the index entry must be
+  those of the `props.plist` of the verified package, or the
+  transaction stops before anything is removed, unpacked or run,
+  where the C library acts on the index alone
+  (`TestInternalizeBinpkgIndexMustAgreeWithThePackage`). A package
+  with a dependency on itself is compared with the entry as the index
+  had it (`TestInternalizeBinpkgDependsOnItself`), and a file in the
+  cache of a remote repository that differs is downloaded again
+  once before it is refused (`TestInternalizeCachedFetchesAgain`). The other
   properties stored in the package database (description, homepage,
   license, sizes, messages) are still the index's.
 - The alternatives registered, linked and stored in the package

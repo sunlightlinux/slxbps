@@ -39,6 +39,7 @@ func altPkg(name, version string, groups map[string][]string) *plist.Dict {
 	d := plist.NewDict()
 	d.SetString("pkgname", name)
 	d.SetString("pkgver", name+"-"+version)
+	d.SetString("architecture", "noarch")
 	if groups != nil {
 		alts := plist.NewDict()
 		for g, entries := range groups {

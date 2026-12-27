@@ -401,10 +401,13 @@ func (h *Handle) internalizeBinpkgKey(pkgRepod *plist.Dict) (rv int, pkgfile, ke
 // indexAgreeKeys are the properties of a package that a transaction
 // acts on before the package is there to be read: what else is
 // installed with it or refused, what it removes, which version it
-// takes the place of, whether the files of the old version stay.
+// takes the place of, whether the files of the old version stay. And
+// its architecture: the name of the file is made of the index's, and
+// a signature is of what a file holds, not of its name.
 // xbps-rindex copies them from the package into the index.
 var indexAgreeKeys = []string{
-	"conflicts", "preserve", "provides", "replaces", "reverts", "run_depends", "shlib-provides", "shlib-requires",
+	"architecture", "conflicts", "preserve", "provides", "replaces", "reverts", "run_depends", "shlib-provides",
+	"shlib-requires",
 }
 
 // indexDisagrees returns the first of indexAgreeKeys that pkgRepod,
