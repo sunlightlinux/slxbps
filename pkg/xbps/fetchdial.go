@@ -188,6 +188,9 @@ func socksProxy(p string) (addr, user, pwd string, err error) {
 	if n == 0 {
 		n = 1080
 	}
+	if host == "" { // to Dial() that is this machine, to getaddrinfo(3) no name
+		return "", "", "", &net.DNSError{Err: "SOCKS_PROXY has no host", IsNotFound: true}
+	}
 	return net.JoinHostPort(host, strconv.Itoa(n)), user, pwd, nil
 }
 
