@@ -183,6 +183,9 @@ func main() {
 		}
 	}
 	if rv == 0 {
+		// As upstream, which drops what xbps_pkgdb_update() returns:
+		// a database that cannot be written stays as it was, and the
+		// status is 0. pkgdb.cases has it.
 		h.PkgdbWrite()
 	}
 	h.End()

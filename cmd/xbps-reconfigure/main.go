@@ -189,6 +189,8 @@ func main() {
 		}
 	}
 	if rv == 0 {
+		// What it returns is dropped, as upstream does: see
+		// reconfigure.cases.
 		h.PkgdbWrite()
 	}
 	h.End()
