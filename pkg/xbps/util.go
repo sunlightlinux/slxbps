@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -54,10 +55,44 @@ func FileSHA256(path string) (string, error) {
 	}
 	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := copyData(h, f); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// copyBuffers are the buffers of copyData that are not in use.
+var copyBuffers = sync.Pool{New: func() any { return new([64 << 10]byte) }}
+
+// copyData is io.Copy(), which makes a buffer of 32 KiB for each file it
+// is called for: with the files of a whole system, thousands of them,
+// most smaller than that. And what r gives in pieces, as an archive does
+// where a block of it ends, is not written in as many.
+func copyData(w io.Writer, r io.Reader) (written int64, err error) {
+	buf := copyBuffers.Get().(*[64 << 10]byte)
+	defer copyBuffers.Put(buf)
+	for err == nil {
+		n := 0
+		for n < len(buf) && err == nil {
+			var m int
+			m, err = r.Read(buf[n:])
+			n += m
+		}
+		if n > 0 {
+			m, werr := w.Write(buf[:n])
+			written += int64(m)
+			if werr == nil && m < n {
+				werr = io.ErrShortWrite
+			}
+			if werr != nil {
+				return written, werr
+			}
+		}
+	}
+	if err == io.EOF {
+		err = nil
+	}
+	return written, err
 }
 
 // HumanizeNumber formats a byte count the way xbps_humanize_number()

@@ -232,7 +232,7 @@ func createObject(hdr *tar.Header, r io.Reader, path string, owner bool, ids *id
 		f := os.NewFile(uintptr(fd), path)
 		// When the data cannot be read or written, the file still
 		// gets its size, owner, mode and times from libarchive.
-		if _, dataErr = io.Copy(f, r); dataErr != nil {
+		if _, dataErr = copyData(f, r); dataErr != nil {
 			f.Truncate(hdr.Size)
 		}
 		if err := f.Close(); dataErr == nil {

@@ -84,6 +84,11 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Changed
 
+- Unpacking and hashing files takes less: one buffer serves for all of
+  them, where each file, however small, had 32 KiB of its own, and a
+  file that comes in pieces is written at once. An install of 784
+  packages with 41000 files takes 22% less processor time, and
+  `xbps-pkgdb -a` over them 40% less.
 - `slxbps`: `info --json` with several names, one of which is no package,
   gives the others, and an empty list for none, as `why`, `provides` and
   `search-file` do; it gave no document at all. The status is 2, as it
