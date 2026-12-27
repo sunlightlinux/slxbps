@@ -350,6 +350,16 @@ where the cut root directory passes in xbps only if it gets shorter when
 it is cleaned (`/./././...`). One case in `uhelper.cases`, one in
 `query.cases`.
 
+## A configuration value that is too long stays an error
+
+`architecture` of 64 characters or more, and `rootdir` or `cachedir` of
+512 or more, end `xbps_init()` with "Cannot allocate memory". xbps 0.60.7
+keeps that error in a variable that a later `virtualpkg=` or `include=`
+line of the same file sets anew, and has stored the value cut: with such
+a line behind it the tools run, with the cache or root directory, or the
+architecture, of the shorter name. slxbps ends with the error whatever
+follows. One case in `uhelper.cases`.
+
 ## Not implemented yet
 
 Not divergences in behaviour, but the tool says so instead of doing the

@@ -194,6 +194,9 @@ func TestInitValueTooLong(t *testing.T) {
 		{"", "rootdir=" + long(512), syscall.ENOMEM},
 		// The rest of the file is read all the same.
 		{"", "architecture=" + long(64) + "\nstaging=true", syscall.ENOMEM},
+		// Not what upstream does: it forgets the error.
+		{"", "architecture=" + long(64) + "\nvirtualpkg=a:b", syscall.ENOMEM},
+		{"", "cachedir=" + long(512) + "\ninclude=nosuch", syscall.ENOMEM},
 	} {
 		t.Setenv("XBPS_ARCH", c.env)
 		conf := t.TempDir()

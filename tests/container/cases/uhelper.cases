@@ -215,3 +215,5 @@ cd /tmp && for n in 489 490 600; do xbps-uhelper -r $(printf "%0${n}d" 1) arch; 
 for n in 510 511 600; do xbps-uhelper -C $(printf "%0${n}d" 1) arch; echo "$n $?"; done 2>&1
 for n in 511; do xbps-uhelper -C $(printf "/%0$((n - 1))d" 1) arch; echo "$n $?"; done 2>&1
 ! xbps-uhelper -C $(printf "/%0599d" 1) arch
+# a value that is too long, and a line that makes the C library forget it
+! d=$(mktemp -d) && printf "cachedir=/%0511d\nvirtualpkg=a:b\n" 1 > $d/a.conf && xbps-uhelper -C $d arch

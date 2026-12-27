@@ -244,6 +244,10 @@ func (h *Handle) parseFile(path string, nested bool) syscall.Errno {
 	Dbgf("Parsing configuration file: %s\n", path)
 
 	var rv syscall.Errno
+	// Upstream has the ENOMEM of a value that is too long in rv, where a
+	// later virtualpkg= or include= overwrites it, and goes on with the
+	// value cut. Here it stays an error (doc/divergences.md).
+	tooLong := false
 	r := bufio.NewReader(f)
 	for nlines := 1; ; nlines++ {
 		raw, rerr := r.ReadString('\n')
@@ -266,21 +270,21 @@ func (h *Handle) parseFile(path string, nested bool) syscall.Errno {
 			Dbgf("%s: ignoring invalid option at line %d\n", path, nlines)
 		case keyRootdir:
 			if len(val) >= maxPath {
-				rv = syscall.ENOMEM
+				tooLong = true
 				break
 			}
 			h.Rootdir = val
 			Dbgf("%s: rootdir set to %s\n", path, val)
 		case keyCachedir:
 			if len(val) >= maxPath {
-				rv = syscall.ENOMEM
+				tooLong = true
 				break
 			}
 			h.Cachedir = val
 			Dbgf("%s: cachedir set to %s\n", path, val)
 		case keyArchitecture:
 			if len(val) >= maxArch {
-				rv = syscall.ENOMEM
+				tooLong = true
 				break
 			}
 			h.NativeArch = val
@@ -328,10 +332,16 @@ func (h *Handle) parseFile(path string, nested bool) syscall.Errno {
 				continue
 			}
 			rv = h.parseFilesGlob(nil, filepath.Dir(path), val, true)
+			if rv == syscall.ENOMEM {
+				tooLong = true
+			}
 		}
 		if rerr != nil {
 			break
 		}
+	}
+	if tooLong {
+		return syscall.ENOMEM
 	}
 	return rv
 }
