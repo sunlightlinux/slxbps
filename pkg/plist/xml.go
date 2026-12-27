@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -129,14 +130,18 @@ func externalize(b *bytes.Buffer, o Object, depth int) {
 
 // parser mirrors struct _prop_object_internalize_context. The input is
 // treated as a C string: a NUL byte ends it.
+//
+// The strings of what is parsed are pieces of s, not copies: an index
+// has some 400000 of them.
 type parser struct {
-	s   []byte
+	s   string
 	pos int
 
-	tagName  []byte
+	tagName  string
 	tagEnd   bool // tag found was an end tag
 	tagEmpty bool // <tag/>
-	tagAttr  []byte
+	tagAttr  string
+	hasAttr  bool
 }
 
 const (
@@ -217,7 +222,7 @@ func (p *parser) findTag(name string, want int) bool {
 			cp++
 		}
 		p.tagName = p.s[start:cp]
-		if name != "" && string(p.tagName) != name {
+		if name != "" && p.tagName != name {
 			return false
 		}
 		if p.at(cp) == '/' {
@@ -233,7 +238,7 @@ func (p *parser) findTag(name string, want int) bool {
 			p.tagEmpty = false
 		}
 		if p.at(cp) == '>' {
-			p.tagAttr = nil
+			p.tagAttr, p.hasAttr = "", false
 			p.pos = cp + 1
 			return true
 		}
@@ -252,7 +257,7 @@ func (p *parser) findTag(name string, want int) bool {
 			}
 			cp++
 		}
-		p.tagAttr = p.s[astart:cp]
+		p.tagAttr, p.hasAttr = p.s[astart:cp], true
 		cp++
 		if p.at(cp) != '"' {
 			return false
@@ -279,12 +284,12 @@ func (p *parser) findTag(name string, want int) bool {
 // decodeString is _prop_object_internalize_decode_string: read
 // character data up to the next '<', decoding the five XML entities.
 func (p *parser) decodeString(limit int) (string, bool) {
-	end := bytes.IndexByte(p.s[p.pos:], '<')
+	end := strings.IndexByte(p.s[p.pos:], '<')
 	if end < 0 {
 		return "", false
 	}
 	raw := p.s[p.pos : p.pos+end]
-	if bytes.IndexByte(raw, '&') >= 0 {
+	if strings.IndexByte(raw, '&') >= 0 {
 		var ok bool
 		if raw, ok = decodeEntities(raw); !ok {
 			return "", false
@@ -294,36 +299,37 @@ func (p *parser) decodeString(limit int) (string, bool) {
 		return "", false
 	}
 	p.pos += end
-	return string(raw), true
+	return raw, true
 }
 
-func decodeEntities(raw []byte) ([]byte, bool) {
-	out := make([]byte, 0, len(raw))
+func decodeEntities(raw string) (string, bool) {
+	var out strings.Builder
+	out.Grow(len(raw))
 	for i := 0; i < len(raw); {
 		c := raw[i]
 		if c != '&' {
-			out = append(out, c)
+			out.WriteByte(c)
 			i++
 			continue
 		}
 		rest := raw[i:]
 		switch {
-		case bytes.HasPrefix(rest, []byte("&amp;")):
+		case strings.HasPrefix(rest, "&amp;"):
 			c, i = '&', i+5
-		case bytes.HasPrefix(rest, []byte("&lt;")):
+		case strings.HasPrefix(rest, "&lt;"):
 			c, i = '<', i+4
-		case bytes.HasPrefix(rest, []byte("&gt;")):
+		case strings.HasPrefix(rest, "&gt;"):
 			c, i = '>', i+4
-		case bytes.HasPrefix(rest, []byte("&apos;")):
+		case strings.HasPrefix(rest, "&apos;"):
 			c, i = '\'', i+6
-		case bytes.HasPrefix(rest, []byte("&quot;")):
+		case strings.HasPrefix(rest, "&quot;"):
 			c, i = '"', i+6
 		default:
-			return nil, false
+			return "", false
 		}
-		out = append(out, c)
+		out.WriteByte(c)
 	}
-	return out, true
+	return out.String(), true
 }
 
 // parseObject internalizes the object whose start tag findTag just
@@ -332,9 +338,9 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 	if depth > maxDepth {
 		return nil, false
 	}
-	switch string(p.tagName) {
+	switch p.tagName {
 	case "array":
-		if p.tagAttr != nil {
+		if p.hasAttr {
 			return nil, false
 		}
 		a := NewArray()
@@ -346,7 +352,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 				return nil, false
 			}
 			if p.tagEnd {
-				if string(p.tagName) != "array" {
+				if p.tagName != "array" {
 					return nil, false
 				}
 				return a, true
@@ -358,7 +364,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 			a.Add(o)
 		}
 	case "dict":
-		if p.tagAttr != nil {
+		if p.hasAttr {
 			return nil, false
 		}
 		d := NewDict()
@@ -370,12 +376,12 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 				return nil, false
 			}
 			if p.tagEnd {
-				if string(p.tagName) != "dict" {
+				if p.tagName != "dict" {
 					return nil, false
 				}
 				return d, true
 			}
-			if string(p.tagName) != "key" || p.tagEmpty {
+			if p.tagName != "key" || p.tagEmpty {
 				return nil, false
 			}
 			key, ok := p.decodeString(maxKey)
@@ -391,15 +397,15 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 			}
 		}
 	case "true", "false":
-		if p.tagAttr != nil || !p.tagEmpty {
+		if p.hasAttr || !p.tagEmpty {
 			return nil, false
 		}
-		return Bool(string(p.tagName) == "true"), true
+		return Bool(p.tagName == "true"), true
 	case "string":
 		if p.tagEmpty {
 			return String(""), true
 		}
-		if p.tagAttr != nil {
+		if p.hasAttr {
 			return nil, false
 		}
 		s, ok := p.decodeString(-1)
@@ -408,7 +414,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 		}
 		return String(s), true
 	case "integer":
-		if p.tagAttr != nil || p.tagEmpty {
+		if p.hasAttr || p.tagEmpty {
 			return nil, false
 		}
 		n, ok := p.parseNumber()
@@ -417,7 +423,7 @@ func (p *parser) parseObject(depth int) (Object, bool) {
 		}
 		return n, true
 	case "data":
-		if p.tagAttr != nil {
+		if p.hasAttr {
 			return nil, false
 		}
 		if p.tagEmpty {
@@ -540,7 +546,11 @@ func (p *parser) parseData() (Data, bool) {
 // Internalize parses an XML property list whose root element is either
 // a dictionary or an array.
 func Internalize(xml []byte) (Object, error) {
-	if i := bytes.IndexByte(xml, 0); i >= 0 {
+	return internalize(string(xml))
+}
+
+func internalize(xml string) (Object, error) {
+	if i := strings.IndexByte(xml, 0); i >= 0 {
 		xml = xml[:i]
 	}
 	p := &parser{s: xml}
@@ -553,7 +563,7 @@ func Internalize(xml []byte) (Object, error) {
 			return nil, ErrSyntax
 		}
 		rest := p.s[p.pos+1:]
-		if bytes.HasPrefix(rest, []byte("?xml ")) || bytes.HasPrefix(rest, []byte("!DOCTYPE plist")) {
+		if strings.HasPrefix(rest, "?xml ") || strings.HasPrefix(rest, "!DOCTYPE plist") {
 			for p.at(p.pos) != '>' {
 				if p.at(p.pos) == 0 {
 					return nil, ErrSyntax
@@ -563,7 +573,7 @@ func Internalize(xml []byte) (Object, error) {
 			p.pos++
 			continue
 		}
-		if bytes.HasPrefix(rest, []byte("!--")) {
+		if strings.HasPrefix(rest, "!--") {
 			p.pos += 4
 			if !p.skipComment() {
 				return nil, ErrSyntax
@@ -575,13 +585,13 @@ func Internalize(xml []byte) (Object, error) {
 	if !p.findTag("plist", wantStart) || p.tagEmpty {
 		return nil, ErrSyntax
 	}
-	if p.tagAttr != nil && string(p.tagAttr) != "version" {
+	if p.hasAttr && p.tagAttr != "version" {
 		return nil, ErrSyntax
 	}
 	if !p.findTag("", wantStart) {
 		return nil, ErrSyntax
 	}
-	if n := string(p.tagName); n != "dict" && n != "array" {
+	if n := p.tagName; n != "dict" && n != "array" {
 		return nil, ErrSyntax
 	}
 	o, ok := p.parseObject(0)
