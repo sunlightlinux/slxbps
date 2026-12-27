@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"reflect"
@@ -467,6 +469,56 @@ func TestSignalsOfATool(t *testing.T) {
 	t.Setenv("SLXBPS_TOOLS", dir)
 	if rv := runTool("xbps-query", nil, io.Discard); rv != 3 || len(running) < 2 || slices.Max(running) != 0 {
 		t.Errorf("status %d, tools running when the signals are taken and left: %v", rv, running)
+	}
+}
+
+// What a dry run that was killed left goes with the next one: an old
+// directory of a process that is gone, and nothing else.
+func TestLeftShadowsAreRemoved(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1")
+	tmp := filepath.Join(r, "var/tmp")
+	gone := exec.Command("/bin/true")
+	if err := gone.Run(); err != nil {
+		t.Skip(err)
+	}
+	dead, alive := gone.ProcessState.Pid(), os.Getpid()
+	kept := filepath.Join(r, "kept")
+	os.WriteFile(kept, nil, 0o644)
+	want := []string{}
+	for _, c := range []struct {
+		name string
+		age  time.Duration
+		goes bool
+	}{
+		{fmt.Sprintf("slxbps-dry-run-%d-1", dead), 25 * time.Hour, true},
+		{fmt.Sprintf("slxbps-dry-run-%d-2", dead), 23 * time.Hour, false},
+		{fmt.Sprintf("slxbps-dry-run-%d-3", alive), 25 * time.Hour, false},
+		{"slxbps-dry-run--4", 25 * time.Hour, false},
+		{"slxbps-dry-run-x-5", 25 * time.Hour, false},
+		{fmt.Sprintf("other-%d-6", dead), 25 * time.Hour, false},
+	} {
+		d := filepath.Join(tmp, c.name)
+		os.MkdirAll(d, 0o700)
+		os.Symlink(r, filepath.Join(d, "usr"))
+		os.Chtimes(d, time.Now().Add(-c.age), time.Now().Add(-c.age))
+		if !c.goes {
+			want = append(want, c.name)
+		}
+	}
+	link := fmt.Sprintf("slxbps-dry-run-%d-7", dead)
+	os.Symlink(r, filepath.Join(tmp, link))
+	want = append(want, link)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "-R", "/repo", "list-upgrades", "-x", "a"); rv != 0 {
+		t.Fatal(rv, stderr)
+	}
+	ents, _ := os.ReadDir(tmp)
+	left := []string{}
+	for _, de := range ents {
+		left = append(left, de.Name())
+	}
+	slices.Sort(want)
+	if !slices.Equal(left, want) || !exists(kept) {
+		t.Errorf("left %q\nwant %q; what a link leads to is there: %v", left, want, exists(kept))
 	}
 }
 

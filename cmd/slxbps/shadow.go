@@ -5,8 +5,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -124,16 +127,50 @@ func guarded(create func() (string, error)) (dir string, remove func(), err erro
 	return dir, remove, err
 }
 
+// shadowPrefix begins the names of those directories, followed by the
+// process id and "-".
+const shadowPrefix = "slxbps-dry-run-"
+
+// removeLeftShadows removes from dir, where one was just made, those
+// that a run killed outright (SIGKILL, a power cut) left: directories of
+// this user, of a process that is no longer there, a day old at the
+// least. The process may be one of a container that shares dir, which
+// cannot be seen from here; no dry run takes a day.
+func removeLeftShadows(dir string) {
+	ents, _ := os.ReadDir(dir)
+	for _, de := range ents {
+		rest, ok := strings.CutPrefix(de.Name(), shadowPrefix)
+		num, _, dash := strings.Cut(rest, "-")
+		pid, err := strconv.Atoi(num)
+		if !ok || !dash || err != nil || pid <= 1 || !de.IsDir() {
+			continue
+		}
+		fi, err := de.Info()
+		if err != nil || time.Since(fi.ModTime()) < 24*time.Hour {
+			continue
+		}
+		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid != uint32(os.Geteuid()) {
+			continue
+		}
+		// Signal 0 asks whether the process is there.
+		if syscall.Kill(pid, 0) == syscall.ESRCH {
+			os.RemoveAll(filepath.Join(dir, de.Name()))
+		}
+	}
+}
+
 // shadowRoot makes the directory of asIfHeld, and returns it when it was
 // made, with an error or none.
 func shadowRoot(h *xbps.Handle, names []string) (root string, err error) {
 	// On the disk of the system where that can be: XBPS asks how much
 	// room there is where the root directory is.
-	if root, err = tempDirIn(filepath.Join(h.Rootdir, "var/tmp"), "slxbps-"); err != nil {
-		if root, err = tempDir("slxbps-"); err != nil {
+	name := fmt.Sprintf("%s%d-", shadowPrefix, os.Getpid())
+	if root, err = tempDirIn(filepath.Join(h.Rootdir, "var/tmp"), name); err != nil {
+		if root, err = tempDir(name); err != nil {
 			return "", err
 		}
 	}
+	removeLeftShadows(filepath.Dir(root))
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
