@@ -415,6 +415,13 @@ func (c *command) mayDownload() bool {
 	return c.downloads || c.name == "update-repo" || findLong(c.flags, "sync") != nil || findLong(c.flags, "available") != nil
 }
 
+// usesRemote says whether a repository of this command is not on this
+// system.
+func (e *env) usesRemote() bool {
+	h, err := e.handle()
+	return err == nil && slices.ContainsFunc(h.Repositories, xbps.IsRemote)
+}
+
 // limitBandwidth has the downloads of the command limited, as
 // --bandwidth-limit says, or else the setting: stop ends that. A limit
 // of 0 is none.
@@ -437,12 +444,15 @@ func (e *env) limitBandwidth(c *command) (stop func(), rv int) {
 		switch {
 		case err == nil:
 			kb = s.BandwidthLimit
-		case !e.opts.has("dry-run") && (e.fetchesIndexes() || c.name == "fetch"):
+		case !e.usesRemote():
+			// Nothing comes over the network.
+		case e.opts.has("memory-sync") || !e.opts.has("dry-run") && (e.fetchesIndexes() || c.name == "fetch"):
 			// As an operation that changes the packages is not begun:
-			// the limit there may be would be passed over.
+			// the limit there may be would be passed over. With
+			// --memory-sync a dry run fetches the indexes too.
 			e.errorf("%v\nnothing was fetched, as the limit for the downloads is not known; --bandwidth-limit KB, or 0, says it for one run", err)
 			return stop, exitFailure
-		case e.opts.has("available") || e.opts.has("memory-sync"):
+		case e.opts.has("available"):
 			// What only reads goes on.
 			e.errorf("%v; no limit for the downloads is applied", err)
 		}

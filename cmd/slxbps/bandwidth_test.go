@@ -382,12 +382,25 @@ func TestBandwidthLimitUnreadable(t *testing.T) {
 		{"files -a a", exitOK, true, "no limit for the downloads is applied"},
 		{"-n install a", exitFailure, false, ""},
 		{"files a", exitOK, true, "-"},
+		{"--memory-sync list-upgrades", exitFailure, false, "nothing was fetched"},
+		{"--memory-sync search a", exitFailure, false, "nothing was fetched"},
+		{"--memory-sync -L 0 list-upgrades", exitOK, true, "-"},
+		// A repository that is a directory of this system is not
+		// downloaded from.
+		{"--ignore-conf-repos -R /r update-repo", exitOK, true, "-"},
+		{"--ignore-conf-repos -R /r fetch a", exitOK, true, "-"},
+		{"--ignore-conf-repos -R /r files -a a", exitOK, true, "-"},
+		{"--ignore-conf-repos -R /r --memory-sync search a", exitOK, true, "-"},
 	} {
 		r := root(t, "a-1.0_1")
 		os.MkdirAll(filepath.Join(r, "etc"), 0o755)
 		os.WriteFile(filepath.Join(r, "etc/slxbps.conf"), []byte("bandwidth-limit=x\n"), 0o644)
 		f := &fake{}
-		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/r", "--no-history"}, strings.Fields(c.line)...)...)
+		args := []string{"-r", r, "--no-history"}
+		if !strings.Contains(c.line, "-R /r") {
+			args = append(args, "-R", "https://e.org/r", "-R", "/r")
+		}
+		_, stderr, rv := slx(t, f, append(args, strings.Fields(c.line)...)...)
 		said := strings.Count(stderr, wrong) == 1 && strings.Contains(stderr, c.says)
 		if c.says == "-" {
 			said = stderr == ""
