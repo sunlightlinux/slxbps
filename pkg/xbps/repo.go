@@ -378,14 +378,9 @@ func (r *Repo) GetPkg(pkg string) (*plist.Dict, syscall.Errno) {
 	return nil, syscall.EINVAL
 }
 
-func addUnique(a *plist.Array, s string) {
-	if !MatchStringInArray(a, s) {
-		a.AddString(s)
-	}
-}
-
 func (r *Repo) revdepsMatch(tpkgd *plist.Dict, str string) *plist.Array {
 	var revdeps *plist.Array
+	added := map[string]bool{}
 	add := func(pkgd *plist.Dict) {
 		if !r.h.PkgArchMatch(pkgd.Str("architecture"), "") {
 			return
@@ -393,7 +388,11 @@ func (r *Repo) revdepsMatch(tpkgd *plist.Dict, str string) *plist.Array {
 		if revdeps == nil {
 			revdeps = plist.NewArray()
 		}
-		addUnique(revdeps, pkgd.Str("pkgver"))
+		// Each once: thousands depend on some packages.
+		if pkgver := pkgd.Str("pkgver"); !added[pkgver] {
+			added[pkgver] = true
+			revdeps.AddString(pkgver)
+		}
 	}
 	for _, o := range r.Idx.All() {
 		pkgd, _ := o.(*plist.Dict)
