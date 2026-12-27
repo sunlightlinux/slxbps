@@ -499,6 +499,9 @@ An answer that is not whole is no success either. The status is `1` when
 - a command that only reads cannot write its output, to a full disk
   say: `write error`. An operation that changed packages keeps its own
   status, and what an xbps tool writes itself is not covered.
+- a mark (`hold`, `mark`, `repolock` and their opposites) or the state
+  that `configure-pending` sets is not in the package database
+  afterwards: the tools end with `0` when it could not be written.
 - `needs-restart` runs where `/proc` is not mounted, in a chroot say: no
   process was looked at.
 - `check --conf-files` cannot read the list of files of a package that

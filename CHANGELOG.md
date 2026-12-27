@@ -390,6 +390,13 @@ All notable changes to slxbps are documented here. Format follows
   tool as a crash ends a C one, by SIGABRT and not with status 2. One
   while a package was unpacked removed the files list of the version that
   was installed; it stays.
+- `slxbps hold`, `unhold`, `mark`, `repolock`, `repounlock` and
+  `configure-pending` fail, and say why, when the package database could
+  not be written. On a full disk `xbps-pkgdb` and `xbps-reconfigure`, of C
+  and of Go, change nothing, say nothing and end with status 0, which was
+  taken for success; the marks and states are read again now. An
+  `upgrade --exclude` that could not take its hold off again forgot that
+  it had put it there; the next operation takes it off.
 
 ### Tests
 

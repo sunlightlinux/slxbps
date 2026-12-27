@@ -8,16 +8,66 @@ import (
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/statefile"
+	"github.com/sunlightlinux/slxbps/pkg/plist"
+	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
 // setMode sets a mark of installed packages, or takes one off: mode is
 // one of the modes of xbps-pkgdb -m. Without a name there is nothing to
 // do, and the tool, which would call that a usage error, is not run.
+//
+// Its status 0 is not taken for the mark: xbps-pkgdb, the C one and the
+// Go one, ends with it when the database could not be written, on a full
+// disk, and says nothing. The marks are read again.
 func (e *env) setMode(mode string, names []string) int {
 	if len(names) == 0 {
 		return exitOK
 	}
-	return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
+	if rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil); rv != 0 {
+		return rv
+	}
+	return modeSet(e, mode, names)
+}
+
+// modeSet is readMarks, which looks whether the packages are marked as setMode was to mark
+// them, and says which are not. The tests that have a stand-in for
+// xbps-pkgdb, which marks nothing, replace it.
+var modeSet = readMarks
+
+func readMarks(e *env, mode string, names []string) int {
+	h, err := e.database()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	var not []string
+	for _, n := range names {
+		// (By name, pattern or what it provides, as the tool finds it,
+		// whose status says when there is none.)
+		if d := h.PkgdbGetPkg(n); d != nil && !modeIs(d, mode) {
+			not = append(not, n)
+		}
+	}
+	if len(not) == 0 {
+		return exitOK
+	}
+	e.errorf("xbps-pkgdb -m %s changed nothing for %s: %s was not written (is the disk full?)",
+		mode, strings.Join(not, " "), filepath.Join(h.Metadir, xbps.PkgdbFile))
+	return exitFailure
+}
+
+// modeIs says whether an installed package has the mark that a mode of
+// xbps-pkgdb sets, or has it no more.
+func modeIs(d *plist.Dict, mode string) bool {
+	key, want := mode, true
+	switch mode {
+	case "auto", "manual":
+		key, want = "automatic-install", mode == "auto"
+	case "unhold", "repounlock":
+		key, want = strings.Replace(mode, "un", "", 1), false
+	}
+	set, _ := d.GetBool(key)
+	return set == want
 }
 
 // recordedMode is setMode as a command of its own. It changes the

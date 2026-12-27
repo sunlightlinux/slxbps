@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -534,9 +536,49 @@ func init() {
 				args = passSwitches(e, e.toolArgs("xbps-reconfigure"), "force", "-f", "deps", "-x")
 				args = append(append(args, "--"), pkgs...)
 			}
-			return e.recorded("configure-pending", func() int { return e.run("xbps-reconfigure", args, nil) })
+			return e.recorded("configure-pending", func() int {
+				if rv := e.run("xbps-reconfigure", args, nil); rv != 0 {
+					return rv
+				}
+				return e.configured(pkgs)
+			})
 		},
 	})
+}
+
+// configured looks whether the packages, all without a name, are
+// configured after xbps-reconfigure ended with status 0, and says which
+// are not. It is the status of the last one named, and says nothing of a
+// database that could not be written, on a full disk.
+func (e *env) configured(pkgs []string) int {
+	h, err := e.database()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
+	ignored := plist.NewArray()
+	for _, i := range e.opts["ignore"] {
+		ignored.AddString(i)
+	}
+	names := pkgs
+	if len(pkgs) == 0 {
+		names = h.Pkgdb().Keys()
+	}
+	var not []string
+	for _, n := range names {
+		d := h.PkgdbGetPkg(n)
+		pkgver := d.Str("pkgver")
+		if d == nil || xbps.PkgState(d) != xbps.StateUnpacked || xbps.MatchStringInArray(ignored, pkgver) || xbps.MatchPkgverInArray(ignored, pkgver) {
+			continue
+		}
+		not = append(not, n)
+	}
+	if len(not) == 0 {
+		return exitOK
+	}
+	e.errorf("configure-pending: still not configured: %s\nWhen the tool says no reason, %s was not written (is the disk full?).",
+		strings.Join(not, " "), filepath.Join(h.Metadir, xbps.PkgdbFile))
+	return exitFailure
 }
 
 func runSearch(e *env, a []string) int {

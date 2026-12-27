@@ -3165,6 +3165,23 @@ t 1 "slxbps -r $d/oroot --ignore-conf-repos history --snapshot; rv=\$?; ls elsew
 has "is a symbolic link that another user than root may have made"
 has "0"
 
+# A full disk: xbps-pkgdb and xbps-reconfigure end with status 0 and
+# leave the package database as it was. (/dev/shm is small, and a file
+# system of its own.)
+w=$(mktemp -d /dev/shm/full.XXXXXX)
+xbps-install -r $w/root -i -R $(sh /ct/fixtures/txn-repo.sh)/repo -y B ALT1 >/dev/null 2>&1
+sed -i '/<key>ALT1</,$s/<string>installed</<string>unpacked</' $w/root/var/db/xbps/pkgdb-0.38.plist
+cat /dev/zero >$w/fill 2>/dev/null
+t 1 "slxbps -r $w/root --no-history hold B"
+has "slxbps: xbps-pkgdb -m hold changed nothing for B: $w/root/var/db/xbps/pkgdb-0.38.plist was not written (is the disk full?)"
+t 1 "slxbps -r $w/root --no-history configure-pending ALT1"
+has "slxbps: configure-pending: still not configured: ALT1"
+rm -f $w/fill
+t 0 "slxbps -r $w/root --no-history hold B && slxbps -r $w/root --no-history configure-pending >/dev/null && slxbps -r $w/root list-installed -i"
+hasnot "unpacked"
+has "hold"
+rm -rf $w
+
 if [ -n "${STEPS:-}" ] && [ "$steps" != "$STEPS" ]; then
     echo "FAIL [$tools] $steps steps ran, tools/stats counts $STEPS"
     fails=$((fails + 1))
