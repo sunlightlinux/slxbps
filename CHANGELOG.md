@@ -125,6 +125,10 @@ All notable changes to slxbps are documented here. Format follows
   only a very long name of its signer makes, as what it is, with the name
   cut. It was `unreadable`, and `status` counted it as faulty, though the
   tools read and use it.
+- `slxbps` reads one line for the answer to a question of its own and
+  leaves what is behind it to the next question, its own or that of the
+  tool it runs. With the answers in a pipe (`printf 'y\ny\n' |`) the
+  second was lost and taken for a no.
 - `slxbps versions` shows a package file that cannot be read to its end
   as damaged, and has it under `damaged` with `--json`; `downgrade`
   without a version passes over it and goes to the newest older version

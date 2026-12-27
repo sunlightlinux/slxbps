@@ -1,8 +1,8 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -487,10 +487,20 @@ func confirm(e *env, question string) bool {
 		return true
 	}
 	fmt.Fprintf(e.stderr, "%s [y/N] ", question)
-	line, _ := bufio.NewReader(e.stdin).ReadString('\n')
-	switch strings.ToLower(strings.TrimSpace(line)) {
+	switch strings.ToLower(strings.TrimSpace(readLine(e.stdin))) {
 	case "y", "yes":
 		return true
 	}
 	return false
+}
+
+// readLine reads up to the end of the line and not a byte more: what is
+// behind it answers the next question, which may be one of a tool.
+func readLine(r io.Reader) string {
+	var line []byte
+	for c := make([]byte, 1); ; line = append(line, c[0]) {
+		if _, err := io.ReadFull(r, c); err != nil || c[0] == '\n' {
+			return string(line)
+		}
+	}
 }

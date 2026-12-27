@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"io"
+	"os"
 	"strings"
 	"testing"
 )
@@ -24,5 +26,26 @@ func TestConfirm(t *testing.T) {
 		if got := confirm(e, "Go?"); got != c.want || out.String() != "" || stderr.String() != asked {
 			t.Errorf("%q, yes %v: %v, wrote %q and %q", c.in, c.yes, got, out.String(), stderr.String())
 		}
+	}
+}
+
+// Answers that come in one piece are each for their own question, and
+// what is behind the line is left for a tool that runs next.
+func TestConfirmTwice(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	w.WriteString("y\nyes\nn\nfor the tool\n")
+	w.Close()
+	e := &env{opts: options{}, stdin: r, stdout: io.Discard, stderr: io.Discard}
+	for i, want := range []bool{true, true, false} {
+		if got := confirm(e, "Go?"); got != want {
+			t.Errorf("question %d: %v, want %v", i+1, got, want)
+		}
+	}
+	if rest, _ := io.ReadAll(r); string(rest) != "for the tool\n" {
+		t.Errorf("left for the tool: %q", rest)
 	}
 }

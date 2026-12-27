@@ -366,6 +366,11 @@ has "Do you want to go back? [y/N] Nothing was changed."
 t 0 "$S history -t 1 2>&1 >/dev/null </dev/null"
 has "Do you want to go back? [y/N] "
 hasnot "Nothing was changed"
+# The answer is read and no more: the rest is for who asks next.
+t 0 "printf 'n\ny\n' | { $S history -t 1 >/dev/null 2>&1; cat; }"
+is <<'X'
+y
+X
 # Ctrl-\ there ends it by the signal, and prints nothing.
 t 0 "python3 /ct/fixtures/pty-quit.py quit $S history -t 1"
 is <<'X'
