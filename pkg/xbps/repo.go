@@ -124,7 +124,7 @@ func (r *Repo) readMember(a *Archive, want string) (string, bool, syscall.Errno)
 	}
 	if err != nil {
 		Errorf("failed to read repository: %s: %s\n", r.URI, err)
-		return "", false, syscall.EINVAL
+		return "", false, errno(err)
 	}
 	if hdr.Name != want {
 		return "", false, syscall.EBADMSG

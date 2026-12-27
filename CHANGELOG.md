@@ -161,6 +161,10 @@ All notable changes to slxbps are documented here. Format follows
   `xbps-rindex -a` lost the staged packages. It is refused, with the
   texts libarchive has for archives that are cut short, as xbps 0.60.7
   refuses it; one that is cut in the zeros at its end is read, as there.
+  So is an archive that ends behind the extended header of a long file
+  name: a package that was cut there was installed without the rest of
+  its files, and no error. `xbps-query --cat` exits with the status of
+  xbps 0.60.7 (84) for an archive that ends inside a header.
 
 ## [1.55.0] - 2026-12-27
 

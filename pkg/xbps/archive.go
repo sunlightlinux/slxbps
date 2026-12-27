@@ -68,8 +68,8 @@ func (a *Archive) Next() (*tar.Header, error) {
 		if err != nil {
 			return nil, a.in.endOfArchive(err)
 		}
-		a.in.member(hdr)
 		if hdr.Typeflag != tar.TypeXGlobalHeader {
+			a.in.member(hdr)
 			return hdr, nil
 		}
 	}
@@ -159,7 +159,7 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 		a.Close()
 		return nil, err
 	}
-	a.in = &tarInput{r: in, zeros: true}
+	a.in = &tarInput{r: in}
 	a.tr = tar.NewReader(a.in)
 	return a, nil
 }
@@ -361,7 +361,7 @@ func ArchiveFetchFileInto(url, fname string, w io.Writer) syscall.Errno {
 		}
 		if err != nil {
 			Errorf("Reading archive entry from: %s: %s\n", url, err)
-			return syscall.EINVAL
+			return errno(err)
 		}
 		if entryName(hdr.Name) == fname {
 			if _, err := io.Copy(w, a); err != nil {
