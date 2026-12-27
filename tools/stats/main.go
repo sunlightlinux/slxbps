@@ -16,8 +16,69 @@ import (
 
 var (
 	testFunc = regexp.MustCompile(`^func Test[A-Z0-9_]\w*\(`)
+	testMain = regexp.MustCompile(`^func TestMain\(\w+ \*testing\.M\)`)
 	fuzzFunc = regexp.MustCompile(`^func Fuzz[A-Z0-9_]\w*\(`)
+
+	// A step is a call of t, first on its line or after another command.
+	stepCall = regexp.MustCompile(`(?:^|;\s+)t [0-9]+ `)
+	forLoop  = regexp.MustCompile(`^for \w+ in (.*); *do$`)
+	condLoop = regexp.MustCompile(`^(?:while|until) .*; *do$`)
+	loopEnd  = regexp.MustCompile(`^done\b`)
+	heredoc  = regexp.MustCompile(`<<-?\s*['"]?(\w+)['"]?$`)
+	word     = regexp.MustCompile(`"[^"]*"|'[^']*'|\S+`)
 )
+
+// countSteps is the number of times a shell script calls t: a call in a
+// "for" loop over words counts once for each word. A call whose number
+// of runs cannot be read off the script is an error.
+func countSteps(script []string) (int, error) {
+	var steps int
+	var loops []int // runs of each loop that is open; 0 if unknown
+	end := ""       // of the here-document being skipped
+	for i, l := range script {
+		l = strings.TrimSpace(l)
+		if end != "" {
+			if l == end {
+				end = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(l, "#") {
+			continue
+		}
+		if m := heredoc.FindStringSubmatch(l); m != nil {
+			end = m[1]
+		}
+		if m := forLoop.FindStringSubmatch(l); m != nil {
+			runs := len(word.FindAllString(m[1], -1))
+			if strings.ContainsAny(m[1], "$*?`") {
+				runs = 0
+			}
+			loops = append(loops, runs)
+			continue
+		}
+		if condLoop.MatchString(l) {
+			loops = append(loops, 0)
+			continue
+		}
+		if loopEnd.MatchString(l) && len(loops) > 0 {
+			loops = loops[:len(loops)-1]
+			continue
+		}
+		n := len(stepCall.FindAllString(l, -1))
+		if n == 0 {
+			continue
+		}
+		for _, runs := range loops {
+			if runs == 0 {
+				return 0, fmt.Errorf("line %d: a step in a loop whose runs cannot be counted", i+1)
+			}
+			n *= runs
+		}
+		steps += n
+	}
+	return steps, nil
+}
 
 func dirs(root string) int {
 	ents, _ := os.ReadDir(root)
@@ -56,6 +117,7 @@ func main() {
 		testFiles++
 		lines(path, func(l string) {
 			switch {
+			case testMain.MatchString(l): // runs the tests, is none
 			case testFunc.MatchString(l):
 				tests++
 			case fuzzFunc.MatchString(l):
@@ -78,14 +140,15 @@ func main() {
 			}
 		})
 	}
-	// The steps of the slxbps command's suite: lines that run
-	// something and check its exit status.
-	var steps int
-	lines("tests/frontend/inside.sh", func(l string) {
-		if len(l) > 2 && l[0] == 't' && l[1] == ' ' && l[2] >= '0' && l[2] <= '9' {
-			steps++
-		}
-	})
+	// The steps of the slxbps command's suite: what inside.sh counts
+	// when it runs.
+	var script []string
+	lines("tests/frontend/inside.sh", func(l string) { script = append(script, l) })
+	steps, err := countSteps(script)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "stats: tests/frontend/inside.sh: %v\n", err)
+		os.Exit(1)
+	}
 	man, _ := filepath.Glob("doc/man/*.[0-9]")
 	fmt.Printf("cmd/ directories:        %d\n", dirs("cmd"))
 	fmt.Printf("pkg/ directories:        %d\n", dirs("pkg"))

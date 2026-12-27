@@ -186,6 +186,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Documentation
 
+- `tools/stats` counts the steps of the front-end suite as the suite
+  runs them (541, not 532; the suite now checks the two agree) and no
+  longer counts `TestMain` as a test.
 - A tool run with standard input, output or error closed gets
   `/dev/null` there, so none of its own files can receive its messages;
   where the C tools then fail with `EBADF`, this is listed in

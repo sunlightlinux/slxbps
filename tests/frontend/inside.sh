@@ -2949,6 +2949,10 @@ t 1 "slxbps -r $d/oroot --ignore-conf-repos history --snapshot; rv=\$?; ls elsew
 has "is a symbolic link that another user than root may have made"
 has "0"
 
+if [ -n "${STEPS:-}" ] && [ "$steps" != "$STEPS" ]; then
+    echo "FAIL [$tools] $steps steps ran, tools/stats counts $STEPS"
+    fails=$((fails + 1))
+fi
 if [ $fails = 0 ]; then
     echo "frontend [$tools]: $steps steps, all as expected"
 else

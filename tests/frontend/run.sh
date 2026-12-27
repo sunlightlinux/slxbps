@@ -24,12 +24,17 @@ if [ "${KEEP_IMAGE:-0}" != "1" ] || ! "$RUNTIME" image inspect "$IMAGE" >/dev/nu
 fi
 build_tools || { echo "go build failed" >&2; exit 2; }
 
+# The count tools/stats gives the documentation is held against the
+# steps that are run.
+STEPS=$(cd "$FE_DIR/../.." && go run ./tools/stats | sed -n 's/^front-end steps: *//p')
+[ -n "$STEPS" ] || { echo "frontend: tools/stats gave no number of steps" >&2; exit 2; }
+
 # slxbps runs the xbps tools; which ones is its business only through
 # SLXBPS_TOOLS. With the C tools behind it everything has to go the
 # same way.
 status=0
 for tools in /slx /ref; do
-    "$RUNTIME" run --rm -e VERBOSE="${VERBOSE:-}" -e SLXBPS_TOOLS=$tools \
+    "$RUNTIME" run --rm -e VERBOSE="${VERBOSE:-}" -e SLXBPS_TOOLS=$tools -e STEPS="$STEPS" \
         -v "$BUILD/bin:/slx:ro,z" -v "$BUILD/aux:/aux:ro,z" \
         -v "$CT_DIR:/ct:ro,z" -v "$FE_DIR:/fe:ro,z" \
         -v "$FE_DIR/../../shell:/shell:ro,z" \
