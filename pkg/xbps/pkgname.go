@@ -88,13 +88,14 @@ func PkgName(pkg string) (string, bool) {
 // package of an index: strings.IndexAny would make its table each time.
 func indexPatternChar(s string) int {
 	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '>', '<', '*', '?', '[', ']':
+		if patternChar[s[i]] {
 			return i
 		}
 	}
 	return -1
 }
+
+var patternChar = [256]bool{'>': true, '<': true, '*': true, '?': true, '[': true, ']': true}
 
 // PkgPatternName returns the name part of a package pattern
 // ("foo>=1.0", "foo-[0-9]*"), like xbps_pkgpattern_name().
