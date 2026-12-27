@@ -207,6 +207,7 @@ var examples = map[string][]example{
 	},
 	"delete-cache": {
 		{"slxbps delete-cache", "remove downloaded packages no repository has, but those the history needs"},
+		{"slxbps delete-cache --keep-newest 2", "the same, but the newest two versions of each package stay"},
 	},
 	"repack": {
 		{"slxbps repack firefox", "keep a package file of the installed firefox, to go back to"},

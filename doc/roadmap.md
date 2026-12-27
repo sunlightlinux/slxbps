@@ -24,7 +24,7 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | history of operations, `--takeback` to an earlier state | done: versions from the repositories or, signature verified, from the cache |
 | the updates of the repositories in the history, as eopkg has them | done: what each index gained and lost; no way back from one, and not counted by `--keep` |
 | repositories by name: add, remove, enable, disable, priority | done: files of `xbps.d`, system files overridden and not edited |
-| `history --undo`, `--keep N`; `delete-cache` that spares what the history needs | done |
+| `history --undo`, `--keep N`; `delete-cache` that spares what the history needs | done; `--keep-newest N` versions of each package, `--uninstalled` |
 | `install FILE.xbps`, as `eopkg install` of a file; the copy installed is kept for the way back | done: no signature asked, as for a local repository |
 | `why`, `status`; `--json` for the lists, `info`, `status`, `history`, `why`, `check`, `blame` and `alternatives` | done |
 | what an upgrade without some packages would do, and which installed packages no repository has any more | done: `upgrade -n --exclude`, `list-upgrades --exclude`; `list-installed --unavailable`, `--from` |

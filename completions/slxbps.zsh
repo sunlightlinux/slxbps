@@ -395,7 +395,9 @@ _slxbps() {
 				'*:package:_slxbps_installed' ;;
 		delete-cache|dc)
 			_arguments $global \
-				'(-a --all)'{-a,--all}'[also remove the packages the history could go back with]' ;;
+				'(-a --all)'{-a,--all}'[also remove the packages the history could go back with]' \
+				'(-U --uninstalled)'{-U,--uninstalled}'[also remove what a repository has and is not installed]' \
+				'--keep-newest=[spare the newest versions of each package]:number of versions:' ;;
 		depends|deps)
 			_arguments $global \
 				'--graph[write the whole tree as a Graphviz graph]' \

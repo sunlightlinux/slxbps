@@ -134,7 +134,7 @@ $ slxbps --json status | jq .upgrades
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again, `-x` their dependencies too); `-i PACKAGE` leaves one out of all |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--only files,dependencies,alternatives,pkgdb` some of the checks (`--checks`); `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`; here `--config` is the global option, and `check --config PACKAGE` is refused with the name of this one); `--cache` holds the downloaded packages against their signatures and the indexes |
 | `repack` | — | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
-| `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
+| `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O`, `-a -U` is `-OO`; `--keep-newest N` spares versions |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--package PACKAGE` the groups of one package (`-l PACKAGE`); `--set PACKAGE` runs `-s` |
 | `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S`, recorded in the history when an index changed; `update-repo REPO...`, by name in `list-repo` or URL, only those (`-i --repository=URL`), as eopkg; `-f` fetches every index whole again, as eopkg's `--force` (the copies are dated to the epoch, and get their date back where the fetch fails) |
 | `list-repo` (`lr`) | `list-repo` (`lr`) | reads `xbps.d` |
@@ -1001,6 +1001,36 @@ not the file the repository has (a download cut short, say), is
 removed: the way back would take the repository's. When an entry of
 the record cannot be read, what it needs is not known, and
 `delete-cache` removes nothing and says so.
+
+What a repository has stays in the cache, installed or not.
+`--uninstalled` (`-U`) removes it too when that version is not the one
+installed, and with `--all` this is `xbps-remove -OO`; without `--all`
+the versions of the record stay.
+
+With `--keep-newest N` the newest N versions there are of each package
+stay, in the cache or among the package files kept for going back,
+compared as XBPS compares versions. They are counted before anything
+else is asked: a version that would have stayed anyway is one of the N.
+With foo 1, 2 and 3 in the cache, and foo 3 what the repository has,
+`--keep-newest 1` removes 1 and 2, and `--keep-newest 2` removes 1.
+`delete-cache --all --keep-newest 2` leaves two versions of a package,
+whatever the record has.
+
+What a repository has is asked of those of the system and of those
+given with `--repository`. `xbps-remove -O` has no such option and knows
+the first alone, so with `--repository` slxbps does what `--all` asks
+itself, and so with `--memory-sync`. When the index of one of them is not
+here, never fetched or gone, what it has is not known: it is named,
+nothing is removed, and the status is 1, with `-n` too. That is stricter
+than `xbps-remove -O`, to which a local directory that is not there, or
+has no index, is a repository without packages: slxbps cannot tell it
+from a disk that is not mounted. Fetch or make the index, or disable or
+remove the repository. (`--all --uninstalled` left to `xbps-remove -OO`
+asks no repository.) A cache without packages is no failure, with or
+without the indexes. `-n` lists each file that would go, the signatures
+too, but where `--all` is left to `xbps-remove`, which lists the
+packages. A symbolic link with the name of a package is left where it
+is, but by that tool, which removes the link.
 
 **Keeping the way back.** A distribution's repository has one version
 of a package, and after an upgrade the old one is in the cache only if

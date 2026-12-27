@@ -1967,19 +1967,66 @@ To let go of them, shorten the record with
 .Ql history --keep N ,
 or give
 .Fl -all .
+.Pp
+When the index of one of the repositories is not here, never fetched or gone,
+what that repository has is not known: it is named, nothing is removed, and
+the status is 1.
+This is stricter than
+.Ql xbps-remove -O ,
+to which a local directory that is not there, or has no index, is a
+repository without packages.
+Fetch or make the index, or disable or remove the repository.
+A cache without packages is no failure, whatever index is missing.
+Only
+.Fl -all -uninstalled ,
+where it runs
+.Ql xbps-remove -OO ,
+asks no repository.
 .Bl -tag -width Ds
 .It Fl a , Fl -all
 Also remove the packages the history could go back with: every package that
 no repository has.
+.It Fl U , Fl -uninstalled
+Also remove the packages a repository has that are not installed at that
+version.
+Those of versions the history has stay, but with
+.Fl -all .
+.It Fl -keep-newest Ar N
+Keep the newest
+.Ar N
+versions there are of each package, in the cache and among the package files
+kept for going back.
+They are counted before anything else is asked: a version that would have
+stayed anyway is one of the
+.Ar N .
+With foo 1, 2 and 3 in the cache, and foo 3 what the repository has,
+.Fl -keep-newest Ar 1
+removes 1 and 2, and
+.Fl -keep-newest Ar 2
+removes 1.
 .El
 .Pp
 With
 .Fl -all
 runs
-.Ql xbps-remove -O ;
-without it the files are removed by
+.Ql xbps-remove -O ,
+or
+.Ql xbps-remove -OO
+with
+.Fl -uninstalled
+too;
+without it, or with
+.Fl -keep-newest ,
+or with
+.Fl -repository
+or
+.Fl -memory-sync ,
+which
+.Xr xbps-remove 1
+does not have, the files are removed by
 .Nm
-itself.
+itself, which leaves a symbolic link with the name of a package where it is;
+the tool removes the link.
 .It Cm config , Cm cfg
 Show the configuration XBPS works with: what the files of
 .Pa xbps.d
@@ -2759,6 +2806,9 @@ Run the configuration of dbus again:
 .Pp
 Remove downloaded packages no repository has, but those the history needs:
 .Dl $ slxbps delete-cache
+.Pp
+The same, but the newest two versions of each package stay:
+.Dl $ slxbps delete-cache --keep-newest 2
 .Pp
 The directories, repositories and settings XBPS works with:
 .Dl $ slxbps config

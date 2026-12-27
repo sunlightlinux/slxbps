@@ -85,6 +85,10 @@ func TestParse(t *testing.T) {
 // What each command runs: the contract between this command and the
 // tools. --dry-run keeps the history out of it.
 func TestCommandsRun(t *testing.T) {
+	cache := t.TempDir()
+	if err := os.WriteFile(filepath.Join(cache, "a-1.0_1.noarch.xbps"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		line string
 		want []string
@@ -147,18 +151,20 @@ func TestCommandsRun(t *testing.T) {
 		{"-r ROOT cp -f", []string{"xbps-reconfigure -r ROOT -a -f"}},
 		{"-r ROOT cp -f foo bar", []string{"xbps-reconfigure -r ROOT -f -- foo bar"}},
 		{"-r /mnt configure-pending foo", []string{"xbps-reconfigure -r /mnt -- foo"}},
-		{"-n dc -a", []string{"xbps-remove -n -O"}},
-		{"delete-cache --all", []string{"xbps-remove -O"}},
-		{"dc -a -n", []string{"xbps-remove -n -O"}},
+		// A cache without packages is not given to the tool.
+		{"-c CACHE -n dc -a", []string{"xbps-remove -c CACHE -n -O"}},
+		{"-c CACHE delete-cache --all", []string{"xbps-remove -c CACHE -O"}},
+		{"-c CACHE dc -a -n", []string{"xbps-remove -c CACHE -n -O"}},
 	} {
 		// What changes packages records them, in the history of the
 		// root: an empty one, as "/" of the machine that runs the
 		// tests may have packages, and no right to write there.
 		root := t.TempDir()
-		line := strings.ReplaceAll(c.line, "ROOT", root)
+		paths := strings.NewReplacer("ROOT", root, "CACHE", cache)
+		line := paths.Replace(c.line)
 		want := make([]string, len(c.want))
 		for i, w := range c.want {
-			want[i] = strings.ReplaceAll(w, "ROOT", root)
+			want[i] = paths.Replace(w)
 		}
 		f := &fake{}
 		_, stderr, rv := slx(t, f, strings.Fields(line)...)

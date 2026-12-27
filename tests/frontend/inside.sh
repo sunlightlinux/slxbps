@@ -299,7 +299,7 @@ E-1.0_1
 X
 t 1 slxbps -r $d/root3 -R $d/repo2 -R $d/nothere list-installed --unavailable
 is <<'X'
-slxbps: DIR/nothere has no index here, so what it has is not known ("slxbps update-repo")
+slxbps: DIR/nothere has no index here, so what it has is not known: "slxbps index" makes one of the packages in a directory; "slxbps disable-repo" or "remove-repo" does without the repository
 X
 t 0 $I history -l 1
 has "import"
@@ -1473,6 +1473,61 @@ is <<'X'
 Removed 1 packages from the cache (10 B).
 B-1.0_1.noarch.xbps
 X
+# --uninstalled lets go of what the repository has and the system does
+# not, and --keep-newest spares by version whatever would go. Over the
+# whole cache the first is the tool's -OO.
+mkdir -p uninst && cp root/var/cache/xbps/* repo/V-1.0_1.noarch.xbps uninst/
+for v in 1.2 1.9 1.10; do cp repo/V-1.0_1.noarch.xbps uninst/Z-${v}_1.noarch.xbps; done
+t 0 "$S -n -c $d/uninst delete-cache -U --keep-newest 1 && ls uninst/Z-1.9_1.noarch.xbps"
+has "Kept 2 of the newest versions, as --keep-newest says."
+has "Z-1.9_1.noarch.xbps would be removed"
+hasnot "Z-1.10_1.noarch.xbps would"
+has "uninst/Z-1.9_1.noarch.xbps"
+t 0 "$S -c $d/uninst delete-cache --keep-newest 1 && ls uninst"
+has "Z-1.10_1.noarch.xbps"
+hasnot "Z-1.9_1.noarch.xbps"
+has "V-1.0_1.noarch.xbps"
+t 0 "$S -c $d/uninst delete-cache --uninstalled && ls uninst"
+has "B-1.0_1.noarch.xbps"
+hasnot "V-1.0_1.noarch.xbps"
+hasnot "Z-1.10_1.noarch.xbps"
+cp repo/V-1.0_1.noarch.xbps uninst/
+t 0 "slxbps -r $d/root -n -c $d/uninst delete-cache --all --uninstalled"
+has "Removed V-1.0_1.noarch.xbps from cachedir (obsolete)"
+hasnot "Removed B-1.0_1"
+# A repository given on the command line is asked with --all too, which
+# xbps-remove -O has no option for.
+mkdir -p uninst/root
+t 0 "slxbps -r $d/uninst/root -R $d/repo -c $d/uninst delete-cache --all && ls uninst"
+has "V-1.0_1.noarch.xbps"
+has "B-1.0_1.noarch.xbps"
+t 0 "slxbps -r $d/uninst/root -c $d/uninst -n delete-cache --all"
+has "Removed B-1.0_1.noarch.xbps from cachedir (obsolete)"
+# Without the index of one repository nothing goes, and it is named.
+cp repo/V-1.0_1.noarch.xbps uninst/; ls uninst/*.xbps >uninst.before
+mkdir uninst/gone && cp repo/*.xbps uninst/gone/
+t 1 "slxbps -r $d/uninst/root -R $d/none -c $d/uninst delete-cache --all; rv=\$?; ls uninst/*.xbps | cmp - uninst.before && (exit \$rv)"
+has "DIR/none has no index here"
+has "nothing was removed"
+t 1 "slxbps -r $d/uninst/root -R http://127.0.0.1:9/r -c $d/uninst delete-cache --all; rv=\$?; ls uninst/*.xbps | cmp - uninst.before && (exit \$rv)"
+has "URL/r has no index here"
+t 1 "slxbps -r $d/uninst/root -R $d/uninst/gone -c $d/uninst -n delete-cache -U; rv=\$?; ls uninst/*.xbps | cmp - uninst.before && (exit \$rv)"
+has "DIR/uninst/gone has no index here"
+t 1 "slxbps -r $d/uninst/root -R $d/repo -R $d/none -c $d/uninst delete-cache; rv=\$?; ls uninst/*.xbps | cmp - uninst.before && (exit \$rv)"
+has "DIR/none has no index here"
+hasnot "DIR/repo has no"
+mkdir -p uninst/root/etc/xbps.d && echo "repository=$d/none" >uninst/root/etc/xbps.d/n.conf
+t 1 "slxbps -r $d/uninst/root -c $d/uninst delete-cache --all; rv=\$?; ls uninst/*.xbps | cmp - uninst.before && (exit \$rv)"
+has "DIR/none has no index here"
+rm -f uninst.before
+# In a new root there is nothing to remove, and no index either.
+t 0 "slxbps -r $d/uninst/root delete-cache; slxbps -r $d/uninst/root delete-cache --all"
+is <<'X'
+No packages are in the cache.
+No packages are in the cache.
+X
+t 64 "$S -c $d/uninst delete-cache --keep-newest none"
+rm -rf uninst
 # A dry run fetches nothing, and says so where it was to.
 t 0 "$S -n upgrade 2>&1 >/dev/null"
 has "slxbps: a dry run fetches nothing"

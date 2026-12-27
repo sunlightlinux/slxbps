@@ -88,6 +88,14 @@ All notable changes to slxbps are documented here. Format follows
   `--unavailable`, those that no repository has, which no upgrade will
   renew; with any subset and any of the views, and `--json`.
 - `help COMMAND...` describes several commands, as eopkg's does.
+- `slxbps delete-cache --keep-newest N` keeps the newest N versions of
+  each package, by the order of XBPS, in the cache and among the package
+  files kept for going back, those that stay anyway counted; with `--all` too, which then no longer
+  needs the history to be shortened to keep a version or two.
+- `slxbps delete-cache --uninstalled` (`-U`) also removes what a
+  repository has and is not installed at that version, except what the
+  history can go back with; with `--all` it is `xbps-remove -OO`, which
+  the front end did not reach.
 
 ### Changed
 
@@ -135,6 +143,18 @@ All notable changes to slxbps are documented here. Format follows
   leaves what is behind it to the next question, its own or that of the
   tool it runs. With the answers in a pipe (`printf 'y\ny\n' |`) the
   second was lost and taken for a no.
+- `slxbps -R URL delete-cache --all` keeps what that repository has. It
+  ran `xbps-remove -O`, which has no option for a repository, and which
+  removed from the cache all that only the repository given has.
+- `slxbps delete-cache` removes nothing, and names the repository, when
+  the index of one is not here: never fetched, gone, or its directory
+  missing. All that repository has counted as of no repository, and the
+  whole cache went, but what the history needs, with status 0. A cache
+  without packages is no failure: `delete-cache` says so and ends with 0,
+  also with `--all` where the directory does not exist, which was 1.
+- `slxbps -n delete-cache` lists every file that would go: the signature
+  beside a package, and the package files kept for going back, were
+  removed and not listed.
 - `slxbps versions` shows a package file that cannot be read to its end
   as damaged, and has it under `damaged` with `--json`; `downgrade`
   without a version passes over it and goes to the newest older version

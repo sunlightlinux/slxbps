@@ -313,14 +313,7 @@ func installedFilter(e *env) (func(name string) bool, int) {
 			}
 			return 0
 		})
-		missing := false
-		for _, uri := range uris {
-			if repos.RpoolGetRepo(uri) == nil {
-				e.errorf("%s has no index here, so what it has is not known (\"slxbps update-repo\")", redactURL(uri))
-				missing = true
-			}
-		}
-		if missing {
+		if !e.indexed(repos, uris) {
 			return nil, exitFailure
 		}
 	}
@@ -377,4 +370,23 @@ func installedSubset(e *env, mode string) ([]jsonPkg, int) {
 		}
 	}
 	return list, exitOK
+}
+
+// indexed says whether h has the index of each of the repositories
+// uris, having opened them all (RpoolForeach), and names those it has
+// not: "no repository has it" is no answer without them.
+func (e *env) indexed(h *xbps.Handle, uris []string) bool {
+	all := true
+	for _, uri := range uris {
+		if h.RpoolGetRepo(uri) == nil {
+			// Of a directory there is nothing to fetch.
+			how := "\"slxbps update-repo\" fetches it"
+			if !xbps.IsRemote(uri) {
+				how = "\"slxbps index\" makes one of the packages in a directory"
+			}
+			e.errorf("%s has no index here, so what it has is not known: %s; \"slxbps disable-repo\" or \"remove-repo\" does without the repository", redactURL(uri), how)
+			all = false
+		}
+	}
+	return all
 }

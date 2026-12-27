@@ -162,7 +162,7 @@ _slxbps() {
 		update-repo|ur) opts='-f --force' ;;
 		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;
 		merge-conf|mc) opts='-k --keep -u --use-new' ;;
-		delete-cache|dc) opts='-a --all' ;;
+		delete-cache|dc) opts='-a --all -U --uninstalled --keep-newest' ;;
 		check) opts='--conf-files --reinstall --unverified --cache --only' ;;
 		depends|deps) opts='-a --available --full -t --tree --graph' ;;
 		rdepends|rdeps) opts='-a --available -t --tree' ;;
