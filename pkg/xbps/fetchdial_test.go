@@ -163,8 +163,9 @@ func socksServer(t *testing.T, target string, auth bool, status byte, log chan<-
 			pwd := read(int(read(1)[0]))
 			said += fmt.Sprintf(" %s:%s", user, pwd)
 			if string(user)+":"+string(pwd) != "me:mine" {
-				c.Write([]byte{1, 1})
+				// Before the answer: who gets it looks at the log.
 				log <- said
+				c.Write([]byte{1, 1})
 				return
 			}
 			c.Write([]byte{1, 0})
