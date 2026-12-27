@@ -101,6 +101,10 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- The size a member of an archive claims is no longer allocated before
+  its bytes are read: a repository index of a few hundred bytes could
+  claim 1 GiB, which ends a 32-bit tool. At most 64 MiB are set aside.
+
 - A repository at an IPv6 address (`http://[::1]/repo`) can be used:
   it was refused as an "invalid repository url". The name of the
   directory its index is kept under is now that of xbps for every URL:

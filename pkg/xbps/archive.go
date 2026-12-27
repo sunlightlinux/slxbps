@@ -250,6 +250,10 @@ func OpenArchive(url string) (*Archive, error) {
 // are tens of megabytes.
 const maxPlistEntry = 1 << 30
 
+// maxPreallocate is what is set aside for a metadata entry on the word
+// of its header; a larger one grows as it is read.
+const maxPreallocate = 64 << 20
+
 // truncatedTar is libarchive's text for an archive that ends inside a
 // member. Its error number for it is ARCHIVE_ERRNO_MISC, which
 // xbps_archive_errno() turns into EINVAL.
@@ -262,7 +266,7 @@ func readEntry(r io.Reader, hdr *tar.Header) (string, error) {
 		return "", syscall.EOVERFLOW
 	}
 	var b strings.Builder
-	b.Grow(int(hdr.Size))
+	b.Grow(int(min(hdr.Size, maxPreallocate)))
 	if _, err := io.CopyN(&b, r, hdr.Size); err != nil {
 		if err == io.EOF || err == io.ErrUnexpectedEOF || errno(err) == syscall.EINVAL {
 			// The archive ends here, or its filter gave up.
