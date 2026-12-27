@@ -62,8 +62,9 @@ func hasPrefixFold(s, prefix string) bool {
 func isdigit(c byte) bool { return c >= '0' && c <= '9' }
 func isalpha(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
 
-func mkversion(s string) deweyVer {
-	var d deweyVer
+// mkversion reads s; the numbers are appended to buf.
+func mkversion(s string, buf []int32) deweyVer {
+	d := deweyVer{v: buf}
 	for i := 0; i < len(s); {
 		c := s[i]
 		switch {
@@ -124,7 +125,8 @@ func deweyResult(cmp int32, op int) bool {
 }
 
 func deweyCmp(lhs string, op int, rhs string) bool {
-	l, r := mkversion(lhs), mkversion(rhs)
+	var lbuf, rbuf [16]int32 // enough for most, append makes more
+	l, r := mkversion(lhs, lbuf[:0]), mkversion(rhs, rbuf[:0])
 	n := len(l.v)
 	if len(r.v) > n {
 		n = len(r.v)
@@ -167,6 +169,16 @@ func deweyMkTest(s string) (op, n int) {
 	return 0, -1
 }
 
+// indexRelation returns the place of the first "<" or ">", or -1.
+func indexRelation(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '<' || s[i] == '>' {
+			return i
+		}
+	}
+	return -1
+}
+
 // deweyMatch matches pkg ("name-version_rev") against a relational
 // pattern ("name>=1.0", "name>=1.0<2.0"). It returns 1 on match, 0 on
 // no match and -1 when the pattern has no relational operator.
@@ -175,7 +187,7 @@ func deweyMatch(pattern, pkg string) int {
 	if dash < 0 {
 		return 0
 	}
-	sep := strings.IndexAny(pattern, "<>")
+	sep := indexRelation(pattern)
 	if sep < 0 {
 		return -1
 	}

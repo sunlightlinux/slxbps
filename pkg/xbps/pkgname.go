@@ -192,7 +192,12 @@ func PkgPatternMatch(pkg, pattern string) int {
 	if pattern == pkg {
 		return 1
 	}
-	if strings.IndexByte(pattern, '<') >= 0 || strings.IndexByte(pattern, '>') >= 0 {
+	if i := indexRelation(pattern); i >= 0 {
+		// Most dependencies are asked about another package than
+		// theirs: its name does not end there.
+		if i >= len(pkg) || pkg[i] != '-' {
+			return 0
+		}
 		return deweyMatch(pattern, pkg)
 	}
 	// What is left of the characters of a pattern are a glob's.
