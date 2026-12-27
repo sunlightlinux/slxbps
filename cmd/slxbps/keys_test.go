@@ -133,6 +133,16 @@ func TestListKeysTooShort(t *testing.T) {
 	if !strings.Contains(out, "https://repo.example/x: 1 package, signed with a key that is TOO SHORT") {
 		t.Errorf("status of the repository:\n%s", out)
 	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "--ignore-conf-repos", "-R", "https://repo.example/x", "status")); !strings.Contains(got, `"key_accepted":false,"key_state":"too-short"`) {
+		t.Errorf("status --json of the repository: %s", got)
+	}
+	// Of a key that was not accepted there is no state.
+	if err := os.Remove(filepath.Join(r, "var/db/xbps/keys", fp+".plist")); err != nil {
+		t.Fatal(err)
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "--ignore-conf-repos", "-R", "https://repo.example/x", "status")); !strings.Contains(got, `"key_accepted":false,"packages"`) {
+		t.Errorf("status --json without the key: %s", got)
+	}
 }
 
 // remove-key: by fingerprint, asked first; what is not one is not

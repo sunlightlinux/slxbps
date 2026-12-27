@@ -94,9 +94,12 @@ type jsonStatusRepo struct {
 	// KeyAccepted says, of a signed one, that its key is among the
 	// accepted ones: without that nothing of it is installed.
 	KeyAccepted bool `json:"key_accepted"`
-	keyShort    bool // accepted, and of too few bits to verify anything
-	Remote      bool `json:"remote"`
-	Packages    int  `json:"packages"`
+	// KeyState is the state list-keys gives that key, "ok" or why
+	// nothing is installed for it; not there when it was not
+	// accepted, or the keys cannot be listed.
+	KeyState string `json:"key_state,omitempty"`
+	Remote   bool   `json:"remote"`
+	Packages int    `json:"packages"`
 	// Dated is when a remote repository last changed its index, as
 	// the server said when it was fetched (XBPS keeps that as the
 	// time of the file): old, and the repository or the mirror is
@@ -241,7 +244,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 	uris := append([]string{}, h.Repositories...)
 	h.RpoolForeach(func(*xbps.Repo, *bool) int { return 0 })
 	s.Repositories = []jsonStatusRepo{}
-	good, short := map[string]bool{}, map[string]bool{}
+	keyState := map[string]string{}
 	if _, err := reponews.News(h.Rootdir); err != nil {
 		s.NewsError = err.Error()
 	}
@@ -254,7 +257,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 			if k.State != "ok" {
 				s.Keys.Faulty++
 			}
-			good[k.Fingerprint], short[k.Fingerprint] = k.State == "ok", k.State == "too-short"
+			keyState[k.Fingerprint] = k.State
 		}
 	}
 	for _, uri := range uris {
@@ -265,8 +268,8 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 				jr.Dated = fi.ModTime().UTC().Format(time.RFC3339)
 			}
 			if declared, ok := r.Idxmeta.Get("public-key").(plist.Data); ok && r.IsSigned {
-				fp := xbps.Pubkey2fp(declared)
-				jr.KeyAccepted, jr.keyShort = good[fp], short[fp]
+				jr.KeyState = keyState[xbps.Pubkey2fp(declared)]
+				jr.KeyAccepted = jr.KeyState == "ok"
 			}
 		}
 		s.Repositories = append(s.Repositories, jr)
@@ -467,7 +470,7 @@ func (r jsonStatusRepo) text(keysKnown bool) string {
 	case !r.Indexed:
 		what = "no index there"
 	// Of a local repository XBPS asks no signature.
-	case r.Signed && r.Remote && r.keyShort:
+	case r.Signed && r.Remote && r.KeyState == "too-short":
 		what = plural(r.Packages, "package") + ", signed with a key that is TOO SHORT: nothing can be installed from it (\"slxbps list-keys\")"
 	case r.Signed && r.Remote && !r.KeyAccepted && keysKnown:
 		what = plural(r.Packages, "package") + ", signed with a key that is NOT ACCEPTED: nothing can be installed from it (\"slxbps update-repo\" asks)"

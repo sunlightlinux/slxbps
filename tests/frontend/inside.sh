@@ -1240,7 +1240,7 @@ X
 # it serves.
 t 0 "$S --json status | $J '(d[\"packages\"], [dict(r, dated=r[\"dated\"] == sys.argv[2]) for r in d[\"repositories\"]], d[\"upgrades\"], d[\"history\"][\"unrecorded_changes\"])' \"\$(TZ=UTC date -r repo/\$(uname -m)-repodata +%Y-%m-%dT%H:%M:%SZ)\""
 is <<'X'
-({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'key_accepted': True, 'remote': True, 'packages': 20, 'dated': True}], 2, True)
+({'installed': 4, 'requested': 2, 'hold': 0, 'repolock': 0, 'pending': 0, 'orphans': 1}, [{'url': 'URL/repo', 'indexed': True, 'signed': True, 'key_accepted': True, 'key_state': 'ok', 'remote': True, 'packages': 20, 'dated': True}], 2, True)
 X
 # update-repo --force: a copy of an index damaged, of the server's
 # date, is not fetched again by update-repo, and is by --force; the

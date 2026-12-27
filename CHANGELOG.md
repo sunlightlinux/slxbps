@@ -40,6 +40,12 @@ All notable changes to slxbps are documented here. Format follows
   line it could show another fingerprint on a line above the true one.
   See doc/divergences.md.
 
+### Added
+
+- `slxbps --json status` has `key_state` for a signed repository, the
+  `state` that `list-keys` gives its key: a key that is too short to
+  verify anything is not to be mistaken for one that was not accepted.
+
 ### Fixed
 
 - `slxbps`: a package file that cannot be read to its end is said to be
