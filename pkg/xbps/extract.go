@@ -2,6 +2,7 @@ package xbps
 
 import (
 	"archive/tar"
+	"cmp"
 	"io"
 	"os"
 	"os/user"
@@ -188,6 +189,7 @@ func extractEntry(hdr *tar.Header, r io.Reader, name string, owner bool, ids *id
 // createObject is create_filesystem_object() and what
 // _archive_write_disk_finish_entry() does after it.
 func createObject(hdr *tar.Header, r io.Reader, path string, owner bool, ids *idCache) error {
+	var dataErr error
 	mode := uint32(hdr.Mode) & 0o7777
 	switch hdr.Typeflag {
 	case tar.TypeLink:
@@ -228,18 +230,19 @@ func createObject(hdr *tar.Header, r io.Reader, path string, owner bool, ids *id
 			return err
 		}
 		f := os.NewFile(uintptr(fd), path)
-		_, err = io.Copy(f, r)
-		if cerr := f.Close(); err == nil {
-			err = cerr
+		// When the data cannot be read or written, the file still
+		// gets its size, owner, mode and times from libarchive.
+		if _, dataErr = io.Copy(f, r); dataErr != nil {
+			f.Truncate(hdr.Size)
 		}
-		if err != nil {
-			return err
+		if err := f.Close(); dataErr == nil {
+			dataErr = err
 		}
 	}
 	uid, gid := ids.uid(hdr.Uname, hdr.Uid), ids.gid(hdr.Gname, hdr.Gid)
 	if owner {
 		if err := syscall.Lchown(path, uid, gid); err != nil {
-			return err
+			return cmp.Or(dataErr, err)
 		}
 	}
 	if hdr.Typeflag != tar.TypeSymlink {
@@ -258,7 +261,7 @@ func createObject(hdr *tar.Header, r io.Reader, path string, owner bool, ids *id
 			}
 		}
 		if err := syscall.Chmod(path, mode); err != nil {
-			return err
+			return cmp.Or(dataErr, err)
 		}
 	}
 	atime := time.Now()
@@ -266,5 +269,5 @@ func createObject(hdr *tar.Header, r io.Reader, path string, owner bool, ids *id
 		atime = hdr.AccessTime
 	}
 	ts := []unix.Timespec{unix.NsecToTimespec(atime.UnixNano()), unix.NsecToTimespec(hdr.ModTime.UnixNano())}
-	return unix.UtimesNanoAt(unix.AT_FDCWD, path, ts, unix.AT_SYMLINK_NOFOLLOW)
+	return cmp.Or(dataErr, unix.UtimesNanoAt(unix.AT_FDCWD, path, ts, unix.AT_SYMLINK_NOFOLLOW))
 }

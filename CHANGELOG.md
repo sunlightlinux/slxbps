@@ -165,6 +165,10 @@ All notable changes to slxbps are documented here. Format follows
   name: a package that was cut there was installed without the rest of
   its files, and no error. `xbps-query --cat` exits with the status of
   xbps 0.60.7 (84) for an archive that ends inside a header.
+- A file that could not be unpacked to its end had the size of what was
+  written and the mode it was made with. It has the size, owner, mode
+  and times that the package gives it, as with xbps 0.60.7; that the
+  package failed to unpack is said as before.
 
 ## [1.55.0] - 2026-12-27
 
