@@ -382,6 +382,10 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-rindex --sign` with a key file whose first private key is an EC or
   DSA key says that it cannot read the RSA key; it went on to an RSA key
   behind it.
+- `xbps-install` writes out each line of the progress of a download when
+  its output is no terminal, as xbps does. It kept them until the file
+  was there, so that a log showed nothing for a slow download, and the
+  error of one that was cut came before its progress.
 
 - A user or a password of more than 256 bytes in a URL is refused by the
   tools, as xbps refuses it, with its message and status; it was sent.

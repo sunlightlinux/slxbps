@@ -37,7 +37,7 @@ type Xferstat struct {
 	// terminal: standard output itself when nil. A tool that buffers
 	// its standard output as C does gives that buffer.
 	Out io.Writer
-	// Flush, when set, is called after the summary line, where
+	// Flush, when set, is called after each of those lines, where
 	// upstream calls fflush(stdout).
 	Flush func()
 }
@@ -103,6 +103,9 @@ func (x *Xferstat) Callback(d xbps.FetchCbData) {
 				progress(d), d.Name, totsize, percentage, x.bps(d), x.eta(d))
 		} else {
 			fmt.Fprintf(x.out(), "%s: [%s %d%%] %s ETA: %s\n", d.Name, totsize, percentage, x.bps(d), x.eta(d))
+			if x.Flush != nil {
+				x.Flush()
+			}
 		}
 	case d.End:
 		size := xbps.HumanizeNumber(d.FileDloaded)

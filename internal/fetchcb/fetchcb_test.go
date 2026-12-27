@@ -1,6 +1,8 @@
 package fetchcb
 
 import (
+	"bytes"
+	"os"
 	"testing"
 	"time"
 
@@ -51,4 +53,40 @@ func TestStats(t *testing.T) {
 	if got := x.eta(xbps.FetchCbData{FileSize: 3000}); got != "unknown" {
 		t.Errorf("eta with nothing received = %q", got)
 	}
+}
+
+// Without a terminal every line is written out at once: whoever reads
+// the pipe sees the progress when it happens, and before the error of a
+// transfer that is cut.
+func TestCallbackFlushes(t *testing.T) {
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(f *os.File) { os.Stdout = f; null.Close() }(os.Stdout)
+	os.Stdout = null
+
+	var buf bytes.Buffer
+	flushes := 0
+	flushed := 0 // the lines a reader has
+	x := &Xferstat{Out: &buf, Flush: func() {
+		flushes++
+		flushed = bytes.Count(buf.Bytes(), []byte("\n"))
+	}}
+	d := xbps.FetchCbData{Name: "f", FileSize: 4000, FileDloaded: 1000}
+	step := func(set func(*xbps.FetchCbData), lines int) {
+		t.Helper()
+		c := d
+		set(&c)
+		x.Callback(c)
+		if got := bytes.Count(buf.Bytes(), []byte("\n")); got != lines || flushed != lines || flushes != lines {
+			t.Errorf("%d lines printed, %d written out in %d flushes; want %d", got, flushed, flushes, lines)
+		}
+	}
+	update := func(c *xbps.FetchCbData) { c.Update = true }
+	step(func(c *xbps.FetchCbData) { c.Start = true }, 0)
+	step(update, 1)
+	x.last = x.last.Add(-2 * time.Second) // the next second
+	step(update, 2)
+	step(func(c *xbps.FetchCbData) { c.End = true }, 3)
 }
