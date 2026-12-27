@@ -646,6 +646,22 @@ superseded is not put back, the others get their dependencies and come
 after them, and the newer `bb` is, like the one it replaces, a package
 the user asked for. Four cases in `install.cases`.
 
+## A virtual package that the configuration sets twice
+
+Two `virtualpkg=` lines for the same virtual package, in one file of
+`xbps.d` or in two (what a package ships in `/usr/share/xbps.d` and
+what the administrator puts in `/etc/xbps.d` to choose another
+provider), are in xbps 0.60.7 a memory error: `vpkg_map_add()` reads a
+flag it did not set when the virtual package is already known, and
+releases a dictionary that stays in use. With an installed package
+that provides the virtual package, every tool then says "failed to set
+dictionary entry" when it opens the package database, and a lookup of
+the virtual package ends in an assertion (`vpkg_user_conf: Assertion
+`iter' failed`, status 134) or reads what is no longer there ("WARNING:
+invalid: ..."). slxbps keeps both lines; for the same name and version
+the later line is the provider, as the dictionary the lines go to has
+it. One case in `install.cases`.
+
 ## Metadata that makes the C tools fail an assertion
 
 Some damage in what the tools read ends the C tools on `assert(3)`

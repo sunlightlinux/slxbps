@@ -6,6 +6,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
 
 func write(t *testing.T, path, content string) {
@@ -273,5 +275,28 @@ func TestHumanizeNumberWrapped(t *testing.T) {
 		if got := HumanizeNumber(int64(c.n)); got != c.want {
 			t.Errorf("HumanizeNumber(int64(%d)) = %q, want %q", c.n, got, c.want)
 		}
+	}
+}
+
+// Two virtualpkg= lines for one virtual package: both are kept, and
+// for the same name and version the later one names the provider.
+// xbps 0.60.7 releases the dictionary of the first there and goes on
+// using it (doc/divergences.md).
+func TestConfVirtualpkgSetTwice(t *testing.T) {
+	h := &Handle{vpkgd: plist.NewDict(), vpkgdConf: plist.NewDict()}
+	h.storeVirtualpkg("a.conf", 1, "v2:aa")
+	h.storeVirtualpkg("a.conf", 2, "v2-1.0_1:cc")
+	h.storeVirtualpkg("b.conf", 1, "v2:bb")
+	for _, d := range []*plist.Dict{h.vpkgd, h.vpkgdConf} {
+		providers := d.GetDict("v2")
+		if got := strings.Join(providers.Keys(), " "); got != "v2-1.0_1 v2-99999_1" {
+			t.Errorf("entries of v2: %q, want both versions", got)
+		}
+		if got := providers.Str("v2-99999_1"); got != "bb" {
+			t.Errorf("provider of v2: %q, want bb, the one of the later line", got)
+		}
+	}
+	if got := h.vpkgUserConf("v2"); got != "cc" {
+		t.Errorf("vpkgUserConf(v2) = %q, want cc, the first entry in the order of the dictionary", got)
 	}
 }
