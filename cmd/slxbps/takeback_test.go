@@ -505,3 +505,20 @@ func TestUndoPastUnreadable(t *testing.T) {
 		t.Errorf("status: %d, %q, %q", rv, out, stderr)
 	}
 }
+
+// What is wrong with --last is wrong with nothing recorded too.
+func TestHistoryLastNoRecord(t *testing.T) {
+	r := root(t)
+	for _, n := range []string{"abc", "0"} {
+		if out, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--last", n); rv != exitUsage || out != "" || !strings.Contains(stderr, "invalid number") {
+			t.Errorf("--last %s: status %d, %q, %q", n, rv, out, stderr)
+		}
+	}
+	// A record that has no number left says so once.
+	st := history.Open(r)
+	os.MkdirAll(st.Dir, 0o755)
+	os.WriteFile(filepath.Join(st.Dir, "99999999.plist"), nil, 0o644)
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--snapshot"); rv != exitFailure || strings.Contains(stderr, "history: history:") || !strings.Contains(stderr, "no number is left") {
+		t.Errorf("no number left: status %d, %q", rv, stderr)
+	}
+}

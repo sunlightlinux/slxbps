@@ -381,7 +381,7 @@ func TestUsageErrors(t *testing.T) {
 		{"li -m -H", "only one of --manual"},
 		{"add-repo x /srv/x -p 100", "invalid priority"},
 		{"repo-priority x ten", "invalid priority"},
-		{"history -l 0", ""}, // nothing recorded: no number is looked at
+		{"history -l 0", `invalid number "0"`},
 		{"history x", `invalid operation number "x"`},
 		{"history -t 0", `invalid operation number "0"`},
 		{"history -s 3", "one of --snapshot, --takeback, --undo, --revert, --keep, --since, --package and an operation number"},

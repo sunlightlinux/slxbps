@@ -79,6 +79,8 @@ All notable changes to slxbps are documented here. Format follows
   ended with 0. The other packages named are checked all the same. A
   virtual package is checked as the one that provides it: it failed for
   a list of files under a name that has none.
+- `slxbps history --last` with something that is no number is a usage
+  error where nothing is recorded yet too.
 
 ## [1.55.0] - 2026-12-27
 

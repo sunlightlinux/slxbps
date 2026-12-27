@@ -490,7 +490,7 @@ func (s *Store) Add(e *Entry) error {
 		// The name of a file has eight digits: an entry under a longer
 		// one would be written and never listed.
 		if e.ID > maxID {
-			return fmt.Errorf("history: no number is left for a new entry: %s has the last one", s.file(maxID))
+			return fmt.Errorf("no number is left for a new entry: %s has the last one", s.file(maxID))
 		}
 		tmp, err := os.CreateTemp(s.Dir, ".new-*")
 		if err != nil {
@@ -525,7 +525,7 @@ func (s *Store) Add(e *Entry) error {
 			return err
 		}
 	}
-	return errors.New("history: cannot take a number for the entry")
+	return errors.New("cannot take a number for the entry")
 }
 
 // syncDir has the directory's entries written to the disk. That it

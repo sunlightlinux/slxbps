@@ -362,9 +362,6 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		e.errorf("history: %v", err)
 		return exitFailure
 	}
-	if len(ids) == 0 && !e.opts.has("json") {
-		return sayNoHistory(e)
-	}
 	first := 0
 	if e.opts.has("last") {
 		n, rv := e.historyNumber("number", e.opts.last("last", ""))
@@ -374,6 +371,9 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		if n < len(ids) {
 			first = len(ids) - n
 		}
+	}
+	if len(ids) == 0 && !e.opts.has("json") {
+		return sayNoHistory(e)
 	}
 	var rows [][]string
 	ops := []jsonOperation{}
