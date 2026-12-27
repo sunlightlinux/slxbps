@@ -41,6 +41,12 @@ All notable changes to slxbps are documented here. Format follows
   asked for by name went with the next `xbps-remove -o`; with
   `alternatives-update` a removed package stayed the current provider
   of its alternatives groups. See doc/divergences.md.
+- `replaced`, `install-date` and `metafile-sha256` in an entry of a
+  repository index are dropped too: the library records them itself
+  for an installed package. As in xbps 0.60.7, a package installed
+  from an entry with `replaced` could be removed from under the
+  packages that depend on it, with no word of it. See
+  doc/divergences.md.
 - An entry of a repository index whose `pkgver` or `architecture`
   has a slash is not found. The name of the binary package is made of
   the two: as in xbps 0.60.7, an entry `../x/E-1.0_1` had the file of

@@ -309,9 +309,13 @@ func (r *Repo) annotate(pkgd *plist.Dict, fn string) *plist.Dict {
 	// the package database, from where the transaction copies it
 	// into the entry it then stores a copy of. "alternatives-update"
 	// is the library's own mark on an installed package that is
-	// being updated. What an index says of these is not used;
-	// upstream acts on it and stores it.
-	for _, k := range []string{"alternatives-update", "automatic-install", "hold", "repolock"} {
+	// being updated, and "replaced" on one that another takes the
+	// place of; "install-date" and "metafile-sha256" are what it
+	// records when it registers a package. What an index says of
+	// these is not used; upstream acts on it and stores it.
+	for _, k := range []string{
+		"alternatives-update", "automatic-install", "hold", "install-date", "metafile-sha256", "replaced", "repolock",
+	} {
 		pkgd.Remove(k)
 	}
 	if repo, _ := pkgd.GetString("repository"); repo == r.URI {

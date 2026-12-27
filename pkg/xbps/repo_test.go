@@ -143,9 +143,11 @@ func TestRepoGetPkgEntryUnderAnotherName(t *testing.T) {
 // database, where the library marks a package that is being updated
 // too. An index, which is not signed, that says so of an entry is not
 // listened to: the package is installed as asked, and the database
-// gets no mark the user or the library did not make.
+// gets no mark the user or the library did not make. The same for
+// what the library records of a package it registers: that another
+// took its place, when it was installed, the hash of its files list.
 func TestRepoGetPkgMarksAreNotTheIndexs(t *testing.T) {
-	marks := []string{"alternatives-update", "automatic-install", "hold", "repolock"}
+	marks := []string{"alternatives-update", "automatic-install", "hold", "install-date", "metafile-sha256", "replaced", "repolock"}
 	entry := func(pkgver string, annotated bool) *plist.Dict {
 		d := plist.NewDict()
 		d.SetString("pkgver", pkgver)
@@ -154,6 +156,10 @@ func TestRepoGetPkgMarksAreNotTheIndexs(t *testing.T) {
 		a.AddString("vt-1.0_1")
 		d.Set("provides", a)
 		for _, k := range marks {
+			if k == "install-date" || k == "metafile-sha256" {
+				d.SetString(k, "of the index")
+				continue
+			}
 			d.SetBool(k, true)
 		}
 		if annotated {

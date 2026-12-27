@@ -319,6 +319,19 @@ installed package are copied in as before. No entry of Void's index
 (14850, 2026-12-27) or of Sunlight's (14939) has any of them. Two
 cases in `install.cases`.
 
+Nor are three records that the library keeps of an installed package:
+`replaced`, put on a package while another takes its place,
+`install-date` and `metafile-sha256`, the hash of its files list. The
+C library stores what the index says of them where it does not set
+them itself. With `replaced` in the entry of A, the A that xbps
+0.60.7 installs can be removed from under a package that depends on
+it: `xbps-remove A` does not say "A-1.0_1 in transaction breaks
+installed pkg `B-1.0_1'", and removes it. With `metafile-sha256` in
+the entry of a package without files, `xbps-pkgdb -a` reports an
+error for it; with `--reproducible`, the `install-date` of the index
+is kept. slxbps removes the three from an entry too. No entry of
+either index has one. One case in `install.cases`.
+
 The binary package of an entry is the file
 `<pkgver>.<architecture>.xbps`, in the repository when that is a
 directory and in the cache directory otherwise. The C library puts

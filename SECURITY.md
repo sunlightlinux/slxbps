@@ -180,8 +180,9 @@ the tool is, in the root directory, as the C tool does.
   installed automatically is what the user said and the package
   database has: `hold`, `repolock`, `automatic-install` and
   `alternatives-update` in an entry of the index are dropped, where
-  the C library acts on them and stores them
-  (`TestRepoGetPkgMarksAreNotTheIndexs`).
+  the C library acts on them and stores them, and so are `replaced`,
+  `install-date` and `metafile-sha256`, which the library records
+  itself (`TestRepoGetPkgMarksAreNotTheIndexs`).
 - What a transaction is made of before the packages are read is
   what the packages say: `run_depends`, `provides`, `conflicts`,
   `replaces`, `reverts`, `preserve`, `shlib-provides` and
