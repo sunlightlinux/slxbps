@@ -283,6 +283,22 @@ func (h *Handle) internalizeCached(pkgRepod *plist.Dict) int {
 	if key == "" {
 		return rv
 	}
+	// The file of a local repository is the repository's own.
+	if !IsRemote(pkgRepod.Str("repository")) {
+		h.indexMismatch(pkgRepod, pkgfile, key)
+		return rv
+	}
+	if rv := h.fetchAgain(pkgRepod, pkgfile, key); rv != 0 {
+		return -rv
+	}
+	return h.internalizeBinpkg(pkgRepod)
+}
+
+// fetchAgain removes pkgfile, a package of a remote repository in the
+// cache directory that differs from the index in the property key,
+// and its signature, and downloads and verifies what the repository
+// has. It returns an errno.
+func (h *Handle) fetchAgain(pkgRepod *plist.Dict, pkgfile, key string) int {
 	h.setCbState(CbStateVerify, 0, pkgRepod.Str("pkgver"),
 		"%s: the cached package is not the one the repository has now (%s), fetching it again...", pkgfile, key)
 	os.Remove(pkgfile)
@@ -291,11 +307,33 @@ func (h *Handle) internalizeCached(pkgRepod *plist.Dict) int {
 	if h.downloadFn != nil {
 		download = h.downloadFn
 	}
-	if rv := download(pkgRepod); rv != 0 {
+	rv := download(pkgRepod)
+	if rv != 0 {
 		Dbgf("[trans] failed to download binpkgs: %s\n", cStrerror(rv))
-		return -rv
 	}
-	return h.internalizeBinpkg(pkgRepod)
+	return rv
+}
+
+// internalizeTrans is internalizeBinpkg for a package of the
+// transaction; fetched has the packages the transaction downloaded.
+// With downloadOnly nothing is installed and no package is refused:
+// a cached package that is not the one of the index is still
+// replaced by the repository's, so that what was asked to be
+// downloaded for a later installation is there for it.
+func (h *Handle) internalizeTrans(obj *plist.Dict, fetched map[*plist.Dict]bool, downloadOnly bool) int {
+	cached := IsRemote(obj.Str("repository")) && !fetched[obj]
+	switch {
+	case downloadOnly && !cached:
+		return 0
+	case downloadOnly:
+		if _, pkgfile, key := h.internalizeBinpkgKey(obj); key != "" {
+			return -h.fetchAgain(obj, pkgfile, key)
+		}
+		return 0
+	case cached:
+		return h.internalizeCached(obj)
+	}
+	return h.internalizeBinpkg(obj)
 }
 
 // internalizeBinpkgKey does the work of internalizeBinpkg. When the
@@ -513,21 +551,18 @@ func (h *Handle) transactionCommit() int {
 		Dbgf("[trans] failed to fetch and verify binpkgs: %s\n", cStrerror(rv))
 		return rv
 	}
-	if h.Flags&FlagDownloadOnly != 0 {
-		return 0
-	}
+	downloadOnly := h.Flags&FlagDownloadOnly != 0
 	for _, obj := range pkgs {
 		switch TransactionPkgType(obj) {
 		case TransInstall, TransUpdate, TransReinstall:
-			internalize := h.internalizeBinpkg
-			if IsRemote(obj.Str("repository")) && !fetched[obj] {
-				internalize = h.internalizeCached
-			}
-			if rv := internalize(obj); rv < 0 {
+			if rv := h.internalizeTrans(obj, fetched, downloadOnly); rv < 0 {
 				Dbgf("[trans] failed to internalize transaction binpkgs: %s\n", cStrerror(-rv))
 				return rv
 			}
 		}
+	}
+	if downloadOnly {
+		return 0
 	}
 	h.setCbState(CbStateTransFiles, 0, "", "")
 	if rv := h.transactionFiles(); rv != 0 {

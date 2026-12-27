@@ -72,7 +72,8 @@ All notable changes to slxbps are documented here. Format follows
   with its signature and the repository's is downloaded, once ("FILE:
   the cached package is not the one the repository has now (KEY),
   fetching it again..."). xbps 0.60.7 installs the old file with the
-  dependencies of the new index. See doc/divergences.md.
+  dependencies of the new index. `xbps-install -D` replaces such a
+  file as well. See doc/divergences.md.
 - A link of an alternatives group that would be outside the root
   directory, by `..` or through a directory that is a symlink out of
   it, is refused before anything is made for that entry ("symlink LINK

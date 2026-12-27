@@ -259,22 +259,77 @@ func TestInternalizeCachedFetchesAgain(t *testing.T) {
 
 // A package of a local repository, and one this transaction
 // downloaded, are read where they are: nothing is removed and nothing
-// is downloaded for them.
-func TestInternalizeBinpkgNeverFetches(t *testing.T) {
-	repo := t.TempDir()
+// is downloaded for them, by whichever way they are come to.
+func TestInternalizeNeverFetchesAgain(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		remote  bool
+		fetched bool
+		call    func(h *Handle, d *plist.Dict, fetched map[*plist.Dict]bool) int
+		want    int
+	}{
+		{name: "local repository", want: -int(syscall.EINVAL),
+			call: func(h *Handle, d *plist.Dict, f map[*plist.Dict]bool) int { return h.internalizeTrans(d, f, false) }},
+		{name: "local repository, taken for a cached package", want: -int(syscall.EINVAL),
+			call: func(h *Handle, d *plist.Dict, _ map[*plist.Dict]bool) int { return h.internalizeCached(d) }},
+		{name: "local repository, download only", want: 0,
+			call: func(h *Handle, d *plist.Dict, f map[*plist.Dict]bool) int { return h.internalizeTrans(d, f, true) }},
+		{name: "downloaded by this transaction", remote: true, fetched: true, want: -int(syscall.EINVAL),
+			call: func(h *Handle, d *plist.Dict, f map[*plist.Dict]bool) int { return h.internalizeTrans(d, f, false) }},
+		{name: "downloaded by this transaction, download only", remote: true, fetched: true, want: 0,
+			call: func(h *Handle, d *plist.Dict, f map[*plist.Dict]bool) int { return h.internalizeTrans(d, f, true) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			own := altPkg("G", "1_1", nil)
+			own.Set("run_depends", strArray("B>=0"))
+			binpkgWithProps(t, dir, own)
+			file := dir + "/G-1_1.noarch.xbps"
+			repod := altPkg("G", "1_1", nil)
+			repod.Set("run_depends", strArray("C>=0"))
+			h := &Handle{Rootdir: t.TempDir(), Cachedir: t.TempDir()}
+			if c.remote {
+				repod.SetString("repository", "http://repository.invalid/current")
+				h.Cachedir = dir
+			} else {
+				repod.SetString("repository", dir)
+			}
+			h.downloadFn = func(*plist.Dict) int { t.Error("a download was asked for"); return 0 }
+			if rv := c.call(h, repod, map[*plist.Dict]bool{repod: c.fetched}); rv != c.want {
+				t.Errorf("returned %d, want %d", rv, c.want)
+			}
+			if _, err := os.Lstat(file); err != nil {
+				t.Errorf("the package is gone: %v", err)
+			}
+		})
+	}
+}
+
+// Download only: a cached package that is not the one of the index
+// is replaced by the repository's, and nothing is refused.
+func TestInternalizeTransDownloadOnly(t *testing.T) {
+	cache := t.TempDir()
 	own := altPkg("G", "1_1", nil)
 	own.Set("run_depends", strArray("B>=0"))
-	binpkgWithProps(t, repo, own)
+	binpkgWithProps(t, cache, own)
 	repod := altPkg("G", "1_1", nil)
 	repod.Set("run_depends", strArray("C>=0"))
-	repod.SetString("architecture", "noarch")
-	repod.SetString("repository", repo)
-	h := &Handle{Rootdir: t.TempDir()}
-	h.downloadFn = func(*plist.Dict) int { t.Error("a download was asked for"); return 0 }
-	if rv := h.internalizeBinpkg(repod); rv != -int(syscall.EINVAL) {
-		t.Errorf("internalizeBinpkg = %d, want %d", rv, -int(syscall.EINVAL))
+	repod.SetString("repository", "http://repository.invalid/current")
+	calls := 0
+	h := &Handle{Rootdir: t.TempDir(), Cachedir: cache}
+	h.downloadFn = func(*plist.Dict) int {
+		calls++
+		if _, err := os.Lstat(cache + "/G-1_1.noarch.xbps"); err == nil {
+			t.Error("the cached package is still there when it is downloaded again")
+		}
+		return 0
 	}
-	if _, err := os.Lstat(repo + "/G-1_1.noarch.xbps"); err != nil {
-		t.Errorf("the package of the local repository is gone: %v", err)
+	if rv := h.internalizeTrans(repod, map[*plist.Dict]bool{}, true); rv != 0 || calls != 1 {
+		t.Errorf("internalizeTrans = %d with %d downloads, want 0 with 1", rv, calls)
+	}
+	h.downloadFn = func(*plist.Dict) int { return fetchErrUnavail }
+	binpkgWithProps(t, cache, own)
+	if rv := h.internalizeTrans(repod, map[*plist.Dict]bool{}, true); rv != -fetchErrUnavail {
+		t.Errorf("internalizeTrans = %d when the download fails, want %d", rv, -fetchErrUnavail)
 	}
 }

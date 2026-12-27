@@ -396,7 +396,10 @@ it and its signature, as it does a file whose signature is not valid,
 and downloads, verifies and reads what the repository has now, once,
 before anything of the transaction is done. A package that was just
 downloaded and differs is refused; nothing of a local repository is
-removed or fetched. In two samples each of
+removed or fetched. `xbps-install -D`, which only downloads, replaces
+such a cached file too, so that the package it leaves for a later
+installation is the one that will be asked for; it refuses nothing.
+In two samples each of
 Void's repository (450 and 700 packages) and of Sunlight's (600 and
 1000), read on 2026-12-27, with every package that has `preserve` and
 over a hundred in all for each of `reverts`, `replaces`, `conflicts`
@@ -406,7 +409,7 @@ properties of an entry (`short_desc`, `homepage`, `license`,
 `installed_size`, `install-msg` and the rest) are not compared, and
 are still stored in the package database as the index has them: 768
 entries of Void's index have a `build-date` that their packages have
-not. Eight cases in `install.cases`, and one that an honest index is
+not. Ten cases in `install.cases`, and one that an honest index is
 used as before.
 
 ## An alternative's link outside the root directory is refused
