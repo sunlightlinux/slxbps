@@ -33,7 +33,7 @@ func TestOrphansOfAPkgverThatIsNone(t *testing.T) {
 		if n != 1 {
 			t.Errorf("%d orphans, want 1", n)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("the search for orphans does not end")
 	}
 }

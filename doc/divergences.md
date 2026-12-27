@@ -896,4 +896,3 @@ The search for orphans then finds no package by such a `pkgver`, and
 xbps adds it again at every turn until the memory is gone. slxbps has
 it once, fails with "Failed to queue package orphans: Invalid argument"
 and leaves the database as it is. One case in `remove.cases`.
-
