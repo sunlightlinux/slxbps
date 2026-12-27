@@ -520,9 +520,6 @@ func runImport(e *env, args []string) int {
 			mode  string
 			names []string
 		}{{"manual", p.Manual}, {"auto", p.Auto}, {"hold", p.Hold}, {"repolock", p.Repolock}} {
-			if len(m.names) == 0 {
-				continue
-			}
 			names := make([]string, len(m.names))
 			for i, n := range m.names {
 				names[i] = n
@@ -530,8 +527,7 @@ func runImport(e *env, args []string) int {
 					names[i] = real
 				}
 			}
-			args := append(e.toolArgs("xbps-pkgdb", "-m", m.mode, "--"), names...)
-			if rv := e.run("xbps-pkgdb", args, nil); rv != 0 {
+			if rv := e.setMode(m.mode, names); rv != 0 {
 				return rv
 			}
 		}

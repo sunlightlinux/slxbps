@@ -710,26 +710,20 @@ func init() {
 		},
 	})
 
-	mode := func(m string) func(e *env, pkgs []string) int {
-		return func(e *env, pkgs []string) int {
-			args := append(e.toolArgs("xbps-pkgdb", "-m", m, "--"), pkgs...)
-			return e.recorded(m, func() int { return e.run("xbps-pkgdb", args, nil) })
-		}
-	}
 	register(&command{
 		name: "hold", group: "Packages", operand: "PACKAGE...",
 		summary: "Keep packages at their version when upgrading",
 		long:    "Puts the packages on hold: \"upgrade\" leaves them at the version they have\nuntil \"unhold\".",
 		runs:    "xbps-pkgdb -m hold PACKAGE...",
 		min:     1, max: -1,
-		run: mode("hold"),
+		run: func(e *env, pkgs []string) int { return e.recordedMode("hold", "hold", pkgs) },
 	}, &command{
 		name: "unhold", group: "Packages", operand: "PACKAGE...",
 		summary: "Let packages on hold be upgraded again",
 		long:    "Takes the packages off hold.",
 		runs:    "xbps-pkgdb -m unhold PACKAGE...",
 		min:     1, max: -1,
-		run: mode("unhold"),
+		run: func(e *env, pkgs []string) int { return e.recordedMode("unhold", "unhold", pkgs) },
 	})
 
 	register(&command{
@@ -834,6 +828,22 @@ func copyLocal(e *env, dir string, args []string) int {
 		e.printf("copied: %s (%s)\n", e.shown(name), repo)
 	}
 	return exitOK
+}
+
+// setMode sets a mark of installed packages, or takes one off: mode is
+// one of the modes of xbps-pkgdb -m. Without a name there is nothing to
+// do, and the tool, which would call that a usage error, is not run.
+func (e *env) setMode(mode string, names []string) int {
+	if len(names) == 0 {
+		return exitOK
+	}
+	return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
+}
+
+// recordedMode is setMode as a command of its own. It changes the
+// package database, and is recorded as an operation of the kind given.
+func (e *env) recordedMode(kind, mode string, names []string) int {
+	return e.recorded(kind, func() int { return e.setMode(mode, names) })
 }
 
 // maxExcludes is how large a file of --exclude-from may be.
@@ -951,13 +961,13 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 		}
 	}
 	unhold := func() int {
-		rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "unhold", "--"), held...), nil)
+		rv := e.setMode("unhold", held)
 		if rv == 0 && note != "" {
 			writeNote(note, left)
 		}
 		return rv
 	}
-	if rv := e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", "hold", "--"), held...), nil); rv != 0 {
+	if rv := e.setMode("hold", held); rv != 0 {
 		// Some may be on hold now.
 		unhold()
 		return release, rv
@@ -998,7 +1008,7 @@ func (e *env) releaseLeftHeld(rootdir string) {
 		if len(released)+len(left) == 0 {
 			e.errorf("releasing the packages an interrupted \"upgrade --exclude\" left on hold: %s", strings.Join(names, " "))
 		}
-		if rv := e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", "-m", "unhold", "--", n), nil); rv != 0 {
+		if rv := e.setMode("unhold", []string{n}); rv != 0 {
 			left = append(left, n)
 		} else {
 			released = append(released, n)
@@ -1032,12 +1042,6 @@ func liftMarks(e *env, rootdir string, held, locked []string) (putBack func() (h
 	names := [2][]string{held, locked}
 	var notes [2]string
 	var left [2][]string
-	setMode := func(mode string, names []string) int {
-		if len(names) == 0 {
-			return 0
-		}
-		return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
-	}
 	clear := func(i int) {
 		if len(names[i]) > 0 {
 			writeNote(notes[i], left[i])
@@ -1047,7 +1051,7 @@ func liftMarks(e *env, rootdir string, held, locked []string) (putBack func() (h
 	putBack = func() (int, int) {
 		var rvs [2]int
 		for i, m := range liftedNotes {
-			if rvs[i] = setMode(m.mode, names[i]); rvs[i] == 0 {
+			if rvs[i] = e.setMode(m.mode, names[i]); rvs[i] == 0 {
 				clear(i)
 			}
 		}
@@ -1069,15 +1073,15 @@ func liftMarks(e *env, rootdir string, held, locked []string) (putBack func() (h
 			return putBack, done, exitFailure
 		}
 	}
-	if rv := setMode("unhold", held); rv != 0 {
+	if rv := e.setMode("unhold", held); rv != 0 {
 		// Some may be off now; no lock was touched.
-		if setMode("hold", held) == 0 {
+		if e.setMode("hold", held) == 0 {
 			clear(0)
 		}
 		clear(1)
 		return putBack, done, rv
 	}
-	if rv := setMode("repounlock", locked); rv != 0 {
+	if rv := e.setMode("repounlock", locked); rv != 0 {
 		putBack()
 		return putBack, done, rv
 	}
@@ -1109,7 +1113,7 @@ func (e *env) putBackLifted(rootdir string) {
 		}
 		// One at a time, as the held are released.
 		for _, n := range names {
-			if rv := e.run("xbps-pkgdb", e.toolArgs("xbps-pkgdb", "-m", m.mode, "--", n), nil); rv != 0 {
+			if rv := e.setMode(m.mode, []string{n}); rv != 0 {
 				left = append(left, n)
 			}
 		}

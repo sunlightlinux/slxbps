@@ -373,12 +373,6 @@ func init() {
 		run: func(e *env, a []string) int { return queryPackage(e, a[0], nil, "--cat="+a[1]) },
 	})
 
-	// The modes of xbps-pkgdb change the package database: they are
-	// recorded, as hold and unhold are.
-	mode := func(e *env, kind, m string, pkgs []string) int {
-		args := append(e.toolArgs("xbps-pkgdb", "-m", m, "--"), pkgs...)
-		return e.recorded(kind, func() int { return e.run("xbps-pkgdb", args, nil) })
-	}
 	register(&command{
 		name: "mark", group: "Packages", operand: "auto|manual PACKAGE...",
 		summary: "Say whether packages were asked for or came as dependencies",
@@ -393,7 +387,7 @@ func init() {
 				e.errorf("mark: %q is neither auto nor manual", a[0])
 				return exitUsage
 			}
-			return mode(e, "mark", a[0], a[1:])
+			return e.recordedMode("mark", a[0], a[1:])
 		},
 	}, &command{
 		name: "repolock", group: "Packages", operand: "PACKAGE...",
@@ -403,14 +397,14 @@ func init() {
 			"have, until \"repounlock\".",
 		runs: "xbps-pkgdb -m repolock PACKAGE...",
 		min:  1, max: -1,
-		run: func(e *env, a []string) int { return mode(e, "repolock", "repolock", a) },
+		run: func(e *env, a []string) int { return e.recordedMode("repolock", "repolock", a) },
 	}, &command{
 		name: "repounlock", group: "Packages", operand: "PACKAGE...",
 		summary: "Let packages be upgraded from any repository again",
 		long:    "Takes the lock of \"repolock\" off the packages named.",
 		runs:    "xbps-pkgdb -m repounlock PACKAGE...",
 		min:     1, max: -1,
-		run: func(e *env, a []string) int { return mode(e, "repounlock", "repounlock", a) },
+		run: func(e *env, a []string) int { return e.recordedMode("repounlock", "repounlock", a) },
 	})
 
 	register(&command{

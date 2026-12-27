@@ -747,12 +747,6 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 				locked = append(locked, name)
 			}
 		}
-		setMode := func(mode string, names []string) int {
-			if len(names) == 0 {
-				return 0
-			}
-			return e.run("xbps-pkgdb", append(e.toolArgs("xbps-pkgdb", "-m", mode, "--"), names...), nil)
-		}
 		// Noted first: killed from here on, slxbps leaves the names
 		// for the next operation to put the marks back.
 		putBack, marksSet, rv := liftMarks(e, h.Rootdir, held, locked)
@@ -794,7 +788,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		}
 		modes := history.MakePlan(now, target).Modes
 		for _, m := range []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"} {
-			if rv := setMode(m, modes[m]); rv != 0 {
+			if rv := e.setMode(m, modes[m]); rv != 0 {
 				e.errorf("the versions are back; setting the marks failed with %d", rv)
 				return rv
 			}
