@@ -7,6 +7,11 @@ import (
 	"io"
 	"testing"
 
+	"github.com/dsnet/compress/bzip2"
+	"github.com/klauspost/compress/zstd"
+	"github.com/pierrec/lz4/v4"
+	"github.com/ulikunitz/xz"
+
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -28,6 +33,21 @@ func FuzzArchive(f *testing.F) {
 	f.Add(zipped.Bytes())
 	f.Add([]byte("\x28\xb5\x2f\xfd"))
 	f.Add([]byte{})
+	for _, wrap := range []func(io.Writer) (io.WriteCloser, error){
+		func(w io.Writer) (io.WriteCloser, error) { return zstd.NewWriter(w) },
+		func(w io.Writer) (io.WriteCloser, error) { return xz.NewWriter(w) },
+		func(w io.Writer) (io.WriteCloser, error) { return lz4.NewWriter(w), nil },
+		func(w io.Writer) (io.WriteCloser, error) { return bzip2.NewWriter(w, nil) },
+	} {
+		var out bytes.Buffer
+		c, err := wrap(&out)
+		if err != nil {
+			f.Fatal(err)
+		}
+		c.Write(plain.Bytes())
+		c.Close()
+		f.Add(out.Bytes())
+	}
 	f.Fuzz(func(t *testing.T, in []byte) {
 		ar, err := xbps.NewArchive(bytes.NewReader(in))
 		if err != nil {
