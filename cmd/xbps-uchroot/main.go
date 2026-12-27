@@ -40,6 +40,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cproc"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -344,6 +345,7 @@ func startChild(fd int) (int, error) {
 }
 
 func main() {
+	ccrash.Panics()
 	argv0 := os.Args[0]
 	fd, child := childFd()
 	if child {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/csyslog"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -65,6 +66,7 @@ func findPkgDeps(h *xbps.Handle, pkgname string, full bool, deps **plist.Array) 
 }
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "aC:dfhi:r:xVv", []getopt.Option{
 		{Name: "all", Val: 'a'},
 		{Name: "config", HasArg: true, Val: 'C'},

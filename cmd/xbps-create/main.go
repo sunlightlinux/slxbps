@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cpath"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -616,6 +617,7 @@ func mkstemp(template string) (*os.File, string, error) {
 }
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "A:B:C:c:D:F:G:H:hl:M:m:n:P:pqr:R:S:s:t:V", []getopt.Option{
 		{Name: "alternatives", HasArg: true, Val: '4'},
 		{Name: "architecture", HasArg: true, Val: 'A'},

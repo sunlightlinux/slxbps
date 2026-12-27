@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/csyslog"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -185,6 +186,7 @@ func cleanCachedir(h *xbps.Handle, uninstalled, drun bool) int {
 }
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "C:c:dFfhnOoRr:vVy", []getopt.Option{
 		{Name: "config", HasArg: true, Val: 'C'},
 		{Name: "cachedir", HasArg: true, Val: 'c'},

@@ -7,6 +7,7 @@ import (
 	"os"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/csyslog"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -138,6 +139,7 @@ func strerror(rv int) string {
 }
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "C:dg:hils:Rr:Vv", []getopt.Option{
 		{Name: "config", HasArg: true, Val: 'C'},
 		{Name: "debug", Val: 'd'},

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/fetchcb"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -31,6 +32,7 @@ func usage(fail bool) {
 }
 
 func main() {
+	ccrash.LikeC()
 	progname := os.Args[0]
 	p := getopt.New(os.Args, "o:dhsVv", []getopt.Option{
 		{Name: "out", HasArg: true, Val: 'o'},

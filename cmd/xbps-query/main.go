@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -82,6 +83,7 @@ const (
 )
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "C:c:dfhHiLlMmOop:Rr:sSVvXx", []getopt.Option{
 		{Name: "config", HasArg: true, Val: 'C'},
 		{Name: "cachedir", HasArg: true, Val: 'c'},

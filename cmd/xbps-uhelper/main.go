@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/fetchcb"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -54,6 +55,7 @@ const (
 )
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "C:dr:vV", []getopt.Option{
 		{Name: "config", HasArg: true, Val: 'C'},
 		{Name: "debug", Val: 'd'},

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -476,6 +477,7 @@ func strerror(rv int) string {
 }
 
 func main() {
+	ccrash.LikeC()
 	progname := os.Args[0]
 	p := getopt.New(os.Args, "hj:l:svV", []getopt.Option{
 		{Name: "system", Val: 's'},

@@ -7,6 +7,7 @@ import (
 	"os"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/csyslog"
 	"github.com/sunlightlinux/slxbps/internal/fetchcb"
@@ -229,6 +230,7 @@ func updatePkg(h *xbps.Handle, pkg string, force bool) int {
 }
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "AC:c:DdfhIiMnR:r:SuUVvy", []getopt.Option{
 		{Name: "automatic", Val: 'A'},
 		{Name: "config", HasArg: true, Val: 'C'},

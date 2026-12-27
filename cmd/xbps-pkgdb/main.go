@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -92,6 +93,7 @@ func parseChecks(s string) uint {
 }
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "aC:dhm:r:uVv", []getopt.Option{
 		{Name: "all", Val: 'a'},
 		{Name: "config", HasArg: true, Val: 'C'},

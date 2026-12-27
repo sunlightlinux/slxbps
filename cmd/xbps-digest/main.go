@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -27,6 +28,7 @@ func usage(fail bool) {
 }
 
 func main() {
+	ccrash.LikeC()
 	progname := os.Args[0]
 	p := getopt.New(os.Args, "m:hV", []getopt.Option{
 		{Name: "mode", HasArg: true, Val: 'm'},

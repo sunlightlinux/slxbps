@@ -375,6 +375,15 @@ All notable changes to slxbps are documented here. Format follows
 - The progress of a download is counted in pieces of 4096 bytes, as with
   xbps 0.60.7, and not as the data happens to arrive: the first line for
   a small file could say `44%` where the C tool says `100%`.
+- Ctrl-\ (SIGQUIT) ends an `xbps-*` tool as it ends that of xbps 0.60.7:
+  killed by the signal, status 131 in the shell. It printed a dump of the
+  goroutines and ended with status 2, which is also ENOENT. SIGABRT and
+  the other signals that end a C program, SIGUSR1 or SIGALRM among them,
+  end the tools as well; some of these were ignored.
+- A fault in a tool (a panic) still prints where it was, and ends the
+  tool as a crash ends a C one, by SIGABRT and not with status 2. One
+  while a package was unpacked removed the files list of the version that
+  was installed; it stays.
 
 ### Tests
 

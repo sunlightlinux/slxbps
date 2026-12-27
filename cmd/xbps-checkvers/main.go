@@ -345,6 +345,7 @@ func (r *rcv) templateRemoved(key string) {
 }
 
 func main() {
+	ccrash.LikeC()
 	prog := os.Args[0]
 	p := getopt.New(os.Args, "hC:D:def:iImR:r:sV", []getopt.Option{
 		{Name: "help", Val: 'h'},

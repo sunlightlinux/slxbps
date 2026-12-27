@@ -213,6 +213,11 @@ func (h *Handle) unpackArchive(pkgRepod *plist.Dict, pkgver, fname string, ar *A
 	metafile := h.Metadir + "/." + pkgname + "-files.plist"
 	var binpkgFilesd *plist.Dict
 	defer func() {
+		// A fault in the program: the files list is that of the version
+		// that is installed, and stays, as when the C tool crashes.
+		if r := recover(); r != nil {
+			panic(r)
+		}
 		// A package without files has no files list.
 		if binpkgFilesd.Len() == 0 {
 			syscall.Unlink(metafile)

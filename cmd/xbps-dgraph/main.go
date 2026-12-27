@@ -403,6 +403,7 @@ func confFromFile(path string) (*plist.Dict, syscall.Errno) {
 }
 
 func main() {
+	ccrash.LikeC()
 	p := getopt.New(os.Args, "C:c:dfghMmRr:V", []getopt.Option{
 		{Name: "config", HasArg: true, Val: 'C'},
 		{Name: "graph-config", HasArg: true, Val: 'c'},
