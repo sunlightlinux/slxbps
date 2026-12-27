@@ -3,6 +3,7 @@ package xbps
 import (
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -50,19 +51,23 @@ func RemoteRepoString(uri string) (string, bool) {
 		}
 		rest = rest[i+1:]
 	}
-	hostEnd := strings.IndexAny(rest, "/:")
 	host, tail := rest, ""
-	if hostEnd >= 0 {
-		host, tail = rest[:hostEnd], rest[hostEnd:]
+	if i := ipv6End(rest); i > 0 {
+		host, tail = rest[1:i-1], rest[i:]
+	} else if i := strings.IndexAny(rest, "/:"); i >= 0 {
+		host, tail = rest[:i], rest[i:]
 	}
-	port := 0
+	// URL_HOSTLEN: the rest of a longer name is dropped.
+	host = host[:min(len(host), 255)]
+	// An int of C, printed with %u.
+	var port int32
 	if strings.HasPrefix(tail, ":") {
 		j := 1
 		for ; j < len(tail) && tail[j] != '/'; j++ {
 			if !isdigit(tail[j]) {
 				return "", false
 			}
-			port = port*10 + int(tail[j]-'0')
+			port = port*10 + int32(tail[j]-'0')
 		}
 		tail = tail[j:]
 	}
@@ -75,7 +80,7 @@ func RemoteRepoString(uri string) (string, bool) {
 	b.WriteString(host)
 	if port != 0 {
 		b.WriteByte(':')
-		b.WriteString(itoa(port))
+		b.WriteString(strconv.FormatUint(uint64(uint32(port)), 10))
 	}
 	const hexdigits = "0123456789abcdef"
 	for i := 0; i < len(tail); i++ {
@@ -88,26 +93,31 @@ func RemoteRepoString(uri string) (string, bool) {
 			b.WriteByte(hexdigits[c&0xf])
 		}
 	}
-	return strings.Map(func(r rune) rune {
-		if r == '.' || r == '/' || r == ':' {
-			return '_'
+	// Byte by byte: a name need not be UTF-8.
+	dir := []byte(b.String())
+	for i, c := range dir {
+		if c == '.' || c == '/' || c == ':' {
+			dir[i] = '_'
 		}
-		return r
-	}, b.String()), true
+	}
+	return string(dir), true
 }
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
+// ipv6End is the place after the "]" of an address in brackets at the
+// start of host, or 0 when there is none: nothing but a port or the
+// document may follow it.
+func ipv6End(host string) int {
+	if !strings.HasPrefix(host, "[") {
+		return 0
 	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
+	i := strings.IndexByte(host, ']')
+	if i < 0 {
+		return 0
 	}
-	return string(buf[i:])
+	if i++; i < len(host) && host[i] != '/' && host[i] != ':' {
+		return 0
+	}
+	return i
 }
 
 func urlPathSafe(c byte) bool {

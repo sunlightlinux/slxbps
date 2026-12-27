@@ -155,6 +155,14 @@ func TestRemoteRepoString(t *testing.T) {
 		"https://repo-default.voidlinux.org/current": "https___repo-default_voidlinux_org_current",
 		"https://user:pw@host/a b":                   "https___host_a%20b",
 		"https://host":                               "https___host_",
+		// An address in brackets, as libfetch built with INET6
+		// takes it, and its port, an int of C.
+		"http://[::1]:8080/repo":             "http_____1_8080_repo",
+		"http://u@[fe80::1]":                 "http___fe80__1_",
+		"http://[a]b/c":                      "http___[a]b_c",
+		"http://\xff.h/x":                    "http___\xff_h_x",
+		"http://h:99999999999/x":             "http___h_1215752191_x",
+		"http://" + strings.Repeat("h", 300): "http___" + strings.Repeat("h", 255) + "_",
 	} {
 		if got, ok := RemoteRepoString(in); !ok || got != want {
 			t.Errorf("RemoteRepoString(%q) = %q, %v; want %q", in, got, ok, want)

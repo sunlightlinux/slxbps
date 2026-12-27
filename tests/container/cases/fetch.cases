@@ -93,3 +93,6 @@ d=$(sh /ct/fixtures/http-headers.sh chain) && cd $d && u=$(cat url) && export SS
 # certificates are always verified, and a SOCKS proxy that never answers is not waited for (doc/divergences.md)
 ! d=$(sh /ct/fixtures/http-headers.sh tls) && cd $d && SSL_NO_VERIFY_PEER=1 xbps-fetch -o out $(cat url)/file >/dev/null 2>&1; echo $?
 ! d=$(sh /ct/fixtures/http-headers.sh) && cd $d && u=$(cat url) && CONNECTION_TIMEOUT=300 SOCKS_PROXY=socks5://${u#http://} timeout 3 xbps-fetch -o out http://host.invalid/file; echo $?
+# a repository at an address in brackets: its index is kept under a name
+# without them
+d=$(mktemp -d) && xbps-install -r $d -i --repository='http://[::1]:1/repo' -S >out 2>&1; echo $?; sed "s#$d#DIR#g" out

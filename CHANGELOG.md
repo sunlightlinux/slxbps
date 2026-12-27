@@ -101,6 +101,12 @@ All notable changes to slxbps are documented here. Format follows
   the old. `install FILE.xbps` did the same. A damaged file kept by
   `--repack` is no way back either: `status` does not count it, and
   `repack` makes it anew.
+- A repository at an IPv6 address (`http://[::1]/repo`) can be used:
+  it was refused as an "invalid repository url". The name of the
+  directory its index is kept under is now that of xbps for every URL:
+  for an address in brackets, a port too large for an int, a host name
+  longer than 255 bytes and one that is not UTF-8.
+
 - Property lists are read at their edges as proplib reads them, found
   by giving both the same input. What proplib refuses is refused too: a
   `<data>` whose base64 is not made of whole groups of four (unpadded or
