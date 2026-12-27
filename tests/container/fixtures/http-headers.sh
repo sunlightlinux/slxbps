@@ -8,8 +8,8 @@
 # server's is of an intermediate authority of root.crt instead, and
 # there are revocation lists: root.crl and inter.crl of the two, inter-
 # revoked.crl with the server's certificate, root-revoked.crl with the
-# intermediate's, inter-expired.crl and inter-future.crl. With "socks"
-# it is http, and there is fixtures/socks5.py for it, with its port in
+# intermediate's, inter-expired.crl and inter-future.crl; forged-
+# new.crl and forged-old.crl are of another key. With "socks" it is http, and there is fixtures/socks5.py for it, with its port in
 # the file "socks".
 set -e
 d=$(mktemp -d)
@@ -49,6 +49,10 @@ if [ "$1" = chain ]; then
 	crl inter-revoked inter 03 20260101000000Z 20400101000000Z
 	crl inter-expired inter "" 20250101000000Z 20260101000000Z
 	crl inter-future inter "" 20390101000000Z 20400101000000Z
+	# The name of the intermediate, and another key.
+	openssl req -x509 $key -days 30 -subj /CN=inter -keyout forger.key -out forger.crt
+	crl forged-new forger 03 20260601000000Z 20400101000000Z
+	crl forged-old forger "" 20250601000000Z 20400101000000Z
 	export SSL_CA_CERT_FILE="$d/root.crt"
 fi 2>/dev/null
 # A port of its own for every call: the servers are left running.

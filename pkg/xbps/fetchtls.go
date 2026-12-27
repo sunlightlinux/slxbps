@@ -235,7 +235,14 @@ func checkChainRevocation(chain []*x509.Certificate, crls []*crlFile, now time.T
 		issuer := chain[min(i+1, len(chain)-1)]
 		var crl *crlFile
 		for _, l := range crls {
-			if !bytes.Equal(l.rawIssuer, c.RawIssuer) || l.hasCriticalExt() || !l.signedBy(issuer) {
+			if !bytes.Equal(l.rawIssuer, c.RawIssuer) {
+				continue
+			}
+			// Not one to go past: it may be the newest, and revoke.
+			if !l.signedBy(issuer) {
+				return fmt.Errorf("the revocation list of %q does not verify", c.Issuer)
+			}
+			if l.hasCriticalExt() {
 				continue
 			}
 			// One in force goes before one that is not, then the newest.
