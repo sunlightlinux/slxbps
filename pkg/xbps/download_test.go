@@ -819,3 +819,48 @@ func selfSigned(t *testing.T, name string) []byte {
 	}
 	return der
 }
+
+// The progress is told by whole buffers of 4096 bytes, however small
+// the pieces are in which the server sends the file; and a body that
+// ends too early is an error, with a length or in chunks.
+func TestFetchProgressBuffers(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		chunked, cut bool
+	}{{"length", false, false}, {"chunked", true, false}, {"length, cut", false, true}, {"chunked, cut", true, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Last-Modified", fetchMtime.Format(http.TimeFormat))
+				if !c.chunked {
+					w.Header().Set("Content-Length", "5000")
+				}
+				for i := 0; i < 5000; i += 500 {
+					if c.cut && i == 4500 {
+						panic(http.ErrAbortHandler)
+					}
+					w.Write(fetchContent[:500])
+					w.(http.Flusher).Flush()
+					time.Sleep(2 * time.Millisecond)
+				}
+			}))
+			defer srv.Close()
+			var got []int64
+			h := &Handle{FetchCb: func(d FetchCbData) {
+				if d.Update {
+					got = append(got, d.FileDloaded)
+				}
+			}}
+			rv, err := h.FetchFileDest(srv.URL+"/f", filepath.Join(t.TempDir(), "f"))
+			want := []int64{4096, 5000}
+			if c.cut {
+				want[1] = 4500
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("updates at %v, want %v", got, want)
+			}
+			if ok := rv == FetchDone && err == nil; ok == c.cut {
+				t.Errorf("rv %d, err %v", rv, err)
+			}
+		})
+	}
+}

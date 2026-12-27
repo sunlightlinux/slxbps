@@ -372,6 +372,9 @@ All notable changes to slxbps are documented here. Format follows
   not a large negative number. The time comes from the clock that nobody
   sets: when the time of day was set back during a download, no progress
   was shown until it had caught up.
+- The progress of a download is counted in pieces of 4096 bytes, as with
+  xbps 0.60.7, and not as the data happens to arrive: the first line for
+  a small file could say `44%` where the C tool says `100%`.
 
 ### Tests
 

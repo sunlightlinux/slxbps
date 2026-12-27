@@ -192,7 +192,14 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	var dloaded int64
 	buf := make([]byte, 4096)
 	for {
-		n, rerr := body.Read(buf)
+		// http_readfn() fills the buffer whatever the pieces are in which
+		// the data arrives, and the callback is told of whole buffers.
+		n, rerr := 0, error(nil)
+		for n < len(buf) && rerr == nil {
+			var m int
+			m, rerr = body.Read(buf[n:])
+			n += m
+		}
 		if n > 0 {
 			if sum != nil {
 				sum.Write(buf[:n])
