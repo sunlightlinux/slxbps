@@ -369,6 +369,7 @@ func parseHandoff(msg []byte) (chrootdir, tmpdir string, ok bool) {
 func main() {
 	ccrash.Panics()
 	argv0 := os.Args[0]
+	cproc.SecureEnv()
 	fd, child := childFd()
 	if child {
 		runtime.LockOSThread()

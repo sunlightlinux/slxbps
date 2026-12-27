@@ -13,6 +13,7 @@
 package cproc
 
 import (
+	"encoding/binary"
 	"os"
 	"os/signal"
 	"runtime"
@@ -239,5 +240,95 @@ func WaitRelay(pid int, c <-chan os.Signal) (syscall.WaitStatus, error) {
 		case <-ended:
 			return Wait(pid)
 		}
+	}
+}
+
+// unsecureEnvvars is UNSECURE_ENVVARS of glibc 2.41
+// (sysdeps/generic/unsecvars.h): what the dynamic loader removes from
+// the environment of a program that runs with more privilege than its
+// caller, before main(). A case of uchroot.pcases sets them all, and
+// LD_PROFILE_OUTPUT, which is not one of them.
+var unsecureEnvvars = map[string]bool{
+	"GCONV_PATH": true, "GETCONF_DIR": true, "GLIBC_TUNABLES": true,
+	"HOSTALIASES": true, "LD_AUDIT": true, "LD_BIND_NOT": true,
+	"LD_BIND_NOW": true, "LD_DEBUG": true, "LD_DEBUG_OUTPUT": true,
+	"LD_DYNAMIC_WEAK": true, "LD_LIBRARY_PATH": true,
+	"LD_ORIGIN_PATH": true, "LD_PRELOAD": true, "LD_PROFILE": true,
+	"LD_SHOW_AUXV": true, "LD_VERBOSE": true,
+	"LD_WARN": true, "LOCALDOMAIN": true, "LOCPATH": true,
+	"MALLOC_ARENA_MAX": true, "MALLOC_ARENA_TEST": true,
+	"MALLOC_MMAP_MAX_": true, "MALLOC_MMAP_THRESHOLD_": true,
+	"MALLOC_PERTURB_": true, "MALLOC_TOP_PAD_": true,
+	"MALLOC_TRACE": true, "MALLOC_TRIM_THRESHOLD_": true,
+	"NIS_PATH": true, "NLSPATH": true, "RESOLV_HOST_CONF": true,
+	"RES_OPTIONS": true, "TMPDIR": true, "TZDIR": true,
+}
+
+// secureEnviron is the environment a C program started with raw (the
+// strings of its environment, each ended by a NUL) has in main() when
+// it is set-uid: without the variables of unsecureEnvvars. Of a name
+// given twice the first is kept, the one getenv() finds; a string
+// without '=' or with nothing before it is no variable and is dropped.
+func secureEnviron(raw []byte) []string {
+	var env []string
+	seen := map[string]bool{}
+	for _, kv := range strings.Split(string(raw), "\x00") {
+		name, _, ok := strings.Cut(kv, "=")
+		if !ok || name == "" || unsecureEnvvars[name] || seen[name] {
+			continue
+		}
+		seen[name] = true
+		env = append(env, kv)
+	}
+	return env
+}
+
+// atSecure is AT_SECURE of the auxiliary vector, which is what glibc
+// goes by: set by the kernel for a set-uid or set-gid program and for
+// one with file capabilities. Without /proc it is the first two.
+func atSecure() bool {
+	const tag = 23 // AT_SECURE
+	word := int(unsafe.Sizeof(uintptr(0)))
+	get := func(b []byte) uint64 {
+		if word == 4 {
+			return uint64(binary.NativeEndian.Uint32(b))
+		}
+		return binary.NativeEndian.Uint64(b)
+	}
+	if aux, err := os.ReadFile("/proc/self/auxv"); err == nil {
+		for ; len(aux) >= 2*word; aux = aux[2*word:] {
+			if get(aux) == tag {
+				return get(aux[word:]) != 0
+			}
+		}
+	}
+	return os.Getuid() != os.Geteuid() || os.Getgid() != os.Getegid()
+}
+
+// SecureEnv gives a tool that is installed set-uid the environment the
+// C tool has, which is also the one its command gets. glibc removes
+// the variables of unsecureEnvvars from a set-uid program's
+// environment; the Go runtime removes none, and puts GOTRACEBACK=none
+// in the place of whatever the caller had there. So the environment is
+// made again from what the kernel was given, /proc/self/environ. The
+// runtime read its own variables before main() and keeps
+// GOTRACEBACK=none for this process. Nothing is done for a program
+// that is not set-uid.
+func SecureEnv() {
+	if !atSecure() {
+		return
+	}
+	raw, err := os.ReadFile("/proc/self/environ")
+	if err != nil {
+		// What can be done without it.
+		for name := range unsecureEnvvars {
+			os.Unsetenv(name)
+		}
+		return
+	}
+	os.Clearenv()
+	for _, kv := range secureEnviron(raw) {
+		name, val, _ := strings.Cut(kv, "=")
+		os.Setenv(name, val)
 	}
 }

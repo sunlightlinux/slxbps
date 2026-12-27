@@ -295,6 +295,15 @@ variable and a socket from a parent of root's gets the tool, not its
 child; `uchroot.pcases` has that case, and it fails without the last
 check.
 
+The command gets the caller's environment without the variables glibc
+removes from a set-uid program (`LD_PRELOAD`, `LD_LIBRARY_PATH`,
+`GLIBC_TUNABLES`, `TMPDIR`, ...: its `UNSECURE_ENVVARS`), as under
+upstream, where the dynamic loader has removed them before `main()`.
+The Go runtime reads `GODEBUG`, `GOGC`, `GOMEMLIMIT` and `GOMAXPROCS`
+from the caller's environment in a set-uid program too; it forces
+`GOTRACEBACK=none` for the process, and the tool gives the command
+back the caller's value.
+
 `xbps-uunshare` has no privileges to protect: it works with what an
 unprivileged user namespace gives.
 

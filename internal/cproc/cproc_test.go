@@ -170,3 +170,38 @@ func TestWaitRelay(t *testing.T) {
 		t.Errorf("%d signals were sent to the pid of a child that was reaped", n)
 	}
 }
+
+// What the command of a set-uid xbps-uchroot gets: the caller's
+// environment as glibc leaves it for a set-uid program.
+func TestSecureEnviron(t *testing.T) {
+	raw := "A=1\x00LD_PRELOAD=/x.so\x00GOTRACEBACK=crash\x00LD_LIBRARY_PATH=/x\x00" +
+		"TMPDIR=/x\x00B=\x00LD_PRELOAD=/y.so\x00A=2\x00novalue\x00=x\x00" +
+		"GLIBC_TUNABLES=x\x00LD_PRELOADX=kept\x00SLXBPS_UCHROOT_FD=5\n=orig\x00"
+	want := []string{"A=1", "GOTRACEBACK=crash", "B=", "LD_PRELOADX=kept", "SLXBPS_UCHROOT_FD=5\n=orig"}
+	got := secureEnviron([]byte(raw))
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("secureEnviron = %q, want %q", got, want)
+	}
+	if got := secureEnviron(nil); len(got) != 0 {
+		t.Errorf("secureEnviron(nil) = %q", got)
+	}
+	// Every name of glibc's list, alone.
+	for name := range unsecureEnvvars {
+		if got := secureEnviron([]byte(name + "=1\x00")); len(got) != 0 {
+			t.Errorf("%s was kept", name)
+		}
+	}
+}
+
+// A program that is not set-uid keeps its environment as it is.
+func TestSecureEnvNotSetuid(t *testing.T) {
+	if atSecure() {
+		t.Skip("the test binary runs set-uid")
+	}
+	t.Setenv("LD_LIBRARY_PATH", "/x")
+	t.Setenv("TMPDIR", os.Getenv("TMPDIR"))
+	SecureEnv()
+	if v := os.Getenv("LD_LIBRARY_PATH"); v != "/x" {
+		t.Errorf("LD_LIBRARY_PATH = %q after SecureEnv in a program that is not set-uid", v)
+	}
+}

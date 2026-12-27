@@ -15,6 +15,15 @@ All notable changes to slxbps are documented here. Format follows
   the caller's bind mounts were made counted from `/` before the tool
   failed at `chdir("")`: in a mount namespace of the tool's own, and so
   gone with it, but in the caller's where new namespaces are refused.
+- `xbps-uchroot` installed set-uid gives its command the environment
+  the C tool gives it. glibc takes `LD_PRELOAD`, `LD_LIBRARY_PATH`,
+  `LD_AUDIT`, `GLIBC_TUNABLES`, `TMPDIR` and the rest of its list out of
+  the environment of a set-uid program before `main()`; a Go program
+  has no such step, so the command got them all, and `GOTRACEBACK=none`
+  besides, which the Go runtime puts in the place of whatever the
+  caller had. The command runs as the caller, who gains nothing by it;
+  a build under `xbps-src` saw variables it never sees under xbps
+  0.60.7.
 
 ## [1.56.1] - 2026-12-28
 
