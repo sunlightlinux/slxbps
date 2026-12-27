@@ -148,6 +148,9 @@ func (h *Handle) collectObsoletes(tf *transFiles) int {
 		// removes it; see doc/divergences.md.
 		if !h.underRoot(item.file[1:], false) {
 			Dbgf("[obsoletes] %s: outside the root directory, not removed: %s\n", cNull(item.old.pkgname), item.file[1:])
+			// Like a file that is gone: it does not keep a
+			// directory of the root from being removed.
+			item.deleted = true
 			continue
 		}
 		// Files that are gone are skipped, modified ones are kept.

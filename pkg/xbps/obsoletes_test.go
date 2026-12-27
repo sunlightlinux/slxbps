@@ -127,3 +127,45 @@ func TestObsoletesHashCheckError(t *testing.T) {
 		t.Errorf("a missing file after it: collectObsoletes = %d, want 0", rv)
 	}
 }
+
+// A path that is left alone because it leads out of the root directory
+// is gone as far as the root is concerned: a directory that an update
+// turns into a file can still be removed when a link below it, as an
+// image's root has them ("/srv/data", which means the image's own),
+// leads out.
+func TestObsoletesOutsidePathDoesNotKeepADirectory(t *testing.T) {
+	inRoot(t)
+	root, _ := os.Getwd()
+	os.MkdirAll("usr/share/t", 0o755)
+	os.WriteFile("usr/share/t/g", []byte("g"), 0o644)
+	if err := os.Symlink("/srv/none-here-slxbps", "usr/share/t/a"); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("g"))
+	hash := hex.EncodeToString(sum[:])
+	tf := &transFiles{tab: map[string]*fileItem{}}
+	add := func(file string, old, new fileType) {
+		it := &fileItem{file: "." + file, old: fileSide{pkgname: "T", pkgver: "T-2.0_1", typ: old, index: 1}}
+		if old == typeFile {
+			it.old.sha256, it.old.hasSHA256 = hash, true
+		}
+		if new != 0 {
+			it.new = fileSide{pkgname: "T", pkgver: "T-2.0_1", typ: new, index: 1}
+		}
+		tf.items = append(tf.items, it)
+	}
+	add("/usr/share/t/a/file", typeFile, 0)
+	add("/usr/share/t/g", typeFile, 0)
+	add("/usr/share/t/a", typeDir, 0)
+	add("/usr/share/t", typeDir, typeFile)
+	h := &Handle{Rootdir: root, transd: plist.NewDict()}
+	h.transd.Set("obsolete_files", plist.NewDict())
+	if rv := h.collectObsoletes(tf); rv != 0 {
+		t.Fatalf("collectObsoletes = %d (%v), want 0", rv, syscall.Errno(rv))
+	}
+	got := h.transd.GetDict("obsolete_files").GetArray("T").Strings()
+	want := []string{"./usr/share/t/g", "./usr/share/t/a", "./usr/share/t"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Errorf("the package removes %q, want %q", got, want)
+	}
+}
