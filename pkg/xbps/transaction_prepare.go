@@ -140,10 +140,10 @@ func arrayHasDict(a *plist.Array, d *plist.Dict) bool {
 // installation unless asked was one (xbps-install -A, or the installed
 // package's mode).
 func supersededKeepsMode(pkgs *plist.Array, asked *plist.Dict) {
-	if asked.Get("automatic-install") != nil {
+	if asked.Get("automatic-install") != nil || arrayHasDict(pkgs, asked) {
 		return
 	}
-	if d := FindPkgInArray(pkgs, asked.Str("pkgname"), 0); d != nil && d != asked {
+	if d := FindPkgInArray(pkgs, asked.Str("pkgname"), 0); d != nil {
 		d.Remove("automatic-install")
 	}
 }
