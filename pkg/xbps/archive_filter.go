@@ -6,6 +6,7 @@ import (
 	"compress/bzip2"
 	"compress/gzip"
 	"io"
+	"sync"
 )
 
 // blockReader gives what src has in blocks, as a filter of libarchive
@@ -18,13 +19,26 @@ import (
 type blockReader struct {
 	src io.Reader
 	buf []byte // the block
-	r   int    // what was read of it
-	w   int    // what is in it
-	err error  // what comes after it
+	own *[128 << 10]byte
+	r   int   // what was read of it
+	w   int   // what is in it
+	err error // what comes after it
 }
 
 func newBlockReader(src io.Reader, size int) *blockReader {
-	return &blockReader{src: src, buf: make([]byte, size)}
+	buf := blockBuffers.Get().(*[128 << 10]byte)
+	return &blockReader{src: src, buf: buf[:size], own: buf}
+}
+
+// blockBuffers are the blocks of the archives that were closed.
+var blockBuffers = sync.Pool{New: func() any { return new([128 << 10]byte) }}
+
+// release gives the block back; nothing can be read afterwards.
+func (b *blockReader) release() {
+	if b.own != nil {
+		blockBuffers.Put(b.own)
+	}
+	b.own, b.buf, b.r, b.w, b.err = nil, nil, 0, 0, errArchiveClosed
 }
 
 func (b *blockReader) Read(p []byte) (int, error) {

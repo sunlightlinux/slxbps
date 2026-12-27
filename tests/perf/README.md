@@ -22,13 +22,9 @@ clock is not looked at; it depends on the disk and on what else runs.
 
 **The limits** are in `inside.sh`, with some room above what was
 measured, so that a row fails for a change of the code and not for the
-day. One that is far above 1 says where the Go tool is behind:
-
-- `index-add` and `index-add-same` open hundreds of packages for a few
-  kilobytes of each, and every one gets read buffers of its own;
-- `install`, `check-all` and what reads packages keep more in memory,
-  because the garbage collector lets the heap grow to twice what is in
-  use.
+day. Those of the memory are the higher ones, `install` and
+`index-add-same` first: the garbage collector lets the heap grow to twice
+what is in use.
 
 When a change makes a row better, lower its limit in the same commit.
 

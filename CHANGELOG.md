@@ -105,6 +105,13 @@ All notable changes to slxbps are documented here. Format follows
   write theirs. With the output in a file the question was not seen, and
   the command waited.
 
+- Opening a package takes less: the read buffers of an archive, 64 and
+  128 KiB, serve the next archive after it is closed, and zstd is
+  decoded in the goroutine that reads, as libzstd does, with one block
+  decoder where there were up to four. `xbps-rindex -a` over 785 small
+  packages takes less than half the processor time, and over 156 real
+  ones a third less memory.
+
 ### Fixed
 
 - `slxbps versions` shows a package file that cannot be read to its end

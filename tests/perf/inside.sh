@@ -77,13 +77,13 @@ L="-C $d/none -r $d/root"
 F="-C $d/none -i --repository=$d/repo"
 # shellcheck disable=SC2086 # the options and names are words
 {
-    row repo-owned-by 2 4 xbps-query $F -r $d/new -Ro "/usr/bin/p0004*"
+    row repo-owned-by 1.2 3 xbps-query $F -r $d/new -Ro "/usr/bin/p0004*"
     prep="rm -rf $d/w; mkdir $d/w"
-    row install 2 4.5 xbps-install $F -r $d/w -yU $names
+    row install 1.6 3.5 xbps-install $F -r $d/w -yU $names
     prep="rm -f $d/repo/*-repodata"
-    row index-add 3 3 xbps-rindex -a $d/repo/*.xbps
+    row index-add 1.5 2 xbps-rindex -a $d/repo/*.xbps
     prep=
-    row index-add-same 3.5 6 xbps-rindex -a $d/repo/*.xbps
+    row index-add-same 1.5 3.5 xbps-rindex -a $d/repo/*.xbps
     prep="rm -f $d/cwd/*"
     row create 1.5 4 xbps-create -q -A noarch -n all-1.0_1 -s All $d/files
     prep=

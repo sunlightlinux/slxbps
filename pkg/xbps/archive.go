@@ -103,10 +103,21 @@ var zstdReaders sync.Pool
 // decoder holds the content of a frame of one segment against it too.
 const maxZstdWindow = 1<<27 + 1
 
+// inputBuffers are the read buffers of the archives that were closed.
+var inputBuffers = sync.Pool{New: func() any { return bufio.NewReaderSize(nil, 64<<10) }}
+
 // NewArchive wraps r, sniffing the compression filter.
 func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 	a := &Archive{closers: closers}
-	br := bufio.NewReaderSize(r, 64<<10)
+	br := inputBuffers.Get().(*bufio.Reader)
+	br.Reset(r)
+	a.closers = append(a.closers, closerFunc(func() {
+		if br != nil {
+			br.Reset(nil)
+			inputBuffers.Put(br)
+		}
+		br = nil
+	}))
 	magic, _ := br.Peek(6)
 	var src io.Reader = br
 	block := 0 // how much libarchive's filter gives at a time
@@ -135,7 +146,8 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 		zr, _ := zstdReaders.Get().(*zstd.Decoder)
 		var err error
 		if zr == nil {
-			zr, err = zstd.NewReader(br, zstd.WithDecoderMaxWindow(maxZstdWindow))
+			zr, err = zstd.NewReader(br, zstd.WithDecoderMaxWindow(maxZstdWindow),
+				zstd.WithDecoderConcurrency(1))
 		} else {
 			err = zr.Reset(br)
 		}
@@ -153,7 +165,9 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 		src, block = zr, 128<<10
 	}
 	if block != 0 {
-		src = newBlockReader(src, block)
+		b := newBlockReader(src, block)
+		a.closers = append(a.closers, closerFunc(b.release))
+		src = b
 	}
 	in, err := archiveBid(src)
 	if err != nil {
