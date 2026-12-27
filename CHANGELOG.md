@@ -39,6 +39,10 @@ All notable changes to slxbps are documented here. Format follows
   installed. A package that has the name comes first, installed or in a
   repository, as `xbps-query` and `xbps-query -R` find it, then the
   installed package that provides it, then one of the repositories.
+- `slxbps status` counts under "To merge", and in `to_merge`, the files
+  that `merge-conf` lists: one that two packages have was counted twice,
+  and so was a path that is not a clean one, which `merge-conf` leaves
+  out.
 
 ## [1.55.0] - 2026-12-27
 

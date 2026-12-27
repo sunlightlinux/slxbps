@@ -343,3 +343,25 @@ func TestStatusUpgradesBeside(t *testing.T) {
 		t.Errorf("stderr %q, want %q; stdout %q", stderr.String(), want, stdout.String())
 	}
 }
+
+// status counts what merge-conf lists: a file that two packages have
+// once, and none whose path in the package database is not a clean one.
+func TestStatusToMergeIsMergeConf(t *testing.T) {
+	r := confRoot(t)
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	os.WriteFile(db, []byte(strings.Replace(string(data), "<key>sshd</key>", `<key>other</key><dict><key>conf_files</key><array><string>/etc/ssh/moduli</string></array><key>pkgver</key><string>other-1_1</string><key>state</key><string>installed</string></dict><key>sshd</key>`, 1)), 0o644)
+	os.WriteFile(filepath.Join(r, "var/db/xbps/.other-files.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>conf_files</key><array>
+<dict><key>file</key><string>/etc/ssh/moduli</string></dict>
+<dict><key>file</key><string>/etc/../etc/ssh/moduli</string></dict>
+</array></dict></plist>
+`), 0o644)
+	list, _ := jsonOf(t, &fake{}, 0, "-r", r, "merge-conf").([]any)
+	if len(list) != 2 {
+		t.Fatalf("merge-conf lists %d files, want 2: %s", len(list), compact(list))
+	}
+	if got := compact(jsonOf(t, &fake{}, 0, "-r", r, "status")); !strings.Contains(got, `"to_merge":2`) {
+		t.Errorf("status counts others than the 2 of merge-conf: %s", got)
+	}
+}

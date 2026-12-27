@@ -221,7 +221,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 	}
 	if rv := h.PkgdbInit(); rv == 0 {
 		s.Packages.Orphans = h.FindPkgOrphans(nil).Len()
-		s.ToMerge = filesToMerge(h, cur.Names())
+		s.ToMerge = len(pendingConf(h, cur.Names()))
 	}
 
 	// RpoolForeach drops from the list what it cannot open.

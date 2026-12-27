@@ -146,20 +146,6 @@ func checkConfFiles(e *env, names []string) int {
 	return status
 }
 
-// filesToMerge counts the configuration files that have a
-// "<file>.new-<version>" beside them.
-func filesToMerge(h *xbps.Handle, names []string) int {
-	n := 0
-	for _, name := range names {
-		for fd := range confFilesOf(h, name) {
-			if file := fd.Str("file"); len(waitingNew(filepath.Join(h.Rootdir, file), file)) > 0 {
-				n++
-			}
-		}
-	}
-	return n
-}
-
 // failedCheck reads what xbps-pkgdb wrote and returns the names of
 // the packages whose files failed its check: missing, or not what the
 // package had. Those are the faults that installing again puts right;
