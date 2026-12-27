@@ -375,7 +375,11 @@ with "FILE: [files] KEY mismatch between repodata and binpkg." and
 status 234, as it does for a `pkgver` that differs, and nothing was
 changed. What the library itself changed in the entry is not counted:
 the package replaces itself, and a dependency of a package on itself
-is taken out.
+is taken out of the index's array, which ends the walk of that
+package's dependencies. For such a package the array as the index had
+it is the one compared, so that an index cannot put a dependency of G
+on G before the others and have G installed without them, as xbps
+0.60.7 does.
 
 A repository may build a package again under the same `pkgver`, with
 other dependencies. The file of the older build that is still in the
@@ -398,7 +402,7 @@ properties of an entry (`short_desc`, `homepage`, `license`,
 `installed_size`, `install-msg` and the rest) are not compared, and
 are still stored in the package database as the index has them: 768
 entries of Void's index have a `build-date` that their packages have
-not. Six cases in `install.cases`, and one that an honest index is
+not. Seven cases in `install.cases`, and one that an honest index is
 used as before.
 
 ## An alternative's link outside the root directory is refused

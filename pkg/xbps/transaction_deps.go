@@ -239,14 +239,19 @@ func (h *Handle) repoDeps(pkgs, queued *plist.Array, pkgRepod *plist.Dict, depth
 		}
 		if pkgname == reqpkgname {
 			dbgAppendf("[ignoring wrong dependency %s (depends on itself)]\n", reqpkg)
-			if RemoveStringFromArray(pkgRdeps, reqpkg) {
-				// Remembered for when the array is compared
-				// with the package's own.
-				if h.selfDeps == nil {
-					h.selfDeps = map[*plist.Array][]string{}
+			// The array as the index had it is kept for when it
+			// is compared with the package's own.
+			if pkgRdeps != nil && h.selfDeps[pkgRdeps] == nil {
+				whole := plist.NewArray()
+				for _, o := range pkgRdeps.Items() {
+					whole.Add(o)
 				}
-				h.selfDeps[pkgRdeps] = append(h.selfDeps[pkgRdeps], reqpkg)
+				if h.selfDeps == nil {
+					h.selfDeps = map[*plist.Array]*plist.Array{}
+				}
+				h.selfDeps[pkgRdeps] = whole
 			}
+			RemoveStringFromArray(pkgRdeps, reqpkg)
 			if pkgRdeps == orig {
 				// The array being walked changed under upstream's
 				// iterator, which then stops.

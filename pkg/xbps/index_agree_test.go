@@ -110,54 +110,69 @@ func TestInternalizeBinpkgIndexMustAgreeWithThePackage(t *testing.T) {
 
 // Dependency resolution takes a dependency of a package on itself out
 // of the index's array, when it is the first one, the package in the
-// transaction does not satisfy it and another repository's does. The
-// package still has it, and is not refused.
+// transaction does not satisfy it and another repository's does; the
+// walk of that package's dependencies ends there. The package still
+// has it, and is not refused. An index that puts one there, to have
+// the walk end before the dependencies the package does have, or
+// moves the package's own to the front, is found out: what is compared
+// is the array as the index had it.
 func TestInternalizeBinpkgDependsOnItself(t *testing.T) {
-	for _, hostile := range []bool{false, true} {
-		repo := t.TempDir()
-		own := altPkg("G", "2_1", nil)
-		own.Set("run_depends", strArray("G<2", "B>=0", "C>=0"))
-		binpkgWithProps(t, repo, own)
-		entry := func(pkgver string, deps ...string) *plist.Dict {
-			d := plist.NewDict()
-			d.SetString("pkgver", pkgver)
-			d.SetString("architecture", "noarch")
-			if len(deps) != 0 {
-				d.Set("run_depends", strArray(deps...))
+	for _, c := range []struct {
+		name       string
+		pkg, index []string
+		refused    bool
+	}{
+		{name: "index has the dependencies of the package", pkg: []string{"G<2", "B>=0", "C>=0"}, index: []string{"G<2", "B>=0", "C>=0"}},
+		{name: "index lacks a dependency of the package", pkg: []string{"G<2", "B>=0", "C>=0"}, index: []string{"G<2", "B>=0"}, refused: true},
+		{name: "index adds a self-dependency the package has not", pkg: []string{"B>=0", "C>=0"}, index: []string{"G<2", "B>=0", "C>=0"}, refused: true},
+		{name: "index moves the self-dependency of the package to the front", pkg: []string{"B>=0", "C>=0", "G<2"},
+			index: []string{"G<2", "B>=0", "C>=0"}, refused: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := t.TempDir()
+			own := altPkg("G", "2_1", nil)
+			own.Set("run_depends", strArray(c.pkg...))
+			binpkgWithProps(t, repo, own)
+			entry := func(pkgver string, deps ...string) *plist.Dict {
+				d := plist.NewDict()
+				d.SetString("pkgver", pkgver)
+				d.SetString("architecture", "noarch")
+				if len(deps) != 0 {
+					d.Set("run_depends", strArray(deps...))
+				}
+				return d
 			}
-			return d
-		}
-		idx := plist.NewDict()
-		if hostile {
-			// And one more is gone that nothing took out.
-			idx.Set("G", entry("G-2_1", "G<2", "B>=0"))
-		} else {
-			idx.Set("G", entry("G-2_1", "G<2", "B>=0", "C>=0"))
-		}
-		idx.Set("B", entry("B-1_1"))
-		idx.Set("C", entry("C-1_1"))
-		idx2 := plist.NewDict()
-		idx2.Set("G", entry("G-1_1"))
-		h := &Handle{Rootdir: t.TempDir(), Repositories: []string{repo, "/another"}, pkgdb: plist.NewDict(), vpkgd: plist.NewDict()}
-		h.rpool = []*Repo{{h: h, URI: repo, Idx: idx}, {h: h, URI: "/another", Idx: idx2}}
-		if rv := h.transFindPkg("G", false); rv != 0 {
-			t.Fatalf("transFindPkg(G) = %d", rv)
-		}
-		pkgs := h.transd.GetArray("packages")
-		tp, _ := pkgs.Get(0).(*plist.Dict)
-		if rv := h.transactionPkgDeps(pkgs, tp); rv != 0 {
-			t.Fatalf("transactionPkgDeps = %d", rv)
-		}
-		if got := strings.Join(tp.GetArray("run_depends").Strings(), " "); strings.Contains(got, "G<2") {
-			t.Fatalf("run_depends of the entry after resolution: %q; the test expects the dependency on itself taken out", got)
-		}
-		rv := h.internalizeBinpkg(tp)
-		if !hostile && rv != 0 {
-			t.Errorf("internalizeBinpkg = %d, want 0: the index has the dependencies of the package", rv)
-		}
-		if hostile && rv != -int(syscall.EINVAL) {
-			t.Errorf("internalizeBinpkg = %d, want %d: the index lacks a dependency of the package", rv, -int(syscall.EINVAL))
-		}
+			idx := plist.NewDict()
+			idx.Set("G", entry("G-2_1", c.index...))
+			idx.Set("B", entry("B-1_1"))
+			idx.Set("C", entry("C-1_1"))
+			idx2 := plist.NewDict()
+			idx2.Set("G", entry("G-1_1"))
+			h := &Handle{Rootdir: t.TempDir(), Repositories: []string{repo, "/another"}, pkgdb: plist.NewDict(), vpkgd: plist.NewDict()}
+			h.rpool = []*Repo{{h: h, URI: repo, Idx: idx}, {h: h, URI: "/another", Idx: idx2}}
+			if rv := h.transFindPkg("G", false); rv != 0 {
+				t.Fatalf("transFindPkg(G) = %d", rv)
+			}
+			pkgs := h.transd.GetArray("packages")
+			tp, _ := pkgs.Get(0).(*plist.Dict)
+			if rv := h.transactionPkgDeps(pkgs, tp); rv != 0 {
+				t.Fatalf("transactionPkgDeps = %d", rv)
+			}
+			if got := strings.Join(tp.GetArray("run_depends").Strings(), " "); strings.Contains(got, "G<2") {
+				t.Fatalf("run_depends of the entry after resolution: %q; the test expects the dependency on itself taken out", got)
+			}
+			if n := pkgs.Len(); n != 1 {
+				t.Fatalf("%d packages in the transaction; the test expects the walk ended at the dependency on itself", n)
+			}
+			rv := h.internalizeBinpkg(tp)
+			if !c.refused && rv != 0 {
+				t.Errorf("internalizeBinpkg = %d, want 0", rv)
+			}
+			if c.refused && rv != -int(syscall.EINVAL) {
+				t.Errorf("internalizeBinpkg = %d, want %d: the package has the dependencies %q, the index gave %q",
+					rv, -int(syscall.EINVAL), c.pkg, c.index)
+			}
+		})
 	}
 }
 

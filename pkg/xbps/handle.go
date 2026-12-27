@@ -111,9 +111,10 @@ type Handle struct {
 	lockFile     *os.File
 
 	rpool []*Repo
-	// selfDeps is what repoDeps() took out of a run_depends array of
-	// the index, by array: a dependency of a package on itself.
-	selfDeps map[*plist.Array][]string
+	// selfDeps has, for a run_depends array of the index that
+	// repoDeps() took a dependency of a package on itself out of,
+	// the array as the index had it.
+	selfDeps map[*plist.Array]*plist.Array
 	// downloadFn stands for downloadBinpkg() in tests.
 	downloadFn func(*plist.Dict) int
 

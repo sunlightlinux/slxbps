@@ -414,9 +414,9 @@ var indexAgreeKeys = []string{
 // what it says and never asks the package.
 func (h *Handle) indexDisagrees(pkgRepod, propsd *plist.Dict) string {
 	self := pkgRepod.Str("pkgname") + ">=0"
-	// without is a copy of the array a without the strings drop;
-	// nil for nothing left of an array of strings.
-	without := func(o plist.Object, all bool, drop ...string) plist.Object {
+	// notSelf is a copy of the array o without the package's
+	// replacement of itself; nil for nothing left.
+	notSelf := func(o plist.Object) plist.Object {
 		a, ok := o.(*plist.Array)
 		if !ok || a == nil {
 			return o
@@ -425,11 +425,9 @@ func (h *Handle) indexDisagrees(pkgRepod, propsd *plist.Dict) string {
 		for _, it := range a.Items() {
 			n.Add(it)
 		}
-		for _, s := range drop {
-			for RemoveStringFromArray(n, s) && all {
-			}
+		for RemoveStringFromArray(n, self) {
 		}
-		if all && n.Len() == 0 {
+		if n.Len() == 0 {
 			return nil
 		}
 		return n
@@ -439,12 +437,15 @@ func (h *Handle) indexDisagrees(pkgRepod, propsd *plist.Dict) string {
 		switch key {
 		case "replaces":
 			// The transaction made the package replace itself.
-			idx, own = without(idx, true, self), without(own, true, self)
+			idx, own = notSelf(idx), notSelf(own)
 		case "run_depends":
 			// Dependency resolution took out of the index's array
-			// what made the package depend on itself.
-			if a := pkgRepod.GetArray(key); a != nil && len(h.selfDeps[a]) != 0 {
-				own = without(own, false, h.selfDeps[a]...)
+			// what made the package depend on itself: the array
+			// as it was is the one compared, so that an index
+			// cannot have the walk end early with a dependency
+			// the package does not have.
+			if a := pkgRepod.GetArray(key); a != nil && h.selfDeps[a] != nil {
+				idx = h.selfDeps[a]
 			}
 		}
 		if idx == nil && own == nil {
