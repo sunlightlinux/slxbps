@@ -154,10 +154,10 @@ func TestHistoryKeepRepoUpdates(t *testing.T) {
 	}
 	out, _, rv := slx(t, &fake{}, "-r", r, "history", "--keep", "2")
 	ids, _ := st.IDs()
-	if rv != 0 || len(ids) != 5 || ids[0] != 3 || !strings.Contains(out, "Removed operations 1 to 2") {
+	if rv != 0 || len(ids) != 5 || ids[0] != 3 || !strings.Contains(out, "Removed operations 1 to 2 from the record; 2 operations and 3 repository updates are kept.") {
 		t.Errorf("--keep 2: status %d, %q, left %v", rv, out, ids)
 	}
-	if out, _, _ := slx(t, &fake{}, "-r", r, "history", "--keep", "2"); !strings.Contains(out, "nothing to remove") {
+	if out, _, _ := slx(t, &fake{}, "-r", r, "history", "--keep", "2"); !strings.Contains(out, "The record has 2 operations and 3 repository updates: nothing to remove.") {
 		t.Errorf("again: %q", out)
 	}
 	// Of the updates themselves the newest stay, whatever the settings.

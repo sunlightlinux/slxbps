@@ -193,6 +193,8 @@ func repoUpdateFromDict(d *plist.Dict) RepoUpdate {
 	return u
 }
 
+// The keys are written in the order of their names, and "type" has to
+// stay the last of them: isUpdate looks for it at the end of the file.
 func (e *Entry) dict() *plist.Dict {
 	d := plist.NewDict()
 	d.Set("format", plist.Int(Format))
@@ -358,6 +360,18 @@ func (s *Store) isUpdate(id int) bool {
 	end := make([]byte, len(updateEnd))
 	_, err = f.ReadAt(end, fi.Size()-int64(len(end)))
 	return err == nil && string(end) == updateEnd
+}
+
+// Count returns how many operations there are, and how many updates of
+// repositories.
+func (s *Store) Count() (operations, updates int, err error) {
+	ids, err := s.IDs()
+	for _, id := range ids {
+		if s.isUpdate(id) {
+			updates++
+		}
+	}
+	return len(ids) - updates, updates, err
 }
 
 // Old returns the entries before the newest keep operations, the

@@ -82,6 +82,23 @@ func init() {
 	})
 }
 
+// countEntries says how many operations the record has, and how many
+// updates of repositories when there are any: --keep counts the first
+// alone.
+func countEntries(ops, updates int) string {
+	count := func(n int, what string) string {
+		if n != 1 {
+			what += "s"
+		}
+		return fmt.Sprintf("%d %s", n, what)
+	}
+	s := count(ops, "operation")
+	if updates > 0 {
+		s += " and " + count(updates, "repository update")
+	}
+	return s
+}
+
 func runHistory(e *env, args []string) int {
 	n := 0
 	for _, o := range []string{"snapshot", "takeback", "undo", "revert", "keep", "since", "package"} {
@@ -200,18 +217,18 @@ func runHistory(e *env, args []string) int {
 			e.errorf("history: invalid number %q", e.opts.last("keep", ""))
 			return exitUsage
 		}
-		ids, err := st.IDs()
-		if err != nil {
-			e.errorf("history: %v", err)
-			return exitFailure
-		}
 		old, err := st.Old(keep)
 		if err != nil {
 			e.errorf("history: %v", err)
 			return exitFailure
 		}
 		if len(old) == 0 {
-			e.printf("The record has %d operations: nothing to remove.\n", len(ids))
+			ops, updates, err := st.Count()
+			if err != nil {
+				e.errorf("history: %v", err)
+				return exitFailure
+			}
+			e.printf("The record has %s: nothing to remove.\n", countEntries(ops, updates))
 			return exitOK
 		}
 		if e.opts.has("dry-run") {
@@ -223,7 +240,16 @@ func runHistory(e *env, args []string) int {
 			e.errorf("history: %v", err)
 			return exitFailure
 		}
-		e.printf("Removed operations %d to %d from the record; %d are kept.\n", gone[0], gone[len(gone)-1], keep)
+		ops, updates, err := st.Count()
+		if err != nil {
+			e.errorf("history: %v", err)
+			return exitFailure
+		}
+		are := "are"
+		if ops+updates == 1 {
+			are = "is"
+		}
+		e.printf("Removed operations %d to %d from the record; %s %s kept.\n", gone[0], gone[len(gone)-1], countEntries(ops, updates), are)
 		return exitOK
 	case e.opts.has("revert"):
 		id, err := strconv.Atoi(e.opts.last("revert", ""))
