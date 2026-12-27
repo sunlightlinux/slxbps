@@ -5,7 +5,6 @@
 package txn
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"strings"
@@ -15,8 +14,6 @@ import (
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
-
-var stdin = bufio.NewReader(os.Stdin)
 
 // question is question(): the prompt goes to stderr, the first
 // character of the line read decides, an empty line is the preset.
@@ -28,7 +25,7 @@ func question(preset bool, format string, a ...any) bool {
 		fmt.Fprint(os.Stderr, " [y/N] ")
 	}
 	rv := false
-	c, err := stdin.ReadByte()
+	c, err := cstdio.In.ReadByte()
 	switch {
 	case err != nil:
 		return false
@@ -38,7 +35,7 @@ func question(preset bool, format string, a ...any) bool {
 		rv = true
 	}
 	for err == nil && c != '\n' {
-		c, err = stdin.ReadByte()
+		c, err = cstdio.In.ReadByte()
 	}
 	return rv
 }

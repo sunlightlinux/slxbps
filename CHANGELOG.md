@@ -170,6 +170,9 @@ All notable changes to slxbps are documented here. Format follows
   the signal is a passphrase that was not given: the question is put once
   more, and after the second time the tool fails. Ctrl-Z, which stopped
   it with the echo off, and a run in the background are the same.
+- `xbps-install` and `xbps-remove` give back what they read ahead of their
+  standard input when that is a file, as with xbps 0.60.7: with the
+  answers of several runs in one file, only the first run got its own.
 - A `<data>` element whose `size` does not fit in 64 bits is refused with
   "Numerical result out of range", and one whose size no memory can hold
   with "Cannot allocate memory", as with xbps 0.60.7, and not with

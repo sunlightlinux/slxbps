@@ -3,6 +3,10 @@ package cstdio
 import (
 	"bufio"
 	"bytes"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 )
 
@@ -26,6 +30,32 @@ func TestByLine(t *testing.T) {
 		w.Flush()
 		if got.String() != "one two\nthree\n\n\nfour\n" {
 			t.Errorf("terminal %v: %q", tty, got.String())
+		}
+	}
+}
+
+// What was read ahead of a file is there for the next one that reads it.
+func TestExitGivesBackStdin(t *testing.T) {
+	if os.Getenv("SLXBPS_CSTDIO_TEST") != "" {
+		In.ReadString('\n')
+		Exit(7)
+	}
+	name := filepath.Join(t.TempDir(), "in")
+	if err := os.WriteFile(name, []byte("y\nn\nrest\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for _, want := range []int64{2, 4} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestExitGivesBackStdin$")
+		cmd.Env = append(os.Environ(), "SLXBPS_CSTDIO_TEST=1")
+		cmd.Stdin = f
+		cmd.Run()
+		if at, err := f.Seek(0, io.SeekCurrent); cmd.ProcessState.ExitCode() != 7 || at != want || err != nil {
+			t.Errorf("%v, the file is at %d, want %d", cmd.ProcessState, at, want)
 		}
 	}
 }

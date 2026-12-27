@@ -11,7 +11,9 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"io"
 	"os"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/term"
 )
@@ -71,8 +73,16 @@ func Printf(format string, a ...any) { fmt.Fprintf(Out, format, a...) }
 // Flush is fflush(stdout).
 func Flush() { Out.Flush() }
 
-// Exit is exit(): flush, then leave.
+// In is stdin as C buffers it.
+var In = bufio.NewReaderSize(os.Stdin, bufSize)
+
+// Exit is exit(): flush, then leave. What was read ahead of a standard
+// input that is a file is given back, for who reads it next: the next
+// tool of a script with its answers. A pipe has no way back.
 func Exit(code int) {
 	Out.Flush()
+	if n := In.Buffered(); n > 0 {
+		syscall.Seek(0, -int64(n), io.SeekCurrent)
+	}
 	os.Exit(code)
 }
