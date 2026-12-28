@@ -141,6 +141,10 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		if resp != nil {
 			defer resp.Body.Close()
 		}
+		var fe *FetchError
+		if errors.As(err, &fe) && httpError(fe.Status).cat == fetchErrOK {
+			return FetchFailed, &noTextError{err}
+		}
 		if err != nil {
 			return FetchFailed, err
 		}
@@ -1286,8 +1290,22 @@ func fetchFailureString(err error) string {
 	if errors.As(err, new(*outputError)) {
 		return Strerror(errno(err))
 	}
+	if errors.As(err, new(*noTextError)) {
+		return Strerror(0)
+	}
 	return FetchErrorString(err)
 }
+
+// noTextError is an answer libfetch has no complaint about and that
+// gave no file, 204 for one. It has no text for it, which is "(null)"
+// in xbps-fetch; the library says what strerror(3) makes of errno
+// then, which nothing has set: "Success", or what an earlier call
+// that failed has left there, on another machine
+// (doc/divergences.md).
+type noTextError struct{ err error }
+
+func (e *noTextError) Error() string { return e.err.Error() }
+func (e *noTextError) Unwrap() error { return e.err }
 
 // transportErrno is the errno a request broke with after its
 // connection was made: a write or a read that failed, which

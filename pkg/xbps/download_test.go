@@ -1252,6 +1252,26 @@ func TestFetchStatusText(t *testing.T) {
 	}
 }
 
+// An answer that is no error and gives no file has no text of
+// libfetch: "(null)" for xbps-fetch, and for the library, which then
+// asks strerror(3) with an errno nothing has set, "Success".
+func TestFetchFailureStringNoContent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	rv, err := (&Handle{}).FetchFileDest(srv.URL+"/f", filepath.Join(t.TempDir(), "f"))
+	if rv != FetchFailed {
+		t.Fatalf("rv %d, %v", rv, err)
+	}
+	if got := FetchErrorString(err); got != "(null)" {
+		t.Errorf("FetchErrorString: %q, want (null)", got)
+	}
+	if got := fetchFailureString(err); got != "Success" {
+		t.Errorf("fetchFailureString: %q, want Success", got)
+	}
+}
+
 // A redirection is followed as http_request() of libfetch follows one:
 // five requests at the most, with the Range of the first request and
 // with no Referer that nobody asked for. Three things are better than

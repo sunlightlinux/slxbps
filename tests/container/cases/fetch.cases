@@ -54,6 +54,8 @@ cd $(mktemp -d) && d=$PWD && mkdir s && echo percent > "s/a%41b" && echo letter 
 # what a status is called, and what xbps-install ends with for it
 d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && for s in 201 203 204 300 302 306 308 400 403 404 408 410 414 416 418 429 451 500 503 504 505 507 599; do xbps-fetch -o out $u/s/$s 2>&1 | sed "s#$u#URL#"; done; ls -A
 d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && for s in 302 403 429 503 507; do xbps-install -r $d/root -i --repository=$u/s/$s -S 2>&1 | sed "s#$u#URL#"; echo $?; done
+# an answer that is no error and gives no file: xbps says what errno was left with, here "Success"
+! d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && for s in 204; do xbps-install -r $d/root -i --repository=$u/s/$s -S 2>&1 | sed "s#$u#URL#"; echo $?; done
 # a redirection: where it may lead, and what is asked there
 d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && for p in /r/301/%2Ffile /r/302/%2Ffile /r/303/%2Ffile /r/305/%2Ffile /r/307/%2Ffile /r/300/%2Ffile /s/302 /s/307 /r/302/http%3A%2F%2FHERE%2Ffile /r/302/http%3A%2F%2FNAMED%2Ffile /r/302/%2Fa%25zz /r/302/http%3A%2Ffile /r/302/foo%3A%2F%2Fx%2Fy /r/302/file%3A%2F%2F%2Fetc%2Fhostname /r/302/file%3Ax /r/302/http%3A%2F%2F /r/301/%2Fr%2F302%2F%252Ffile; do xbps-fetch -o out "$u$p" 2>&1 | sed -E "s#$u#URL#; s#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g"; cat out 2>/dev/null; rm -f out; done; cat log
 d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && xbps-fetch -o out $u/loop/0 2>&1 | sed "s#$u#URL#"; ls -A; cat log

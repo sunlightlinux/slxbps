@@ -256,6 +256,11 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- `xbps-install -S` from a server that answers 204 says "failed to
+  fetch file ..: Success" and not "(null)", which is what `xbps-fetch`
+  prints there; 1.55.0 said "No Content". xbps 0.60.7 prints the text
+  of an errno that nothing has set: "Success" too, or what an earlier
+  call left there (`doc/divergences.md`).
 - The tools build for 386 and arm again: the change that gives a
   downloaded file the time of `Last-Modified` in whole seconds put a
   number of 64 bits where those machines have 32. There a time after

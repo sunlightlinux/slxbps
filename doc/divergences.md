@@ -1107,6 +1107,44 @@ certificate with a common name only.
   transferred again at every run, the index of a repository too.
 - An answer `100`, `102` or `103` before the real one is passed over;
   libfetch fails on it.
+- A server that closes the connection before its header, or in the
+  middle of it, or that answers with something that is no HTTP, is
+  reported with the text of the Go library (`Get "http://..": EOF`,
+  `malformed HTTP response ".."`). libfetch has no error of its own
+  for these: `xbps-fetch` prints `(null)` there, and `xbps-install`
+  the text of whatever errno was left, "No such file or directory" or
+  "Broken pipe" among them.
+- For an answer that is no error and gives no file (204),
+  `xbps-install` says "Success". The library of xbps has no text for
+  it and prints that of errno, which nothing has set for it: "Success"
+  on one machine, "No such file or directory" in the container of the
+  tests, where an earlier call has left it. One case.
+- A status line that says `HTTP/2.0 200` over a connection of
+  HTTP/1.1 is taken; libfetch asks for `HTTP/1.` there.
+- Over `https://` the request may go by HTTP/2, which libfetch does
+  not speak. A URL with a `%` that no two digits follow, which is sent
+  as it is, is then answered by the server's HTTP/2 with an error of
+  the protocol and not with a status.
+- An RSA key in a certificate has to have 2048 bits. OpenSSL counts
+  the bits of security of a key, 112 for its level 2, which a key of
+  1964 bits already has: xbps takes a certificate with a key of 2000
+  or 2047 bits and slxbps does not. No authority issues such keys.
+- An extended key usage of Server Gated Crypto alone (the object
+  identifiers of Netscape and Microsoft) stands for a server to
+  OpenSSL and not to crypto/x509.
+- When the certificates a server sent and the trusted ones make more
+  than one chain, crypto/x509 looks for one that is good and OpenSSL
+  judges the first it builds: with a second root in
+  `SSL_CA_CERT_FILE` that has expired, or has a key that is too small,
+  and that an intermediate the server sent leads to, xbps refuses a
+  server that slxbps takes by its other, good chain.
+- The trusted certificates are also read from `SSL_CERT_FILE` and
+  `SSL_CERT_DIR` when neither `SSL_CA_CERT_FILE` nor
+  `SSL_CA_CERT_PATH` replaces those of the system: crypto/x509 goes
+  by them, and libfetch, which gives OpenSSL its own two, does not. A
+  block in `SSL_CA_CERT_FILE` that cannot be read, beside a good one,
+  is passed over, where OpenSSL refuses the file; and a block `TRUSTED
+  CERTIFICATE`, which OpenSSL reads, is not read.
 
 Reason: the tools use Go's net/http and crypto/tls. The limits are there
 so that a server that says nothing does not hold an update for ever. Two
