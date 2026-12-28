@@ -80,7 +80,7 @@ A session, to show what there is:
 # slxbps list-newest                  # what came new to the repositories since last time
 # slxbps list-upgrades
 # slxbps -n upgrade                   # the same as a plan: nothing is changed
-# slxbps upgrade                      # the xbps package first when it must be, then the rest
+# slxbps upgrade                      # the package manager first when it must be, then the rest
 # slxbps install tree ./mine-1.0_1.x86_64.xbps
 # slxbps why libcap                   # who asked for it, through which dependencies
 # slxbps provides htop                # which package has the command
@@ -104,7 +104,7 @@ $ slxbps --json status | jq .upgrades
 | `remove` (`rm`) | `remove` (`rm`) | `xbps-remove`; `--purge` (eopkg: `--purge`) is `-f`, so every file of theirs changed since installation goes, and it removes the `<file>.new-<version>` files XBPS left beside the configuration files too, once the packages are gone; `-n` names them |
 | `autoremove` (`rmf`) | `autoremove` (`rmf`) | `xbps-remove -R`; `--purge` as for `remove` |
 | `remove-orphans` (`rmo`) | `remove-orphans` (`rmo`) | `xbps-remove -o`; `--purge` as for `remove` |
-| `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package first when XBPS asks for that; `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run (with `-n` the plan without it, and no hold), and `--exclude-from FILE` those whose name matches a pattern of a file; the setting [`exclude`](#settings) does so for every upgrade (eopkg: `/etc/eopkg/blacklist`); `--from REPO` (may be repeated, here and below: those, the first asked first) takes the versions that repository has and leaves the others out (`-i --repository=URL`; eopkg: `upgrade --repository`; here `--repository` is the global option) |
+| `upgrade` (`up`) | `upgrade` (`up`) | `xbps-install -S -u`; updates the `xbps` package, or the `slxbps` one installed in its place, first when XBPS asks for that (`upgrade xbps` is the one that is installed); `-x PKG` leaves a package out (eopkg: `--exclude`), by a hold for the run (with `-n` the plan without it, and no hold), and `--exclude-from FILE` those whose name matches a pattern of a file; the setting [`exclude`](#settings) does so for every upgrade (eopkg: `/etc/eopkg/blacklist`); `--from REPO` (may be repeated, here and below: those, the first asked first) takes the versions that repository has and leaves the others out (`-i --repository=URL`; eopkg: `upgrade --repository`; here `--repository` is the global option) |
 | `downgrade PACKAGE [VERSION]` | — | `xbps-install -f` of an older version, the one given or the newest one older than the one installed, from the repositories, the cache (signed) or the files slxbps kept, as `history --takeback` goes back: marks kept, `--hold` to stay there; one operation of the history (`dnf downgrade`, Arch's `downgrade`) |
 | `fetch` (`fc`) | `fetch` (`fc`) | `xbps-install -D` into a directory, with all that the packages depend on, installed here or not; `--no-deps` the packages named alone, as eopkg does; the packages of a local repository, which XBPS does not download, are copied there, as eopkg does; `--from REPO` from that repository alone (eopkg: `--repo`), or from those given |
 | `export` | — | the packages asked for, their marks, the dependencies on hold or locked, the repositories (a password as `***`), the alternatives chosen, as a file for `import` (`dnf repoquery --userinstalled`, `apt-mark showmanual`) |

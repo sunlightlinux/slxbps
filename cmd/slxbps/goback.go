@@ -482,8 +482,8 @@ func orderOfSteps(e *env, plan *history.Plan, install, remove []string, removeFi
 		// While the xbps package has an update, XBPS installs
 		// nothing else: removing first would leave the way back
 		// half gone.
-		e.errorf("the xbps package has an update, which XBPS installs before anything else, and the old versions cannot be installed until it is:\n" +
-			"\"slxbps upgrade xbps\", then go back again. Nothing was changed.")
+		e.errorf("the %[1]s package has an update, which XBPS installs before anything else, and the old versions cannot be installed until it is:\n"+
+			"\"slxbps upgrade %[1]s\", then go back again. Nothing was changed.", cmp.Or(e.manager(), "xbps"))
 		return nil, rv
 	}
 	if _, rv := probe("xbps-remove", remove); rv != 0 {

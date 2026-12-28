@@ -15,10 +15,11 @@ import (
 )
 
 // installWithSelfUpdate runs xbps-install, and when it stops because
-// the xbps package itself has an update (it refuses everything else
-// until that is installed, with EBUSY), installs that update and runs
-// it again. before, when there is one, is called with the arguments of
-// each run that may change packages, ahead of it.
+// the xbps package itself, or the one that is installed as xbps, has an
+// update (it refuses everything else until that is installed, with
+// EBUSY), installs that update and runs it again. before, when there is
+// one, is called with the arguments of each run that may change
+// packages, ahead of it.
 func installWithSelfUpdate(e *env, args []string, before func(args []string)) int {
 	if before == nil {
 		before = func([]string) {}
@@ -46,28 +47,18 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	}
 	// On hold, the xbps package is not updated, and XBPS does nothing
 	// else until it is.
-	if cur, _, err := e.snapshot(); err == nil && cur["xbps"].Hold {
-		e.errorf("the xbps package has an update, which XBPS wants installed before anything else, and it is on hold or excluded: nothing was upgraded\n\"slxbps unhold xbps\", or an upgrade without --exclude xbps, or without it in the exclude of /etc/slxbps.conf, lets it through.")
+	name := cmp.Or(e.manager(), "xbps")
+	if cur, _, err := e.snapshot(); err == nil && cur[name].Hold {
+		e.errorf("the %[1]s package has an update, which XBPS wants installed before anything else, and it is on hold or excluded: nothing was upgraded\n\"slxbps unhold %[1]s\", or an upgrade without --exclude %[1]s, or without it in the exclude of /etc/slxbps.conf, lets it through.", name)
 		return rv
 	}
 	// The tool ends with that status for other things too, a
 	// signature that cannot be fetched among them: when the xbps
 	// package has no update, what it said stands.
-	// (What the question itself has to say, "is up to date" among
-	// it, is not shown.)
-	probe := append(selfUpdateArgs(e, args), "-n", "xbps")
-	var out both
+	has, prv := e.managerUpdate(name, args)
 	// Ended by a signal it has no answer, and nothing more is run.
-	if prv := e.run("xbps-install", probe, &out); unanswered(prv) {
+	if unanswered(prv) {
 		return cmp.Or(stoppedStatus(), prv)
-	}
-	has := false
-	for _, l := range strings.Split(out.String(), "\n") {
-		if f := strings.Fields(l); len(f) >= 2 && f[1] == "update" {
-			if name, _ := xbps.PkgName(f[0]); name == "xbps" {
-				has = true
-			}
-		}
 	}
 	if !has {
 		// The dry run's word was not shown: the run says it.
@@ -77,7 +68,9 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 		}
 		return rv
 	}
-	e.printf("\nThe xbps package is updated first, then the rest.\n\n")
+	e.printf("\nThe %s package is updated first, then the rest.\n\n", name)
+	// By the name xbps, whatever the package is called: XBPS refuses
+	// to update it by another.
 	self := append(selfUpdateArgs(e, args), "xbps")
 	// A dry run that stops for xbps once more is not the last word:
 	// the run says why it stops.

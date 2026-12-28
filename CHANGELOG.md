@@ -6,6 +6,24 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `slxbps upgrade` updates the `slxbps` package itself. Where that is
+  installed in the place of `xbps`, the upgrade stopped with "The 'xbps'
+  package must be updated" for as long as slxbps had a new version, and
+  nothing was updated; `slxbps install` stopped in the same way. It is
+  updated first now, and the rest after it, as `xbps` was. An upgrade
+  from 1.56.0 or an earlier release still needs, once,
+  `xbps-install -Syu xbps`.
+- `slxbps upgrade xbps`, where the `slxbps` package is installed in the
+  place of `xbps`, updates `slxbps`. When that was up to date, it was
+  removed and the C xbps of the repositories installed. To change to
+  that, `slxbps install xbps`.
+- `slxbps -n upgrade slxbps` shows the update; it failed with the
+  message above. That slxbps is on hold and has an update is said, as it
+  is of xbps, and a way back that waits for the update names the package
+  to upgrade.
+
 ## [1.56.0] - 2026-12-28
 
 A package database that cannot be read is an error to every command that

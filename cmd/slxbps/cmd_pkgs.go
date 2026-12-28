@@ -121,8 +121,10 @@ func init() {
 		summary: "Update every package, or the ones named",
 		long: "Fetches the repository indexes and updates every installed package that\n" +
 			"has a newer version, or only the packages named. Packages on hold stay.\n" +
-			"When the xbps package itself has an update, XBPS wants it installed alone\n" +
-			"and first; that is done, and the upgrade goes on.\n" +
+			"When the xbps package itself has an update, or the slxbps package that is\n" +
+			"there in its place, XBPS wants it installed alone and first; that is done,\n" +
+			"and the upgrade goes on. \"slxbps upgrade xbps\" updates the one of them that\n" +
+			"is installed; \"slxbps install xbps\" puts xbps in the place of slxbps.\n" +
 			"\n" +
 			"--exclude leaves packages at their version for this upgrade: they are put\n" +
 			"on hold for the run and released after it, however it ends (by the next\n" +
@@ -429,10 +431,11 @@ func runUpgrade(e *env, pkgs []string) int {
 	}
 	repacking = repacking && !e.opts.has("download-only") && !e.opts.has("dry-run")
 	syncFirst := repacking && !e.opts.has("no-sync")
-	args := upgradeArgs(e, pkgs, !e.opts.has("no-sync") && !syncFirst)
 	if e.noRepositories() {
 		return exitFailure
 	}
+	pkgs = e.managerByName(pkgs)
+	args := upgradeArgs(e, pkgs, !e.opts.has("no-sync") && !syncFirst)
 	if !e.opts.has("no-sync") {
 		e.dryRunFetchesNothing()
 	}

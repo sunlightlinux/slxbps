@@ -2739,6 +2739,78 @@ new-1.0_1
 xbps-1.1_1
 X
 
+# ---------------------------------------------------------------- the manager under another name
+# slxbps as packages have it: a package of its own name that provides
+# xbps and takes its place, with the real xbps in the repositories too.
+# XBPS wants its update first as well, and has it under the name xbps
+# alone. That is done, and the package manager stays the one it was.
+cd /tmp && d=$(mktemp -d) && cd "$d"
+mkdir sr sp
+for v in xbps-1.0_1 app-1.0_1; do (cd sr && /ref/xbps-create -q -A noarch -n $v -s "$v" ../sp); done
+mgr() { (cd "$d/sr" && /ref/xbps-create -q -A noarch -n slxbps-$1 -s "manager" --provides "xbps-1.0_1" --replaces "xbps>=0" ../sp) && /ref/xbps-rindex -a "$d/sr/slxbps-$1.noarch.xbps" >/dev/null 2>&1; }
+(cd sr && /ref/xbps-create -q -A noarch -n base-system-1_1 -s base -D "xbps>=0 app>=0" ../sp && /ref/xbps-rindex -a "$d"/sr/*.xbps >/dev/null 2>&1)
+mgr 1.0_1
+S2="slxbps -r $d/sroot --ignore-conf-repos -R $d/sr"
+t 0 "$S2 -y install slxbps base-system >/dev/null 2>&1; $S2 li | awk '{print \$2}'"
+is <<'X'
+app-1.0_1
+base-system-1_1
+slxbps-1.0_1
+X
+# Up to date, "upgrade xbps" is about that manager, and does not put
+# the real xbps in its place.
+t 0 "$S2 -y upgrade xbps >up.out 2>&1; $S2 li | awk '{print \$2}'"
+is <<'X'
+app-1.0_1
+base-system-1_1
+slxbps-1.0_1
+X
+mgr 1.1_1
+(cd sr && /ref/xbps-create -q -A noarch -n app-1.1_1 -s app-1.1_1 ../sp) && /ref/xbps-rindex -a "$d"/sr/app-1.1_1.noarch.xbps >/dev/null 2>&1
+t 0 "$S2 -n upgrade slxbps 2>/dev/null | sed -n 2p | awk '{print \$1, \$2, \$3, \$4}'"
+is <<'X'
+slxbps 1.0_1 1.1_1 update
+X
+t 0 "$S2 -n upgrade xbps 2>/dev/null | sed -n 2p | awk '{print \$1, \$2, \$3, \$4}'"
+is <<'X'
+slxbps 1.0_1 1.1_1 update
+X
+t 16 "$S2 -y upgrade -x slxbps >up.out 2>&1; rv=\$?; grep -c 'slxbps unhold slxbps' up.out; (exit \$rv)"
+is <<'X'
+1
+X
+t 0 "$S2 -y upgrade >up.out 2>&1; rv=\$?; grep -c 'The slxbps package is updated first' up.out; $S2 li | awk '{print \$2}'; (exit \$rv)"
+is <<'X'
+1
+app-1.1_1
+base-system-1_1
+slxbps-1.1_1
+X
+# An install is stopped by it in the same way.
+mgr 1.2_1
+(cd sr && /ref/xbps-create -q -A noarch -n new-1.0_1 -s new ../sp) && /ref/xbps-rindex -a "$d"/sr/new-1.0_1.noarch.xbps >/dev/null 2>&1
+t 0 "$S2 -y install new >up.out 2>&1; rv=\$?; $S2 li | awk '{print \$2}'; (exit \$rv)"
+is <<'X'
+app-1.1_1
+base-system-1_1
+new-1.0_1
+slxbps-1.2_1
+X
+# Going back, which that update stops, says how to have it.
+mgr 1.3_1
+mkdir old && cp sr/app-1.0_1.noarch.xbps sr/slxbps-1.0_1.noarch.xbps old/ && /ref/xbps-rindex -a "$d"/old/*.xbps >/dev/null 2>&1
+t 16 "$S2 -R $d/old -y history -t 1 >tb.out 2>&1; rv=\$?; grep -c 'slxbps upgrade slxbps' tb.out; (exit \$rv)"
+is <<'X'
+1
+X
+t 0 "$S2 -y upgrade slxbps >up.out 2>&1; rv=\$?; $S2 li | awk '{print \$2}'; (exit \$rv)"
+is <<'X'
+app-1.1_1
+base-system-1_1
+new-1.0_1
+slxbps-1.3_1
+X
+
 # ---------------------------------------------------------------- provides
 # What has a command, a library or a virtual package, from the index:
 # matched whole, a package once, from the first repository.

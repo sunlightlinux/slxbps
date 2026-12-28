@@ -702,8 +702,13 @@ Runs
 Fetch the repository indexes and update every installed package that has a
 newer version, or only the packages named.
 Packages on hold stay.
-When the xbps package itself has an update, XBPS wants it installed alone
-and first; that is done, and the upgrade goes on.
+When the xbps package itself has an update, or the slxbps package that is
+there in its place, XBPS wants it installed alone and first; that is done,
+and the upgrade goes on.
+.Ql slxbps upgrade xbps
+updates the one of them that is installed;
+.Ql slxbps install xbps
+puts xbps in the place of slxbps.
 .Bl -tag -width Ds
 .It Fl -no-sync
 Use the repository indexes as they were last fetched.
