@@ -13,6 +13,7 @@ func FuzzHistoryFilter(f *testing.F) {
 	f.Add("2026-12-01", "2026-12-01 18:00", "install, upgrade", int64(1796083200))
 	f.Add("2026-09-06", "9999-12-31", ",", int64(0))
 	f.Add("2026-13-01", "-001-01-01", "remove,,x", int64(-1))
+	f.Add("0000-01-01", "0001-01-01", "0", int64(1796083200))
 	f.Fuzz(func(t *testing.T, after, before, kinds string, at int64) {
 		e := &env{stdout: io.Discard, stderr: io.Discard, opts: options{"after": {after}, "before": {before}, "type": {kinds}}}
 		h, rv := e.historyFilter()

@@ -13,6 +13,9 @@ import (
 type historyFilter struct {
 	kinds         []string
 	after, before time.Time
+	// Whether the day was given: the zero time.Time is one that can be,
+	// 0001-01-01.
+	hasAfter, hasBefore bool
 }
 
 // historyFilter reads the options. rv is exitUsage for a day that is
@@ -32,7 +35,8 @@ func (e *env) historyFilter() (f historyFilter, rv int) {
 	for _, o := range []struct {
 		name string
 		t    *time.Time
-	}{{"after", &f.after}, {"before", &f.before}} {
+		has  *bool
+	}{{"after", &f.after, &f.hasAfter}, {"before", &f.before, &f.hasBefore}} {
 		if !e.opts.has(o.name) {
 			continue
 		}
@@ -41,11 +45,11 @@ func (e *env) historyFilter() (f historyFilter, rv int) {
 			e.errorf("history: --%s %s: not a day, as 2026-12-01 or 2026-12-01 18:00", o.name, e.opts.last(o.name, ""))
 			return f, exitUsage
 		}
-		*o.t = t
+		*o.t, *o.has = t, true
 	}
 	// No operation is ever between them: they are the wrong way round,
 	// or one day is meant, which ends with the next.
-	if !f.after.IsZero() && !f.before.IsZero() && !f.after.Before(f.before) {
+	if f.hasAfter && f.hasBefore && !f.after.Before(f.before) {
 		e.errorf("history: --after %s is not before --before %s: --after is the day the list begins with, --before the first one it has no more",
 			e.opts.last("after", ""), e.opts.last("before", ""))
 		return f, exitUsage
@@ -55,14 +59,14 @@ func (e *env) historyFilter() (f historyFilter, rv int) {
 
 // any says whether there is something to filter by.
 func (f historyFilter) any() bool {
-	return len(f.kinds) > 0 || !f.after.IsZero() || !f.before.IsZero()
+	return len(f.kinds) > 0 || f.hasAfter || f.hasBefore
 }
 
 // has says whether an operation is one of those asked for.
 func (f historyFilter) has(kind string, date time.Time) bool {
 	return (len(f.kinds) == 0 || slices.Contains(f.kinds, kind)) &&
-		(f.after.IsZero() || !date.Before(f.after)) &&
-		(f.before.IsZero() || date.Before(f.before))
+		(!f.hasAfter || !date.Before(f.after)) &&
+		(!f.hasBefore || date.Before(f.before))
 }
 
 // lastOf is the index in ids from which on there are the last n
