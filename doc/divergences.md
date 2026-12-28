@@ -1047,3 +1047,13 @@ one slash when the first directory is a pattern (`preserve=/et*/passwd`),
 or when the file is in `/` itself: the list then has `etc/passwd`, which
 is no path of a package, and the file is not preserved. slxbps has
 `/etc/passwd` and preserves it. One case in `uhelper.cases`.
+
+## The order of the files in a package
+
+xbps-create 0.60.7 adds the files of a directory in the order of
+`strcoll(3)`, the one of the user's locale: with `LC_ALL=en_US.UTF-8` a
+directory with `a`, `B` and `_c` gives another package than with
+`LC_ALL=C`. slxbps always takes the order of the bytes, which is what
+both do in the locales C, POSIX and C.UTF-8. What is in the package is
+the same; only its order, and so the checksum of the file, depends on
+the locale. There is no case: the container has no other locale.
