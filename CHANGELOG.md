@@ -161,12 +161,13 @@ All notable changes to slxbps are documented here. Format follows
     way and no longer means this machine: write `127.0.0.1`. A host of
     a proxy written with `%2e` and the like is no longer unquoted,
     and nobody has that name.
-  - A `#` in a URL is part of the document that is asked for (it is
-    sent as `%23`), not the start of something left out: remove it
-    if it is not meant. `http://host?query` and
+  - A `#` in a URL that you write is part of the document that is
+    asked for (it is sent as `%23`), not the start of something left
+    out: remove it if it is not meant. `http://host?query` and
     `http://host:8080?query`, with no `/` after the host, are errors
-    ("No address record", "Invalid server port"): write
-    `http://host/?query`. A URL whose host is
+    there ("No address record", "Invalid server port"): write
+    `http://host/?query`. In the `Location` of a redirection both are
+    read as before. A URL whose host is
     no name and no address (a second `@`, a blank, a backslash, a
     `*`) is "No address record".
   - Five requests are made for one URL at the most, redirections and
@@ -325,6 +326,14 @@ All notable changes to slxbps are documented here. Format follows
   prints there; 1.55.0 said "No Content". xbps 0.60.7 prints the text
   of an errno that nothing has set: "Success" too, or what an earlier
   call left there (`doc/divergences.md`).
+- The host of a `Location` is what stands before its first `/` or
+  `?`, and no backslash, no blank and no letter that is not ASCII in
+  front of an `@` makes another one of it. Since the URL is taken
+  apart as xbps 0.60.7 takes it apart, a server could redirect to
+  `http://host?@other/x` or `//host\@other/x` and have `other` asked,
+  where 1.55.0 asked `host` or refused. A `Location` with a backslash
+  in its host or with no host is "No address record", one with such
+  a user "Malformed URL".
 - A redirection with an empty `Location` fails at once ("Moved
   Temporarily"). Since a relative `Location` is resolved again, the
   empty one stood for the URL that was asked, which was then asked

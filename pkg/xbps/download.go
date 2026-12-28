@@ -777,10 +777,32 @@ func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.
 	}
 	// Not the host, which is no part of that line: it stays as it
 	// came, for fetchHostNamed() and for the resolver.
+	//
+	// Where the host ends is found first, and as RFC 3986 has it for
+	// a reference: at the first "/" or "?" ("#" is gone). Only then is
+	// an "@" looked for, in what stands before. fetchParseURL(), which
+	// reads what somebody wrote, takes "host?@other/x" for a user and
+	// the host "other"; a server must not be able to send the user
+	// to a host that is not the one a reader sees.
 	host := ""
 	if strings.HasPrefix(rest, "//") {
 		end := 2 + strings.IndexAny(rest[2:]+"/", "/?")
 		host, rest = rest[:end], rest[end:]
+		// A backslash is a "/" to some readers and to others not: no
+		// host is named with one, before an "@" or after.
+		// Nor without a name ("///host/b"), which a proxy would be
+		// asked for all the same.
+		if strings.Contains(host, "\\") || host[strings.LastIndexByte(host, '@')+1:] == "" || host == "//" {
+			return nil, &net.DNSError{Err: "no host is named so", Name: host[2:], IsNotFound: true}
+		}
+		// Nor is a user written with a blank, a control character or
+		// a byte that is not ASCII.
+		if at := strings.LastIndexByte(host, '@'); at >= 0 && fetchQuoteRaw(host[:at]) != host[:at] {
+			return nil, errMalformedURL
+		}
+		if strings.HasPrefix(rest, "?") {
+			rest = "/" + rest
+		}
 	}
 	where = host + fetchQuoteRaw(rest)
 	if colon {

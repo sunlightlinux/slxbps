@@ -1085,7 +1085,14 @@ certificate with a common name only.
   a whole URL only and fails with "Invalid URL scheme"; and
   `//host/path` is the host of another URL, as RFC 3986 has it, which
   gets no password of this one when it is another host, where
-  libfetch asks this host for that path. The scheme of a `Location` may be in capitals
+  libfetch asks this host for that path. The host of a `Location`
+  ends at the first `/` or `?`, as that of any reference does
+  (`http://host?x@other/y` is `host`, asked for `/?x@other/y`), where
+  libfetch reads on to an `@` and asks `other`, as it does for a URL
+  that somebody wrote, and as slxbps does for those; a `Location`
+  with a backslash in its host, with no host (`///host/b`), or with a
+  blank or a byte that is not ASCII in its user is refused. The
+  scheme of a `Location` may be in capitals
   (`HTTP://host/x`), which libfetch refuses; what follows a `#` in it
   is left out, and a blank, a control character or a byte that is not
   ASCII (`/ü`) in what follows the host is sent as `%` and two digits,

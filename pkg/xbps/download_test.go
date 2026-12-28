@@ -1446,33 +1446,65 @@ func TestFetchRedirectNoClearCredentials(t *testing.T) {
 }
 
 // The host of a Location is the name the server wrote, and is not
-// quoted as its path is: a proxy is asked for that host.
-func TestFetchRedirectHostNotQuoted(t *testing.T) {
+// quoted as its path is: a proxy is asked for that host. And it is the
+// host a reader sees, what stands before the first "/" or "?": nothing
+// after that, and no backslash, makes another one of it.
+func TestFetchRedirectHost(t *testing.T) {
 	var mu sync.Mutex
 	var got []string
 	where := ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/start" {
-			w.Header().Set("Location", where)
+			w.Header()["Location"] = []string{where}
 			w.WriteHeader(http.StatusFound)
 			return
 		}
 		mu.Lock()
-		got = append(got, r.Host+" "+r.URL.EscapedPath())
+		line := r.Host + " " + r.RequestURI[strings.Index(r.RequestURI[8:], "/")+8:]
+		if r.Header.Get("Authorization") != "" {
+			line += " Authorization"
+		}
+		got = append(got, line)
 		mu.Unlock()
 		io.WriteString(w, "data")
 	}))
 	defer srv.Close()
 	t.Setenv("HTTP_PROXY", srv.URL)
 	t.Setenv("NO_PROXY", "")
-	for _, where = range []string{"http://caf\u00e9.invalid/\u00fc x", "//caf\u00e9.invalid/\u00fc x"} {
+	for _, c := range []struct{ where, want, why string }{
+		{"http://caf\u00e9.invalid/\u00fc x", "xn--caf-dma.invalid /%C3%BC%20x", ""},
+		{"//caf\u00e9.invalid/\u00fc x", "xn--caf-dma.invalid /%C3%BC%20x", ""},
+		// A "?" ends the host.
+		{"http://first.invalid?@evil.invalid/x", "first.invalid /?@evil.invalid/x Authorization", ""},
+		{"HTTP://other.invalid?a@b/c", "other.invalid /?a@b/c", ""},
+		{"http://other.invalid?x=1", "other.invalid /?x=1", ""},
+		{"//other.invalid?x=1", "other.invalid /?x=1", ""},
+		{"//first.invalid?@evil.invalid/x", "first.invalid /?@evil.invalid/x Authorization", ""},
+		// A backslash names no host, with a user before it or not.
+		{"//first.invalid\\@evil.invalid/x", "", "No address record"},
+		{"//first.invalid:80\\@evil.invalid/x", "", "No address record"},
+		{"http://first.invalid\\@evil.invalid/x", "", "No address record"},
+		{"http://evil.invalid\\.first.invalid/x", "", "No address record"},
+		// No host at all.
+		{"///other.invalid/b", "", "No address record"},
+		// A user that could not be written so.
+		{"//u\tv@evil.invalid/x", "", "Malformed URL"},
+		{"//u:p\xe9@evil.invalid/x", "", "Malformed URL"},
+		{"http://u v@evil.invalid/x", "", "Malformed URL"},
+		// One that could goes to its host, and that of the first URL does not.
+		{"//you:yours@other.invalid/x", "other.invalid /x Authorization", ""},
+	} {
+		where = c.where
 		mu.Lock()
 		got = nil
 		mu.Unlock()
-		rv, err := (&Handle{}).FetchFileDest("http://first.invalid/start", filepath.Join(t.TempDir(), "f"))
+		rv, err := (&Handle{}).FetchFileDest("http://me:mine@first.invalid/start", filepath.Join(t.TempDir(), "f"))
 		mu.Lock()
-		if want := []string{"xn--caf-dma.invalid /%C3%BC%20x"}; rv != FetchDone || !slices.Equal(got, want) {
-			t.Errorf("%q: rv %d, %v; asked for %q, want %q", where, rv, err, got, want)
+		switch {
+		case c.why != "" && (rv != FetchFailed || FetchErrorString(err) != c.why || len(got) != 0):
+			t.Errorf("%q: rv %d, %q, asked for %q; want %q and nobody asked", c.where, rv, FetchErrorString(err), got, c.why)
+		case c.why == "" && (rv != FetchDone || !slices.Equal(got, []string{c.want})):
+			t.Errorf("%q: rv %d, %v; asked for %q, want %q", c.where, rv, err, got, c.want)
 		}
 		mu.Unlock()
 	}
