@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -286,5 +287,86 @@ func TestSignalThatAToolAnswers(t *testing.T) {
 			t.Errorf("%v: ended by %v, status %d, ran %q, said %q", sig, by, rv, data, out.String())
 		}
 		by = nil
+	}
+}
+
+// A signal that ended a tool comes to this command as well, at times a
+// moment later: it is not another one. One that is, the same signal sent
+// again to a command that goes on after its tool, ends it.
+func TestSignalAgainAfterAToolDied(t *testing.T) {
+	self := os.Getpid()
+	if self <= 1 {
+		t.Skip("this process is the first of its namespace")
+	}
+	var mu sync.Mutex
+	var by []syscall.Signal
+	defer func(f func(syscall.Signal)) { dieBy = f }(dieBy)
+	dieBy = func(s syscall.Signal) {
+		mu.Lock()
+		defer mu.Unlock()
+		by = append(by, s)
+	}
+	defer func(d time.Duration) { sameSignal = d }(sameSignal)
+	takeSignals()
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
+		for _, c := range []struct {
+			what   string
+			passed bool // the signal came here first, and was passed on
+			late   bool // the others are sent when it is over
+			sent   int
+			ends   int
+		}{
+			{"passed on to the tool, and again", true, false, 1, 1},
+			{"to the tool, and here a moment later", false, false, 1, 0},
+			{"to the tool, here, and again", false, false, 2, 1},
+			{"to the tool alone, and again later", false, true, 1, 1},
+		} {
+			if sig == syscall.SIGHUP {
+				// A hangup comes twice: of the session, and of the group.
+				if c.passed {
+					c.sent++
+				} else if c.sent == 2 {
+					c.sent++
+				}
+			}
+			// Not the clock of a slow machine is asked.
+			sameSignal = time.Minute
+			if c.late {
+				sameSignal = time.Millisecond
+			}
+			noToolEnded()
+			mu.Lock()
+			by = nil
+			mu.Unlock()
+			dir := t.TempDir()
+			started := filepath.Join(dir, "started")
+			script := fmt.Sprintf("#!/bin/sh\n[ $2 = b-1.0_1 ] && exit 0\n: >'%s'\nkill -%d $$\n", started, sig)
+			if c.passed {
+				script = fmt.Sprintf("#!/bin/sh\n[ $2 = b-1.0_1 ] && exit 0\n: >'%s'\nexec sleep 10\n", started)
+			}
+			fakeTool(t, script)
+			if c.passed {
+				go func() {
+					if within(t, started) {
+						syscall.Kill(self, sig)
+					}
+				}()
+			}
+			if rv := runTool("xbps-install", []string{"--", "a-1.0_1"}, io.Discard); rv != 128+int(sig) {
+				t.Fatalf("%v, %s: status %d", sig, c.what, rv)
+			}
+			time.Sleep(10 * time.Millisecond)
+			for range c.sent {
+				syscall.Kill(self, sig)
+				time.Sleep(30 * time.Millisecond) // else two are one
+			}
+			// The command goes on, and all that came is answered first.
+			runTool("xbps-install", []string{"--", "b-1.0_1"}, io.Discard)
+			mu.Lock()
+			if len(by) != c.ends || len(by) > 0 && by[0] != sig {
+				t.Errorf("%v, %s: ended by %v, want %d", sig, c.what, by, c.ends)
+			}
+			mu.Unlock()
+		}
 	}
 }

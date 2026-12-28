@@ -41,6 +41,7 @@ var stopping struct {
 	kept      os.Signal
 	last      os.Signal // ended the last tool
 	lastAt    time.Time
+	lastMore  int // so often that one may still come here
 }
 
 // dieBy ends this process by a signal, as it would have without a
@@ -51,6 +52,11 @@ var dieBy = cproc.DieBySignal
 // has come: a disk that does not answer is not waited for. The tests
 // replace it.
 var recordTime = 5 * time.Second
+
+// sameSignal is how long after the end of a tool that a signal ended the
+// same one is still taken for that: it was sent to both at once, and is
+// seen here within moments. The tests replace it.
+var sameSignal = 100 * time.Millisecond
 
 // notifySignals takes a signal; the tests replace it.
 var notifySignals = signal.Notify
@@ -116,10 +122,13 @@ func answer(s os.Signal) {
 		return
 	}
 	// (Ctrl-C ended the tool, and may be seen here a moment after that:
-	// it is the tool's.)
-	if s != stopping.last || time.Since(stopping.lastAt) >= time.Second/2 {
-		stopLocked(s)
+	// it is the tool's. Not every command ends with its tool, and the
+	// next one is for this command.)
+	if s == stopping.last && stopping.lastMore > 0 && time.Since(stopping.lastAt) < sameSignal {
+		stopping.lastMore--
+		return
 	}
+	stopLocked(s)
 }
 
 // stopLocked ends this command by a signal, or has it end so when the
@@ -308,11 +317,28 @@ func (t *toolRun) ended() {
 	if t.timer != nil {
 		t.timer.Stop()
 	}
-	stopping.last, stopping.lastAt = t.died, time.Now()
+	stopping.last, stopping.lastAt, stopping.lastMore = t.died, time.Now(), t.unseen()
 	delete(stopping.tools, t)
 	if t.late != nil && len(stopping.tools) == 0 {
 		stopLocked(t.late)
 	}
+}
+
+// unseen is how often the signal that ended the tool may still come to
+// this command: sent to both it comes once, and a hangup twice, for the
+// end of the session and for that of its foreground group. What came
+// while the tool ran, or was passed on, has been seen.
+func (t *toolRun) unseen() int {
+	n := 1 - t.again
+	if t.died == syscall.SIGHUP {
+		n++
+	}
+	for _, s := range t.got {
+		if s.Signal == t.died {
+			n--
+		}
+	}
+	return n
 }
 
 // recordStops has the signals wait, until leave is called, for the
