@@ -54,7 +54,7 @@ func (h *Handle) RepoSync(uri string) int {
 	rv, err := h.FetchFileDest(repodata, name)
 	if rv == FetchFailed {
 		h.setCbState(CbStateReposyncFail, fetchErrCode(err), "",
-			"[reposync] failed to fetch file `%s': %s", repodata, FetchErrorString(err))
+			"[reposync] failed to fetch file `%s': %s", repodata, fetchFailureString(err))
 		return -1
 	}
 	return 0

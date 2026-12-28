@@ -879,3 +879,64 @@ func TestFetchProgressBuffers(t *testing.T) {
 		})
 	}
 }
+
+// What goes wrong with the file a transfer is written to is not
+// libfetch's: it has no text for it, and the code is the errno.
+func TestFetchOutputErrors(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.WriteFile(src, []byte("content\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "isdir.part", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "taken"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Unix(1000000000, 0)
+	if err := os.Chtimes(filepath.Join(dir, "taken"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "longer.part"), []byte("more than the content\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		errno syscall.Errno
+	}{
+		{filepath.Join(dir, "missing", "out"), syscall.ENOENT},
+		{filepath.Join(dir, "isdir"), syscall.EISDIR},
+		{filepath.Join(dir, "src", "out"), syscall.ENOTDIR},
+		{filepath.Join(dir, "taken"), syscall.EISDIR},
+		{filepath.Join(dir, strings.Repeat("n", 300)), syscall.ENAMETOOLONG},
+		{filepath.Join(dir, "longer"), syscall.EIO},
+	} {
+		rv, err := (&Handle{}).FetchFileDest("file://"+src, tc.name)
+		if rv != FetchFailed {
+			t.Errorf("%s: rv %d", tc.name, rv)
+			continue
+		}
+		if got := FetchErrorString(err); got != "(null)" {
+			t.Errorf("%s: libfetch's text is %q, want (null)", tc.name, got)
+		}
+		if got, want := fetchFailureString(err), Strerror(tc.errno); got != want {
+			t.Errorf("%s: the library says %q, want %q", tc.name, got, want)
+		}
+		if got := libfetchCode(err); got != int(tc.errno) {
+			t.Errorf("%s: code %d, want %d", tc.name, got, int(tc.errno))
+		}
+	}
+	// The .part that was too long is started again, as upstream leaves it.
+	if st, err := os.Stat(filepath.Join(dir, "longer.part")); err != nil || st.Size() != 0 {
+		t.Errorf("longer.part: %v, %v", st, err)
+	}
+	// The source is libfetch's: its text and its category stay.
+	_, err := (&Handle{}).FetchFileDest("file://"+filepath.Join(dir, "none"), filepath.Join(dir, "out"))
+	if got := FetchErrorString(err); got != "No such file or directory" {
+		t.Errorf("missing source: %q", got)
+	}
+	if got := libfetchCode(err); got != fetchErrUnavail {
+		t.Errorf("missing source: code %d", got)
+	}
+}

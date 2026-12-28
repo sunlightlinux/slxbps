@@ -43,6 +43,10 @@ func libfetchCode(err error) int {
 	var ce *connectError
 	var dns *net.DNSError
 	var e syscall.Errno
+	if errors.As(err, new(*outputError)) {
+		// Not libfetch's: the errno, as it is.
+		return int(errno(err))
+	}
 	if errors.As(err, &ce) {
 		// Not the errno it is wrapped in.
 		err = ce
@@ -157,7 +161,7 @@ func (h *Handle) downloadBinpkgFresh(repoPkgd *plist.Dict) (rv int, fresh bool) 
 	if rv, err := h.FetchFileDest(repoloc+"/"+file+".sig2", dest+".sig2"); rv == FetchFailed {
 		code := libfetchCode(err)
 		h.setCbState(CbStateDownloadFail, code, pkgver,
-			"[trans] failed to download `%s' signature from `%s': %s", pkgver, repoloc, FetchErrorString(err))
+			"[trans] failed to download `%s' signature from `%s': %s", pkgver, repoloc, fetchFailureString(err))
 		return code, false
 	}
 	h.setCbState(CbStateDownload, 0, pkgver, "Downloading `%s' package (from `%s')...", pkgver, repoloc)
@@ -166,7 +170,7 @@ func (h *Handle) downloadBinpkgFresh(repoPkgd *plist.Dict) (rv int, fresh bool) 
 	if res == FetchFailed {
 		code := libfetchCode(err)
 		h.setCbState(CbStateDownloadFail, code, pkgver,
-			"[trans] failed to download `%s' package from `%s': %s", pkgver, repoloc, FetchErrorString(err))
+			"[trans] failed to download `%s' package from `%s': %s", pkgver, repoloc, fetchFailureString(err))
 		return code, false
 	}
 	h.setCbState(CbStateVerify, 0, pkgver, "%s: verifying RSA signature...", pkgver)

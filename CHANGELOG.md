@@ -180,6 +180,16 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps upgrade` and `list-upgrades` show a repository whose directory
   has a space in its name as it is, and count the sizes of its packages.
   They showed its name up to the space, and sizes of 0.
+- A download that fails on the file it is written to (a directory that
+  is not there for `-o dir/name`, a name that is too long, a `.part`
+  that is a directory, a directory in the way of the name) is reported
+  as xbps 0.60.7 reports it. `xbps-fetch` and `xbps-uhelper fetch`
+  print `(null)` for the reason, as there, where they printed the text
+  of the error; `xbps-install` ends with the error's own number
+  (`EISDIR` is 21) where it ended with the number libfetch has for the
+  category (16). A `.part` that is longer than the `file://` source is
+  left empty and the run fails, and the next one copies the file; it
+  was removed, with "partial answer cannot be used".
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by

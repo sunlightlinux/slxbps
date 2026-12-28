@@ -81,7 +81,7 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		offset = st.Size()
 		restart = offset > 0
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return FetchFailed, err
+		return FetchFailed, &outputError{err}
 	}
 	// Refetch a file we have?
 	var localSize int64 = offset
@@ -94,7 +94,7 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 			localSize = st.Size()
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return FetchFailed, err
+		return FetchFailed, &outputError{err}
 	}
 
 	// What the answer covers: the body starts at bodyOffset of a file
@@ -157,6 +157,18 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		Dbgf("%s: server sent the whole file, restarting\n", filename)
 		restart = false
 	}
+	if !restart && bodyOffset != 0 && isFile {
+		// A .part longer than the file it is a copy of. Upstream starts
+		// the .part again and reads the file from where the old one
+		// ended, which is past its end: nothing comes, and what it has
+		// then is not the size the file has.
+		f, err := os.OpenFile(tempfile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+		if err != nil {
+			return FetchFailed, &outputError{err}
+		}
+		f.Close()
+		return FetchFailed, &outputError{fmt.Errorf("%w: file %s is truncated", syscall.EIO, filename)}
+	}
 	if !restart && bodyOffset != 0 {
 		// A tail without the head it belongs to.
 		return FetchFailed, fmt.Errorf("%w: partial answer cannot be used", syscall.EIO)
@@ -169,7 +181,7 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		f, err = os.OpenFile(tempfile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	}
 	if err != nil {
-		return FetchFailed, err
+		return FetchFailed, &outputError{err}
 	}
 	defer f.Close()
 
@@ -180,11 +192,11 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	if restart {
 		if sum != nil {
 			if _, err := io.Copy(sum, f); err != nil {
-				return FetchFailed, fmt.Errorf("%w: reading %s: %v", syscall.EIO, tempfile, err)
+				return FetchFailed, &outputError{fmt.Errorf("%w: reading %s: %v", syscall.EIO, tempfile, err)}
 			}
 		}
 		if _, err := f.Seek(0, io.SeekEnd); err != nil {
-			return FetchFailed, err
+			return FetchFailed, &outputError{err}
 		}
 	}
 
@@ -205,7 +217,7 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 				sum.Write(buf[:n])
 			}
 			if _, err := f.Write(buf[:n]); err != nil {
-				return FetchFailed, err
+				return FetchFailed, &outputError{err}
 			}
 			dloaded += int64(n)
 			h.fetchCb(FetchCbData{FileSize: size, FileOffset: bodyOffset, FileDloaded: bodyOffset + dloaded, Name: filename, Update: true})
@@ -228,16 +240,18 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	// The remote time on the local file, for the next conditional
 	// request.
 	if err := f.Sync(); err != nil {
-		return FetchFailed, err
+		return FetchFailed, &outputError{err}
 	}
 	if err := f.Close(); err != nil {
-		return FetchFailed, err
+		return FetchFailed, &outputError{err}
 	}
 	if err := os.Chtimes(tempfile, atime, mtime); err != nil {
-		return FetchFailed, err
+		return FetchFailed, &outputError{err}
 	}
-	if err := os.Rename(tempfile, filename); err != nil {
-		return FetchFailed, err
+	// rename(2) itself: os.Rename has an error of its own for a
+	// directory in the way.
+	if err := syscall.Rename(tempfile, filename); err != nil {
+		return FetchFailed, &outputError{err}
 	}
 	if digest != nil {
 		sum.Sum(digest[:0])
@@ -587,6 +601,15 @@ type fileReadError struct{ err error }
 func (e *fileReadError) Error() string { return e.err.Error() }
 func (e *fileReadError) Unwrap() error { return syscall.EIO }
 
+// outputError is a failure on the file the transfer is written to: the
+// .part file or the name it gets at the end. Upstream's download.c
+// makes these calls itself, so libfetch has recorded nothing: there is
+// no text of its own for them, and the code is the errno.
+type outputError struct{ err error }
+
+func (e *outputError) Error() string { return e.err.Error() }
+func (e *outputError) Unwrap() error { return e.err }
+
 // openFileURL opens what a file: URL, or a bare absolute path, names,
 // as libfetch reads one: "file:" must be followed by three slashes,
 // %XX in the path is decoded, and a '?' ends it.
@@ -676,15 +699,26 @@ func parseContentRange(v string) (first, total int64, ok bool) {
 	return first, total, true
 }
 
+// fetchFailureString is what the library says of a failed transfer:
+// libfetch's text, or the one of errno where it has none.
+func fetchFailureString(err error) string {
+	if errors.As(err, new(*outputError)) {
+		return Strerror(errno(err))
+	}
+	return FetchErrorString(err)
+}
+
 // FetchErrorString is xbps_fetch_error_string() for an error of
-// FetchFileDest: the text libfetch has for it.
+// FetchFileDest: the text libfetch has for it, "(null)" where it has
+// none, which is what upstream's xbps-fetch and xbps-uhelper print
+// then.
 func FetchErrorString(err error) string {
 	var fe *FetchError
 	var ce *connectError
 	var dns *net.DNSError
 	var errno syscall.Errno
 	switch {
-	case err == nil, errors.As(err, new(*fileReadError)), errors.Is(err, errUserinfoLength):
+	case err == nil, errors.As(err, new(*fileReadError)), errors.As(err, new(*outputError)), errors.Is(err, errUserinfoLength):
 		return "(null)"
 	case errors.Is(err, errMalformedURL):
 		return errMalformedURL.Error()
