@@ -254,6 +254,11 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- The tools build for 386 and arm again: the change that gives a
+  downloaded file the time of `Last-Modified` in whole seconds put a
+  number of 64 bits where those machines have 32. There a time after
+  2038 is the last second that fits, not what is left of it when the
+  upper bits are cut off.
 - A URL whose host can be no name and no address is not asked for, of
   a proxy either: one with a second `@` in front of it
   (`http://a@b@c.test/`), with a backslash, a blank, a `#`, a `*`, or

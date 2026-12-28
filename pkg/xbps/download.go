@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -264,7 +265,7 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	}
 	// In seconds, as futimens(2) is given them there: os.Chtimes()
 	// counts nanoseconds, and has no number for a year after 2262.
-	if err := syscall.UtimesNano(tempfile, []syscall.Timespec{{Sec: atime.Unix()}, {Sec: mtime.Unix()}}); err != nil {
+	if err := syscall.UtimesNano(tempfile, []syscall.Timespec{fetchTimespec(atime), fetchTimespec(mtime)}); err != nil {
 		return FetchFailed, &outputError{err}
 	}
 	// rename(2) itself: os.Rename has an error of its own for a
@@ -591,6 +592,30 @@ func requestDocument(req *http.Request) string {
 		doc += "?" + req.URL.RawQuery
 	}
 	return doc
+}
+
+// fetchTimespec is t in whole seconds for utimensat(2). Where the
+// seconds of a struct timespec have 32 bits (386, arm) a time after
+// 2038 or before 1901 does not fit: it is the last or the first one
+// that does, and never what is left of it when the upper bits are cut
+// off, which would be some other day that the next If-Modified-Since
+// then names.
+func fetchTimespec(t time.Time) syscall.Timespec {
+	var ts syscall.Timespec
+	ts.Sec = clampSeconds(ts.Sec, t.Unix())
+	return ts
+}
+
+// clampSeconds is sec as a number of the type of its first argument,
+// or the nearest one that type has.
+func clampSeconds[T int32 | int64](_ T, sec int64) T {
+	if int64(T(sec)) == sec {
+		return T(sec)
+	}
+	if sec < 0 {
+		return T(math.MinInt32)
+	}
+	return T(math.MaxInt32)
 }
 
 // fetchMaxRequests is MAX_REDIRECT of http.c: the requests that are

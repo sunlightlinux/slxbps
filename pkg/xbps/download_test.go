@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"io"
 	"log"
+	"math"
 	"math/big"
 	"net"
 	"net/http"
@@ -28,6 +29,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 var (
@@ -1503,6 +1505,12 @@ func TestFetchCutTransfer(t *testing.T) {
 // Last-Modified, and no other form of a date.
 func TestFetchLastModified(t *testing.T) {
 	const at = 1700000000
+	// Where a struct timespec has 32 bits for the seconds, the last
+	// second it has.
+	far := int64(13597020800)
+	if unsafe.Sizeof(syscall.Timespec{}.Sec) == 4 {
+		far = math.MaxInt32
+	}
 	for _, c := range []struct {
 		headers []string
 		want    int64
@@ -1527,7 +1535,7 @@ func TestFetchLastModified(t *testing.T) {
 		{[]string{"Tue, 31 Feb 2023 22:13:20 GMT"}, 1677881600},
 		{[]string{"Tue, 14 Nov 2023 22:13:61 GMT"}, at + 41},
 		// A year os.Chtimes() has no number for.
-		{[]string{"Tue, 14 Nov 2400 22:13:20 GMT"}, 13597020800},
+		{[]string{"Tue, 14 Nov 2400 22:13:20 GMT"}, far},
 		{[]string{"Wed, 31 Dec 1969 23:59:59 GMT"}, -1},
 		// Of several, the last one that is read.
 		{[]string{"Tue, 14 Nov 2023 22:13:20 GMT", "Wed, 15 Nov 2023 22:13:20 GMT"}, at + 86400},
@@ -1552,6 +1560,24 @@ func TestFetchLastModified(t *testing.T) {
 		}
 		if got := st.ModTime().Unix(); got != c.want {
 			t.Errorf("%q: the file is of %d, want %d", c.headers, got, c.want)
+		}
+	}
+}
+
+// A time that the seconds of a struct timespec do not hold is the
+// nearest one they hold, and not what is left when bits are cut off:
+// 2400 would be 1992 on a machine of 32 bits.
+func TestClampSeconds(t *testing.T) {
+	for _, c := range []struct{ sec, want32 int64 }{
+		{0, 0}, {1700000000, 1700000000}, {-1, -1},
+		{math.MaxInt32, math.MaxInt32}, {math.MaxInt32 + 1, math.MaxInt32},
+		{13597020800, math.MaxInt32}, {math.MinInt32, math.MinInt32}, {-13597020800, math.MinInt32},
+	} {
+		if got := int64(clampSeconds(int32(0), c.sec)); got != c.want32 {
+			t.Errorf("%d in 32 bits: %d, want %d", c.sec, got, c.want32)
+		}
+		if got := clampSeconds(int64(0), c.sec); got != c.sec {
+			t.Errorf("%d in 64 bits: %d", c.sec, got)
 		}
 	}
 }
