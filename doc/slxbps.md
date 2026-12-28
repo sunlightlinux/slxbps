@@ -764,6 +764,13 @@ no way in:
   password is to be written `%40`: what follows one is taken for the
   host, and is in the name of a directory under `/var/db/xbps`.
   A repository file made with one is `0600`.
+  That decides, too, what becomes of a run whose output nobody reads to
+  the end (`slxbps install -y PACKAGE 2>&1 | head -1`). Without such a
+  URL the tool writes to the pipe itself and is ended by it, as
+  `xbps-install` is: status 141, and the transaction stops where it is.
+  With one slxbps reads on, the transaction is completed and the status
+  is that of the tool. Use `>FILE` where the output is not wanted, not
+  `head`.
   Not hidden: what the `xbps-*` tools print when they are run by
   themselves, which is what XBPS prints; what a program that a package's
   script left running writes after the tool has ended; and what XBPS
