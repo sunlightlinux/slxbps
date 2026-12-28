@@ -69,6 +69,16 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	if !isFile && !strings.HasPrefix(uri, "http://") && !strings.HasPrefix(uri, "https://") {
 		return FetchFailed, syscall.EPROTONOSUPPORT
 	}
+	// The URL is read before the file is looked for, and what is wrong
+	// with it is what is said. That it has no host is found later, by
+	// who is to connect to it.
+	if rest, ok := strings.CutPrefix(uri, "file:"); ok && !strings.HasPrefix(rest, "///") {
+		return FetchFailed, errMalformedURL
+	} else if !isFile {
+		if _, err := fetchRequest(uri); err != nil && !errors.As(err, new(*net.DNSError)) {
+			return FetchFailed, fmt.Errorf("%w: %w", syscall.EINVAL, err)
+		}
+	}
 	tempfile := filename + ".part"
 
 	// Resume a transfer?

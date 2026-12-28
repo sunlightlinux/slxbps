@@ -1110,3 +1110,25 @@ func TestFetchHostDoc(t *testing.T) {
 		}
 	}
 }
+
+// What is wrong with the URL is said before what is wrong with the
+// file: fetchParseURL() comes first.
+func TestFetchURLBeforeFile(t *testing.T) {
+	// A name that stat(2) refuses.
+	out := filepath.Join(t.TempDir(), strings.Repeat("n", 300))
+	for uri, want := range map[string]string{
+		"file://localhost/etc/hostname": "Malformed URL",
+		"file:/etc/hostname":            "Malformed URL",
+		"http://127.0.0.1:1x/f":         "Invalid server port",
+		"foo://bar/f":                   "Invalid URL scheme",
+		// A URL to read: the file is next, and nobody is connected to.
+		"http://127.0.0.1:1/f": "(null)",
+		"http:///f":            "(null)",
+		"file:///etc/hostname": "(null)",
+	} {
+		_, err := (&Handle{}).FetchFileDest(uri, out)
+		if got := FetchErrorString(err); got != want {
+			t.Errorf("%s: %q, want %q", uri, got, want)
+		}
+	}
+}

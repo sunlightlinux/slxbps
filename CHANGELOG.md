@@ -215,6 +215,9 @@ All notable changes to slxbps are documented here. Format follows
   that nobody knows: "No address record".
 - A `.part` left where an empty `file://` source is copied to does not
   fail the copy: the file is there, empty, as with xbps 0.60.7.
+- A download whose URL cannot be read ("Malformed URL", "Invalid server
+  port") says so when the file it was to be written to cannot be
+  written either, as xbps 0.60.7 does: the URL is read first.
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by
