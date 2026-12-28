@@ -71,7 +71,7 @@ the change of key.
 ### The slxbps command
 
 `slxbps` installs and unpacks nothing itself: it runs the tools.
-Four things are its own.
+Five things are its own.
 
 - **The history** (`<rootdir>/var/db/slxbps/history`) is written by
   root and trusted as the package database is. An entry is still
@@ -131,6 +131,14 @@ Four things are its own.
   everybody may read. Paths of the list that are not clean absolute
   paths are refused, and each file is opened without following a
   link in its last component.
+
+- **The download limit** (`--bandwidth-limit`): slxbps is then the
+  SOCKS proxy of the tools it runs, on a TCP port of the loopback that
+  every user of the machine can connect to. Nothing is passed on
+  without the password only those tools are given; the guide says what
+  another local user can still do
+  ([doc/slxbps.md](doc/slxbps.md#a-limit-for-the-downloads)). The tools
+  keep checking signatures and TLS themselves.
 
 ### Scripts
 
