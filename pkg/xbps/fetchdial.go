@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -80,6 +81,11 @@ func fetchConnect(ctx context.Context, _, addr string) (net.Conn, error) {
 	case v6:
 		network = "tcp6"
 	}
+	if host, port, err := net.SplitHostPort(addr); err == nil {
+		if ip, ok := inetAton(host); ok {
+			addr = net.JoinHostPort(ip, port)
+		}
+	}
 	conn, err := d.DialContext(ctx, network, addr)
 	var none *net.AddrError
 	var dns *net.DNSError
@@ -102,6 +108,50 @@ func fetchConnect(ctx context.Context, _, addr string) (net.Conn, error) {
 		return nil, &connectError{syscall.ETIMEDOUT}
 	}
 	return nil, err
+}
+
+// inetAton is inet_aton(3) as getaddrinfo(3) calls it, for a host that
+// is an IPv4 address written in a way the resolver of Go does not read:
+// one to four numbers with dots between them, each decimal, octal with
+// a 0 before it or hexadecimal with 0x, of which the last one fills
+// the bytes that are left ("127.1", "0x7f000001", "010.0.0.1", "0").
+func inetAton(host string) (string, bool) {
+	if _, err := netip.ParseAddr(host); err == nil {
+		return "", false
+	}
+	parts := strings.Split(host, ".")
+	if len(parts) > 4 {
+		return "", false
+	}
+	var addr uint32
+	for i, p := range parts {
+		base, digits := 10, p
+		switch {
+		case len(p) > 2 && (p[1] == 'x' || p[1] == 'X') && p[0] == '0':
+			base, digits = 16, p[2:]
+		case len(p) > 1 && p[0] == '0':
+			base, digits = 8, p[1:]
+		}
+		if p == "" || !isdigit(p[0]) {
+			return "", false
+		}
+		v, err := strconv.ParseUint(digits, base, 32)
+		if err != nil || strings.ContainsAny(digits, "_+-") {
+			return "", false
+		}
+		if i < len(parts)-1 {
+			if v > 0xff {
+				return "", false
+			}
+			addr |= uint32(v) << (24 - 8*i)
+			continue
+		}
+		if v > 0xffffffff>>(8*i) {
+			return "", false
+		}
+		addr |= uint32(v)
+	}
+	return netip.AddrFrom4([4]byte{byte(addr >> 24), byte(addr >> 16), byte(addr >> 8), byte(addr)}).String(), true
 }
 
 // fetchBind is fetch_bind(): the socket gets the first address of the

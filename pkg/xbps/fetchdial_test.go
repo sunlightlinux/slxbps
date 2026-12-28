@@ -326,3 +326,40 @@ func TestFetchSocksTimeout(t *testing.T) {
 		}
 	}
 }
+
+// A host that is an IPv4 address as inet_aton(3) reads one is an
+// address, as it is to getaddrinfo(3).
+func TestFetchNumericHost(t *testing.T) {
+	for _, host := range []string{"127.1", "0x7f.1", "2130706433", "0x7f000001", "0177.0.0.01", "0"} {
+		_, err := (&Handle{}).FetchFileDest("http://"+host+":1/f", filepath.Join(t.TempDir(), "f"))
+		if got := FetchErrorString(err); got != "Connection refused" {
+			t.Errorf("%s: %q, want the refusal of the address", host, got)
+		}
+	}
+}
+
+func TestInetAton(t *testing.T) {
+	for in, want := range map[string]string{
+		"127.1":           "127.0.0.1",
+		"127.0.1":         "127.0.0.1",
+		"0x7f.1":          "127.0.0.1",
+		"0X7F.0.0.1":      "127.0.0.1",
+		"2130706433":      "127.0.0.1",
+		"0":               "0.0.0.0",
+		"00":              "0.0.0.0",
+		"010.0.0.1":       "8.0.0.1",
+		"127.000.000.001": "127.0.0.1",
+		"1.2.65535":       "1.2.255.255",
+		"0xffffffff":      "255.255.255.255",
+	} {
+		if got, ok := inetAton(in); !ok || got != want {
+			t.Errorf("%s: %q, %v, want %q", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"", "127.0.0.1", "::1", "1.2.3.4.5", "08", "0x", "256.1", "1.2.65536", "4294967296",
+		"127.0.0.1.", ".1", "1..2", "1e3", "+1", "-1", "1_0", "0x7g", "127.0.0.1 ", "host", "0x1_0"} {
+		if got, ok := inetAton(in); ok {
+			t.Errorf("%q is taken for %s", in, got)
+		}
+	}
+}

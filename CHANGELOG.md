@@ -209,6 +209,10 @@ All notable changes to slxbps are documented here. Format follows
   host that is no IPv6 address. A URL with no host (`http://`,
   `http://:8080/x`) is "No address record"; `http://:8080/x` reached
   this machine. A port that is no number is "Invalid server port".
+- A host of a URL, or of a proxy, that is an IPv4 address written as
+  `inet_aton(3)` reads one (`127.1`, `2130706433`, `0x7f000001`,
+  `010.0.0.1`) is that address, as it is to xbps 0.60.7. It was a name
+  that nobody knows: "No address record".
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by
