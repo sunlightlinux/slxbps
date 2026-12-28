@@ -2498,6 +2498,13 @@ unless it names the package;
 and
 .Cm status
 leave them out too.
+A pattern is of the name, without a version, and one with a comma, a quote,
+.Ql # ,
+.Ql < ,
+.Ql >
+or
+.Ql =
+in it is an error.
 A line that cannot be understood is an error, and no operation that changes
 the packages is started, nor one that fetches indexes or packages to the
 disk, unless

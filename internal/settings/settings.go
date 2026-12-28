@@ -114,6 +114,15 @@ func Parse(text string) (Settings, error) {
 				if _, err := path.Match(p, ""); err != nil {
 					return Settings{}, fmt.Errorf("line %d: exclude: %q is not a pattern", i+1, p)
 				}
+				// It would match nothing, and what was meant by it
+				// would be upgraded.
+				if c := strings.IndexAny(p, "#,\"'<>="); c >= 0 {
+					hint := "patterns of names, with blanks between them"
+					if p[c] == '#' {
+						hint = "a comment has a line of its own"
+					}
+					return Settings{}, fmt.Errorf("line %d: exclude: %q has a %q, which no name of a package has: %s", i+1, p, p[c:c+1], hint)
+				}
 				s.Exclude = append(s.Exclude, p)
 			}
 		default:
