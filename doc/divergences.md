@@ -986,6 +986,36 @@ Reason: Go's crypto/x509 has no check for revocation, and this one is
 kept small. One case in `fetch.cases`, an old list signed by another key
 beside a good one.
 
+## The name in the certificate of a server
+
+Whether a certificate is the one of the host asked for is decided by
+Go's crypto/x509 here and by fetch_ssl_verify_hname() of libfetch
+there. The same certificates were given to both, for the same hosts,
+and these are the differences.
+
+Refused by slxbps ("SSL certificate subject doesn't match host NAME"),
+accepted by xbps:
+
+- a certificate without a `subjectAltName` that names the host, or its
+  address, as the common name of its subject only. Certificates have
+  not been issued like this for years; an old one of a private mirror
+  may be;
+- a name with letters next to its `*` (`a*.example.org`,
+  `*a.example.org`);
+- an address written in another way than the certificate has it
+  (`https://127.1/` for a certificate of 127.0.0.1).
+
+Accepted by slxbps, refused by xbps:
+
+- a host written with a dot at its end (`https://example.org./`);
+- `*.org`, a `*` right under a top-level domain;
+- a `*` for a label of the host that starts with `xn--`.
+
+Reason: no code of slxbps's own decides whom a certificate stands for.
+What crypto/x509 takes is what RFC 6125 and RFC 9525 say, and what
+every other program written in Go takes. One case in `fetch.cases`, a
+certificate with a common name only.
+
 ## The HTTP client is not libfetch
 
 - `SSL_NO_VERIFY_PEER` and `SSL_NO_VERIFY_HOSTNAME` have no effect:

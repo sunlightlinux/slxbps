@@ -1,10 +1,12 @@
 #!/bin/sh
-# http-headers.sh [tls|chain|socks]: start fixtures/http-headers.py in
+# http-headers.sh [tls|cn|chain|socks]: start fixtures/http-headers.py in
 # a new directory that has a file named "file", and print the directory.
 # Its URL is in its file "url", the requests go to its file "log".
 # With "tls" it is an https one, and there are self-signed certificates
 # with their keys: server.pem, of 127.0.0.1, also as hashed/HASH.0, and
-# client.pem, also apart in client.crt and client.key. With "chain" the
+# client.pem, also apart in client.crt and client.key. With "cn" the
+# same, and the certificates name 127.0.0.1 as their subject only, with
+# no subjectAltName. With "chain" the
 # server's is of an intermediate authority of root.crt instead, and
 # there are revocation lists: root.crl and inter.crl of the two, inter-
 # revoked.crl with the server's certificate, root-revoked.crl with the
@@ -16,11 +18,16 @@ d=$(mktemp -d)
 cd "$d"
 echo data > file
 scheme=http tls=
-if [ "$1" = tls ] || [ "$1" = chain ]; then
+if [ "$1" = tls ] || [ "$1" = chain ] || [ "$1" = cn ]; then
 	scheme=https tls=1
 	for n in server client; do
-		openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
-			-subj "/CN=$n" -addext subjectAltName=IP:127.0.0.1 -keyout $n.key -out $n.crt 2>/dev/null
+		if [ "$1" = cn ]; then
+			openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+				-subj "/O=$n/CN=127.0.0.1" -keyout $n.key -out $n.crt 2>/dev/null
+		else
+			openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+				-subj "/CN=$n" -addext subjectAltName=IP:127.0.0.1 -keyout $n.key -out $n.crt 2>/dev/null
+		fi
 		cat $n.crt $n.key > $n.pem
 	done
 	mkdir hashed
