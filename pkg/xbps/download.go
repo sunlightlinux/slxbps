@@ -730,10 +730,17 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 		needAuth, last = false, resp.StatusCode
 		// An empty one leads nowhere: as a reference it would be the
 		// URL that was asked, five times over.
-		if !there || strings.TrimSpace(where[0]) == "" {
+		// Blanks of ASCII around it are not of it; TrimSpace would
+		// take a no-break space off as well, which is a byte of what
+		// the server wrote.
+		to := ""
+		if there {
+			to = strings.Trim(where[0], " \t")
+		}
+		if to == "" {
 			break
 		}
-		next, err := fetchRedirect(req, strings.TrimSpace(where[0]), first)
+		next, err := fetchRedirect(req, to, first)
 		if err != nil {
 			return nil, err
 		}
@@ -764,9 +771,20 @@ func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.
 	// a request: the one is left out and the others quoted, where
 	// libfetch sends all as they came (doc/divergences.md).
 	where, _, _ = strings.Cut(where, "#")
-	where = fetchQuoteRaw(where)
 	scheme, rest, colon := fetchCutScheme(where)
+	if !colon {
+		rest = where
+	}
+	// Not the host, which is no part of that line: it stays as it
+	// came, for fetchHostNamed() and for the resolver.
+	host := ""
+	if strings.HasPrefix(rest, "//") {
+		end := 2 + strings.IndexAny(rest[2:]+"/", "/?")
+		host, rest = rest[:end], rest[end:]
+	}
+	where = host + fetchQuoteRaw(rest)
 	if colon {
+		rest = where
 		where = scheme + ":" + rest
 	}
 	switch {

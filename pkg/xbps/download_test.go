@@ -1338,6 +1338,11 @@ func TestFetchRedirect(t *testing.T) {
 		{srv.URL + "/to/302/" + q(strings.Replace(srv.URL, "http", "Http", 1)+"/file#frag"), "", []string{"H /to/302/Http:%2F%2FH%2Ffile%23frag Range If-Modified-Since", "H /file Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("/a b"), "", []string{"H /to/302/%2Fa%20b Range If-Modified-Since", "H /a%20b Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("/\u00fc\tx"), "", []string{"H /to/302/%2F%C3%BC%09x Range If-Modified-Since", "H /%C3%BC%09x Range If-Modified-Since"}},
+		// The host of a Location is not quoted: this one is no address
+		// with a zone.
+		{srv.URL + "/to/302/" + q("//[::1\xc3]/x"), "No address record", []string{"H /to/302/%2F%2F%5B::1%C3%5D%2Fx Range If-Modified-Since"}},
+		// A no-break space before it is a byte of it, and makes it a path.
+		{srv.URL + "/to/302/" + q("\u00a0//other.invalid/stop?stop"), "", []string{"H /to/302/%C2%A0%2F%2Fother.invalid%2Fstop%3Fstop Range If-Modified-Since", "H /to/302/%C2%A0//other.invalid/stop?stop Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("../d/\u00fc?stop=\u00e9"), "", []string{"H /to/302/..%2Fd%2F%C3%BC%3Fstop=%C3%A9 Range If-Modified-Since", "H /to/d/%C3%BC?stop=%C3%A9 Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("./a:b?stop"), "", []string{"H /to/302/.%2Fa:b%3Fstop Range If-Modified-Since", "H /to/302/a:b?stop Range If-Modified-Since"}},
 		// No scheme and no path either: a first part with a colon.
@@ -1435,6 +1440,39 @@ func TestFetchRedirectNoClearCredentials(t *testing.T) {
 		mu.Lock()
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: the servers got %q, want %q", from, got, want)
+		}
+		mu.Unlock()
+	}
+}
+
+// The host of a Location is the name the server wrote, and is not
+// quoted as its path is: a proxy is asked for that host.
+func TestFetchRedirectHostNotQuoted(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	where := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/start" {
+			w.Header().Set("Location", where)
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		mu.Lock()
+		got = append(got, r.Host+" "+r.URL.EscapedPath())
+		mu.Unlock()
+		io.WriteString(w, "data")
+	}))
+	defer srv.Close()
+	t.Setenv("HTTP_PROXY", srv.URL)
+	t.Setenv("NO_PROXY", "")
+	for _, where = range []string{"http://caf\u00e9.invalid/\u00fc x", "//caf\u00e9.invalid/\u00fc x"} {
+		mu.Lock()
+		got = nil
+		mu.Unlock()
+		rv, err := (&Handle{}).FetchFileDest("http://first.invalid/start", filepath.Join(t.TempDir(), "f"))
+		mu.Lock()
+		if want := []string{"xn--caf-dma.invalid /%C3%BC%20x"}; rv != FetchDone || !slices.Equal(got, want) {
+			t.Errorf("%q: rv %d, %v; asked for %q, want %q", where, rv, err, got, want)
 		}
 		mu.Unlock()
 	}

@@ -313,9 +313,10 @@ All notable changes to slxbps are documented here. Format follows
   `Location` is resolved and followed (a colon in it does not make a
   scheme of what stands before: `x?t=12:30`), a scheme may be in
   capitals, a `#` and what follows it is left out, a blank or a
-  letter that is not ASCII is sent as `%` and two digits, and the `If-Modified-Since` of
-  the first request goes with the one that follows, so that a file
-  that has not changed is not transferred again.
+  letter that is not ASCII in what follows the host is sent as `%` and
+  two digits, and the `If-Modified-Since` of the first request goes
+  with the one that follows, so that a file that has not changed is
+  not transferred again.
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.

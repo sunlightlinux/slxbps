@@ -1088,8 +1088,8 @@ certificate with a common name only.
   libfetch asks this host for that path. The scheme of a `Location` may be in capitals
   (`HTTP://host/x`), which libfetch refuses; what follows a `#` in it
   is left out, and a blank, a control character or a byte that is not
-  ASCII (`/ü`) is sent as `%` and two digits, where libfetch puts all
-  of these into the request as they came. And the
+  ASCII (`/ü`) in what follows the host is sent as `%` and two digits,
+  where libfetch puts all of these into the request as they came. And the
   `If-Modified-Since` of the first request goes with the one that
   follows, so a file that has not changed is not transferred; libfetch
   drops it and transfers the file again at every run.
