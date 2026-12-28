@@ -962,38 +962,44 @@ func TestFetchOutputErrors(t *testing.T) {
 	}
 }
 
-// A URL that ends in a slash, or an empty -o, leaves no name to write to.
-// Upstream goes on with what it has: the transfer is made, to ".part",
-// and fails when that is to get the name.
+// A URL that ends in a slash, or an empty -o, leaves no name to write
+// to. Upstream makes the transfer, to ".part", and leaves that there;
+// here nobody is asked and nothing is written. What is wrong with the
+// URL is still said first.
 func TestFetchEmptyName(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "src")
 	if err := os.WriteFile(src, []byte("content\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(t.TempDir())
-	rv, err := (&Handle{}).FetchFileDest("file://"+src, "")
-	if rv != FetchFailed {
-		t.Fatalf("rv %d", rv)
-	}
-	if got := FetchErrorString(err); got != "(null)" {
-		t.Errorf("the reason is %q, want (null)", got)
-	}
-	if b, err := os.ReadFile(".part"); err != nil || string(b) != "content\n" {
-		t.Errorf(".part: %q, %v", b, err)
-	}
-	// What the server says comes first.
-	srv := httptest.NewServer(http.NotFoundHandler())
+	work := t.TempDir()
+	t.Chdir(work)
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		io.WriteString(w, "inside")
+	}))
 	defer srv.Close()
 	for uri, want := range map[string]string{
-		srv.URL + "/":         "Not Found",
-		"http://127.0.0.1:1/": "Connection refused",
+		"file://" + src:       "invalid argument",
+		srv.URL + "/":         "invalid argument",
+		"http://127.0.0.1:1/": "invalid argument",
 		"file:x/":             "Malformed URL",
+		"foo://bar/":          "Invalid URL scheme",
 	} {
-		_, err := (&Handle{}).FetchFileDest(uri, "")
+		rv, err := (&Handle{}).FetchFileDest(uri, "")
+		if rv != FetchFailed {
+			t.Errorf("%s: rv %d", uri, rv)
+		}
 		if got := FetchErrorString(err); got != want {
 			t.Errorf("%s: %q, want %q", uri, got, want)
 		}
+	}
+	if asked != 0 {
+		t.Errorf("the server was asked %d times", asked)
+	}
+	if left, _ := os.ReadDir(work); len(left) != 0 {
+		t.Errorf("left in the directory: %v", left)
 	}
 }
 

@@ -81,6 +81,14 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 			return FetchFailed, fmt.Errorf("%w: %w", syscall.EINVAL, err)
 		}
 	}
+	// No name to write to: a URL that ends in a slash, or -o ''.
+	// Upstream makes the transfer all the same, to a file named
+	// ".part" in the current directory, which it leaves there when
+	// that cannot get the empty name. Nothing is asked for here and
+	// nothing is left (doc/divergences.md).
+	if filename == "" {
+		return FetchFailed, errNoName
+	}
 	tempfile := filename + ".part"
 
 	// Resume a transfer?
@@ -1118,6 +1126,9 @@ func fetchPctdecode(s string) (string, int) {
 	}
 	return string(out), i
 }
+
+// errNoName is a transfer with no name for the file it is to write.
+var errNoName = fmt.Errorf("no name for the file: %w", syscall.EINVAL)
 
 // errMalformedURL is libfetch's URL_MALFORMED.
 var errMalformedURL = errors.New("Malformed URL")

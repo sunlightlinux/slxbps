@@ -986,6 +986,19 @@ Reason: Go's crypto/x509 has no check for revocation, and this one is
 kept small. One case in `fetch.cases`, an old list signed by another key
 beside a good one.
 
+## A download with no name to write to
+
+`xbps-fetch` and `xbps-uhelper fetch` take the name of the file from the
+end of the URL, or from `-o` and `URL>NAME`. For a URL that ends in a
+slash, for `-o ''` and for `URL>` there is none. xbps makes the
+transfer all the same, into a file named `.part` in the current
+directory, and fails with `(null)` when that is to get the empty name;
+the file stays. slxbps asks nobody and writes nothing: "invalid
+argument", with the same status 1.
+
+Reason: a file nobody asked for, under a name that hides it, in
+whatever directory the tool was started in. Two cases in `fetch.cases`.
+
 ## The name in the certificate of a server
 
 Whether a certificate is the one of the host asked for is decided by
