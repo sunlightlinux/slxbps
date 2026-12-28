@@ -494,3 +494,62 @@ func TestFetchTLSServerUsage(t *testing.T) {
 		})
 	}
 }
+
+// What stands above a trusted certificate that is not signed by itself
+// is held to the rules too, up to the root: an intermediate authority
+// or the server's own certificate in SSL_CA_CERT_FILE makes nothing
+// above it good.
+func TestFetchTLSAboveTrusted(t *testing.T) {
+	small, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Skip(err)
+	}
+	root := testCert(t, "root", nil, nil, isCA)
+	smallRoot := testCert(t, "small root", nil, small, isCA)
+	_, ten, _ := net.ParseCIDR("10.0.0.0/8")
+	for _, c := range []struct {
+		name  string
+		root  *testCA
+		above func(*x509.Certificate) // what the authority under the root is
+		good  bool
+	}{
+		{"an authority as any other", root, isCA, true},
+		{"a root with a key of 1024 bits", smallRoot, isCA, false},
+		{"a path of no further authority", root, func(c *x509.Certificate) { isCA(c); c.MaxPathLen, c.MaxPathLenZero = 0, true }, false},
+		{"names that are not the server's", root, func(c *x509.Certificate) {
+			isCA(c)
+			c.PermittedIPRanges, c.PermittedDNSDomainsCritical = []*net.IPNet{ten}, true
+		}, false},
+		{"an authority for clients", root, func(c *x509.Certificate) { isCA(c); c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth} }, false},
+		{"a key that may not sign certificates", root, func(c *x509.Certificate) { c.IsCA, c.KeyUsage = true, x509.KeyUsageDigitalSignature }, false},
+		{"an extension nobody knows", root, func(c *x509.Certificate) {
+			isCA(c)
+			c.ExtraExtensions = []pkix.Extension{{Id: asn1.ObjectIdentifier{1, 2, 3, 4, 5}, Critical: true, Value: []byte{5, 0}}}
+		}, false},
+		{"no authority at all", root, nil, false},
+	} {
+		above := testCert(t, "above", c.root, nil, c.above)
+		trusted := testCert(t, "trusted authority", above, nil, isCA)
+		leaf := testCert(t, "leaf", trusted, nil, nil)
+		sent := []*testCA{leaf, trusted, above}
+		for _, with := range []struct {
+			name    string
+			trusted []*testCA
+		}{
+			{"the root alone", []*testCA{c.root}},
+			{"and the authority below", []*testCA{c.root, trusted}},
+			{"and the certificate of the server", []*testCA{c.root, leaf}},
+			{"and both", []*testCA{leaf, trusted, c.root}},
+		} {
+			t.Run(c.name+"/"+with.name, func(t *testing.T) {
+				got := tlsFailure(t, sent, with.trusted)
+				if c.good && got != "" {
+					t.Errorf("said %q, want nothing", got)
+				}
+				if !c.good && !strings.HasPrefix(got, "Certificate verification failed for /CN=") {
+					t.Errorf("said %q, want a certificate refused", got)
+				}
+			})
+		}
+	}
+}

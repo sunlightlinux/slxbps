@@ -842,7 +842,6 @@ func fetchTLSConfig() *tls.Config {
 	// order of OpenSSL.
 	store := fetchTrustStore(caFile, hasFile, caPath, hasPath)
 	checks := []func(tls.ConnectionState) error{
-		func(cs tls.ConnectionState) error { return checkChainEnd(cs, store) },
 		checkServerUsage,
 		checkKeyLevel,
 	}
@@ -859,6 +858,11 @@ func fetchTLSConfig() *tls.Config {
 		})
 	}
 	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		chains, err := store.fullChains(cs)
+		if err != nil {
+			return err
+		}
+		cs.VerifiedChains = chains
 		for _, check := range checks {
 			if err := check(cs); err != nil {
 				return err

@@ -452,29 +452,69 @@ func fetchTrustStore(caFile string, hasFile bool, caPath string, hasPath bool) *
 	return store
 }
 
-// checkChainEnd refuses a chain that does not end at a certificate
-// signed by itself. To crypto/x509 every certificate that is trusted
-// ends a chain, an intermediate one or the server's own too; OpenSSL,
-// which libfetch does not ask for X509_V_FLAG_PARTIAL_CHAIN, goes on
-// to look for the issuer, and fails when there is none. The
-// certificate it has at hand then is the last it found.
-func checkChainEnd(cs tls.ConnectionState, store *trustStore) error {
-	var last *x509.Certificate
-	for _, chain := range cs.VerifiedChains {
-		// A chain of one is the server's own certificate, trusted as
-		// it is: those it sent may still lead from it to a root.
-		ok, at := store.walk(chain[len(chain)-1], cs.PeerCertificates, len(chain) > 1, 10)
-		if ok {
-			return nil
-		}
-		if last == nil {
-			last = at
+// fullChains is the chains of the server's certificate as OpenSSL
+// has them: each ends at a trusted certificate that is signed by
+// itself, and every certificate below that one is looked at, a
+// trusted one too. To crypto/x509 every certificate that is trusted
+// ends a chain, an intermediate one or the server's own, and nothing
+// above it is asked for; libfetch does not set
+// X509_V_FLAG_PARTIAL_CHAIN, so OpenSSL goes on to the issuer, which
+// has to be trusted, and holds what it finds there to all the rules:
+// the size of its key, the length of the path it allows, its name
+// constraints, what it is for, whether it may sign, the hash of its
+// signature, its critical extensions.
+//
+// So the certificate is verified once more here, with those that are
+// signed by themselves for roots and the other trusted ones as
+// intermediates beside those the server sent. The name was looked at
+// by the first verification, of crypto/tls, and is of the server's
+// certificate alone; what the certificates are for is asked again, as
+// it is asked of every certificate of a chain.
+func (s *trustStore) fullChains(cs tls.ConnectionState) ([][]*x509.Certificate, error) {
+	sent := cs.PeerCertificates
+	if len(sent) == 0 {
+		return nil, errors.New("no certificate of the server")
+	}
+	roots, others := x509.NewCertPool(), x509.NewCertPool()
+	if s.system {
+		if sys, err := x509.SystemCertPool(); err == nil {
+			roots = sys
 		}
 	}
-	if last == nil {
-		return errors.New("no certificate of the server")
+	for _, c := range s.named {
+		if signedByItself(c) {
+			roots.AddCert(c)
+		} else {
+			others.AddCert(c)
+		}
 	}
-	return &certError{last, errors.New("no chain ends at a certificate signed by itself")}
+	for _, c := range sent[1:] {
+		others.AddCert(c)
+	}
+	chains, err := sent[0].Verify(x509.VerifyOptions{Roots: roots, Intermediates: others})
+	if err == nil {
+		// One of the system's that is not signed by itself ends none.
+		chains = slices.DeleteFunc(chains, func(c []*x509.Certificate) bool { return !signedByItself(c[len(c)-1]) })
+		if len(chains) > 0 {
+			return chains, nil
+		}
+		err = x509.UnknownAuthorityError{Cert: sent[0]}
+	}
+	if errors.As(err, new(x509.UnknownAuthorityError)) {
+		// The certificate OpenSSL has at hand then is the last it
+		// found.
+		if ok, at := s.walk(sent[0], sent, false, 10); !ok {
+			return nil, &certError{at, err}
+		}
+	}
+	// The one that is no good may be a trusted one.
+	return nil, &tls.CertificateVerificationError{UnverifiedCertificates: append(slices.Clone(sent), s.named...), Err: err}
+}
+
+// signedByItself tells whether a certificate is signed by itself: its
+// issuer is its subject.
+func signedByItself(c *x509.Certificate) bool {
+	return bytes.Equal(c.RawIssuer, c.RawSubject) && c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil
 }
 
 // walk goes up from c, by at most that many issuers, to a trusted
@@ -490,7 +530,7 @@ func (s *trustStore) walk(c *x509.Certificate, sent []*x509.Certificate, trusted
 	issuer := func(by *x509.Certificate) bool {
 		return !by.Equal(c) && by.IsCA && !now.Before(by.NotBefore) && !now.After(by.NotAfter) && signed(c, by)
 	}
-	if signed(c, c) {
+	if signedByItself(c) {
 		trusted := slices.ContainsFunc(s.named, c.Equal)
 		if !trusted && s.system {
 			_, err := c.Verify(x509.VerifyOptions{KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}})

@@ -249,6 +249,15 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- What stands above a trusted certificate that is not signed by itself
+  is held to the rules as well, as in xbps 0.60.7: with an
+  intermediate authority or the certificate of the server in
+  `SSL_CA_CERT_FILE` beside the root, a root with an RSA key of 1024
+  bits, an authority above that allows no further one, or whose name
+  constraints leave the server out, or that is for clients, or that
+  may not sign certificates, or that has a critical extension nobody
+  knows, was not looked at and the connection was made. The chain is
+  verified up to the root now, whatever is trusted on the way.
 - A server whose certificate has a `keyUsage` without
   `digitalSignature`, `keyEncipherment` and `keyAgreement`, one for
   signing certificates only for instance, is refused ("Certificate
