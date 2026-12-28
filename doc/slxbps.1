@@ -399,8 +399,8 @@ Runs
 .Ql xbps-install -f --repository=DIR PACKAGE-VERSION ,
 DIR a repository of the files of the cache and those kept.
 .It Cm fetch , Cm fc Ar PACKAGE...
-Download the packages named, and what they depend on that is not
-installed, into a directory: the current one, or the one given.
+Download the packages named, and all that they depend on, installed here
+or not, into a directory: the current one, or the one given.
 Their signatures are verified as for an installation.
 .Bl -tag -width Ds
 .It Fl o , Fl -output Ar DIR

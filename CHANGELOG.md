@@ -233,6 +233,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- The help of `fetch` says that it brings all that a package depends on.
+  It said "what is not installed": `xbps-install -D` does not look at
+  what is.
 - `slxbps upgrade -c system.base`, and `-c` with a word after the other
   commands that have it in eopkg, where it is a component, is refused
   with why. It was taken for the directory of the cache, and the upgrade,

@@ -1113,6 +1113,13 @@ t 0 $S list-pending
 has "No package is pending."
 t 0 "mkdir dl && $S fetch -o dl E && ls dl"
 has "E-1.0_1.noarch.xbps"
+# With what it needs, though that is installed here.
+t 0 "$S fetch -o dl5 B >/dev/null 2>&1; ls dl5 | grep -v sig2; $S list-installed | grep -c '^ii A-'"
+is <<'X'
+A-1.1_1.noarch.xbps
+B-1.1_1.noarch.xbps
+1
+X
 # One repository alone, by its name; one not configured is said.
 t 0 "mkdir dl2 && $S fetch -o dl2 --from remote E && ls dl2"
 has "E-1.0_1.noarch.xbps"

@@ -176,8 +176,8 @@ func init() {
 		downloads: true,
 		name:      "fetch", alias: "fc", group: "Packages", operand: "PACKAGE...",
 		summary: "Download packages without installing them",
-		long: "Downloads the packages named, and what they depend on that is not\n" +
-			"installed, into a directory: the current one, or the one given. Their\n" +
+		long: "Downloads the packages named, and all that they depend on, installed here\n" +
+			"or not, into a directory: the current one, or the one given. Their\n" +
 			"signatures are verified as for an installation. With --from, from that\n" +
 			"repository alone, as eopkg's \"fetch --repo\", or those named when it is\n" +
 			"given again, the first asked first: what they do not have is not found.\n" +
