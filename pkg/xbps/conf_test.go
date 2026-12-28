@@ -308,3 +308,23 @@ func TestConfVirtualpkgSetTwice(t *testing.T) {
 		t.Errorf("vpkgUserConf(v2) = %q, want cc, the first entry in the order of the dictionary", got)
 	}
 }
+
+// The files are those glob(3) finds: not the hidden ones, and an open
+// bracket in include= or preserve= is a character of the name.
+func TestConfFilesAsGlob(t *testing.T) {
+	root := t.TempDir()
+	write(t, root+"/etc/xbps.d/a.conf", "include=[x\ninclude=*.cf\npreserve=/etc/b[\npreserve=/etc/*.keep\n")
+	write(t, root+"/etc/xbps.d/.h.conf", "repository=/hidden\n")
+	write(t, root+"/etc/xbps.d/.h.cf", "repository=/hidden-include\n")
+	write(t, root+"/etc/xbps.d/[x", "repository=/bracket\n")
+	write(t, root+"/usr/share/xbps.d/.s.conf", "repository=/hidden-system\n")
+	write(t, root+"/etc/f.keep", "")
+	write(t, root+"/etc/.h.keep", "")
+	h := initRoot(t, root)
+	if got := strings.Join(h.Repositories, " "); got != "/bracket" {
+		t.Errorf("repositories %q, want %q", got, "/bracket")
+	}
+	if got, want := strings.Join(h.PreservedFiles.Strings(), " "), "/etc/b[ /etc/f.keep"; got != want {
+		t.Errorf("preserved files %q, want %q", got, want)
+	}
+}

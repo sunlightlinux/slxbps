@@ -4,10 +4,10 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
 
@@ -108,6 +108,8 @@ func parseOption(line string) (confKey, string) {
 		return keyError, ""
 	}
 	val := strings.TrimLeft(line[i+1:], " \t")
+	// Upstream leaves these when there were blanks before the key
+	// (doc/divergences.md).
 	val = strings.TrimRight(val, " \t")
 	return key, val
 }
@@ -143,10 +145,7 @@ func (h *Handle) storePreservedFile(file string) {
 	if h.PreservedFiles == nil {
 		h.PreservedFiles = plist.NewArray()
 	}
-	matches, err := filepath.Glob(h.Rootdir + file)
-	if err != nil {
-		return
-	}
+	matches := fnmatch.Glob(h.Rootdir + file)
 	if len(matches) == 0 {
 		if !MatchStringInArray(h.PreservedFiles, file) {
 			h.PreservedFiles.AddString(file)
@@ -154,15 +153,18 @@ func (h *Handle) storePreservedFile(file string) {
 		}
 		return
 	}
-	sort.Strings(matches)
 	for _, m := range matches {
-		p := m
-		if h.Rootdir != "/" {
-			p = strings.TrimPrefix(m, h.Rootdir)
-		}
-		if MatchStringInArray(h.PreservedFiles, p) {
+		if len(m) < len(h.Rootdir) {
+			// A root directory that is a pattern itself.
 			continue
 		}
+		if MatchStringInArray(h.PreservedFiles, m) {
+			continue
+		}
+		// In "/" the pattern starts with two slashes. Where glob(3) gives
+		// back one, upstream loses it here, and the file its protection
+		// (doc/divergences.md).
+		p := m[len(h.Rootdir):]
 		h.PreservedFiles.AddString(p)
 		Dbgf("Added preserved file: %s (expanded from %s)\n", p, file)
 	}
@@ -176,13 +178,8 @@ func (h *Handle) parseFilesGlob(seen map[string]bool, cwd, pat string, nested bo
 	if strings.HasPrefix(pat, "/") {
 		base = h.Rootdir
 	}
-	matches, err := filepath.Glob(base + "/" + pat)
-	if err != nil || len(matches) == 0 {
-		return 0
-	}
-	sort.Strings(matches)
 	var rv syscall.Errno
-	for _, m := range matches {
+	for _, m := range fnmatch.Glob(base + "/" + pat) {
 		if seen != nil {
 			name := filepath.Base(m)
 			if seen[name] {

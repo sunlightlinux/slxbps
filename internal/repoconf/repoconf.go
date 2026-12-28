@@ -26,10 +26,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
@@ -76,9 +76,7 @@ func (c Conf) confFiles() ([]string, []bool) {
 		if dir == "" {
 			continue
 		}
-		m, _ := filepath.Glob(filepath.Join(dir, "*.conf"))
-		sort.Strings(m)
-		for _, f := range m {
+		for _, f := range fnmatch.Glob(filepath.Join(dir, "*.conf")) {
 			if seen[filepath.Base(f)] {
 				continue
 			}

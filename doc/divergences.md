@@ -1021,3 +1021,21 @@ Not divergences in behaviour, but the tool says so instead of doing the
 work:
 
 - `ftp://` URLs and repositories (refused as an invalid scheme)
+
+## Blanks before a key and behind its value
+
+In a line of the configuration such as `  repository=/repo  `, xbps
+0.60.7 counts the blanks in front of the key as if they stood behind the
+value, looks for blanks to take away that far behind the end, and leaves
+those of the value: the repository is `/repo  `, which does not exist.
+slxbps takes them away, as both do when the line starts with the key.
+One case in `uhelper.cases`.
+
+## `preserve=` of what is right under the root directory
+
+With `/` as the root directory xbps 0.60.7 looks for `//etc/...` and cuts
+one character off each path that glob(3) gives back. glob(3) gives back
+one slash when the first directory is a pattern (`preserve=/et*/passwd`),
+or when the file is in `/` itself: the list then has `etc/passwd`, which
+is no path of a package, and the file is not preserved. slxbps has
+`/etc/passwd` and preserves it. One case in `uhelper.cases`.

@@ -219,3 +219,15 @@ for n in 511; do xbps-uhelper -C $(printf "/%0$((n - 1))d" 1) arch; echo "$n $?"
 ! d=$(mktemp -d) && printf "cachedir=/%0511d\nvirtualpkg=a:b\n" 1 > $d/a.conf && xbps-uhelper -C $d arch
 # a period after a wildcard
 ! xbps-uhelper pkgmatch 'a.' '*?[.]'
+# the configuration files are those glob(3) finds: hidden ones only when
+# asked for, a "[" that is not closed is itself, slashes at the end count
+d=$(mktemp -d) && mkdir -p $d/etc/xbps.d && echo architecture=a > $d/etc/xbps.d/a.conf && echo architecture=h > $d/etc/xbps.d/.h.conf && xbps-uhelper -r $d arch
+d=$(mktemp -d) && mkdir -p $d/etc/xbps.d $d/usr/share/xbps.d && echo architecture=h > $d/usr/share/xbps.d/.h.conf && xbps-uhelper -r $d arch
+d=$(mktemp -d) && mkdir -p $d/etc/xbps.d && echo architecture=h > $d/etc/xbps.d/.h.cf && echo 'include=*.cf' > $d/etc/xbps.d/a.conf && xbps-uhelper -r $d arch
+d=$(mktemp -d) && mkdir -p $d/etc/xbps.d && echo architecture=h > $d/etc/xbps.d/.h.cf && echo 'include=.*.cf' > $d/etc/xbps.d/a.conf && xbps-uhelper -r $d arch
+d=$(mktemp -d) && mkdir -p $d/etc/xbps.d && echo architecture=b > "$d/etc/xbps.d/[x" && echo 'include=[x' > $d/etc/xbps.d/a.conf && xbps-uhelper -r $d arch
+cd $(mktemp -d) && mkdir -p r/etc/xbps.d r/etc/s && touch r/etc/a r/etc/.b 'r/etc/s/[c' && printf 'preserve=/etc/%s\n' 'a*' '*b' '.*b' '[z' 's/[c' 's//' '*/' 'a*/' > r/etc/xbps.d/a.conf && xbps-uhelper -d -r $PWD/r arch 2>&1 | grep Added
+# blanks in front of a key leave those behind the value in the C library
+! d=$(mktemp -d) && mkdir -p $d/etc/xbps.d && printf '  architecture=q  \n' > $d/etc/xbps.d/a.conf && xbps-uhelper -r $d arch | cat -A
+# a pattern right under / loses the slash of what it finds
+! d=$(mktemp -d) && printf 'preserve=/et*/passwd\n' > $d/a.conf && xbps-uhelper -d -C $d arch 2>&1 | grep Added

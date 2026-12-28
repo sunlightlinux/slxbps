@@ -138,6 +138,14 @@ All notable changes to slxbps are documented here. Format follows
   packages takes less than half the processor time, and over 156 real
   ones a third less memory.
 
+- A file in `xbps.d` whose name starts with a period, such as
+  `.old.conf`, is not configuration any more, as it never was for xbps
+  0.60.7. Whoever has one loses what it sets, without a message: a
+  repository in it is not used, `slxbps list-repo` does not show it, and
+  `slxbps remove-repo` does not find it; the file stays on disk. To keep
+  the settings, rename the file to a name without the period (`mv
+  /etc/xbps.d/.old.conf /etc/xbps.d/old.conf`); otherwise delete it.
+
 ### Fixed
 
 - `slxbps` with package files (`install FILE.xbps`, `info FILE.xbps`)
@@ -503,6 +511,11 @@ All notable changes to slxbps are documented here. Format follows
   letter is an ASCII one, and a byte a character, as in the C locale the
   tool runs in. Back-references are the exception: see
   doc/divergences.md.
+- The files of `xbps.d`, and what `include=` and `preserve=` name, are
+  those glob(3) finds, as in xbps. A hidden file (`.old.conf`, what an
+  editor leaves) was read as configuration, by the tools and by `slxbps
+  repo`; a pattern with a `[` that is not closed named nothing instead of
+  the file of that name, so `preserve=` of it was lost.
 
 ### Tests
 

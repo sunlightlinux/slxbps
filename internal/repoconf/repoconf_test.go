@@ -585,3 +585,14 @@ func TestSameURLTwice(t *testing.T) {
 		t.Errorf("enable x#2: %v, %q", err, read())
 	}
 }
+
+// A hidden file is none of the configuration files of XBPS.
+func TestListLeavesHiddenFiles(t *testing.T) {
+	c := conf(t)
+	if err := os.WriteFile(filepath.Join(c.Sysconfdir, ".old.conf"), []byte("repository=/srv/old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, c); got != "main main#2" {
+		t.Errorf("repositories %q, want %q", got, "main main#2")
+	}
+}
