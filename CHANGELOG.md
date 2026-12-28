@@ -148,6 +148,10 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
+  SIGTERM) while no tool runs ends by that signal, as the tools do, and
+  not with a status of 128 and more. A shell shows the same; who waits
+  for the process can tell the two apart.
 - `slxbps` with package files (`install FILE.xbps`, `info FILE.xbps`)
   removes the temporary repository (`slxbps-repo-*` in `$TMPDIR` or
   `/tmp`) that an earlier run left there when it was killed: one of the

@@ -401,9 +401,9 @@ func TestExcludeInADryRun(t *testing.T) {
 // gone, also when it was not whole yet; while a tool runs it is left to
 // that.
 func TestGuardedDirectory(t *testing.T) {
-	ended := make(chan int, 1)
-	defer func(f func(int)) { exitNow = f }(exitNow)
-	exitNow = func(rv int) { ended <- rv }
+	ended := make(chan syscall.Signal, 1)
+	defer func(f func(syscall.Signal)) { dieBy = f }(dieBy)
+	dieBy = func(s syscall.Signal) { ended <- s }
 	self := os.Getpid()
 	if self <= 1 {
 		t.Fatal(self)
@@ -420,9 +420,9 @@ func TestGuardedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	select {
-	case rv := <-ended:
-		if rv != 128+int(syscall.SIGTERM) || exists(made) {
-			t.Errorf("status %d; is there: %v", rv, exists(made))
+	case s := <-ended:
+		if s != syscall.SIGTERM || exists(made) {
+			t.Errorf("by %v; is there: %v", s, exists(made))
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the signal did not end the command")
@@ -436,8 +436,8 @@ func TestGuardedDirectory(t *testing.T) {
 	toolsRunning.Add(1)
 	syscall.Kill(self, syscall.SIGTERM)
 	select {
-	case rv := <-ended:
-		t.Errorf("ended with %d while a tool ran", rv)
+	case s := <-ended:
+		t.Errorf("ended by %v while a tool ran", s)
 	case <-time.After(200 * time.Millisecond):
 	}
 	toolsRunning.Add(-1)

@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sunlightlinux/slxbps/internal/cproc"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -81,8 +82,9 @@ func tempDirIn(dir, pattern string) (string, error) {
 	return os.MkdirTemp(dir, pattern)
 }
 
-// exitNow ends this command; tests replace it.
-var exitNow = os.Exit
+// dieBy ends this command by a signal, as it would have without a
+// handler; tests replace it.
+var dieBy = cproc.DieBySignal
 
 // guarded has make make a directory, and gives it with what removes it.
 // A signal that would end this command in between removes it first. While
@@ -109,7 +111,7 @@ func guarded(create func() (string, error)) (dir string, remove func(), err erro
 			case s := <-sigs:
 				if toolsRunning.Load() == 0 {
 					gone()
-					exitNow(128 + int(s.(syscall.Signal)))
+					dieBy(s.(syscall.Signal))
 				}
 			case <-done:
 				return
