@@ -8,6 +8,11 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Security
 
+- The user and the password of an `https://` URL are no longer sent in
+  clear text when its server redirects to `http://` on the same host.
+  They already stayed away from another host; a redirection that
+  leaves https is now treated the same. xbps 0.60.7 sends them
+  (`doc/divergences.md`).
 - A package is not verified with an RSA key of less than 1024 bits.
   xbps 0.60.7 verifies with a key of any size, 512 bits included, which
   can be factored by anybody. slxbps already refused such keys, but

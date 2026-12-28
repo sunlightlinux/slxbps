@@ -1047,7 +1047,9 @@ certificate with a common name only.
 - The user and the password of a URL (`http://user:password@host/`) go
   with a redirection that stays on that host, and not to another host
   the server redirects to; libfetch sends them to wherever it is
-  redirected.
+  redirected. Nor do they go with a redirection from `https://` to
+  `http://`, on the same host either, where libfetch sends them in
+  clear text.
 - A host of a URL that can be no name and no address is not asked for:
   one with a second `@` in front of it (`http://a@b@c.test/`, whose
   host is `b@c.test` to libfetch), with a backslash, a blank, a `#`, a
@@ -1103,7 +1105,8 @@ so that a server that says nothing does not hold an update for ever. Two
 cases in `fetch.cases`: `SSL_NO_VERIFY_PEER` with a certificate nobody
 vouches for, and a SOCKS proxy that never answers. The password of one
 host is not for another one to see, whatever the first one says: one
-more case there, a redirection to the same server under another name.
+more case there, a redirection to the same server under another name,
+and one with a redirection from https to http.
 A mirror that answers with 308 or with a relative `Location` worked
 with slxbps and has to go on working, and a repository index behind a
 redirection is not to be fetched whole at every synchronisation: four

@@ -1337,6 +1337,59 @@ func TestFetchRedirect(t *testing.T) {
 	}
 }
 
+// The user and the password of an https URL do not go in clear text
+// because its server redirects to http, on the same host or not.
+func TestFetchRedirectNoClearCredentials(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	seen := func(r *http.Request) {
+		mu.Lock()
+		got = append(got, r.URL.Path+" "+r.Header.Get("Authorization"))
+		mu.Unlock()
+	}
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { seen(r) }))
+	defer plain.Close()
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen(r)
+		switch r.URL.Path {
+		case "/clear":
+			w.Header().Set("Location", plain.URL+"/file")
+			w.WriteHeader(http.StatusFound)
+		case "/stay":
+			w.Header().Set("Location", "/file")
+			w.WriteHeader(http.StatusFound)
+		}
+	}))
+	defer secure.Close()
+	dir := t.TempDir()
+	ca := filepath.Join(dir, "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: secure.Certificate().Raw}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CA_CERT_FILE", ca)
+	t.Setenv("SSL_CA_CERT_PATH", dir)
+	old := httpClient
+	httpClient = sync.OnceValue(newHTTPClient)
+	defer func() { httpClient = old }()
+	withUser := strings.Replace(secure.URL, "://", "://me:mine@", 1)
+	for from, want := range map[string][]string{
+		"/clear": {"/clear Basic bWU6bWluZQ==", "/file "},
+		"/stay":  {"/stay Basic bWU6bWluZQ==", "/file Basic bWU6bWluZQ=="},
+	} {
+		mu.Lock()
+		got = nil
+		mu.Unlock()
+		if rv, err := (&Handle{}).FetchFileDest(withUser+from, filepath.Join(dir, "f")); rv == FetchFailed {
+			t.Errorf("%s: %v", from, err)
+		}
+		mu.Lock()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: the servers got %q, want %q", from, got, want)
+		}
+		mu.Unlock()
+	}
+}
+
 // A file that has not changed is not transferred again because the
 // server redirects to it: the If-Modified-Since of the first request
 // goes to where the file is, which libfetch forgets.

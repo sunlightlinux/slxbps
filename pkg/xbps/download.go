@@ -615,8 +615,9 @@ const fetchMaxRequests = 5
 // again.
 //
 // The user and the password of the URL go with a redirection that
-// stays on the host. Upstream sends them to any host it is redirected
-// to (doc/divergences.md).
+// stays on the host, and does not leave https for http. Upstream
+// sends them to any host it is redirected to, in clear text too
+// (doc/divergences.md).
 func fetchDo(req *http.Request) (*http.Response, error) {
 	first := req
 	urlAuth := req.Header.Get("Authorization")
@@ -679,7 +680,11 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 		}
 		if next.Header.Get("Authorization") != "" {
 			urlAuth = next.Header.Get("Authorization")
-		} else if urlAuth != "" && asciiEqualFold(next.URL.Hostname(), req.URL.Hostname()) {
+		} else if urlAuth != "" && asciiEqualFold(next.URL.Hostname(), req.URL.Hostname()) &&
+			!(req.URL.Scheme == "https" && next.URL.Scheme == "http") {
+			// Not from https to http: what was written for a
+			// connection nobody reads does not go over one that
+			// anybody on the way reads.
 			next.Header.Set("Authorization", urlAuth)
 		} else {
 			urlAuth = ""

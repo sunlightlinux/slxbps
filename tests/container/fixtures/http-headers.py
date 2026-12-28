@@ -2,13 +2,15 @@
 # the current directory and writes to LOG, for every request, its first
 # line and its headers in sorted order, the port left out of Host.
 # What is below /private/ is the same files for a request with an
-# Authorization header, and 401 for one without. As a proxy it serves
+# Authorization header, and 401 for one without; /to/WHERE is a 302 to
+# WHERE, which is given %-quoted. As a proxy it serves
 # its own files for any host, and refuses CONNECT with 407. With "tls"
 # it speaks HTTPS with server.pem, asks for a client certificate that
 # client.pem is the authority of, and logs the name in it.
 import http.server
 import ssl
 import sys
+import urllib.parse
 
 port, log = int(sys.argv[1]), sys.argv[2]
 tls = len(sys.argv) > 3
@@ -27,6 +29,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.log_request_headers()
         if self.path.startswith("http://"):
             self.path = "/" + self.path.split("/", 3)[3]
+        if self.path.startswith("/to/"):
+            self.send_response(302)
+            self.send_header("Location", urllib.parse.unquote(self.path[4:]))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.path.startswith("/private/"):
             if "Authorization" not in self.headers:
                 return self.send_error(401)
