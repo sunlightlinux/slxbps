@@ -131,7 +131,11 @@ func processCompletion(it *item) {
 		os.Rename(logDir+"/run/"+it.pkgn+".txt", logDir+"/"+logdir+"/"+it.pkgn+".txt")
 	}
 
-	// Process reverse dependencies for the item.
+	// Process reverse dependencies for the item. It is done before them,
+	// and not behind as upstream has it: in a loop of dependencies a
+	// failure comes back to it. Upstream then fails an assertion
+	// (doc/divergences.md).
+	it.status = xdone
 	for d := it.dbase; d != nil; d = d.dnext {
 		xitem := d.item
 		xitem.dcount--
@@ -155,7 +159,6 @@ func processCompletion(it *item) {
 			}
 		}
 	}
-	it.status = xdone
 	nFinished++
 
 	cstdio.Printf("[%d/%d] Finished %s (PID: %d RET: %d)\n",

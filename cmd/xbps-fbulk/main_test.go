@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"os"
 	"strings"
 	"testing"
 )
@@ -50,5 +51,35 @@ func TestSnprintf(t *testing.T) {
 	}
 	if got := snprintf("abc", 4); got != "abc" {
 		t.Errorf("snprintf cut to %q", got)
+	}
+}
+
+// In a loop of dependencies every package fails once with the one that
+// fails, and the log names what failed first.
+func TestFailureInALoop(t *testing.T) {
+	defer func(l string) { logDir = l }(logDir)
+	logDir = t.TempDir()
+	if err := os.Mkdir(logDir+"/deps", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bad, one, two := &item{pkgn: "bad", status: xrun, xcode: 1}, &item{pkgn: "one"}, &item{pkgn: "two"}
+	addDepn(one, bad)
+	addDepn(one, two)
+	addDepn(two, one)
+	addDepn(two, two)
+	start := nFinished
+	processCompletion(bad)
+	if n := nFinished - start; n != 3 {
+		t.Errorf("%d packages finished, want 3", n)
+	}
+	for _, it := range []*item{one, two} {
+		if it.status != xdone || it.xcode != 1 {
+			t.Errorf("%s: status %v, code %d", it.pkgn, it.status, it.xcode)
+		}
+	}
+	for name, want := range map[string]string{"one": "bad\n", "two": "one\n"} {
+		if got, _ := os.ReadFile(logDir + "/deps/" + name + ".txt"); string(got) != want {
+			t.Errorf("deps/%s.txt: %q, want %q", name, got, want)
+		}
 	}
 }

@@ -205,6 +205,14 @@ three-package tree with `-j3`, and exits 0. slxbps leaves the loop only
 when nothing runs and nothing can be started. There is no case: the C
 result changes from run to run.
 
+Packages that need each other, or themselves, are not built by either
+tool. When one of them also needs a package that fails, xbps 0.60.7 goes
+around the loop until an assertion fails (`processCompletion: Assertion
+`xitem->dcount > 0' failed`, status 134): the packages of the list that
+were not built yet stay so, and builds that run lose their parent. slxbps
+fails each package of the loop once and goes on with the others. One case
+in `fbulk.cases`.
+
 With `-s`, upstream collects the manually installed packages on several
 threads and takes them as they come; slxbps takes them in the order of
 the package database.

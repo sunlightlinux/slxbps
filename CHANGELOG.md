@@ -524,6 +524,9 @@ All notable changes to slxbps are documented here. Format follows
 - "invalid option -- '...'" names the byte that is no option, as
   getopt(3) does. One above 0x7f came out as the two bytes of a
   character that nobody wrote.
+- xbps-fbulk: packages that need each other, one of which needs a package
+  that fails, fail once each. The tool went around the loop, writing to
+  the log in `deps/`, until its stack had 1 GB, and died.
 
 ### Tests
 
