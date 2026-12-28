@@ -823,7 +823,13 @@ func Revert(before, after, cur State, revdeps func(name string) []string) (targe
 				continue
 			}
 			for _, r := range revdeps(name) {
-				if _, stays := target[r]; stays {
+				// One that goes back to what it was before the
+				// operation did without this package then.
+				t, stays := target[r]
+				if b, was := before[r]; was && t.Pkgver == b.Pkgver && t.SameBuild(b) {
+					stays = false
+				}
+				if stays {
 					target[name] = cur[name]
 					kept = append(kept, Kept{Name: name, Then: after[name].Pkgver, Now: cur[name].Pkgver, NeededBy: r})
 					again = true

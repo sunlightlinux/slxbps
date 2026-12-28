@@ -985,7 +985,8 @@ mark it set or took off is put back; a package installed later stays.
 A package whose version, build or presence is no longer what N left is
 not touched, and said; so is one that N installed and that was marked
 or held since, or that a package which stays depends on (a library
-that N brought and that something installed later uses):
+that N brought and that something installed later uses, but not
+something that goes back, with N, to a version that did without it):
 
 ```
 $ slxbps history --revert 4

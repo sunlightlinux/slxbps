@@ -576,3 +576,20 @@ func TestReplace(t *testing.T) {
 		t.Errorf("in the directory: %v", ents)
 	}
 }
+
+// A package the operation installed goes with what it was installed for,
+// when that goes back to what did without it.
+func TestRevertTakesWhatTheUpgradeBrought(t *testing.T) {
+	p := func(pkgver string) Pkg { return Pkg{Pkgver: pkgver, State: "installed"} }
+	before := State{"a": p("a-1_1")}
+	after := State{"a": p("a-2_1"), "n": p("n-1_1")}
+	needs := func(string) []string { return []string{"a"} }
+	if target, kept := Revert(before, after, after, needs); len(target) != 1 || target["a"].Pkgver != "a-1_1" || len(kept) != 0 {
+		t.Errorf("%+v, kept %+v", target, kept)
+	}
+	// Upgraded again since, it stays, and needs it still.
+	cur := State{"a": p("a-3_1"), "n": p("n-1_1")}
+	if target, kept := Revert(before, after, cur, needs); len(target) != 2 || len(kept) != 2 {
+		t.Errorf("a stays: %+v, kept %+v", target, kept)
+	}
+}

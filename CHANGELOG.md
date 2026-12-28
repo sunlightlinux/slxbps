@@ -323,6 +323,9 @@ All notable changes to slxbps are documented here. Format follows
   `upgrade --exclude` held is released, the hold that a way back took off
   is set again) no longer ends the tool that does it. The marks were left
   for the next operation to put back.
+- `slxbps history --revert N` of an upgrade removes a package that the
+  upgrade brought in for a new version, with that version. It said that
+  the package was needed and left it, and a second `--revert N` removed it.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits
