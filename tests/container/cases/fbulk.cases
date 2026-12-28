@@ -134,5 +134,6 @@ d=$(sh /ct/fixtures/fbulk-tree.sh a b) && printf "nosuch\nb\nb\nnosuch\n" > $d/d
 d=$(sh /ct/fixtures/fbulk-tree.sh d) && xbps-fbulk -l $d/log $d >/dev/null && echo 1 > $d/rc/d && xbps-fbulk -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *); echo 0 > $d/rc/d; xbps-fbulk -l $d/log $d >/dev/null; (cd $d/log; ls *)
 # ".." behind a link is the directory above what the link names
 d=$(sh /ct/fixtures/fbulk-tree.sh a b) && w=$(mktemp -d) && cd $w && mkdir -p up/sub o && mv $d up/vp && ln -s ../up/sub o/l && xbps-fbulk -v -l o/l/../log o/l/../vp | sed "s/PID: [1-9][0-9]*/PID: N/"; echo $?; ls up up/log/*
+d=$(sh /ct/fixtures/fbulk-tree.sh a b) && w=$(mktemp -d) && cd $w && mkdir -p up/sub o/vp && mv $d up/vp && ln -s $w/up/sub o/l && ln -s l/../vp o/m && ( xbps-fbulk -v -l log1 $w/o/l/../vp b; echo $?; xbps-fbulk -v -l log2 o/m; echo $?; xbps-fbulk -l log3 o/l/../nosuch; echo $?; xbps-fbulk -l log4 o/nosuch/../vp; echo $?; find . -path "./log*" | sort ) 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#ROOT#g; s/PID: [1-9][0-9]*/PID: N/"
 # a loop with a package that fails: the C tool fails an assertion
 ! d=$(sh /ct/fixtures/fbulk-tree.sh bad l1 l2 ok) && echo 1 > $d/rc/bad && printf "bad\nl2\n" > $d/deps/l1 && printf "l1\nl2\n" > $d/deps/l2 && prlimit --core=1 xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *; cat deps/*)
