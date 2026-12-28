@@ -271,6 +271,8 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps --json` writes DEL and the C1 control characters of a name as
+  `\u007f` to `\u009f`: raw, a terminal could take them for commands.
 - `slxbps`: the patterns of `exclude=` and of `--exclude-from` are read
   as the shell reads them. `[!2]` was "2 or !", so `python[!2]` kept
   python2 at its version and let python3 be upgraded, and a class as

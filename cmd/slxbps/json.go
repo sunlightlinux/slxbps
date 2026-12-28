@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -19,7 +23,7 @@ import (
 
 // jsonOut writes v. A nil slice is written as an empty list.
 func (e *env) jsonOut(v any) int {
-	enc := json.NewEncoder(e.stdout)
+	enc := json.NewEncoder(noControls{e.stdout})
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(v); err != nil {
@@ -30,6 +34,31 @@ func (e *env) jsonOut(v any) int {
 		return exitFailure
 	}
 	return exitOK
+}
+
+// noControls writes JSON with DEL and the C1 characters as \uXXXX, which
+// encoding/json leaves as they are: a terminal takes U+009B for the
+// start of a command. The text says the same; in it these are only
+// found in strings.
+type noControls struct{ w io.Writer }
+
+func (n noControls) Write(b []byte) (int, error) {
+	control := func(r rune) bool { return r >= 0x7f && r <= 0x9f }
+	if bytes.IndexFunc(b, control) < 0 {
+		return n.w.Write(b)
+	}
+	var out []byte
+	for _, r := range string(b) {
+		if control(r) {
+			out = fmt.Appendf(out, `\u%04x`, r)
+		} else {
+			out = utf8.AppendRune(out, r)
+		}
+	}
+	if _, err := n.w.Write(out); err != nil {
+		return 0, err
+	}
+	return len(b), nil
 }
 
 type jsonPkg struct {
