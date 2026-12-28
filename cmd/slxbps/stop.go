@@ -101,6 +101,11 @@ func answerAll() {
 
 // answer does what a signal asks for. The lock is held.
 func answer(s os.Signal) {
+	if stopping.asked != nil {
+		// The end is on its way, and has its time. The tool that puts
+		// marks back is not to be ended by who asks again.
+		return
+	}
 	if stopping.keep {
 		stopping.kept = cmp.Or(stopping.kept, s)
 	}
@@ -182,6 +187,8 @@ func keepStops() (release func() os.Signal) {
 // toolRun is a tool that runs, and what it has to do with the signals
 // that come. The lock of stopping is held for all of it.
 type toolRun struct {
+	alone bool // it puts marks back, and a signal to this command is not its
+
 	proc   *os.Process // nil until it is started
 	got    []gotSignal // while it ran
 	over   bool
@@ -224,7 +231,7 @@ func startTool(tool string, args []string) (*toolRun, os.Signal) {
 			stopping.changed = true
 		}
 	}
-	t := &toolRun{giveUp: make(chan struct{})}
+	t := &toolRun{alone: stopping.asked != nil, giveUp: make(chan struct{})}
 	if stopping.tools == nil {
 		stopping.tools = map[*toolRun]bool{}
 	}

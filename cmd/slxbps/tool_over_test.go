@@ -168,15 +168,17 @@ func TestSignalAfterAChange(t *testing.T) {
 		return "#!/bin/sh\necho \"install $*\" >>$R/calls\ncase \" $* \" in *' -n '*) exit 0;; esac\n" +
 			"cp $R/after $R/var/db/xbps/pkgdb-0.38.plist; : >$R/changed; exit " + fmt.Sprint(rv) + "\n"
 	}
-	// The relay reaches a tool that will not end by it any more.
+	// The relay reaches a tool that will not end by it any more, and one
+	// that puts the hold back, with a signal of its own group.
 	const outlives = "#!/bin/sh\ntrap '' $NR\ncase \" $* \" in *' -n '*) ;; *) kill -$NR $PPID; sleep 0.3;; esac\n"
+	const again = "#!/bin/sh\ncase \" $* \" in *' unhold '*) [ $(cut -d' ' -f5 /proc/$$/stat) = $$ ] && kill -1 $PPID && kill -15 $PPID && sleep 0.3 && echo own group >>$R/calls;; esac\n"
 	pkgdb := "#!/bin/sh\necho \"pkgdb $*\" >>$R/calls\nexit 0\n"
 	for _, c := range []struct {
 		how    string
 		rv     int
 		writes bool
 	}{{"ended", 0, true}, {"ended", 7, true}, {"exclude", 0, true}, {"recording", 0, true}, {"stuck", 0, false},
-		{"about to exit", 0, true}, {"about to exit", 7, true}} {
+		{"about to exit", 0, true}, {"about to exit", 7, true}, {"exclude, again", 0, true}} {
 		for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
 			r, after := root(t, "a-1.0_1"), root(t, "a-1.0_1", "b-1.0_1")
 			data, err := os.ReadFile(filepath.Join(after, "var/db/xbps/pkgdb-0.38.plist"))
@@ -189,6 +191,8 @@ func TestSignalAfterAChange(t *testing.T) {
 			switch c.how {
 			case "about to exit":
 				tool = outlives + tool
+			case "exclude, again":
+				marks = again + marks
 			}
 			os.WriteFile(filepath.Join(tools, "xbps-install"), []byte(tool), 0o755)
 			os.WriteFile(filepath.Join(tools, "xbps-pkgdb"), []byte(marks), 0o755)
@@ -213,6 +217,9 @@ func TestSignalAfterAChange(t *testing.T) {
 			calls, _ := os.ReadFile(filepath.Join(r, "calls"))
 			if strings.HasPrefix(c.how, "exclude") && (!strings.HasSuffix(string(calls), "-m unhold -- a\n") || exists(filepath.Join(r, heldNotePath))) {
 				t.Errorf("%s: ran %q", what, calls)
+			}
+			if c.how == "exclude, again" && !strings.Contains(string(calls), "own group") {
+				t.Errorf("%s: what puts the hold back was ended: %q", what, calls)
 			}
 		}
 	}

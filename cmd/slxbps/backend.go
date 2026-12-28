@@ -330,6 +330,10 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 		return 128 + int(stop.(syscall.Signal))
 	}
 	defer run.ended()
+	if run.alone {
+		// Nor is one from the terminal, which goes to the whole group.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	}
 	if f != nil {
 		// What is passed on may have nowhere to go (| head): that is to
 		// be an error here, not the end of this command.
