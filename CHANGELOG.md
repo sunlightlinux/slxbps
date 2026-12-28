@@ -328,7 +328,9 @@ All notable changes to slxbps are documented here. Format follows
   chain ends at a certificate signed by itself verified that
   signature, which the Go library does not do for MD5, and refused the
   server; xbps 0.60.7 does not look at the signature of a trusted
-  root, and neither did 1.55.0.
+  root, and neither did 1.55.0. A signature that can be verified is:
+  a certificate with the name of its issuer that another key has
+  signed is no root, whatever key identifiers it has or lacks.
 - A certificate whose extended key usage is `anyExtendedKeyUsage`
   without `serverAuth`, the server's or one of an authority above it,
   is refused ("Certificate verification failed for .."), as by xbps

@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/md5"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -14,6 +15,7 @@ import (
 	"encoding/asn1"
 	"encoding/hex"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -581,8 +583,41 @@ func TestFetchTLSAnyUsage(t *testing.T) {
 	}
 }
 
-// The signature a trusted root has made of itself is not looked at: an
-// old one of MD5 cannot be verified, and none proves a thing.
+// md5Signed is a certificate with the signature of that key made over
+// again with MD5, which crypto/x509 neither makes nor verifies.
+func md5Signed(t *testing.T, c *x509.Certificate, key *rsa.PrivateKey) *x509.Certificate {
+	t.Helper()
+	sha256WithRSA := []byte{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b}
+	md5WithRSA := []byte{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x04}
+	tbs := bytes.Replace(c.RawTBSCertificate, sha256WithRSA, md5WithRSA, 1)
+	sum := md5.Sum(tbs)
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.MD5, sum[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := asn1.Marshal(struct {
+		TBS asn1.RawValue
+		Alg pkix.AlgorithmIdentifier
+		Sig asn1.BitString
+	}{asn1.RawValue{FullBytes: tbs}, pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 4}, Parameters: asn1.NullRawValue}, asn1.BitString{Bytes: sig, BitLength: len(sig) * 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.SignatureAlgorithm != x509.MD5WithRSA {
+		t.Fatalf("the signature is of %v", out.SignatureAlgorithm)
+	}
+	return out
+}
+
+// A root is a certificate that its own key has signed. One whose
+// signature is of MD5, as old private roots have it, cannot be
+// verified and is a root all the same; one that another key has
+// signed under the same name is none, with key identifiers or
+// without.
 func TestFetchTLSRootSignature(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -590,28 +625,51 @@ func TestFetchTLSRootSignature(t *testing.T) {
 	}
 	root := testCert(t, "root", nil, key, isCA)
 	leaf := testCert(t, "leaf", root, nil, nil)
+	old := md5Signed(t, root.cert, key)
+	if got := tlsFailure(t, []*testCA{leaf}, []*testCA{{old, key}}); got != "" {
+		t.Errorf("a root signed with MD5: said %q, want nothing", got)
+	}
+	const refused = "Certificate verification failed for /CN=root\n"
 	// The same root with a signature that is none of its key.
 	raw := bytes.Clone(root.cert.Raw)
 	raw[len(raw)-1] ^= 1
-	other, err := x509.ParseCertificate(raw)
+	broken, err := x509.ParseCertificate(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.CheckSignatureFrom(other) == nil {
-		t.Fatal("the signature is still good")
+	if got := tlsFailure(t, []*testCA{leaf}, []*testCA{{broken, key}}); !strings.HasPrefix(got, refused) {
+		t.Errorf("a signature that is not its own: said %q, want the certificate refused", got)
 	}
-	if got := tlsFailure(t, []*testCA{leaf}, []*testCA{{other, key}}); got != "" {
-		t.Errorf("said %q, want nothing", got)
-	}
-	// One that names the key of another for its issuer, under the same
-	// name, is no root.
 	stranger := testCert(t, "root", nil, nil, isCA)
-	under := testCert(t, "root", stranger, nil, func(c *x509.Certificate) {
-		isCA(c)
-		c.SubjectKeyId, c.AuthorityKeyId = []byte{1, 2, 3}, stranger.cert.SubjectKeyId
-	})
-	leaf2 := testCert(t, "leaf", under, nil, nil)
-	if got := tlsFailure(t, []*testCA{leaf2}, []*testCA{under}); !strings.HasPrefix(got, "Certificate verification failed for /CN=root\n") {
-		t.Errorf("said %q, want the certificate refused", got)
+	for _, c := range []struct {
+		name  string
+		key   crypto.Signer
+		under func(*x509.Certificate)
+	}{
+		{"the key of another named for its issuer", nil, func(c *x509.Certificate) {
+			isCA(c)
+			c.SubjectKeyId, c.AuthorityKeyId = []byte{1, 2, 3}, stranger.cert.SubjectKeyId
+		}},
+		// crypto/x509 names no key of the issuer when the names are
+		// the same: nothing but the signature tells.
+		{"no key named for its issuer", nil, isCA},
+		{"a key of another kind than the signature", key, isCA},
+	} {
+		under := testCert(t, "root", stranger, c.key, c.under)
+		if c.name != "the key of another named for its issuer" && len(under.cert.AuthorityKeyId) != 0 {
+			t.Fatalf("%s: the certificate names %x", c.name, under.cert.AuthorityKeyId)
+		}
+		leaf := testCert(t, "leaf", under, nil, nil)
+		for _, trusted := range [][]*testCA{{under}, {stranger, under}} {
+			t.Run(fmt.Sprintf("%s/%d trusted", c.name, len(trusted)), func(t *testing.T) {
+				got := tlsFailure(t, []*testCA{leaf, under}, trusted)
+				if len(trusted) == 1 && !strings.HasPrefix(got, refused) {
+					t.Errorf("said %q, want the certificate refused", got)
+				}
+				if len(trusted) == 2 && got != "" {
+					t.Errorf("with its issuer trusted: said %q, want nothing", got)
+				}
+			})
+		}
 	}
 }

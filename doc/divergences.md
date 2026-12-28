@@ -1067,7 +1067,7 @@ certificate with a common name only.
   URL that was asked and followed; libfetch reads an absolute path or
   a whole URL only and fails with "Invalid URL scheme"; and
   `//host/path` is the host of another URL, as RFC 3986 has it, which
-  gets no password of this one, where libfetch asks this host for
+  gets no password of this one when it is another host, where libfetch asks this host for
   that path. The scheme of a `Location` may be in capitals
   (`HTTP://host/x`), which libfetch refuses; what follows a `#` in it
   is left out and a blank is sent as `%20`, where libfetch puts both
@@ -1137,7 +1137,19 @@ certificate with a common name only.
   judges the first it builds: with a second root in
   `SSL_CA_CERT_FILE` that has expired, or has a key that is too small,
   and that an intermediate the server sent leads to, xbps refuses a
-  server that slxbps takes by its other, good chain.
+  server that slxbps takes by its other, good chain. The same holds
+  for a certificate with the name of its issuer, an authority that
+  got a new key under its old name or a server certificate named as
+  its authority is: OpenSSL takes the wrong one of the two for the
+  issuer and stops there, where crypto/x509 goes by the signatures.
+- A root is a certificate that its own key has signed, which is
+  verified unless the hash of the signature is one nobody takes any
+  more (MD5, SHA-1). OpenSSL tells a root by the names and the key
+  identifiers alone: a certificate with the name of its issuer and no
+  key identifier to tell them apart, trusted by itself in
+  `SSL_CA_CERT_FILE`, is a root to xbps and none to slxbps, which
+  refuses the server until the certificate that signed it is trusted
+  too.
 - The trusted certificates are also read from `SSL_CERT_FILE` and
   `SSL_CERT_DIR` when neither `SSL_CA_CERT_FILE` nor
   `SSL_CA_CERT_PATH` replaces those of the system: crypto/x509 goes

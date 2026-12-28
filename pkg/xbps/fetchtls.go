@@ -511,17 +511,27 @@ func (s *trustStore) fullChains(cs tls.ConnectionState) ([][]*x509.Certificate, 
 	return nil, &tls.CertificateVerificationError{UnverifiedCertificates: append(slices.Clone(sent), s.named...), Err: err}
 }
 
-// signedByItself tells whether a certificate is signed by itself, as
-// OpenSSL tells: its issuer is its subject, and the key it names for
-// its issuer, when it names one, is its own. The signature is not
-// verified. That of a trusted root proves nothing, whoever trusts it
-// trusts its key; and one made with a hash nobody takes any more,
-// which old private roots have, cannot be verified here at all.
+// signedByItself tells whether a certificate is signed by itself: its
+// issuer is its subject, the key it names for its issuer, when it
+// names one, is its own, and its signature is one of its own key. A
+// name says little: an authority that another one of the same name
+// has signed, without key identifiers, would be a root otherwise, and
+// what it is trusted for would end there.
+//
+// A signature made with a hash nobody takes any more, the MD5 or the
+// SHA-1 of old private roots, cannot be verified here and is passed
+// over; that of a trusted root proves nothing anyway. OpenSSL goes by
+// the names and the identifiers alone, and so takes a few
+// certificates for roots that are none here (doc/divergences.md).
 func signedByItself(c *x509.Certificate) bool {
 	if !bytes.Equal(c.RawIssuer, c.RawSubject) {
 		return false
 	}
-	return len(c.AuthorityKeyId) == 0 || len(c.SubjectKeyId) == 0 || bytes.Equal(c.AuthorityKeyId, c.SubjectKeyId)
+	if len(c.AuthorityKeyId) != 0 && len(c.SubjectKeyId) != 0 && !bytes.Equal(c.AuthorityKeyId, c.SubjectKeyId) {
+		return false
+	}
+	err := c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature)
+	return err == nil || errors.As(err, new(x509.InsecureAlgorithmError))
 }
 
 // walk goes up from c, by at most that many issuers, to a trusted
