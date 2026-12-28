@@ -274,3 +274,28 @@ func TestProcessGone(t *testing.T) {
 		t.Error("one that ended is there")
 	}
 }
+
+// Only a directory is such a repository: a file or a link with the name
+// of one stays, and what the link leads to.
+func TestLeftRepositoriesAreDirectories(t *testing.T) {
+	ended := exec.Command("/bin/true")
+	if err := ended.Run(); err != nil {
+		t.Skip(err)
+	}
+	dead := ended.ProcessState.Pid()
+	if !processGone(dead) {
+		t.Skip("/proc does not say")
+	}
+	r := t.TempDir()
+	state := filepath.Join(r, statePath)
+	name := func(s string) string { return filepath.Join(state, fmt.Sprintf("%s%d-%s", tempRepoPrefix, dead, s)) }
+	os.MkdirAll(name("dir"), 0o755)
+	os.WriteFile(name("file"), nil, 0o644)
+	os.Symlink(t.TempDir(), name("link"))
+	removeLeftRepos(r)
+	for s, stays := range map[string]bool{"dir": false, "file": true, "link": true} {
+		if _, err := os.Lstat(name(s)); (err == nil) != stays {
+			t.Errorf("%s: %v, stays %v", s, err, stays)
+		}
+	}
+}

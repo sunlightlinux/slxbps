@@ -145,13 +145,16 @@ func removeLeft(dir, prefix string) {
 		if err != nil || time.Since(fi.ModTime()) < 24*time.Hour {
 			continue
 		}
-		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid != uint32(os.Geteuid()) {
-			continue
-		}
-		if runGone(de.Name(), prefix) {
+		if isOurs(fi) && runGone(de.Name(), prefix) {
 			os.RemoveAll(filepath.Join(dir, de.Name()))
 		}
 	}
+}
+
+// isOurs says whether a file is this user's.
+func isOurs(fi os.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == uint32(os.Geteuid())
 }
 
 // shadowRoot makes the directory of asIfHeld, and returns it when it was

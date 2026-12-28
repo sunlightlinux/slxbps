@@ -272,7 +272,9 @@ func (e *env) lockForChange() (unlock func(), rv int) {
 
 // removeLeftRepos removes the repositories of cached files that a
 // takeback made under var/db/slxbps and, killed, never removed: those
-// of a run that is over. A copy of a package can be large.
+// of a run that is over. A copy of a package can be large. As with
+// removeLeft, only directories of this user go; how old one is does not
+// matter here, as whoever uses one holds the lock that this run has.
 func removeLeftRepos(rootdir string) {
 	// The directory is read, not matched as a pattern: a root
 	// directory with "*", "?" or "[" in its name is a pattern of
@@ -280,7 +282,10 @@ func removeLeftRepos(rootdir string) {
 	state := filepath.Join(rootdir, statePath)
 	ents, _ := os.ReadDir(state)
 	for _, de := range ents {
-		if runGone(de.Name(), tempRepoPrefix) {
+		if !de.IsDir() || !runGone(de.Name(), tempRepoPrefix) {
+			continue
+		}
+		if fi, err := de.Info(); err == nil && isOurs(fi) {
 			os.RemoveAll(filepath.Join(state, de.Name()))
 		}
 	}
