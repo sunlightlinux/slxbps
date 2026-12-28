@@ -67,11 +67,8 @@ func parse(args []string, flags []flag, opts options, stopAtOperand bool) (opera
 			name, val, hasVal := strings.Cut(a[2:], "=")
 			f := findLong(flags, name)
 			if f == nil {
-				if ours, ok := eopkgOptions[name]; ok && findLong(flags, strings.Fields(ours)[0]) != nil {
-					return nil, nil, fmt.Errorf("unknown option --%s\n--%s is eopkg's; here it is \"--%s\"", name, name, ours)
-				}
-				if why, ok := eopkgOnlyOptions[name]; ok {
-					return nil, nil, fmt.Errorf("unknown option --%s\n--%s is eopkg's: %s", name, name, why)
+				if says := eopkgAnswer(flags, name, "--"+name); says != "" {
+					return nil, nil, fmt.Errorf("unknown option --%s\n%s", name, says)
 				}
 				if near := nearestLong(flags, name); len(near) > 0 {
 					return nil, nil, fmt.Errorf("unknown option --%s\n%s", name, meant(near))
@@ -98,6 +95,11 @@ func parse(args []string, flags []flag, opts options, stopAtOperand bool) (opera
 					// The letter that was typed, which may be of several
 					// bytes.
 					r, _ := utf8.DecodeRuneInString(a[j:])
+					if long := eopkgShort(flags, r); long != "" {
+						if says := eopkgAnswer(flags, long, fmt.Sprintf("-%c, --%s,", r, long)); says != "" {
+							return nil, nil, fmt.Errorf("unknown option -%c\n%s", r, says)
+						}
+					}
 					return nil, nil, fmt.Errorf("unknown option -%c", r)
 				}
 				if f.arg == "" {
@@ -233,6 +235,52 @@ var eopkgOnlyOptions = map[string]string{
 	"no-fetch":                     "the index is not fetched, unless --sync is given",
 	"skip-signing":                 "nothing is signed, unless --sign-key is given",
 	"absolute-urls":                "an index of XBPS has no links",
+}
+
+// eopkgAnswer is what is said of a long option of eopkg that flags has
+// not, typed as given: the name it has here, or why there is none. It
+// is empty for one that is not eopkg's.
+func eopkgAnswer(flags []flag, name, typed string) string {
+	if findLong(flags, name) != nil {
+		return typed + " is eopkg's; here it is \"--" + name + "\""
+	}
+	if ours, ok := eopkgOptions[name]; ok && findLong(flags, strings.Fields(ours)[0]) != nil {
+		return typed + " is eopkg's; here it is \"--" + ours + "\""
+	}
+	if why, ok := eopkgOnlyOptions[name]; ok {
+		return typed + " is eopkg's: " + why
+	}
+	return ""
+}
+
+// eopkgShorts are the options of one letter of eopkg's commands that
+// are not the same letter here, with their long names there: where a
+// letter has two, that of the command which has the first word as an
+// option here.
+var eopkgShorts = map[rune][]struct{ has, long string }{
+	'D': {{"", "destdir"}},
+	'w': {{"", "download-workers"}},
+	'u': {{"", "username"}},
+	'p': {{"", "password"}},
+	'N': {{"", "no-color"}},
+	'F': {{"files", "files-path"}},
+	'b': {{"no-sync", "bypass-update-repo"}, {"install-info", "with-build-host"}},
+	'f': {{"download-only", "fetch-only"}},
+	'x': {{"download-only", "exclude"}},
+	'e': {{"manual", "explicit"}},
+	's': {{"since", "since"}},
+	'l': {{"description", "language"}, {"regex", "long"}},
+}
+
+// eopkgShort is the long name in eopkg of a letter that flags has not,
+// for the command they are of, or nothing.
+func eopkgShort(flags []flag, letter rune) string {
+	for _, s := range eopkgShorts[letter] {
+		if s.has == "" || findLong(flags, s.has) != nil {
+			return s.long
+		}
+	}
+	return ""
 }
 
 // eopkgCheckConfig looks at the arguments of check for the --config of

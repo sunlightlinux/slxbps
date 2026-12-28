@@ -27,6 +27,21 @@ func TestEopkgOptions(t *testing.T) {
 		"search --installdb foo":          "here it is \"--installed\"",
 		"index --compression-types xz .":  "here it is \"--compression\"",
 		"info --xml foo":                  "here it is \"--json\"",
+		// The letters, by the command: -b and -l are two options.
+		"-D /mnt upgrade":     "-D, --destdir, is eopkg's; here it is \"--rootdir\"",
+		"upgrade -D /mnt":     "here it is \"--rootdir\"",
+		"-w 4 upgrade":        "-w, --download-workers, is eopkg's: XBPS downloads one",
+		"-u me update-repo":   "-u, --username, is eopkg's: ",
+		"-N list-installed":   "-N, --no-color, is eopkg's; here it is \"--no-color\"",
+		"info -F foo":         "-F, --files-path, is eopkg's; here it is \"--files\"",
+		"upgrade -yb":         "-b, --bypass-update-repo, is eopkg's; here it is \"--no-sync\"",
+		"upgrade -f":          "-f, --fetch-only, is eopkg's; here it is \"--download-only\"",
+		"list-installed -b":   "do not say where they were built",
+		"list-installed -e":   "-e, --explicit, is eopkg's; here it is \"--manual\"",
+		"list-newest -s 2026": "-s, --since, is eopkg's; here it is \"--since\"",
+		"search -l tr foo":    "-l, --language, is eopkg's: ",
+		"search-file -l /x":   "-l, --long, is eopkg's: ",
+		"install -x dep foo":  "a new dependency cannot be left out",
 	} {
 		f := &fake{}
 		out, stderr, rv := slx(t, f, append([]string{"-r", t.TempDir()}, strings.Fields(line)...)...)
@@ -40,6 +55,16 @@ func TestEopkgOptions(t *testing.T) {
 	}
 	if _, stderr, rv := slx(t, &fake{}, "-r", root(t), "-R", "/r", "list-upgrades", "--long"); rv != 0 {
 		t.Errorf("list-upgrades --long: status %d, %q", rv, stderr)
+	}
+}
+
+// A letter that is no option of the command, in eopkg or here, is not
+// explained by what another command has.
+func TestNoSuchLetter(t *testing.T) {
+	for _, line := range []string{"list-repo -b", "hold -F foo", "install --all foo", "history -x", "search-file -b x", "status -l"} {
+		if _, stderr, rv := slx(t, &fake{}, append([]string{"-r", t.TempDir()}, strings.Fields(line)...)...); rv != exitUsage || strings.Contains(stderr, "eopkg") {
+			t.Errorf("%s: status %d, %q", line, rv, stderr)
+		}
 	}
 }
 

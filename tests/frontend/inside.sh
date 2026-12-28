@@ -3252,6 +3252,12 @@ t 2 $F files --size nothing
 has "no package nothing, installed or in the repositories"
 
 # An option of eopkg that XBPS has nothing under is told why.
+t 64 $F upgrade -b
+is <<'X'
+slxbps: upgrade: unknown option -b
+-b, --bypass-update-repo, is eopkg's; here it is "--no-sync"
+Try "slxbps help upgrade".
+X
 t 64 $F upgrade --security-only
 is <<'X'
 slxbps: upgrade: unknown option --security-only

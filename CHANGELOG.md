@@ -57,6 +57,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- An option of eopkg given by its letter is answered as the long one is:
+  `slxbps upgrade -b` says that it is `--no-sync` here, `info -F` that it
+  is `--files`, `-w 4` that XBPS downloads one package after another.
 - `files --long PACKAGE` (`-l`), as eopkg's `info --files`: each file and
   link with its type, size, SHA256 and target, by path or as `--sort-by
   size` or `type` says; with `--json` too, and of a package in the

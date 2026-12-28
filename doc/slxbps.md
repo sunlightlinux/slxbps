@@ -194,7 +194,8 @@ name it has here (`--reinstall` is `--force`, `--bypass-update-repo`
 `--explicit` `--manual`, `--retry-attempts` `--retry`, `search
 --summary` `--description`, `--installdb` `--installed`,
 `remove --ignore-dependency` `--force-revdeps`, `--ignore-comar`
-`--unpack-only`, `--xml` `--json`). One that XBPS has nothing under
+`--unpack-only`, `--xml` `--json`), its letter too (`-D`, `-b` of
+`upgrade`, `-F` of `info`). One that XBPS has nothing under
 (`--component`, `--security-only`, `--download-workers`, `--ignore-package-conflicts`, `install
 --exclude`, ...) is answered
 with why. The name of a repository given to `--repository`, which takes
