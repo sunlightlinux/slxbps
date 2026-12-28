@@ -58,6 +58,15 @@ func planLines(out string) (lines [][]string, rest []string) {
 		f := strings.Fields(l)
 		if len(f) >= 4 {
 			if _, ok := xbps.PkgName(f[0]); ok {
+				// The directory of a repository may have a space in
+				// its name: it is what is between the architecture
+				// and the two sizes.
+				if p, n := strings.SplitN(l, " ", 4), len(f); n > 6 && len(p) == 4 {
+					sizes := f[n-2] + " " + f[n-1]
+					if repo, ok := strings.CutSuffix(p[3], " "+sizes); ok {
+						f = []string{p[0], p[1], p[2], repo, f[n-2], f[n-1]}
+					}
+				}
 				lines = append(lines, f)
 				continue
 			}

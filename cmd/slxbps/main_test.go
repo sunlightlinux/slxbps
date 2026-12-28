@@ -975,6 +975,18 @@ func TestOptionSuggested(t *testing.T) {
 	}
 }
 
+// The directory of a repository may have spaces in its name.
+func TestPlanLinesRepositoryWithSpaces(t *testing.T) {
+	lines, rest := planLines("foo-1.1_1 update noarch /srv/my  own repo 10 20\nbar-1_1 install noarch /srv/repo 30 40\n")
+	want := [][]string{
+		{"foo-1.1_1", "update", "noarch", "/srv/my  own repo", "10", "20"},
+		{"bar-1_1", "install", "noarch", "/srv/repo", "30", "40"},
+	}
+	if !reflect.DeepEqual(lines, want) || len(rest) != 0 {
+		t.Errorf("%q, the rest %q", lines, rest)
+	}
+}
+
 // list-upgrades --long describes each package that comes from what
 // the index of its repository says of that version, and nothing of
 // one that goes.

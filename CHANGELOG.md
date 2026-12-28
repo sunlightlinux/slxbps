@@ -163,6 +163,9 @@ All notable changes to slxbps are documented here. Format follows
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits
   for the process can tell the two apart.
+- `slxbps upgrade` and `list-upgrades` show a repository whose directory
+  has a space in its name as it is, and count the sizes of its packages.
+  They showed its name up to the space, and sizes of 0.
 - `slxbps` with package files (`install FILE.xbps`, `info FILE.xbps`)
   removes the temporary repository (`slxbps-repo-*` in `$TMPDIR` or
   `/tmp`) that an earlier run left there when it was killed: one of the
