@@ -138,7 +138,18 @@ Five things are its own.
   without the password only those tools are given; the guide says what
   another local user can still do
   ([doc/slxbps.md](doc/slxbps.md#a-limit-for-the-downloads)). The tools
-  keep checking signatures and TLS themselves.
+  keep checking signatures and TLS themselves. The proxy is a process of
+  its own (`slxbps-relay`), which holds the port until the tool has
+  ended, also when slxbps is killed: whoever took the port before that
+  would be given the password, the names of the hosts, and what is sent
+  without TLS, `HTTP_AUTH` included. Two things remain. After the command
+  the port is anybody's, and a program that the script of a package left
+  running still has `SOCKS_PROXY` in its environment and may talk to
+  whoever has it: the tools hand their environment on to the scripts, and
+  slxbps cannot change that from outside. And where that process cannot
+  be started, is itself killed, or cannot be told when the tool ends
+  (Linux before 5.3), the port is free while a tool that outlived slxbps
+  still runs.
 
 ### Scripts
 

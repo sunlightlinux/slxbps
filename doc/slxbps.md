@@ -317,7 +317,10 @@ one run. It is for the commands that may fetch an index or a package.
 XBPS has no limit of its own, and the tools are not changed: they take a
 SOCKS proxy for every connection they make, and for the time of the
 command slxbps is that proxy, on 127.0.0.1, with a password only the
-tools it runs are given. It passes on what comes from the server at the
+tools it runs are given. A process of its own does that, which `ps` shows
+as `slxbps-relay`: a tool goes on when slxbps is killed (see
+[History](#history)), and so do its downloads and their limit. The
+process ends with the command, or with the tool that outlived it. It passes on what comes from the server at the
 speed it was told. An `https` connection stays encrypted between the
 tool and the server; signatures and hashes are checked as ever; a proxy
 that the environment names (`HTTP_PROXY`, `SOCKS_PROXY`) is used as it
@@ -328,10 +331,17 @@ whose reason slxbps gives, once for each host: of a name that has no
 address the tool says `No route to host`, and slxbps `HOST: No address
 record`; when `FORCE_IPV4`, `FORCE_IPV6` or `FETCH_BIND_ADDRESS` leave no
 address to try, the tool says `Network is unreachable`, and slxbps `HOST:
-Non-recoverable resolver failure`. Two things to know: the scripts of the packages
-inherit that `SOCKS_PROXY`, which is good for the time of the command
-only, and an index that `--memory-sync` has slxbps itself read is not
-limited.
+Non-recoverable resolver failure`. An index that `--memory-sync` has
+slxbps itself read is not limited.
+
+The scripts of the packages inherit that `SOCKS_PROXY`, password
+included: the tools hand their environment on, and slxbps cannot take it
+out in between. It is good for the time of the command only. After it
+the port is anybody's: a program that a script left running, and that
+uses the variable, is refused, or talks to whoever listens there by then,
+who sees the names it asks for and what it sends without TLS. A service
+is to be started by the service manager, which has an environment of its
+own.
 
 Another user of the machine can connect to that port too: a TCP port on
 the loopback is open to everybody on it. Without the password nothing is
@@ -344,6 +354,12 @@ needs a few. What remains: a local user who connects without a pause can
 make the tools wait for their turn, or, with thousands of connections
 waiting at once, have one tried again or fail. `-L 0` downloads without
 the port, and so does a command where no limit is set.
+
+Where that process cannot be started (no `/proc` in a chroot), slxbps
+does it itself, which `-v` and `-d` say. Killed then, it leaves the tool
+without a proxy: the downloads fail, and until the tool ends the port is
+anybody's, as above. The same is so when `slxbps-relay` itself is killed,
+and on a kernel older than 5.3.
 
 ## The same packages on another system
 
@@ -827,7 +843,8 @@ The tool does finish. A shell that slxbps starts beside each tool that
 installs or removes packages (and beside others while their output is
 filtered), seen as `slxbps-keeper` at the end of its command line, holds
 the outputs of the tool open, so that the tool and the scripts of
-packages can still write when slxbps is gone. Without `/bin/sh` or `cat`
+packages can still write when slxbps is gone; with a
+[limit](#a-limit-for-the-downloads), `slxbps-relay` goes on too. Without `/bin/sh` or `cat`
 the tool runs without it, which `-v` and `-d` say.
 
 Changes made otherwise, by `xbps-install` directly or by the C tools,

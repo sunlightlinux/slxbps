@@ -205,6 +205,12 @@ that download, and passes on what comes at that speed.
 What is encrypted stays so between the tool and the server, and
 signatures are checked as ever.
 A proxy the environment names is used as before.
+A process of its own does that, see
+.Sy slxbps-relay
+in
+.Sx FILES .
+The scripts of packages inherit the variable, which is of no use after
+the command: the port is then anybody's.
 The proxy cannot tell the tool that a name has no address, or that
 .Ev FORCE_IPV4 , FORCE_IPV6
 or
@@ -2466,6 +2472,21 @@ the tool runs without it, which
 and
 .Fl d
 say.
+.It Sy slxbps-relay
+Not a file: the process that limits the downloads with
+.Fl -bandwidth-limit .
+It ends with the command, or, when
+.Nm
+alone is killed, with the tool that runs then.
+Where it cannot be started, without
+.Pa /proc
+say,
+.Nm
+does that itself, and killed then the downloads of the tool fail;
+.Fl v
+and
+.Fl d
+say so.
 .It Pa /var/db/slxbps/hold-lifted , /var/db/slxbps/repolock-lifted
 The packages whose hold or repository lock
 .Cm history Fl -takeback , -undo , -revert ,

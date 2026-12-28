@@ -13,6 +13,7 @@ import (
 // user who may not write there: they are let through. TestWritable
 // puts the real check back.
 func TestMain(m *testing.M) {
+	relayMain()
 	mayWrite = func(string) error { return nil }
 	modeSet = func(*env, string, []string) int { return 0 }
 	os.Exit(m.Run())

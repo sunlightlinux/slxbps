@@ -70,7 +70,10 @@ All notable changes to slxbps are documented here. Format follows
   it (`settings.bandwidth_limit` in its JSON). XBPS has no such limit,
   and the tools are not changed: slxbps is the SOCKS proxy of the tools
   it runs, on 127.0.0.1 and with a password, and passes on what comes at
-  that speed. It works over the C tools too.
+  that speed. It works over the C tools too. A process of its own does
+  that, `slxbps-relay`, which ends with the command or, when `slxbps`
+  alone is killed, with the tool that runs then: its downloads go on, with
+  the limit, and nobody else can take the port meanwhile.
 - `upgrade --dry-run` with `--exclude` and `--exclude-from`, as eopkg's:
   the plan of the upgrade without those packages, or what would stop it.
   It was refused, since XBPS leaves a package out by a hold in the

@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/sunlightlinux/slxbps/internal/cproc"
 	"github.com/sunlightlinux/slxbps/internal/term"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -339,8 +341,9 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	// that changes nothing this time (a dry run, a check), as that is not
 	// told apart here. There is one for each output that is passed on:
 	// without a filter that is only the standard error of a transaction.
+	verbose := slices.ContainsFunc(args, func(a string) bool { return a == "-v" || a == "-d" })
 	if tool != "xbps-query" {
-		if err := through.keep(); err != nil && slices.ContainsFunc(args, func(a string) bool { return a == "-v" || a == "-d" }) {
+		if err := through.keep(); err != nil && verbose {
 			fmt.Fprintf(stderr, "slxbps: %s would not outlive this command, were it killed: %v\n", tool, err)
 		}
 	}
@@ -349,7 +352,18 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 		signal.Notify(winch, syscall.SIGWINCH)
 		defer signal.Stop(winch)
 	}
+	limit, pidfd := relayFor(tool, args), -1
+	if limit != nil {
+		if limit.why != nil && verbose {
+			fmt.Fprintf(stderr, "slxbps: the downloads of %s would stop with this command, were it killed: %v\n", tool, limit.why)
+		}
+		cmd.SysProcAttr = &syscall.SysProcAttr{PidFD: &pidfd}
+	}
 	err = cmd.Start()
+	if pidfd >= 0 {
+		limit.serves(pidfd)
+		unix.Close(pidfd)
+	}
 	if mayAsk(tool, args) {
 		through.unseen = func() { cmd.Process.Signal(syscall.SIGTERM) }
 	}

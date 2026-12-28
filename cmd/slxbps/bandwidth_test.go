@@ -26,6 +26,7 @@ import (
 func testRelay(t *testing.T, rate int64, with ...func(*bandwidthRelay)) (*bandwidthRelay, func(addr string) (net.Conn, error)) {
 	t.Helper()
 	r := newRelay(rate, func(host, why string) { t.Errorf("%s: %s", host, why) })
+	r.inside = true
 	r.dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, "tcp", addr)
 	}

@@ -27,7 +27,7 @@ import (
 // SOCKS_PROXY, for every connection they make, one to an HTTP proxy
 // included: with --bandwidth-limit slxbps is that proxy for the time of
 // the command, and passes on what comes from the servers no faster than
-// it was told. It sees names, ports and bytes: TLS stays between the
+// it was told; see apart for where it runs. It sees names, ports and bytes: TLS stays between the
 // tool and the server, and what the tool checks is what it always was.
 //
 // Not as an HTTP proxy: libfetch keeps a connection through one under
@@ -45,6 +45,11 @@ type bandwidthRelay struct {
 	// failed is told why a host could not be connected to when SOCKS
 	// has no word for that, and the tool cannot say it.
 	failed func(host, why string)
+	// inside has it serve from this process, and process is the other
+	// one it serves from otherwise; nil with why, when there is none.
+	inside  bool
+	process *relayProcess
+	why     error
 	// dial connects to a server.
 	dial func(ctx context.Context, addr string) (net.Conn, error)
 
@@ -109,7 +114,15 @@ func (r *bandwidthRelay) environ(env []string) ([]string, error) {
 			return
 		}
 		r.password = hex.EncodeToString(b[:])
-		if r.ln, r.startErr = net.Listen("tcp4", "127.0.0.1:0"); r.startErr == nil {
+		if r.ln, r.startErr = net.Listen("tcp4", "127.0.0.1:0"); r.startErr != nil {
+			return
+		}
+		if !r.inside {
+			r.why = r.apart()
+		}
+		if r.process != nil {
+			r.ln.Close() // the other process has it
+		} else {
 			go r.serve()
 		}
 	})
@@ -132,6 +145,9 @@ func (r *bandwidthRelay) environ(env []string) ([]string, error) {
 // close ends the relay and every connection through it.
 func (r *bandwidthRelay) close() {
 	r.cancel()
+	if r.process != nil {
+		r.process.close()
+	}
 	if r.ln != nil {
 		r.ln.Close()
 	}
@@ -477,20 +493,26 @@ func (e *env) limitBandwidth(c *command) (stop func(), rv int) {
 	return func() { relay = nil; r.close() }, exitOK
 }
 
+// relayFor is the relay for a run of a tool, nil when there is no limit
+// or the tool does not download.
+func relayFor(tool string, args []string) *bandwidthRelay {
+	switch tool {
+	case "xbps-install":
+		return relay
+	case "xbps-query":
+		// Of what is installed it asks nobody.
+		if slices.ContainsFunc(toolOptions(args), func(a string) bool { return strings.HasPrefix(a, "-R") }) {
+			return relay
+		}
+	}
+	return nil
+}
+
 // limited is the environment for a run of a tool that may download: env,
 // and with a limit the relay in it.
 func limited(tool string, args, env []string) ([]string, error) {
+	relay := relayFor(tool, args)
 	if relay == nil {
-		return env, nil
-	}
-	switch tool {
-	case "xbps-install":
-	case "xbps-query":
-		// Of what is installed it asks nobody.
-		if !slices.ContainsFunc(toolOptions(args), func(a string) bool { return strings.HasPrefix(a, "-R") }) {
-			return env, nil
-		}
-	default:
 		return env, nil
 	}
 	env, err := relay.environ(env)

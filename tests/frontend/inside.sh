@@ -2095,6 +2095,25 @@ is <<'X'
 slow enough
 same
 X
+# slxbps is killed in the middle of the download: the tool goes on, and
+# with the limit; what limits it ends with the tool.
+relays() { cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' | grep -c '^slxbps-relay$'; }
+killed() {
+	$B -L 100 -c $d/bw/cache -y install S >bw/killed 2>&1 & p=$!
+	for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(relays)" = 1 ] && break; sleep 0.2; done
+	sleep 0.5; relays
+	kill -KILL $p; wait $p 2>/dev/null
+	for i in $(seq 100); do [ "$(relays)" = 0 ] && break; sleep 0.1; done
+	/ref/xbps-query -r bwroot -l; relays || true
+}
+least=2500
+t 0 "took killed"
+is <<'X'
+1
+ii S-1.0_1 over https
+0
+slow enough
+X
 # A key that was not accepted is why a signature does not verify.
 t 1 "echo n | $B -L 0 -r $d/bwroot3 update-repo >/dev/null 2>&1; $B -L 0 -y -r $d/bwroot3 install S >bw/nokey 2>&1; rv=\$?; grep -e 'RSA signature is not valid' -e 'was not accepted' bw/nokey; grep -c delete-cache bw/nokey; (exit \$rv)"
 is <<'X'

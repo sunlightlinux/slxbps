@@ -20,6 +20,7 @@ func TestLimitSaysTheReason(t *testing.T) {
 	r := root(t, "a-1.0_1")
 	var errb bytes.Buffer
 	e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: func(tool string, args []string, _ io.Writer) int {
+		relay.inside = true
 		relay.dial = func(context.Context, string) (net.Conn, error) {
 			return nil, &net.DNSError{Err: "no such host", Name: "nowhere.example"}
 		}

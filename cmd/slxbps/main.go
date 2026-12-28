@@ -484,6 +484,7 @@ func init() {
 }
 
 func main() {
+	relayMain()
 	ccrash.Panics()
 	quitAsC()
 	e := &env{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr}
