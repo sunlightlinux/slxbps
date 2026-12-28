@@ -374,8 +374,8 @@ All notable changes to slxbps are documented here. Format follows
   "Malformed URL". 305 is followed;
   a redirection without a `Location` is "Moved Temporarily" and the
   like; and five requests are made for one URL at the most, where ten
-  redirections were followed. Three things stay as they were, better
-  than there (`doc/divergences.md`): 308 is followed, a relative
+  redirections were followed. What stays as it was is better than
+  there (`doc/divergences.md`): 308 is followed, a relative
   `Location` is resolved and followed (a colon in it does not make a
   scheme of what stands before: `x?t=12:30`), a scheme may be in
   capitals, a `#` and what follows it is left out, a blank or a
@@ -397,8 +397,9 @@ All notable changes to slxbps are documented here. Format follows
   apart as xbps 0.60.7 takes it apart, a server could redirect to
   `http://host?@other/x` or `//host\@other/x` and have `other` asked,
   where 1.55.0 asked `host` or refused. A `Location` with a backslash
-  in its host or with no host is "No address record", one with such
-  a user "Malformed URL".
+  in its host or its user, or with no host, is "No address record",
+  one with a blank or a letter that is not ASCII in its user
+  "Malformed URL".
 - A redirection with an empty `Location` fails at once ("Moved
   Temporarily"). Since a relative `Location` is resolved again, the
   empty one stood for the URL that was asked, which was then asked
