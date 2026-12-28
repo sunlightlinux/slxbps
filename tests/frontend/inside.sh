@@ -2018,6 +2018,22 @@ t 0 "$X -y upgrade P >/dev/null 2>&1; $X list-installed"
 is <<'X'
 ii P-1.1_1 to repack
 X
+# On a terminal, that there was nothing to do; in a pipe nothing.
+cat >$d/onpty.py <<'X'
+import os, pty, sys
+sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))
+X
+t 0 "for c in upgrade remove-orphans configure-pending check; do python3 $d/onpty.py $X \$c </dev/null | tr -d '\r'; $X \$c | wc -l; done"
+is <<'X'
+Every package is up to date.
+0
+No package is an orphan: every dependency that is installed is needed.
+0
+No package is pending.
+0
+Checked 1 package: no error was found.
+0
+X
 echo 'exclude=[P' >$d/xroot/etc/slxbps.conf
 t 1 $X -y upgrade
 is <<'X'

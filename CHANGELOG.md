@@ -57,6 +57,11 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- On a terminal `upgrade`, `remove-orphans` and `configure-pending` say
+  when there was nothing to do, with the packages on hold or left out
+  that have an update, and `check` how many packages it found no error
+  in, as eopkg does. The tools print nothing then, and so do these in a
+  pipe.
 - `fetch --no-deps PACKAGE` downloads the packages named and nothing
   else, as eopkg's `fetch` does. Without it all that they depend on comes
   with them, which is what `xbps-install -D` does and has no option for.

@@ -486,6 +486,7 @@ func init() {
 				only = []string{"--checks", checks}
 			}
 			args, status := e.toolArgs("xbps-pkgdb", append(only, "-a")...), exitOK
+			named := 0
 			if len(pkgs) > 0 {
 				var names []string
 				if names, status = e.checkable(pkgs); len(names) == 0 {
@@ -494,6 +495,7 @@ func init() {
 					}
 					return status
 				}
+				named = len(names)
 				args = append(e.toolArgs("xbps-pkgdb", append(only, "--")...), names...)
 			}
 			var rv int
@@ -504,6 +506,16 @@ func init() {
 			}
 			if rv != 0 {
 				return rv
+			}
+			// (The tool goes on past some of what it warns of.)
+			if status == exitOK && stopped() == nil && isTerminal(e.stdout) && !e.opts.has("json") {
+				if cur, _, err := e.snapshot(); err == nil {
+					n := len(cur)
+					if len(pkgs) > 0 {
+						n = named
+					}
+					e.printf("Checked %s: no error was found.\n", plural(n, "package"))
+				}
 			}
 			return status
 		},
@@ -543,11 +555,32 @@ func init() {
 				args = passSwitches(e, e.toolArgs("xbps-reconfigure"), "force", "-f", "deps", "-x")
 				args = append(append(args, "--"), pkgs...)
 			}
-			return e.recorded("configure-pending", func() int {
-				if rv := e.run("xbps-reconfigure", args, nil); rv != 0 {
-					return rv
+			configure := func() int {
+				return e.recorded("configure-pending", func() int {
+					if rv := e.run("xbps-reconfigure", args, nil); rv != 0 {
+						return rv
+					}
+					return e.configured(pkgs)
+				})
+			}
+			// Of packages named the tool says that they are configured,
+			// and with --force it configures them again; one left out
+			// may be pending.
+			if len(pkgs) > 0 || e.opts.has("force") || e.opts.has("ignore") {
+				return configure()
+			}
+			return e.orSayNothing(configure, func() string {
+				// One whose removal did not finish is not configured.
+				cur, _, err := e.snapshot()
+				if err != nil {
+					return ""
 				}
-				return e.configured(pkgs)
+				for _, p := range cur {
+					if p.State != "installed" {
+						return ""
+					}
+				}
+				return "No package is pending."
 			})
 		},
 	})

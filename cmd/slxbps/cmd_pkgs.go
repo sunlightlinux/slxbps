@@ -103,7 +103,15 @@ func init() {
 			purgeFlag,
 			ignoreSafetyFlag,
 		},
-		run: func(e *env, pkgs []string) int { return runRemove(e, "remove-orphans", pkgs, "-o") },
+		run: func(e *env, pkgs []string) int {
+			return e.orSayNothing(func() int { return runRemove(e, "remove-orphans", pkgs, "-o") }, func() string {
+				gone, _, rv := planRemoved(e, append(e.toolArgs("xbps-remove", "-o"), dryRunOf(e)...))
+				if rv != 0 || len(gone) > 0 {
+					return ""
+				}
+				return "No package is an orphan: every dependency that is installed is needed."
+			})
+		},
 	})
 
 	register(&command{
@@ -152,7 +160,14 @@ func init() {
 			ignoreSafetyInstallFlag,
 		},
 		max: -1,
-		run: runUpgrade,
+		run: func(e *env, pkgs []string) int {
+			// Of the packages named XBPS says it itself, and what was
+			// only downloaded is not up to date.
+			if len(pkgs) > 0 || e.opts.has("download-only") {
+				return runUpgrade(e, pkgs)
+			}
+			return e.orSayNothing(func() int { return runUpgrade(e, pkgs) }, e.nothingToUpgrade)
+		},
 	})
 
 	register(&command{

@@ -2972,6 +2972,13 @@ and marks.
 keeps an operation out of the record.
 On a terminal, an operation recorded ends with its number and how to take
 it back; in a pipe or a file nothing is added to what the tools print.
+.Cm upgrade ,
+.Cm remove-orphans ,
+.Cm configure-pending
+and
+.Cm check
+say there when there was nothing to do or no error was found, of which the
+tools say nothing.
 .Pp
 A change made otherwise, with
 .Xr xbps-install 1
