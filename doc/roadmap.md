@@ -21,13 +21,13 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | Addition | State |
 |----------|-------|
 | `slxbps`: one front end with eopkg's subcommands, running the tools | done: 52 commands, over the Go tools and the C ones |
-| history of operations, `--takeback` to an earlier state | done: versions from the repositories or, signature verified, from the cache |
+| history of operations, `--takeback` to an earlier state | done: versions from the repositories or, signature verified, from the cache; the list with what each changed (`--long`), of one kind or time (`--type`, `--after`, `--before`) |
 | the updates of the repositories in the history, as eopkg has them | done: what each index gained and lost; no way back from one, and not counted by `--keep` |
 | repositories by name: add, remove, enable, disable, priority | done: files of `xbps.d`, system files overridden and not edited |
 | `history --undo`, `--keep N`; `delete-cache` that spares what the history needs | done; `--keep-newest N` versions of each package, `--uninstalled` |
 | `install FILE.xbps`, as `eopkg install` of a file; the copy installed is kept for the way back | done: no signature asked, as for a local repository |
 | `why`, `status`; `--json` for the lists, `info`, `status`, `history`, `why`, `check`, `blame` and `alternatives` | done |
-| what an upgrade without some packages would do, and which installed packages no repository has any more | done: `upgrade -n --exclude`, `list-upgrades --exclude`; `list-installed --unavailable`, `--from` |
+| what an upgrade without some packages would do, and which installed packages no repository has any more | done: `upgrade -n --exclude`, `list-upgrades --exclude`; `list-installed --unavailable`, `--from`; `exclude=` in the settings, for every upgrade, as eopkg's blacklist |
 | one operation at a time on a root directory | done: a lock held across the runs of an operation |
 | a package of each installed version packed again before an upgrade, so that going back never depends on the cache | done: `slxbps repack`, `upgrade --repack`; a package with changed files is refused, not approximated |
 | a check before an install or an upgrade that would remove a package the system needs (eopkg's "system.base" safety) | done: the plan of the dry run, after a sync; `--ignore-safety` |
@@ -39,9 +39,10 @@ The seven phases are XBPS as it is. What slxbps adds is kept out of the
 | every version of a package that can be had, and going to an older one | done: `versions`, `downgrade PACKAGE [VERSION]`, the way of `--takeback`, recorded |
 | taking back one operation and keeping what came after it, as `dnf history undo N` | done: `history --revert N`; a package changed again since is left and named |
 | a run a download stopped, tried again, as eopkg's `--retry-attempts` | done: `--retry N`, `download-retries=N`; only a failed download, which XBPS leaves with nothing changed |
-| a limit for the speed of the downloads, as eopkg's `--bandwidth-limit` | done: `--bandwidth-limit KB`, `bandwidth-limit=KB`; slxbps is a SOCKS proxy for the tools it runs, which have no limit of their own |
+| a limit for the speed of the downloads, as eopkg's `--bandwidth-limit` | done: `--bandwidth-limit KB`, `bandwidth-limit=KB`; slxbps is a SOCKS proxy for the tools it runs, which have no limit of their own, in a process of its own (`slxbps-relay`) that lasts as long as their downloads |
 | one repository alone, by its name, as eopkg's `--repository` and `update-repo REPO` | done: `--from` of `upgrade`, `list-upgrades`, `info`, `fetch` and `search`; `update-repo REPOSITORY...`, `list-newest REPOSITORY...`, `list-available REPOSITORY...`; `enable-repo`, `disable-repo` and `remove-repo` of several |
 | the dependencies of a whole system, or of several packages, as one graph | done: `graph`, `--reverse`; `xbps-dgraph` has one package a graph |
+| the files of a package in detail, and a download without the dependencies, as eopkg's `info --files` and `fetch` | done: `files --long` (type, size, SHA256, target); `fetch --no-deps` |
 | what the repositories have for a group of alternatives; a search in the descriptions alone | done: `alternatives --available`; `search --description` |
 | components and delta packages, as eopkg has | not planned: XBPS has nothing under them; their commands say so and what to use instead |
 

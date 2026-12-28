@@ -76,10 +76,10 @@ completions and the manual page of `slxbps`, which are its own.
 
 | Binary | State |
 |---|---|
-| `xbps-query` | complete: every mode, local and `-R`, `--regex`, `--fulldeptree`, `--cat` |
+| `xbps-query` | complete: every mode, local and `-R`, `--regex` (POSIX extended expressions as glibc has them; back-references differ), `--fulldeptree`, `--cat` |
 | `xbps-uhelper` | complete; `fetch` prints no connection trace |
 | `xbps-digest` | complete |
-| `xbps-fetch` | complete over HTTP, HTTPS and `file:`; `-v` prints no connection trace; no `ftp://` |
+| `xbps-fetch` | complete over HTTP, HTTPS and `file:`, with URLs, redirections, errors and TLS certificates taken as xbps 0.60.7 takes them but for what [doc/divergences.md](doc/divergences.md) lists; `-v` prints no connection trace; no `ftp://` |
 | `xbps-pkgdb` | complete: the checks (files, symlinks, dependencies, alternatives, leftovers of a transaction), the modes, `-u`; the first tool that writes the package database |
 | `xbps-alternatives` | complete: listing (installed and `-R`), setting a group's provider, the messages to the system log |
 | `xbps-reconfigure` | complete: one package, its dependencies (`-x`, `--fulldeptree`), or all (`-a`, `-i`); runs the packages' INSTALL scripts, chrooted when the root directory has a shell |
@@ -92,7 +92,7 @@ completions and the manual page of `slxbps`, which are its own.
 | `xbps-fbulk` | complete: the dependency scan, parallel builds, the log tree |
 | `xbps-uchroot` | complete: the namespaces, the mounts, bind mounts, overlayfs (`-O`, `-t`, `-o`); setuid root where the package makes it so, as with upstream's (`make install` does not) |
 | `xbps-uunshare` | complete: user, mount, IPC, UTS and PID namespaces without privileges, bind mounts |
-| `slxbps` | not part of XBPS: 52 commands in front of the tools above, the history with takeback, undo and the revert of one operation, a run a download stopped tried again, a limit for the speed of the downloads, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
+| `slxbps` | not part of XBPS: 52 commands in front of the tools above, the history, listed by kind or date and with what each operation changed, with takeback, undo and the revert of one operation, a run a download stopped tried again, a limit for the speed of the downloads, packages that every upgrade leaves out (`exclude=`), downloads without the dependencies, the files of a package in detail, older versions of one package (downgrade), the installed set exported and imported, repository management, package files, status, the packages of a command, the programs to restart after an upgrade, merging new configuration files, the name meant when one is mistyped, JSON; what the system needs is not removed, and as root it adds no way in — [doc/slxbps.md](doc/slxbps.md) |
 
 ## Quick start
 
