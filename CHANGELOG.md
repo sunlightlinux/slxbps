@@ -247,6 +247,17 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- An `https://` connection that cannot be made is reported as xbps
+  0.60.7 reports it. The reason is "Operation not permitted" for every
+  tool, and the exit status of `xbps-install` the one of a failed
+  authentication; before it, on the standard error, is what libfetch
+  prints: "Certificate verification failed for /C=../O=../CN=.." with
+  the subject of the certificate that is refused and "SSL_connect
+  returned 1", or "SSL certificate subject doesn't match host NAME", or
+  "Could not load client certificate FILE", "Could not load client key
+  FILE", "Could not load CRL file FILE". Here the reason was the text
+  of the Go library (`Get "https://..": tls: failed to verify
+  certificate: x509: ...`) and nothing came before it.
 - `FETCH_BIND_ADDRESS` takes an address as inet_aton(3) reads one
   (`127.1`, `0x7f000001`, `0177.0.0.1`), as in xbps 0.60.7. It was
   "failed to bind to '127.1'" and no transfer.

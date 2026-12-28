@@ -55,6 +55,9 @@ func libfetchCode(err error) int {
 		err = ce
 	}
 	switch {
+	case errors.As(err, new(*tlsError)):
+		// errno is EAUTH there, EPERM by another name.
+		return fetchErrAuth
 	case errors.As(err, &fe):
 		return httpError(fe.Status).cat
 	case errors.Is(err, errMalformedURL), errors.Is(err, errInvalidPort), errors.Is(err, syscall.EPROTONOSUPPORT):

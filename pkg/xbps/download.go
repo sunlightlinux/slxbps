@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -599,7 +600,23 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 		}
 		// Not Client.Do(), which reads Location before anybody is
 		// asked, and fails on one that net/url cannot read.
-		resp, err := httpClient().Transport.RoundTrip(req)
+		var handshake error
+		ctx := httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+			TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshake = err },
+		})
+		resp, err := httpClient().Transport.RoundTrip(req.WithContext(ctx))
+		if err != nil && handshake != nil {
+			// fetch_ssl() says what it is, and http.c knows no more
+			// than that it failed.
+			var roots *x509.CertPool
+			if t, ok := httpClient().Transport.(*http.Transport); ok && t.TLSClientConfig != nil {
+				roots = t.TLSClientConfig.RootCAs
+			}
+			for _, line := range tlsFailureLines(handshake, req.URL.Hostname(), roots) {
+				fmt.Fprintln(fetchStderr, line)
+			}
+			err = &tlsError{err}
+		}
 		if err != nil {
 			return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: err}
 		}
@@ -799,6 +816,9 @@ func fetchTLSConfig() *tls.Config {
 	}
 	if file, ok := os.LookupEnv("SSL_CRL_FILE"); ok {
 		crls, err := loadCRLs(file)
+		if err != nil {
+			err = &tlsSetupError{"Could not load CRL file " + file, err}
+		}
 		cfg.VerifyConnection = func(cs tls.ConnectionState) error {
 			if err != nil {
 				return err
@@ -837,14 +857,16 @@ func loadClientCert(certFile, keyFile string) (cert tls.Certificate, err error) 
 		err = errors.New("no certificate in it")
 	}
 	if err != nil {
-		return cert, fmt.Errorf("could not load client certificate %s: %w", certFile, err)
+		return cert, &tlsSetupError{"Could not load client certificate " + certFile,
+			fmt.Errorf("could not load client certificate %s: %w", certFile, err)}
 	}
 	keyPEM, err := os.ReadFile(keyFile)
 	if err == nil {
 		cert, err = tls.X509KeyPair(certPEM, keyPEM)
 	}
 	if err != nil {
-		return cert, fmt.Errorf("could not load client key %s: %w", keyFile, err)
+		return cert, &tlsSetupError{"Could not load client key " + keyFile,
+			fmt.Errorf("could not load client key %s: %w", keyFile, err)}
 	}
 	return cert, nil
 }
@@ -1130,6 +1152,8 @@ func FetchErrorString(err error) string {
 	switch {
 	case err == nil, errors.As(err, new(*fileReadError)), errors.As(err, new(*outputError)), errors.Is(err, errUserinfoLength):
 		return "(null)"
+	case errors.As(err, new(*tlsError)):
+		return Strerror(syscall.EPERM)
 	case errors.Is(err, errMalformedURL):
 		return errMalformedURL.Error()
 	case errors.Is(err, errNoAddress):

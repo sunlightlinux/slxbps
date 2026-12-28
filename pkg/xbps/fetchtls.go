@@ -3,6 +3,7 @@ package xbps
 import (
 	"bytes"
 	"crypto/sha1"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -10,10 +11,13 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
+	"syscall"
 	"time"
 	"unicode/utf16"
 )
@@ -240,10 +244,10 @@ func checkChainRevocation(chain []*x509.Certificate, crls []*crlFile, now time.T
 			}
 			// Neither is one to go past: it may be the newest, and revoke.
 			if !l.signedBy(issuer) {
-				return fmt.Errorf("the revocation list of %q does not verify", c.Issuer)
+				return &certError{c, fmt.Errorf("the revocation list of %q does not verify", c.Issuer)}
 			}
 			if l.hasCriticalExt() {
-				return fmt.Errorf("the revocation list of %q has a critical extension, which is not supported", c.Issuer)
+				return &certError{c, fmt.Errorf("the revocation list of %q has a critical extension, which is not supported", c.Issuer)}
 			}
 			// One in force goes before one that is not, then the newest.
 			if crl == nil || l.inForce(now) && !crl.inForce(now) ||
@@ -253,14 +257,14 @@ func checkChainRevocation(chain []*x509.Certificate, crls []*crlFile, now time.T
 		}
 		switch {
 		case crl == nil:
-			return fmt.Errorf("no revocation list for the certificate of %q", c.Subject)
+			return &certError{c, fmt.Errorf("no revocation list for the certificate of %q", c.Subject)}
 		case !crl.inForce(now):
-			return fmt.Errorf("the revocation list of %q is not in force: from %s to %s", c.Issuer,
-				crl.TBSCertList.ThisUpdate.Format(time.DateTime), crl.TBSCertList.NextUpdate.Format(time.DateTime))
+			return &certError{c, fmt.Errorf("the revocation list of %q is not in force: from %s to %s", c.Issuer,
+				crl.TBSCertList.ThisUpdate.Format(time.DateTime), crl.TBSCertList.NextUpdate.Format(time.DateTime))}
 		}
 		for _, r := range crl.TBSCertList.RevokedCertificates {
 			if r.SerialNumber.Cmp(c.SerialNumber) == 0 {
-				return fmt.Errorf("the certificate of %q is revoked", c.Subject)
+				return &certError{c, fmt.Errorf("the certificate of %q is revoked", c.Subject)}
 			}
 		}
 	}
@@ -276,4 +280,171 @@ func (l *crlFile) hasCriticalExt() bool {
 		slices.ContainsFunc(l.TBSCertList.RevokedCertificates, func(r pkix.RevokedCertificate) bool {
 			return slices.ContainsFunc(r.Extensions, critical)
 		})
+}
+
+// certError is a certificate of the chain that is refused, with the
+// reason: libfetch names the certificate and not the reason.
+type certError struct {
+	cert *x509.Certificate
+	err  error
+}
+
+func (e *certError) Error() string { return e.err.Error() }
+func (e *certError) Unwrap() error { return e.err }
+
+// tlsSetupError is a file of the environment that cannot be used: the
+// line fetch_ssl() prints for it, and why.
+type tlsSetupError struct {
+	line string
+	err  error
+}
+
+func (e *tlsSetupError) Error() string { return e.err.Error() }
+func (e *tlsSetupError) Unwrap() error { return e.err }
+
+// tlsError is a connection that fetch_ssl() could not make. http.c
+// sets errno to EAUTH for it, which is EPERM here, and that is all the
+// library knows: "Operation not permitted". What went wrong was
+// printed by then, by tlsFailureLines().
+type tlsError struct{ err error }
+
+func (e *tlsError) Error() string { return e.err.Error() }
+func (e *tlsError) Unwrap() error { return syscall.EPERM }
+
+// fetchStderr is where fetch_ssl() writes, in any tool and whether it
+// was asked to say more or not.
+var fetchStderr io.Writer = os.Stderr
+
+// tlsFailureLines is what fetch_ssl() prints for a handshake with host
+// that failed with err: the certificate the verification stopped at,
+// by the name of its subject, and the code of SSL_get_error(); or that
+// the name of the host is not in the certificate, which is looked at
+// after the handshake there; or the file that could not be loaded.
+// The authorities are roots, those of the system when nil.
+func tlsFailureLines(err error, host string, roots *x509.CertPool) []string {
+	var setup *tlsSetupError
+	var cve *tls.CertificateVerificationError
+	var ce *certError
+	var errno syscall.Errno
+	const failed = "SSL_connect returned 1"
+	switch {
+	case errors.As(err, &setup):
+		return []string{setup.line}
+	case errors.As(err, &ce):
+		return []string{"Certificate verification failed for " + x509NameOneline(ce.cert), failed}
+	case errors.As(err, &cve):
+		if errors.As(cve.Err, new(x509.HostnameError)) && len(cve.UnverifiedCertificates) > 0 {
+			// crypto/x509 looks at the name first, and OpenSSL at the
+			// chain, during the handshake: a certificate that fails
+			// both is refused for its chain.
+			others := x509.NewCertPool()
+			for _, c := range cve.UnverifiedCertificates[1:] {
+				others.AddCert(c)
+			}
+			_, chain := cve.UnverifiedCertificates[0].Verify(x509.VerifyOptions{Roots: roots, Intermediates: others})
+			if chain == nil {
+				return []string{"SSL certificate subject doesn't match host " + host}
+			}
+			cve = &tls.CertificateVerificationError{UnverifiedCertificates: cve.UnverifiedCertificates, Err: chain}
+		}
+		if c := refusedCert(cve); c != nil {
+			return []string{"Certificate verification failed for " + x509NameOneline(c), failed}
+		}
+		return []string{"Certificate verification failed for no relevant certificate", failed}
+	case errors.As(err, &errno):
+		// SSL_ERROR_SYSCALL: the connection broke.
+		return []string{"SSL_connect returned 5"}
+	}
+	return []string{failed}
+}
+
+// refusedCert is the certificate OpenSSL has at hand when it gives up:
+// the one that is no good by itself, or, when no authority is found,
+// the last of those the server sent that follow from its own.
+func refusedCert(cve *tls.CertificateVerificationError) *x509.Certificate {
+	var inv x509.CertificateInvalidError
+	if errors.As(cve.Err, &inv) && inv.Cert != nil {
+		return inv.Cert
+	}
+	if len(cve.UnverifiedCertificates) == 0 {
+		return nil
+	}
+	top := cve.UnverifiedCertificates[0]
+	for range cve.UnverifiedCertificates {
+		next := top
+		for _, c := range cve.UnverifiedCertificates[1:] {
+			if c != top && bytes.Equal(c.RawSubject, top.RawIssuer) && top.CheckSignatureFrom(c) == nil {
+				next = c
+				break
+			}
+		}
+		if next == top {
+			break
+		}
+		top = next
+	}
+	return top
+}
+
+// x509NameOneline is X509_NAME_oneline() for the subject of c: "/" and
+// NAME=value for each attribute in the order of the certificate, the
+// short name of OpenSSL where the attribute has one and its numbers
+// where not, \xXX for a byte that is not a printable ASCII one, and a
+// "\" before a "/" or a "+" of a value.
+func x509NameOneline(c *x509.Certificate) string {
+	var rdns pkix.RDNSequence
+	if _, err := asn1.Unmarshal(c.RawSubject, &rdns); err != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, rdn := range rdns {
+		for _, atv := range rdn {
+			name, ok := x509ShortNames[atv.Type.String()]
+			if !ok {
+				name = atv.Type.String()
+			}
+			b.WriteString("/" + name + "=")
+			v, _ := atv.Value.(string)
+			for _, ch := range []byte(v) {
+				switch {
+				case ch < ' ' || ch > '~':
+					fmt.Fprintf(&b, "\\x%02X", ch)
+				case ch == '/' || ch == '+':
+					b.WriteString("\\" + string(ch))
+				default:
+					b.WriteByte(ch)
+				}
+			}
+		}
+	}
+	return b.String()
+}
+
+// x509ShortNames are OBJ_nid2sn() for the attributes a name has.
+var x509ShortNames = map[string]string{
+	"2.5.4.3":                    "CN",
+	"2.5.4.4":                    "SN",
+	"2.5.4.5":                    "serialNumber",
+	"2.5.4.6":                    "C",
+	"2.5.4.7":                    "L",
+	"2.5.4.8":                    "ST",
+	"2.5.4.9":                    "street",
+	"2.5.4.10":                   "O",
+	"2.5.4.11":                   "OU",
+	"2.5.4.12":                   "title",
+	"2.5.4.13":                   "description",
+	"2.5.4.15":                   "businessCategory",
+	"2.5.4.17":                   "postalCode",
+	"2.5.4.41":                   "name",
+	"2.5.4.42":                   "GN",
+	"2.5.4.43":                   "initials",
+	"2.5.4.46":                   "dnQualifier",
+	"2.5.4.65":                   "pseudonym",
+	"2.5.4.97":                   "organizationIdentifier",
+	"1.2.840.113549.1.9.1":       "emailAddress",
+	"0.9.2342.19200300.100.1.1":  "UID",
+	"0.9.2342.19200300.100.1.25": "DC",
+	"1.3.6.1.4.1.311.60.2.1.1":   "jurisdictionL",
+	"1.3.6.1.4.1.311.60.2.1.2":   "jurisdictionST",
+	"1.3.6.1.4.1.311.60.2.1.3":   "jurisdictionC",
 }

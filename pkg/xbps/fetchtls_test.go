@@ -1,6 +1,7 @@
 package xbps
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -20,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -171,5 +173,107 @@ func TestFetchCRL(t *testing.T) {
 	t.Setenv("SSL_CRL_FILE", dir+"/none")
 	if _, err := newHTTPClient().Get(srv.URL); err == nil {
 		t.Error("a CRL file that is not there: accepted")
+	}
+}
+
+// A connection fetch_ssl() cannot make is "Operation not permitted" to
+// the library, with the category of an authentication that failed, and
+// what went wrong is on the standard error, in the words of libfetch.
+func TestFetchTLSFailure(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, "data")
+	}))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	plain.Config.ErrorLog = log.New(io.Discard, "", 0)
+	defer plain.Close()
+	dir := t.TempDir()
+	ca := filepath.Join(dir, "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(dir, "empty")
+	os.WriteFile(empty, nil, 0o644)
+
+	for _, c := range []struct {
+		name string
+		env  map[string]string
+		url  string
+		want string
+	}{
+		{"nobody vouches for it", nil, srv.URL,
+			"Certificate verification failed for /O=Acme Co\nSSL_connect returned 1\n"},
+		{"another name", map[string]string{"SSL_CA_CERT_FILE": ca}, "https://localhost:" + port,
+			"SSL certificate subject doesn't match host localhost\n"},
+		{"another name, and nobody vouches for it", nil, "https://localhost:" + port,
+			"Certificate verification failed for /O=Acme Co\nSSL_connect returned 1\n"},
+		{"no TLS there", map[string]string{"SSL_CA_CERT_FILE": ca}, "https" + strings.TrimPrefix(plain.URL, "http"),
+			"SSL_connect returned 1\n"},
+		{"no list", map[string]string{"SSL_CA_CERT_FILE": ca, "SSL_CRL_FILE": empty}, srv.URL,
+			"Could not load CRL file " + empty + "\n"},
+		{"no client certificate", map[string]string{"SSL_CA_CERT_FILE": ca, "SSL_CLIENT_CERT_FILE": dir + "/none"}, srv.URL,
+			"Could not load client certificate " + dir + "/none\n"},
+		{"no client key", map[string]string{"SSL_CA_CERT_FILE": ca, "SSL_CLIENT_CERT_FILE": ca}, srv.URL,
+			"Could not load client key " + ca + "\n"},
+		{"good", map[string]string{"SSL_CA_CERT_FILE": ca}, srv.URL, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("SSL_CA_CERT_PATH", dir)
+			for k, v := range c.env {
+				t.Setenv(k, v)
+			}
+			// The client is made anew, as a tool makes it when it starts.
+			old := httpClient
+			httpClient = sync.OnceValue(newHTTPClient)
+			defer func() { httpClient = old }()
+			var said bytes.Buffer
+			fetchStderr = &said
+			defer func() { fetchStderr = os.Stderr }()
+
+			_, err := (&Handle{}).FetchFileDest(c.url+"/f", filepath.Join(t.TempDir(), "f"))
+			if got := said.String(); got != c.want {
+				t.Errorf("said %q, want %q", got, c.want)
+			}
+			if c.want == "" {
+				if err != nil {
+					t.Errorf("%v", err)
+				}
+				return
+			}
+			if got := FetchErrorString(err); got != "Operation not permitted" {
+				t.Errorf("libfetch's text is %q", got)
+			}
+			if got := libfetchCode(err); got != fetchErrAuth {
+				t.Errorf("code %d, want %d", got, fetchErrAuth)
+			}
+		})
+	}
+}
+
+// The subject of a certificate as X509_NAME_oneline() writes it.
+func TestX509NameOneline(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{
+		Country: []string{"RO"}, Province: []string{"Cluj"}, Locality: []string{"Cluj-Napoca"},
+		Organization: []string{"Caf\u00e9, Inc."}, OrganizationalUnit: []string{"a/b"}, CommonName: "*.example.org",
+		ExtraNames: []pkix.AttributeTypeAndValue{{Type: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 1}, Value: "a@example.org"},
+			{Type: asn1.ObjectIdentifier{1, 2, 3, 4}, Value: "x"}},
+	}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "/C=RO/ST=Cluj/L=Cluj-Napoca/O=Caf\\xC3\\xA9, Inc./OU=a\\/b/CN=*.example.org/emailAddress=a@example.org/1.2.3.4=x"
+	if got := x509NameOneline(cert); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
