@@ -94,3 +94,45 @@ func TestHistoryFilter(t *testing.T) {
 		t.Errorf("unreadable: status %d, %q, %q", rv, out, stderr)
 	}
 }
+
+// history --long shows each operation of the list as its number alone
+// does, with a line between them, and the same filters.
+func TestHistoryLong(t *testing.T) {
+	r := root(t, "a-2_1")
+	st := history.Open(r)
+	for i, en := range []struct{ kind, pkgver string }{{"install", "a-1_1"}, {"upgrade", "a-2_1"}, {"hold", "a-2_1"}, {"upgrade", "a-2_1"}} {
+		if err := st.Add(&history.Entry{Date: time.Date(2026, 12, i+1, 12, 0, 0, 0, time.Local), Type: en.kind, Command: []string{"slxbps", en.kind},
+			State: history.State{"a": {Pkgver: en.pkgver, State: "installed"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	show := func(args ...string) string {
+		out, stderr, rv := slx(t, &fake{}, append([]string{"-r", r, "history"}, args...)...)
+		if rv != 0 || stderr != "" {
+			t.Errorf("%q: status %d, %q", args, rv, stderr)
+		}
+		return out
+	}
+	one := map[string]string{}
+	for _, id := range []string{"1", "2", "3", "4"} {
+		one[id] = show(id)
+	}
+	if !strings.Contains(one["2"], "Command:   slxbps upgrade\n") || !strings.Contains(one["2"], "upgraded   a 1_1 -> 2_1\n") {
+		t.Fatalf("operation 2: %q", one["2"])
+	}
+	for args, want := range map[string]string{
+		"--long":                         strings.Join([]string{one["1"], one["2"], one["3"], one["4"]}, "\n"),
+		"--long -l 2":                    one["3"] + "\n" + one["4"],
+		"--long --type upgrade --last 1": one["4"],
+		"--long --type upgrade":          one["2"] + "\n" + one["4"],
+	} {
+		if got := show(strings.Fields(args)...); got != want {
+			t.Errorf("%s:\n%s\nwant\n%s", args, got, want)
+		}
+	}
+	for _, args := range []string{"--long 2", "--long --package a", "--long --undo"} {
+		if out, stderr, rv := slx(t, &fake{}, append([]string{"-r", r, "history"}, strings.Fields(args)...)...); rv != exitUsage || out != "" || !strings.Contains(stderr, "--long is for the list") {
+			t.Errorf("%s: status %d, %q, %q", args, rv, out, stderr)
+		}
+	}
+}

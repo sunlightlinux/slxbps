@@ -21,7 +21,8 @@ func init() {
 			"newest last: its number, when, what, and how many packages it installed\n" +
 			"(+), changed the version or the build of (~), removed (-) and changed the\n" +
 			"marks of (*). With the number of an operation, lists the packages it\n" +
-			"changed. With --package NAME, lists every operation that changed that\n" +
+			"changed; with --long, those of each operation of the list, as eopkg\n" +
+			"does. With --package NAME, lists every operation that changed that\n" +
 			"package, and how: when it came, each version it went to, a hold or a\n" +
 			"mark set, when it went. --type, --after and --before leave the others\n" +
 			"out of either list: \"history --type install,upgrade --after 2026-12-01\".\n" +
@@ -60,6 +61,7 @@ func init() {
 			"recorded.",
 		flags: []flag{
 			{"last", 'l', "N", "List only the last N operations"},
+			{"long", 0, "", "Show each operation of the list with the packages it changed"},
 			{"snapshot", 's', "", "Record the present state as an operation of its own"},
 			{"takeback", 't', "N", "Go back to the state after operation N"},
 			{"undo", 'u', "", "Go back to the state before the last change"},
@@ -112,6 +114,10 @@ func runHistory(e *env, args []string) int {
 	// An option that would be ignored is a mistake to be told of.
 	if e.opts.has("last") && n+len(args) > 0 && !e.opts.has("package") {
 		e.errorf("history: --last is for the list of operations and --package")
+		return exitUsage
+	}
+	if e.opts.has("long") && n+len(args) > 0 {
+		e.errorf("history: --long is for the list of operations; a number shows that one so")
 		return exitUsage
 	}
 	filter, rv := e.historyFilter()
@@ -393,6 +399,7 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 		return sayNoHistory(e)
 	}
 	var rows [][]string
+	var long []func()
 	ops := []jsonOperation{}
 	var last *history.Entry
 	for i := first; i < len(ids); i++ {
@@ -404,6 +411,7 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 				continue
 			}
 			rows = append(rows, []string{strconv.Itoa(ids[i]), "-", "unreadable", "-", "-"})
+			long = append(long, func() { e.printf("Operation %d: unreadable\n", ids[i]) })
 			ops = append(ops, jsonOperation{ID: ids[i], Type: "unreadable", Command: []string{}})
 			continue
 		}
@@ -424,6 +432,9 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 			ops = append(ops, jsonOp(en, prev, known))
 			last = en
 			continue
+		}
+		if e.opts.has("long") {
+			long = append(long, func() { e.showEntry(en, prev, known, i == 0) })
 		}
 		c := history.Diff(prev, en.State)
 		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded)+len(c.Rebuilt), len(c.Removed))
@@ -447,7 +458,16 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 		filter.sayNone(e, st, ids)
 		return exitOK
 	}
-	e.table([]string{"NO", "DATE", "OPERATION", "CHANGES", "COMMAND"}, rows[max(0, len(rows)-most):])
+	if e.opts.has("long") {
+		for i, show := range long[max(0, len(long)-most):] {
+			if i > 0 {
+				e.printf("\n")
+			}
+			show()
+		}
+	} else {
+		e.table([]string{"NO", "DATE", "OPERATION", "CHANGES", "COMMAND"}, rows[max(0, len(rows)-most):])
+	}
 	if last != nil && !last.State.Equal(cur) {
 		e.printf("\nThe packages have changed since operation %d, outside slxbps; the next operation records that.\n", last.ID)
 	}
@@ -479,6 +499,14 @@ func showOperation(e *env, st *history.Store, id int) int {
 	if e.opts.has("json") {
 		return e.jsonOut(jsonOp(en, prev, known))
 	}
+	e.showEntry(en, prev, known, idx == 0)
+	return exitOK
+}
+
+// showEntry shows an operation with the packages it changed, prev being
+// the state before it, when that is known; oldest says that it is the
+// first of the record.
+func (e *env) showEntry(en *history.Entry, prev history.State, known, oldest bool) {
 	e.printf("Operation %d: %s, %s\n", en.ID, en.Type, en.Date.Local().Format("2006-01-02 15:04:05"))
 	if len(en.Command) > 0 {
 		e.sayf("Command:   %s\n", strings.Join(en.Command, " "))
@@ -489,23 +517,22 @@ func showOperation(e *env, st *history.Store, id int) int {
 	e.printf("Packages:  %d afterwards\n", len(en.State))
 	if en.Type == history.UpdateRepo {
 		e.showRepoUpdates(en.Repos)
-		return exitOK
+		return
 	}
 	if !known {
-		if idx == 0 {
+		if oldest {
 			e.printf("\nThe oldest entry of the record: it has the packages that were there, not what changed.\n")
 		} else {
 			e.printf("\nWhat it changed is not known: no entry before it can be read.\n")
 		}
-		return exitOK
+		return
 	}
 	lines := changeLines(history.Diff(prev, en.State))
 	if len(lines) == 0 {
 		e.printf("\nNo package changed.\n")
-		return exitOK
+		return
 	}
 	e.sayf("\n%s\n", strings.Join(lines, "\n"))
-	return exitOK
 }
 
 // confirm asks a question whose default answer is no: on standard error,

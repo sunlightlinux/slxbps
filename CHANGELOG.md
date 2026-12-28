@@ -57,6 +57,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- `history --long` shows each operation of the list with the packages it
+  changed, as eopkg's `history` does; the table has how many, and
+  `history N` shows one operation.
 - On a terminal `upgrade`, `remove-orphans` and `configure-pending` say
   when there was nothing to do, with the packages on hold or left out
   that have an update, and `check` how many packages it found no error

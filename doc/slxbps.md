@@ -145,7 +145,7 @@ $ slxbps --json status | jq .upgrades
 | `list-keys` (`lk`) | — | reads `/var/db/xbps/keys`: the repository keys that were accepted, and which repositories each signs |
 | `remove-key` (`rk`) | — | removes a file of `/var/db/xbps/keys` |
 | `index` (`ix`) | `index` (`ix`) | `xbps-rindex -c`, `-a`, and with `--remove-obsolete` `-r`, with `--sign-key` `-s` and `-S`: one command for a directory of packages; `--compression FORMAT` is that tool's, for each run that writes the index (eopkg: `--compression-types`) |
-| `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m`; `-p NAME` the operations that changed one package (`dnf history list NAME`); `--type`, `--after DATE`, `--before DATE` only those of a kind or a time |
+| `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m`; `-p NAME` the operations that changed one package (`dnf history list NAME`); `--type`, `--after DATE`, `--before DATE` only those of a kind or a time; `--long` each with the packages it changed, as eopkg prints them |
 | `config` (`cfg`) | — | reads `xbps.d` as XBPS does, and shows what it comes to: directories, architecture, `syslog`, `bestmatching`, `keepconf`, the repositories in order, `ignorepkg`, `noextract`, `preserve` |
 | `status` (`st`) | — | reads the package database, the indexes, the cache and the record; `xbps-install -un` for the upgrades |
 | `help` (`?`) | `help` (`?`) | |
@@ -959,7 +959,8 @@ names it is close to (`firefx: did you mean firefox?`), status 2.
 names them (`--type install,upgrade`), `--after DATE` those from a day on
 and `--before DATE` those before one (`2026-12-01`, or with a time of
 day, local time); together, and with `--package`. `--last N` is then the
-last N of these.
+last N of these. `--long` shows each operation of the list with the
+packages it changed, as `slxbps history 2` does and eopkg's `history`.
 
 `slxbps history --undo` goes back to the state before the last change:
 to the newest recorded state that is not the present one, which is the

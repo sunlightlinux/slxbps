@@ -261,6 +261,22 @@ NO  DATE  OPERATION   CHANGE                   COMMAND
 4   DATE  upgrade     upgraded 1.0_1 -> 1.1_1  -r DIR/root -y upgrade
 6   DATE  autoremove  removed 1.1_1            -r DIR/root -y autoremove B
 X
+# Each with what it changed.
+t 0 "$S history --long --type hold,upgrade"
+is <<'X'
+Operation 2: hold, DATE
+Command:   slxbps -r DIR/root hold A
+Packages:  2 afterwards
+
+  marked     A-1.0_1
+
+Operation 4: upgrade, DATE
+Command:   slxbps -r DIR/root -y upgrade
+Packages:  2 afterwards
+
+  upgraded   A 1.0_1 -> 1.1_1
+  upgraded   B 1.0_1 -> 1.1_1
+X
 # Of a kind, and of a time; --last takes of these.
 t 0 "$S history --type hold,upgrade; $S history --type hold --type unhold -l 1 | sed 1d; $S history -p A --type upgrade | sed 1d; $S history --after 2099-01-01; $S history --type upgrade --before 2000-01-01; $S history --type instal"
 is <<'X'
