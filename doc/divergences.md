@@ -1146,6 +1146,9 @@ certificate with a common name only.
   is "No address record", which is what xbps says of them too when the
   resolver is asked; but there a proxy, or a SOCKS proxy, is given
   such a host as it stands, and the server gets it in `Host`.
+- A host of numbers that is no address, such as `127.0.0.1.` with a
+  period at its end, is "No address record" and the DNS is not asked.
+  xbps asks it, and connects where a DNS server has an answer.
 - The zone of an IPv6 address in a URL (`http://[fe80::1%eth0]/`) is
   for this machine, which connects by it, and is not sent on: a proxy
   is asked for the address without it, and so is the `Host` header

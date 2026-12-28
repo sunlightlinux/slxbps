@@ -34,6 +34,11 @@ from here on `slxbps upgrade` does it.
   is of xbps, and a way back that waits for the update names the package
   to upgrade.
 
+### Tests
+
+- The container case of a host that is a number no longer depends on
+  what the DNS server of the machine answers for `127.0.0.1.`.
+
 ## [1.56.0] - 2026-12-28
 
 A package database that cannot be read is an error to every command that
