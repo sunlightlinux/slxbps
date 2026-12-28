@@ -12,8 +12,15 @@ import (
 // Most tests run commands on "/" over tools that do nothing, as a
 // user who may not write there: they are let through. TestWritable
 // puts the real check back.
+//
+// The directories of the tests are named as slxbps names them, whatever
+// TMPDIR is: without a ".." or a link on the way, which it takes out of
+// some of the paths it is given and shows.
 func TestMain(m *testing.M) {
 	relayMain()
+	if dir, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
+		os.Setenv("TMPDIR", dir)
+	}
 	mayWrite = func(string) error { return nil }
 	modeSet = func(*env, string, []string) int { return 0 }
 	os.Exit(m.Run())
