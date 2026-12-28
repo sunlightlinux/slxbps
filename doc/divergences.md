@@ -865,7 +865,8 @@ written yet lost:
   xbps does when there is a list, and installs the package.
 
 One case in `pkgdb.cases`, two in `reconfigure.cases`, three in
-`rindex.cases`, two in `create.cases`.
+`rindex.cases`, two in `create.cases`, one in
+`install.cases`.
 
 ## `xbps-pkgdb` with a root directory given through a short symlink
 
@@ -877,8 +878,6 @@ near the top, it reads past the end of the path and prints what is
 there: "modified symlink /bin points to in/usr". slxbps has nothing
 there. Both report a symlink nobody touched. One case in
 `pkgdb.cases`.
-
-`rindex.cases`, one in `create.cases`, one in `install.cases`.
 
 ## A directory of 512 characters or more is refused
 
