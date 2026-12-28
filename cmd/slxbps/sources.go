@@ -136,15 +136,20 @@ func copyAs(dir, path, dest string, open func(string) (*os.File, error)) error {
 	return nil
 }
 
+// linkPrefix begins the names of the directories of linkRepository, as
+// runName has them.
+const linkPrefix = "slxbps-repo-"
+
 // linkRepository makes a repository in a new directory: links, each a
 // name and the package file it points to, indexed by xbps-rindex. The
 // directory is returned with an error too, where there is one to
 // remove.
 func linkRepository(e *env, named [][2]string) (string, error) {
-	dir, err := tempDir("slxbps-repo-")
+	dir, err := tempDir(runName(linkPrefix))
 	if err != nil {
 		return "", err
 	}
+	removeLeft(filepath.Dir(dir), linkPrefix)
 	e.tempRepos = append(e.tempRepos, dir)
 	var links []string
 	for _, n := range named {

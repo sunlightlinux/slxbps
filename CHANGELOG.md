@@ -121,6 +121,10 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps` with package files (`install FILE.xbps`, `info FILE.xbps`)
+  removes the temporary repository (`slxbps-repo-*` in `$TMPDIR` or
+  `/tmp`) that an earlier run left there when it was killed: one of the
+  same user, a day old, whose process is gone.
 - `slxbps list-keys` shows a key whose file is larger than 64 KiB, which
   only a very long name of its signer makes, as what it is, with the name
   cut. It was `unreadable`, and `status` counted it as faulty, though the

@@ -78,7 +78,7 @@ func TestLeftoversAskProc(t *testing.T) {
 				}
 			}
 			if prefix == shadowPrefix {
-				removeLeftShadows(state)
+				removeLeft(state, shadowPrefix)
 			} else {
 				removeLeftRepos(r)
 			}
@@ -131,7 +131,7 @@ func TestLeftOfAReusedPid(t *testing.T) {
 		d := filepath.Join(dir, c.name)
 		os.Mkdir(d, 0o700)
 		os.Chtimes(d, time.Now().Add(-c.age), time.Now().Add(-c.age))
-		removeLeftShadows(dir)
+		removeLeft(dir, shadowPrefix)
 		if exists(d) == c.goes {
 			t.Errorf("%s: there: %v, want %v", c.what, exists(d), !c.goes)
 		}
@@ -153,6 +153,60 @@ func TestCacheRepositoryName(t *testing.T) {
 	dir, _ := cacheRepository(&env{opts: options{"rootdir": {t.TempDir()}}, run: (&fake{}).run}, nil, nil)
 	if !strings.HasPrefix(filepath.Base(dir), want) {
 		t.Errorf("made %q, want %q and more", dir, want)
+	}
+}
+
+// So does that of the repository of files given, and what a killed run
+// left of it goes when the next is made.
+func TestLeftLinkRepositories(t *testing.T) {
+	ended := exec.Command("/bin/true")
+	if err := ended.Run(); err != nil {
+		t.Skip(err)
+	}
+	dead := ended.ProcessState.Pid()
+	if !processGone(dead) {
+		t.Skip("/proc does not say")
+	}
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	file := filepath.Join(t.TempDir(), "a-1.0_1.noarch.xbps")
+	os.WriteFile(file, []byte("a"), 0o644)
+	want := []string{}
+	for _, c := range []struct {
+		name string
+		age  time.Duration
+		goes bool
+	}{
+		{fmt.Sprintf("%s%d-1", linkPrefix, dead), 25 * time.Hour, true},
+		{fmt.Sprintf("%s%d-2", linkPrefix, dead), 23 * time.Hour, false},
+		{fmt.Sprintf("%s%d-3", linkPrefix, os.Getpid()), 25 * time.Hour, false},
+		{linkPrefix + "123456789", 25 * time.Hour, false}, // of an earlier release
+		{fmt.Sprintf("%s%d-4", shadowPrefix, dead), 25 * time.Hour, false},
+	} {
+		d := filepath.Join(tmp, c.name)
+		os.Mkdir(d, 0o700)
+		os.Symlink(file, filepath.Join(d, filepath.Base(file)))
+		os.Chtimes(d, time.Now().Add(-c.age), time.Now().Add(-c.age))
+		if !c.goes {
+			want = append(want, c.name)
+		}
+	}
+	dir, err := linkRepository(&env{opts: options{"rootdir": {t.TempDir()}}, run: (&fake{}).run}, [][2]string{{filepath.Base(file), file}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(filepath.Base(dir), runName(linkPrefix)) {
+		t.Errorf("made %q, want %q and more", dir, runName(linkPrefix))
+	}
+	want = append(want, filepath.Base(dir))
+	got := []string{}
+	ents, _ := os.ReadDir(tmp)
+	for _, de := range ents {
+		got = append(got, de.Name())
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) || !exists(file) {
+		t.Errorf("left %q\nwant %q; the file is there: %v", got, want, exists(file))
 	}
 }
 

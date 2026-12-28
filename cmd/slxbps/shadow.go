@@ -128,15 +128,16 @@ func guarded(create func() (string, error)) (dir string, remove func(), err erro
 // shadowPrefix begins the names of those directories, as runName has them.
 const shadowPrefix = "slxbps-dry-run-"
 
-// removeLeftShadows removes from dir, where one was just made, those
-// that a run killed outright (SIGKILL, a power cut) left: directories of
-// this user, of a process that is no longer there, a day old at the
-// least. The process may be one of a container that shares dir, which
-// cannot be seen from here; no dry run takes a day.
-func removeLeftShadows(dir string) {
+// removeLeft removes from dir, where one was just made, the directories
+// named with prefix, as runName has it, that a run killed outright
+// (SIGKILL, a power cut) left: directories of this user, of a process
+// that is no longer there, a day old at the least. The process may be
+// one of a container that shares dir, which cannot be seen from here; no
+// dry run takes a day, nor does an installation of package files.
+func removeLeft(dir, prefix string) {
 	ents, _ := os.ReadDir(dir)
 	for _, de := range ents {
-		if !strings.HasPrefix(de.Name(), shadowPrefix) || !de.IsDir() {
+		if !strings.HasPrefix(de.Name(), prefix) || !de.IsDir() {
 			continue
 		}
 		fi, err := de.Info()
@@ -146,7 +147,7 @@ func removeLeftShadows(dir string) {
 		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid != uint32(os.Geteuid()) {
 			continue
 		}
-		if runGone(de.Name(), shadowPrefix) {
+		if runGone(de.Name(), prefix) {
 			os.RemoveAll(filepath.Join(dir, de.Name()))
 		}
 	}
@@ -163,7 +164,7 @@ func shadowRoot(h *xbps.Handle, names []string) (root string, err error) {
 			return "", err
 		}
 	}
-	removeLeftShadows(filepath.Dir(root))
+	removeLeft(filepath.Dir(root), shadowPrefix)
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
