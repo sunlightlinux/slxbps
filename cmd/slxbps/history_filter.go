@@ -16,7 +16,7 @@ type historyFilter struct {
 }
 
 // historyFilter reads the options. rv is exitUsage for a day that is
-// none.
+// none, and for two with nothing between them.
 func (e *env) historyFilter() (f historyFilter, rv int) {
 	for _, v := range e.opts["type"] {
 		for _, k := range strings.Split(v, ",") {
@@ -42,6 +42,13 @@ func (e *env) historyFilter() (f historyFilter, rv int) {
 			return f, exitUsage
 		}
 		*o.t = t
+	}
+	// No operation is ever between them: they are the wrong way round,
+	// or one day is meant, which ends with the next.
+	if !f.after.IsZero() && !f.before.IsZero() && !f.after.Before(f.before) {
+		e.errorf("history: --after %s is not before --before %s: --after is the day the list begins with, --before the first one it has no more",
+			e.opts.last("after", ""), e.opts.last("before", ""))
+		return f, exitUsage
 	}
 	return f, exitOK
 }

@@ -75,11 +75,13 @@ func TestHistoryFilter(t *testing.T) {
 		}
 	}
 	for args, says := range map[string]string{
-		"--type install 3":              "are for the list of operations and --package",
-		"--undo --after 2026-12-01":     "are for the list of operations and --package",
-		"--since 1 --before 2026-12-01": "are for the list of operations and --package",
-		"--type ,":                      "--type needs an operation",
-		"--before yesterday":            "--before yesterday: not a day",
+		"--type install 3":                                   "are for the list of operations and --package",
+		"--undo --after 2026-12-01":                          "are for the list of operations and --package",
+		"--since 1 --before 2026-12-01":                      "are for the list of operations and --package",
+		"--type ,":                                           "--type needs an operation",
+		"--before yesterday":                                 "--before yesterday: not a day",
+		"--after 2026-12-04 --before 2026-12-02":             "--after 2026-12-04 is not before --before 2026-12-02",
+		"--package a --after 2026-12-02 --before 2026-12-02": "--after 2026-12-02 is not before --before 2026-12-02",
 	} {
 		if out, stderr, rv := slx(t, &fake{}, append([]string{"-r", r, "history"}, strings.Fields(args)...)...); rv != exitUsage || out != "" || !strings.Contains(stderr, says) {
 			t.Errorf("%s: status %d, %q, %q", args, rv, out, stderr)

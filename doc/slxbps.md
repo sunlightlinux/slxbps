@@ -960,7 +960,8 @@ names it is close to (`firefx: did you mean firefox?`), status 2.
 `--type OPERATION` lists only the operations of a kind, as the list
 names them (`--type install,upgrade`), `--after DATE` those from a day on
 and `--before DATE` those before one (`2026-12-01`, or with a time of
-day, local time); together, and with `--package`. `--last N` is then the
+day, local time; an `--after` that is not before the `--before` is an
+error); together, and with `--package`. `--last N` is then the
 last N of these. `--long` shows each operation of the list with the
 packages it changed, as `slxbps history 2` does and eopkg's `history`.
 
