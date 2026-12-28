@@ -292,7 +292,7 @@ func TestToolsForRoot(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(mine, "xbps-query"), []byte("#!/bin/sh\n"), 0o755)
 	t.Setenv("SLXBPS_TOOLS", mine)
-	if os.Geteuid() != 0 {
+	if os.Geteuid() != 0 && !(inUserNamespace() && uint32(os.Geteuid()) == overflowUID()) {
 		if _, err := toolPath("xbps-query"); err == nil || !strings.Contains(err.Error(), "may be changed by another user than root: not run as root") {
 			t.Errorf("a user's directory: %v", err)
 		}
@@ -305,13 +305,24 @@ func TestToolsForRoot(t *testing.T) {
 	// of it is refused as well; one of an owner the namespace does not
 	// map, as the system's root is, is taken.
 	asRoot = func() bool { return true }
+	// The owners the test gives are of its directory: whoever / is of,
+	// in a namespace that does not map them either, stays the system's.
+	fi, err := os.Stat("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rootUID = 0 })
+	rootUID = fi.Sys().(*syscall.Stat_t).Uid
+	if rootUID == uint32(os.Geteuid()) && rootUID != 0 {
+		t.Skip("/ is the test's own, or has as unmapped an owner as the test")
+	}
 	oldNS, oldOver := inUserNamespace, overflowUID
 	inUserNamespace = func() bool { return true }
 	overflowUID = func() uint32 { return 4000000000 }
 	t.Cleanup(func() { inUserNamespace, overflowUID = oldNS, oldOver })
 	if os.Geteuid() != 0 {
-		if _, err := toolPath("xbps-query"); err == nil {
-			t.Errorf("a user's directory in a user namespace was taken")
+		if _, err := toolPath("xbps-query"); err == nil || !strings.Contains(err.Error(), filepath.Dir(mine)+" may be changed by another user") {
+			t.Errorf("a user's directory in a user namespace: %v", err)
 		}
 	}
 	// The test's own root has a directory of its own: what it does not
