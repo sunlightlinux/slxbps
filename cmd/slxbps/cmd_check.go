@@ -169,8 +169,10 @@ func failedCheck(out string) []string {
 // it. The others are said, and are the status: the tool says of them that they are not installed
 // among its output, and ends with 0.
 func (e *env) checkable(pkgs []string) (names []string, status int) {
-	h, err := e.handle()
-	if err != nil || h.PkgdbInit() != 0 {
+	// A root without a package database has no package: xbps-pkgdb makes
+	// one, and ends with 0.
+	h, err := e.database()
+	if err != nil {
 		// The tool says what is wrong with the package database.
 		return pkgs, exitOK
 	}

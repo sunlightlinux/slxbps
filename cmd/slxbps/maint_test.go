@@ -15,7 +15,7 @@ import (
 // names it has; "deps" is "dependencies".
 func TestCheckOnly(t *testing.T) {
 	// Not the packages of the machine that runs the test.
-	r := t.TempDir()
+	r := root(t, "foo-1.0_1")
 	for _, c := range []struct {
 		line string
 		want string
@@ -247,6 +247,18 @@ func TestCheckNotInstalled(t *testing.T) {
 		_, stderr, rv := slx(t, f, append([]string{"-r", r}, strings.Fields(c.line)...)...)
 		if rv != c.rv || !slices.Equal(f.calls, c.calls) || stderr != c.says {
 			t.Errorf("%s: status %d, ran %q, %q", c.line, rv, f.calls, stderr)
+		}
+	}
+	// So it is in a root that has no package database, and none is made.
+	for _, line := range []string{"check nope", "--json check nope", "check --only files nope", "check --conf-files nope", "check --reinstall nope"} {
+		empty := t.TempDir()
+		f := &fake{}
+		out, stderr, rv := slx(t, f, append([]string{"-r", empty}, strings.Fields(line)...)...)
+		if rv != 2 || len(f.calls) != 0 || stderr != "slxbps: nope is not installed\n" || (out != "") != strings.HasPrefix(line, "--json") {
+			t.Errorf("%s in an empty root: status %d, ran %q, %q, %q", line, rv, f.calls, out, stderr)
+		}
+		if exists(filepath.Join(empty, "var/db/xbps")) {
+			t.Errorf("%s in an empty root made a package database", line)
 		}
 	}
 	// What the check itself finds is the status.

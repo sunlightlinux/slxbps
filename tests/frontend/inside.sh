@@ -2006,6 +2006,17 @@ t 1 slxbps -r $d/newroot -C $d/root/etc/xbps.d --ignore-conf-repos list-upgrades
 is <<'X'
 slxbps: no repository is enabled: see "slxbps list-repo"; "slxbps add-repo NAME URL" adds one
 X
+# A root with no package database: a check says the same at the first run
+# as at the next, and makes none.
+mkdir -p $d/nodb
+t 2 "slxbps -r $d/nodb check nosuch"
+is <<'X'
+slxbps: nosuch is not installed
+X
+t 2 "slxbps -r $d/nodb check nosuch; rv=\$?; ls -A $d/nodb; (exit \$rv)"
+is <<'X'
+slxbps: nosuch is not installed
+X
 # upgrade --exclude-from: nothing that matches a line of the file is
 # on hold afterwards, and a file that is not there stops it.
 printf '# none of these\nnothere*\nP\n' >$d/excl

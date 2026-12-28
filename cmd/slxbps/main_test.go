@@ -93,6 +93,7 @@ func TestParse(t *testing.T) {
 // tools. --dry-run keeps the history out of it.
 func TestCommandsRun(t *testing.T) {
 	cache := t.TempDir()
+	inst := root(t, "foo-1.0_1", "bar-1.0_1")
 	if err := os.WriteFile(filepath.Join(cache, "a-1.0_1.noarch.xbps"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +134,7 @@ func TestCommandsRun(t *testing.T) {
 		{"li --repolocked", []string{"xbps-query --list-repolock-pkgs"}},
 		{"la -R /repo", []string{"xbps-query --repository=/repo -Rs "}},
 		{"check", []string{"xbps-pkgdb -a"}},
-		{"check -r /mnt foo bar", []string{"xbps-pkgdb -r /mnt -- foo bar"}},
+		{"check -r INST foo bar", []string{"xbps-pkgdb -r INST -- foo bar"}},
 		{"-r ROOT cp", []string{"xbps-reconfigure -r ROOT -a"}},
 		{"-r ROOT configure-pending -f", []string{"xbps-reconfigure -r ROOT -a -f"}},
 		// A repository of the command line is for what asks the
@@ -168,7 +169,7 @@ func TestCommandsRun(t *testing.T) {
 		// root: an empty one, as "/" of the machine that runs the
 		// tests may have packages, and no right to write there.
 		root := t.TempDir()
-		paths := strings.NewReplacer("ROOT", root, "CACHE", cache)
+		paths := strings.NewReplacer("ROOT", root, "CACHE", cache, "INST", inst)
 		args := strings.Fields(c.line)
 		for i, a := range args {
 			args[i] = paths.Replace(a)
