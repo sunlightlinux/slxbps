@@ -115,6 +115,56 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Changed
 
+- Downloads behave as those of xbps 0.60.7 in more places (see
+  "Fixed"). What somebody whose setup worked with 1.55.0 may notice,
+  and what to do about it:
+  - A server reached through an intermediate authority, or through
+    its own certificate, in `SSL_CA_CERT_FILE` or `SSL_CA_CERT_PATH`
+    is refused unless the chain goes on to a trusted certificate that
+    is signed by itself: put the root into the file as well. What
+    stands between is verified too.
+  - A certificate with an RSA key of less than 2048 bits, of the
+    server or of an authority above it, is refused: issue one with a
+    longer key.
+  - A server certificate whose `keyUsage` allows signing certificates
+    or revocation lists only, or whose extended key usage is
+    `anyExtendedKeyUsage` without `serverAuth`, is refused: issue one
+    for a server.
+  - A failed `https://` connection is "Operation not permitted", with
+    the lines of libfetch before it on the standard error
+    ("Certificate verification failed for ..", "SSL certificate
+    subject doesn't match host ..") and no longer the text of the Go
+    library. A script that looks for "x509:" finds nothing.
+  - The text for a status is libfetch's: 302 is "Moved Temporarily"
+    (was "Found"), 408 "Request Time-out", and 418, 429, 451 and 507
+    are "Unknown HTTP error", for which `xbps-install` ends with 17
+    (was 11). A download that breaks off is "Input/output error" and
+    `xbps-install` ends with 5 (was 17). Match the status of the
+    tool, not its text, where a script has to tell.
+  - A proxy password with an `@` in it has to be written `%40`:
+    with `HTTP_PROXY=http://user:p@ss@proxy:3128` the host is now
+    `ss@proxy`, as for xbps, and the transfer fails with "No address
+    record". `HTTP_PROXY=http://:3128`, without a host, fails the same
+    way and no longer means this machine: write `127.0.0.1`. A host of
+    a proxy written with `%2e` and the like is no longer unquoted,
+    and nobody has that name.
+  - A `#` in a URL is part of the document that is asked for (it is
+    sent as `%23`), not the start of something left out: remove it
+    if it is not meant. `http://host?query` and
+    `http://host:8080?query`, with no `/` after the host, are errors
+    ("No address record", "Invalid server port"): write
+    `http://host/?query`. A URL whose host is
+    no name and no address (a second `@`, a blank, a backslash, a
+    `*`) is "No address record".
+  - Five requests are made for one URL at the most, redirections and
+    the one after a 401 included (ten redirections were followed). The
+    user and the password of a URL are not sent again when an
+    `https://` server redirects to `http://`.
+  - A file gets the time of the last `Last-Modified` header of an
+    answer that has several, not of the first.
+  - What was an error and is none any more: a host or a
+    `FETCH_BIND_ADDRESS` written as `127.1`, `0x7f000001` or
+    `2130706433`; a `%` in a URL that no two digits follow.
 - Unpacking and hashing files takes less: one buffer serves for all of
   them, where each file, however small, had 32 KiB of its own, and a
   file that comes in pieces is written at once. An install of 784
