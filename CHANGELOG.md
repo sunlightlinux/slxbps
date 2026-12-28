@@ -586,6 +586,11 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Documentation
 
+- `doc/divergences.md` lists a package installed with `--reproducible`
+  and then locked to its repository (`xbps-pkgdb -m repolock`): xbps
+  0.60.7 reads a pointer that nothing set and fails an assertion when
+  it is null; slxbps says "not found in repository pool". Two container
+  cases.
 - `slxbps help`, its manual page and the zsh completion no longer say
   that `-y` answers every question: the import of a repository key is
   asked with it too, as by `xbps-install`.

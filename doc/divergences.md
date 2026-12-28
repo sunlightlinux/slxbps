@@ -819,6 +819,20 @@ both tools; what is new is that an `xbps-install -u`, which stopped
 before it changed anything, now gets there. One case in `deps.cases`,
 and one for the update.
 
+## A package installed with `--reproducible` and locked to its repository
+
+`xbps-install --reproducible` records no `repository` for the package.
+After `xbps-pkgdb -m repolock`, xbps 0.60.7 looks for a newer version
+in the repository the package came from, through a pointer that
+nothing set (`trans_find_pkg()`, and `assert(repoloc)` behind it). When
+it happens to be null the assertion fails (status 134): `xbps-install
+PKG-VERSION` in the container, `xbps-install -u` in some of the
+generated sequences that found this. Otherwise what it points at is
+taken for the name of a repository, none has that name, and the package
+is "not found in repository pool" (status 2), or passed over by `-u`.
+slxbps knows of no repository without a name: not found, every time.
+One case in `install.cases`, and one for a form where the two agree.
+
 ## A virtual package that the configuration sets twice
 
 Two `virtualpkg=` lines for the same virtual package, in one file of
