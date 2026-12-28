@@ -283,8 +283,10 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps`, as root, says of a tool that is not in the directory
   `SLXBPS_TOOLS` names that it cannot run it, with status 126, as for any
   user. It said that the tool "was found and is refused", with 127.
-- `slxbps status` that a signal interrupts ends by that signal, as the
-  tools do, and not with a status of 128 and more.
+- `slxbps status` interrupted while it works out the upgrades ends by
+  that signal, as the tools do, after the tool has ended and after
+  showing what it said; it printed the whole report and ended with
+  status 0.
 - `slxbps`: a signal that asks it to stop (Ctrl-C, SIGTERM) is not lost
   when it comes as a tool starts, is about to exit or has just ended, or
   when the tool could not be started. It ends `slxbps` when what the
@@ -789,10 +791,6 @@ All notable changes to slxbps are documented here. Format follows
   SIGINT) it was told to ignore: they ignore it too. For SIGQUIT and
   SIGTERM nothing changes: the Go runtime does not keep that they were
   ignored.
-- `slxbps status` interrupted while it works out the upgrades ends with
-  128 plus the signal, after the tool has ended and after showing what
-  it said; it printed the whole report and ended with status 0.
-
 - `xbps-install A B C`, where a dependency needs a newer `A` than the
   first repository that has it and another repository has that one: a
   package asked for after `A` was passed over, so that what it depends
