@@ -134,6 +134,11 @@ func TestRetryAttemptsIsNoRepository(t *testing.T) {
 	if _, stderr, rv := slx(t, f, "-r", r, "-R", "5", "-y", "upgrade"); rv != exitUsage || len(f.calls) != 0 || !strings.Contains(stderr, "here it is \"--retry 5\"") {
 		t.Errorf("status %d, ran %q, %q", rv, f.calls, stderr)
 	}
+	// --retry is no advice for a command that refuses it.
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "-R", "5", "list-upgrades"); rv != exitUsage || len(f.calls) != 0 || strings.Contains(stderr, "--retry ") || !strings.Contains(stderr, "-R is --retry-attempts in eopkg; list-upgrades downloads no package") {
+		t.Errorf("list-upgrades: status %d, ran %q, %q", rv, f.calls, stderr)
+	}
 	for _, repo := range []string{"7", "./5", "5a"} {
 		f := &fake{}
 		if _, stderr, rv := slx(t, f, "-r", r, "-R", repo, "list-upgrades"); rv != 0 || len(f.calls) != 1 {

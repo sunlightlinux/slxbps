@@ -142,7 +142,11 @@ func (e *env) repositoryIsNoName(c *command) int {
 		}
 		if !e.namesRepository(repo) {
 			if repo != "" && strings.Trim(repo, "0123456789") == "" {
-				e.errorf("%s: --repository %s: the option, -R for short, takes a URL or a directory, and there is none of that name\n-R is --retry-attempts in eopkg; here it is \"--retry %s\"", c.name, repo, repo)
+				instead := fmt.Sprintf("here it is \"--retry %s\"", repo)
+				if !c.downloads {
+					instead = c.name + " downloads no package, and has none to try again"
+				}
+				e.errorf("%s: --repository %s: the option, -R for short, takes a URL or a directory, and there is none of that name\n-R is --retry-attempts in eopkg; %s", c.name, repo, instead)
 				return exitUsage
 			}
 			continue

@@ -257,8 +257,8 @@ All notable changes to slxbps are documented here. Format follows
 - The help of `fetch` says that it brings all that a package depends on.
   It said "what is not installed": `xbps-install -D` does not look at
   what is.
-- `-R 5`, eopkg's `--retry-attempts`, is answered with `--retry 5`; it
-  was a repository that is not there.
+- `-R 5`, eopkg's `--retry-attempts`, is answered with `--retry 5`,
+  where the command takes that; it was a repository that is not there.
 - `slxbps`, as root, says of a tool that is not in the directory
   `SLXBPS_TOOLS` names that it cannot run it, with status 126, as for any
   user. It said that the tool "was found and is refused", with 127.
