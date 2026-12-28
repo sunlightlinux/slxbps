@@ -58,6 +58,24 @@ func (f historyFilter) has(kind string, date time.Time) bool {
 		(f.before.IsZero() || date.Before(f.before))
 }
 
+// lastOf is the index in ids from which on there are the last n
+// operations asked for. One that cannot be read is none of a kind or a
+// time.
+func (f historyFilter) lastOf(st *history.Store, ids []int, n int) int {
+	if !f.any() {
+		return max(0, len(ids)-n)
+	}
+	for i := len(ids) - 1; i >= 0; i-- {
+		if en, err := st.Load(ids[i]); err != nil || !f.has(en.Type, en.Date) {
+			continue
+		}
+		if n--; n == 0 {
+			return i
+		}
+	}
+	return 0
+}
+
 // sayNone says that no operation is what was asked for: with the kinds
 // that the record has, when one was asked for that it has not, which
 // may be a word mistyped.

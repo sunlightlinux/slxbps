@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -133,6 +135,61 @@ func TestHistoryLong(t *testing.T) {
 	for _, args := range []string{"--long 2", "--long --package a", "--long --undo"} {
 		if out, stderr, rv := slx(t, &fake{}, append([]string{"-r", r, "history"}, strings.Fields(args)...)...); rv != exitUsage || out != "" || !strings.Contains(stderr, "--long is for the list") {
 			t.Errorf("%s: status %d, %q, %q", args, rv, out, stderr)
+		}
+	}
+}
+
+// heapAt, as standard output, keeps how much was held at the most when
+// something was written.
+type heapAt struct{ most uint64 }
+
+func (h *heapAt) Write(p []byte) (int, error) {
+	if strings.HasPrefix(string(p), "Operation ") {
+		h.most = max(h.most, heapInUse())
+	}
+	return len(p), nil
+}
+
+func heapInUse() uint64 {
+	var m runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
+}
+
+// Every entry has the whole list of packages: history --long holds a few
+// at a time, however many the record has and are shown.
+func TestHistoryLongHoldsFew(t *testing.T) {
+	record := func(n int) string {
+		r := root(t, "a-1_1")
+		st := history.Open(r)
+		s := history.State{}
+		for p := range 300 {
+			s[fmt.Sprintf("package%d", p)] = history.Pkg{Pkgver: fmt.Sprintf("package%d-1.0_1", p), State: "installed", Build: strings.Repeat("0a", 32)}
+		}
+		for i := range n {
+			s["package0"] = history.Pkg{Pkgver: fmt.Sprintf("package0-1.%d_1", i), State: "installed"}
+			if err := st.Add(&history.Entry{Date: time.Now(), Type: "upgrade", State: s}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return r
+	}
+	short, long := record(6), record(60)
+	for _, opts := range [][]string{nil, {"--type", "upgrade"}, {"--type", "upgrade", "--last", "50"}} {
+		held := func(r string) uint64 {
+			before := heapInUse()
+			h := &heapAt{}
+			e := &env{stdin: strings.NewReader(""), stdout: h, stderr: io.Discard}
+			if rv := dispatch(e, append([]string{"-r", r, "history", "--long"}, opts...)); rv != 0 || h.most <= before {
+				t.Fatalf("%q: status %d, %d bytes held after %d", opts, rv, h.most, before)
+			}
+			return h.most - before
+		}
+		if few, many := held(short), held(long); many > 3*few {
+			t.Errorf("%q: %d bytes are held for 60 operations, %d for 6", opts, many, few)
+		} else {
+			t.Logf("%q: %d bytes for 60, %d for 6", opts, many, few)
 		}
 	}
 }

@@ -382,25 +382,27 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 		e.errorf("history: %v", err)
 		return exitFailure
 	}
-	first, most := 0, len(ids)
+	first := 0
 	if e.opts.has("last") {
 		n, rv := e.historyNumber("number", e.opts.last("last", ""))
 		if rv != exitOK {
 			return rv
 		}
-		most = min(n, most)
-		// Which are the last of those of a kind is known once the
-		// others were read.
-		if !filter.any() {
-			first = len(ids) - most
-		}
+		first = filter.lastOf(st, ids, n)
 	}
 	if len(ids) == 0 && !e.opts.has("json") {
 		return sayNoHistory(e)
 	}
 	var rows [][]string
-	var long []func()
 	ops := []jsonOperation{}
+	// With --long each is shown as it is read: an entry has the whole
+	// list of packages, and all of a record are not to be held at once.
+	long, shown := e.opts.has("long"), 0
+	next := func() {
+		if shown++; shown > 1 {
+			e.printf("\n")
+		}
+	}
 	var last *history.Entry
 	for i := first; i < len(ids); i++ {
 		en, err := st.Load(ids[i])
@@ -410,9 +412,15 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 			if filter.any() {
 				continue
 			}
-			rows = append(rows, []string{strconv.Itoa(ids[i]), "-", "unreadable", "-", "-"})
-			long = append(long, func() { e.printf("Operation %d: unreadable\n", ids[i]) })
-			ops = append(ops, jsonOperation{ID: ids[i], Type: "unreadable", Command: []string{}})
+			switch {
+			case e.opts.has("json"):
+				ops = append(ops, jsonOperation{ID: ids[i], Type: "unreadable", Command: []string{}})
+			case long:
+				next()
+				e.printf("Operation %d: unreadable\n", ids[i])
+			default:
+				rows = append(rows, []string{strconv.Itoa(ids[i]), "-", "unreadable", "-", "-"})
+			}
 			continue
 		}
 		if !filter.has(en.Type, en.Date) {
@@ -433,8 +441,11 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 			last = en
 			continue
 		}
-		if e.opts.has("long") {
-			long = append(long, func() { e.showEntry(en, prev, known, i == 0) })
+		if long {
+			next()
+			e.showEntry(en, prev, known, i == 0)
+			last = en
+			continue
 		}
 		c := history.Diff(prev, en.State)
 		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded)+len(c.Rebuilt), len(c.Removed))
@@ -452,21 +463,14 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 		last = en
 	}
 	if e.opts.has("json") {
-		return e.jsonOut(ops[max(0, len(ops)-most):])
+		return e.jsonOut(ops)
 	}
-	if len(rows) == 0 {
+	if len(rows)+shown == 0 {
 		filter.sayNone(e, st, ids)
 		return exitOK
 	}
-	if e.opts.has("long") {
-		for i, show := range long[max(0, len(long)-most):] {
-			if i > 0 {
-				e.printf("\n")
-			}
-			show()
-		}
-	} else {
-		e.table([]string{"NO", "DATE", "OPERATION", "CHANGES", "COMMAND"}, rows[max(0, len(rows)-most):])
+	if !long {
+		e.table([]string{"NO", "DATE", "OPERATION", "CHANGES", "COMMAND"}, rows)
 	}
 	if last != nil && !last.State.Equal(cur) {
 		e.printf("\nThe packages have changed since operation %d, outside slxbps; the next operation records that.\n", last.ID)
