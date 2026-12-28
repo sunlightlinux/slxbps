@@ -3241,6 +3241,8 @@ slxbps: upgrade: -c system.base: the option is --cachedir here, and there is no 
 -c is --component in eopkg: XBPS has no components; the meta packages (base-system, ...) group packages, and "slxbps depends" lists what one brings
 A new cache directory of that name is -c ./system.base.
 X
+t 64 "(cd nodir && $F upgrade -yc system.base)"
+has '-c is --component in eopkg'
 t 0 "(cd nodir && $F list-upgrades -c pkgcache)"
 hasnot 'component'
 t 64 "$F -R 5 -y upgrade"

@@ -320,29 +320,60 @@ var componentName = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$`
 // package, "check -c system.base" check them all, and the first make a
 // cache in a new directory of that name. Any other word is the cache: a
 // script may well name a new directory, "install -c pkgcache foo".
-func eopkgComponent(command string, args []string) error {
+func eopkgComponent(command string, args []string, flags []flag) error {
 	if !slices.Contains(eopkgHasComponent, command) {
 		return nil
 	}
-	for i, a := range args {
-		if a == "--" {
+	// Read as parse() reads them: -c may follow switches in one word and
+	// have its value beside it.
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
 			return nil
+		case strings.HasPrefix(a, "--"):
+			name, _, hasVal := strings.Cut(a[2:], "=")
+			if f := findLong(flags, name); f != nil && f.arg != "" && !hasVal {
+				i++
+			}
+		case len(a) > 1 && a[0] == '-':
+			for j := 1; j < len(a); j++ {
+				f := findShort(flags, a[j])
+				if f == nil {
+					break
+				}
+				if f.arg == "" {
+					continue
+				}
+				dir := a[j+1:]
+				if dir == "" && i+1 < len(args) {
+					i++
+					dir = args[i]
+				}
+				if a[j] == 'c' {
+					if err := componentAsCache(dir); err != nil {
+						return err
+					}
+				}
+				break
+			}
 		}
-		if a != "-c" || i+1 == len(args) {
-			continue
-		}
-		dir := args[i+1]
-		if !componentName.MatchString(dir) {
-			continue
-		}
-		if _, err := os.Lstat(dir); err == nil {
-			continue
-		}
-		return fmt.Errorf("-c %s: the option is --cachedir here, and there is no such directory\n"+
-			"-c is --component in eopkg: %s\n"+
-			"A new cache directory of that name is -c ./%s.", dir, eopkgOnlyOptions["component"], dir)
 	}
 	return nil
+}
+
+// componentAsCache refuses a cache directory that has the name of a
+// component and is not there.
+func componentAsCache(dir string) error {
+	if !componentName.MatchString(dir) {
+		return nil
+	}
+	if _, err := os.Lstat(dir); err == nil {
+		return nil
+	}
+	return fmt.Errorf("-c %s: the option is --cachedir here, and there is no such directory\n"+
+		"-c is --component in eopkg: %s\n"+
+		"A new cache directory of that name is -c ./%s.", dir, eopkgOnlyOptions["component"], dir)
 }
 
 // nearestLong are the long options of flags nearest to name, a word

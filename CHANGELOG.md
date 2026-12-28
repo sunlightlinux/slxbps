@@ -271,6 +271,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps`: eopkg's `-c COMPONENT` is refused in `-yc system.base` and
+  `-csystem.base` too. Only a `-c` standing alone was looked at, and
+  these upgraded everything with a new cache directory of that name.
 - `slxbps --json` writes DEL and the C1 control characters of a name as
   `\u007f` to `\u009f`: raw, a terminal could take them for commands.
 - `slxbps`: the patterns of `exclude=` and of `--exclude-from` are read
