@@ -232,6 +232,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 				continue
 			}
 			if rv := runTransaction(e, tool, args); rv != 0 {
+				e.beforeMarks(rv)
 				putBack()
 				if i > 0 {
 					e.errorf("%s failed with %d after %s had been run: the packages are part of the way back.\n"+
@@ -250,6 +251,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		// have. Where that is not the one recorded, it is said: the
 		// versions are back and the files of these are not.
 		other := otherBuilds(now, plan.Install, plan.Builds)
+		e.beforeMarks(exitOK)
 		modes := history.MakePlan(now, target).Modes
 		for _, m := range []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"} {
 			if rv := e.setMode(m, modes[m]); rv != 0 {

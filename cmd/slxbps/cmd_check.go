@@ -410,6 +410,7 @@ func checkReinstall(e *env, pkgs []string) int {
 			return rv
 		}
 		irv := runTransaction(e, "xbps-install", install)
+		e.beforeMarks(irv)
 		hrv, lrv := putBack()
 		switch {
 		case irv != 0:

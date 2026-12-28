@@ -498,28 +498,14 @@ func (s *Store) Add(e *Entry) error {
 		if e.ID > maxID {
 			return fmt.Errorf("no number is left for a new entry: %s has the last one", s.file(maxID))
 		}
-		tmp, err := os.CreateTemp(s.Dir, ".new-*")
+		tmp, err := s.write(e)
 		if err != nil {
 			return err
 		}
-		_, werr := tmp.Write(plist.Externalize(e.dict()))
-		if werr == nil {
-			werr = tmp.Chmod(0o644)
-		}
-		if werr == nil {
-			werr = tmp.Sync()
-		}
-		if cerr := tmp.Close(); werr == nil {
-			werr = cerr
-		}
-		if werr != nil {
-			os.Remove(tmp.Name())
-			return werr
-		}
 		// link(2) fails if the name is taken, where rename(2) would
 		// replace another writer's entry.
-		err = os.Link(tmp.Name(), s.file(e.ID))
-		os.Remove(tmp.Name())
+		err = os.Link(tmp, s.file(e.ID))
+		os.Remove(tmp)
 		if err == nil {
 			// The name is in the directory, which is not on the disk
 			// until it is synced: without this a power loss takes an
@@ -532,6 +518,44 @@ func (s *Store) Add(e *Entry) error {
 		}
 	}
 	return errors.New("cannot take a number for the entry")
+}
+
+// Replace writes e, which Add has written, again: what it says has
+// changed. The entry is there all the time, as it was or as it is.
+func (s *Store) Replace(e *Entry) error {
+	tmp, err := s.write(e)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.file(e.ID)); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	syncDir(s.Dir)
+	return nil
+}
+
+// write leaves e on the disk, whole, under a temporary name.
+func (s *Store) write(e *Entry) (name string, err error) {
+	tmp, err := os.CreateTemp(s.Dir, ".new-*")
+	if err != nil {
+		return "", err
+	}
+	_, err = tmp.Write(plist.Externalize(e.dict()))
+	if err == nil {
+		err = tmp.Chmod(0o644)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+		return "", err
+	}
+	return tmp.Name(), nil
 }
 
 // syncDir has the directory's entries written to the disk. That it

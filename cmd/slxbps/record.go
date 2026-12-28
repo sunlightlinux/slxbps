@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
 	"strings"
 	"syscall"
@@ -120,29 +121,53 @@ func (e *env) recorded(kind string, op func() int) int {
 	if isTerminal(e.stdout) && !e.opts.has("json") {
 		running = stillRunning(rootdir)
 	}
+	var entry *history.Entry
+	record := func(rv int, after history.State) error {
+		if entry != nil {
+			if entry.Status == rv && entry.State.Equal(after) {
+				return nil
+			}
+			entry.Status, entry.State = rv, after
+			return st.Replace(entry)
+		}
+		// The state before, which could not be written then (a full
+		// disk, that a removal has relieved), goes in first. Without it
+		// the entry of this operation would be compared with an older
+		// state, or with none: it would stand for changes it did not
+		// make, and --revert of it take those back.
+		if caught != nil {
+			if err := catchUp(st, before); err != nil {
+				return err
+			}
+			caught = nil
+		}
+		toRecord()
+		n := &history.Entry{Date: time.Now(), Type: kind, Command: redact(e.argv), Status: rv, State: after}
+		if err := st.Add(n); err != nil {
+			return err
+		}
+		entry = n
+		return nil
+	}
+	e.recordFirst = func(rv int) {
+		// What cannot be written now is tried again, and said, below.
+		if after, _, err := e.snapshot(); err == nil {
+			if after = withMarksOf(after, before); !after.Equal(before) {
+				record(rv, after)
+			}
+		}
+	}
+	defer func() { e.recordFirst = nil }()
 	rv = op()
 	after, _, err := e.snapshot()
 	if err != nil {
 		e.errorf("history: %v", err)
 		return rv
 	}
-	if after.Equal(before) {
+	if entry == nil && after.Equal(before) {
 		return rv
 	}
-	// The state before, which could not be written then (a full disk,
-	// that a removal has relieved), goes in first. Without it the
-	// entry of this operation would be compared with an older state,
-	// or with none: it would stand for changes it did not make, and
-	// --revert of it take those back.
-	if caught != nil {
-		if err := catchUp(st, before); err != nil {
-			e.errorf("history: %v", err)
-			return rv
-		}
-	}
-	toRecord()
-	entry := &history.Entry{Date: time.Now(), Type: kind, Command: redact(e.argv), Status: rv, State: after}
-	if err := st.Add(entry); err != nil {
+	if err := record(rv, after); err != nil {
 		e.errorf("history: %v", err)
 		return rv
 	}
@@ -157,6 +182,31 @@ func (e *env) recorded(kind string, op func() int) int {
 	}
 	pruneBySetting(e, st, set)
 	return rv
+}
+
+// beforeMarks is called by an operation that has changed packages, with
+// its status, before it puts the marks back that it took off for that.
+// When a signal has come the operation is written down now, with the
+// marks as they are to be: the time for the end may run out while they
+// are put back, and the next operation does that then, from the notes
+// that holdFor and liftMarks left.
+func (e *env) beforeMarks(rv int) {
+	if e.recordFirst != nil && stopAsked() != nil {
+		e.recordFirst(rv)
+	}
+}
+
+// withMarksOf is the state s with the hold and the repository lock that
+// the packages of it had before.
+func withMarksOf(s, before history.State) history.State {
+	s = maps.Clone(s)
+	for name, p := range s {
+		if b, was := before[name]; was {
+			p.Hold, p.Repolock = b.Hold, b.Repolock
+			s[name] = p
+		}
+	}
+	return s
 }
 
 // pruneBySetting leaves the newest history-keep entries, when the

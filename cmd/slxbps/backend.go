@@ -332,6 +332,9 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	defer run.ended()
 	if run.alone {
 		// Nor is one from the terminal, which goes to the whole group.
+		// Should the time of this command run out first, the tool goes
+		// on without it, to its end: it is not to be stopped halfway,
+		// and the note of the marks is there still.
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	}
 	if f != nil {

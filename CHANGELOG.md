@@ -155,8 +155,10 @@ All notable changes to slxbps are documented here. Format follows
   when the tool could not be started. It ends `slxbps` when what the
   tool wrote is shown, or after a second. When packages were changed the
   operation is written down in the history first, also when the signal
-  comes while that is done, and marks taken off for it are put back; five
-  seconds at most. A second signal does not interrupt that.
+  comes while that is done, and marks taken off for it are put back.
+  `slxbps` waits five seconds at most; what puts the marks back is not
+  stopped then, nor by a second signal, and the next operation looks
+  after it.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits

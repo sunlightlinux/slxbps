@@ -555,3 +555,24 @@ func TestEntryOfAnEarlierRelease(t *testing.T) {
 		t.Errorf("isUpdate: %v %v, not false true", s.isUpdate(1), s.isUpdate(2))
 	}
 }
+
+// An entry that is written again has its number, and leaves nothing beside
+// it; one that cannot be written is as it was.
+func TestReplace(t *testing.T) {
+	st := Open(t.TempDir())
+	e := &Entry{Date: time.Now(), Type: "upgrade", State: state("a-1.0_1")}
+	if err := st.Add(e); err != nil {
+		t.Fatal(err)
+	}
+	e.Status, e.State = 7, state("a-1.0_1+hold")
+	if err := st.Replace(e); err != nil {
+		t.Fatal(err)
+	}
+	back, err := st.Last()
+	if err != nil || back.ID != 1 || back.Status != 7 || !back.State.Equal(e.State) {
+		t.Fatalf("read back: %v %+v", err, back)
+	}
+	if ents, _ := os.ReadDir(st.Dir); len(ents) != 1 {
+		t.Errorf("in the directory: %v", ents)
+	}
+}

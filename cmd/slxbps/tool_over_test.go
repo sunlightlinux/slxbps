@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -137,6 +138,13 @@ func TestSignalAfterAChange(t *testing.T) {
 			recordTime = 300 * time.Millisecond
 			toRecord = func() { time.Sleep(time.Minute) }
 			toolOver = stop
+		case "exclude, stuck":
+			recordTime = 2 * time.Second
+			toolOver = func() {
+				if exists(filepath.Join(r, "changed")) {
+					stop()
+				}
+			}
 		case "about to exit":
 			recordTime = time.Minute
 			exitTime = time.Minute // a slow machine is not what is asked
@@ -178,12 +186,16 @@ func TestSignalAfterAChange(t *testing.T) {
 		rv     int
 		writes bool
 	}{{"ended", 0, true}, {"ended", 7, true}, {"exclude", 0, true}, {"recording", 0, true}, {"stuck", 0, false},
-		{"about to exit", 0, true}, {"about to exit", 7, true}, {"exclude, again", 0, true}} {
+		{"about to exit", 0, true}, {"about to exit", 7, true}, {"exclude, again", 0, true},
+		{"exclude, stuck", 0, true}, {"exclude, stuck", 7, true}} {
 		for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
 			r, after := root(t, "a-1.0_1"), root(t, "a-1.0_1", "b-1.0_1")
 			data, err := os.ReadFile(filepath.Join(after, "var/db/xbps/pkgdb-0.38.plist"))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if strings.HasPrefix(c.how, "exclude") {
+				data = bytes.Replace(data, []byte("<key>a</key><dict>"), []byte("<key>a</key><dict><key>hold</key><true/>"), 1)
 			}
 			os.WriteFile(filepath.Join(r, "after"), data, 0o644)
 			tools := t.TempDir()
@@ -193,6 +205,8 @@ func TestSignalAfterAChange(t *testing.T) {
 				tool = outlives + tool
 			case "exclude, again":
 				marks = again + marks
+			case "exclude, stuck":
+				marks = strings.Replace(marks, "exit 0", "case \" $* \" in *' unhold '*) exec sleep 10 >/dev/null 2>&1;; esac", 1)
 			}
 			os.WriteFile(filepath.Join(tools, "xbps-install"), []byte(tool), 0o755)
 			os.WriteFile(filepath.Join(tools, "xbps-pkgdb"), []byte(marks), 0o755)
@@ -215,6 +229,21 @@ func TestSignalAfterAChange(t *testing.T) {
 				t.Errorf("%s: written down: %v, as %s with status %d", what, wrote, last.Type, last.Status)
 			}
 			calls, _ := os.ReadFile(filepath.Join(r, "calls"))
+			// Written before the hold is released, the entry has the
+			// state without it; and written again, for these tools
+			// release none, the one that there is.
+			if held := last.State["a"].Hold; held != (c.how == "exclude" || c.how == "exclude, again") {
+				t.Errorf("%s: a on hold in the history: %v", what, held)
+			}
+			if ids, err := history.Open(r).IDs(); err != nil || c.writes && len(ids) != 2 {
+				t.Errorf("%s: entries %v, %v", what, ids, err)
+			}
+			if c.how == "exclude, stuck" {
+				if got := notedNames(filepath.Join(r, heldNotePath)); !slices.Equal(got, []string{"a"}) {
+					t.Errorf("%s: noted %q", what, got)
+				}
+				continue
+			}
 			if strings.HasPrefix(c.how, "exclude") && (!strings.HasSuffix(string(calls), "-m unhold -- a\n") || exists(filepath.Join(r, heldNotePath))) {
 				t.Errorf("%s: ran %q", what, calls)
 			}

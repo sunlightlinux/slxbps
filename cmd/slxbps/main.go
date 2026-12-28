@@ -78,6 +78,9 @@ type env struct {
 	fileRepo string
 	// repos asks the repositories: see repositories.
 	repos *xbps.Handle
+	// recordFirst writes down the operation that recorded runs, before
+	// it is at its end: see beforeMarks. It is nil without one.
+	recordFirst func(rv int)
 	// outErr is the first error of writing to standard output.
 	outErr error
 	// changing says that the command asked for the lock: it is not

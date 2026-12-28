@@ -411,6 +411,7 @@ func runUpgrade(e *env, pkgs []string) int {
 			return rv
 		}
 		rv = installRepacking(e, args, repacking, syncFirst)
+		e.beforeMarks(rv)
 		if hrv := release(); rv == 0 {
 			rv = hrv
 		}
