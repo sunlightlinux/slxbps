@@ -1025,6 +1025,13 @@ certificate with a common name only.
   have no effect: TLS 1.2 and 1.3 are used, whatever they say.
 - A server has 30 seconds for the TLS handshake and 30 for the header of
   its answer; libfetch waits without a limit.
+- The cipher suites offered are those of crypto/tls, fewer than OpenSSL
+  offers: a server that has nothing but
+  `ECDHE-RSA-AES128-SHA256`, AES in CBC mode with SHA-256, is talked
+  to by xbps and not by slxbps ("SSL_connect returned 1"). Of eighteen
+  servers with one protocol version or one kind of suite each, this
+  was the one that differed; there is no case for it, the server of
+  the container would have to offer that suite alone.
 - `CONNECTION_TIMEOUT` is shared out between the addresses of a server;
   libfetch starts with one every 250 ms and gives the last all of it.
 - `CONNECTION_TIMEOUT` is also the limit for what a SOCKS proxy says
