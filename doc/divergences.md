@@ -1012,6 +1012,24 @@ record" with xbps, which asks, and "invalid argument" here.
 Reason: a file nobody asked for, under a name that hides it, in
 whatever directory the tool was started in. Two cases in `fetch.cases`.
 
+## A URL without a host is not asked of a proxy
+
+- C xbps 0.60.7: with `HTTP_PROXY` set, `xbps-fetch http:///x` (and
+  `http://:80/x`, `http://@/x`, `http://`) sends the proxy
+  `GET http:///x HTTP/1.1` with an empty `Host:`, and
+  `xbps-fetch https://:8080/x` sends it `CONNECT :8080 HTTP/1.1`; what
+  the proxy answers is what is reported, and a page it answers with is
+  written to the file. Without a proxy the same URLs are "No address
+  record".
+- slxbps: "No address record" with a proxy too, status 1; the proxy is
+  not asked and nothing is written.
+
+Reason: there is no host the proxy could ask, so nobody is meant by
+the request, and RFC 9110 (4.2.1) forbids a sender to make an `http`
+URL with an empty host. What comes back is the proxy's own page, or an
+error of its, under the name that was to hold the file. One case in
+`fetch.cases`.
+
 ## The name in the certificate of a server
 
 Whether a certificate is the one of the host asked for is decided by

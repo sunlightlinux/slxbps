@@ -358,9 +358,11 @@ All notable changes to slxbps are documented here. Format follows
 - A download whose URL cannot be read ("Malformed URL", "Invalid server
   port") says so when the file it was to be written to cannot be
   written either, as xbps 0.60.7 does: the URL is read first.
-- A URL without a host (`http:///x`) is asked of the proxy when one is
-  set, as xbps 0.60.7 asks it, and the proxy's answer is what is
-  reported.
+- A URL without a host (`http:///x`, `http://:80/x`, `https://:8080/x`)
+  is "No address record" when a proxy is set too, and the proxy is not
+  asked for it. xbps 0.60.7 asks the proxy, for `http:///x` with an
+  empty `Host` and for `CONNECT :8080`, and reports its answer
+  (`doc/divergences.md`).
 - `xbps-fetch /path/to/file` and `xbps-uhelper fetch /path/to/file` take
   a `%` of the path for the character it is, as xbps 0.60.7 does: only
   after `file://` is `%41` an "A". The file named `a%41b` was not found.

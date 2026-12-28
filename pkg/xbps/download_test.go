@@ -1219,19 +1219,42 @@ func TestFetchURLBeforeFile(t *testing.T) {
 	}
 }
 
-// A URL without a host is the proxy's to refuse, when there is one.
+// A URL without a host is asked of nobody, a proxy included: there is
+// no host the proxy could ask.
 func TestFetchNoHostThroughProxy(t *testing.T) {
-	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
-	for _, uri := range []string{"http://", "http:///x", "https://:8080/x"} {
-		_, err := (&Handle{}).FetchFileDest(uri, filepath.Join(t.TempDir(), "f"))
-		if got := FetchErrorString(err); got != "Connection refused" {
-			t.Errorf("%s: %q, want the proxy's refusal", uri, got)
+	var mu sync.Mutex
+	asked := []string{}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked = append(asked, r.Method+" "+r.RequestURI)
+		mu.Unlock()
+		http.NotFound(w, r)
+	}))
+	defer proxy.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	work := t.TempDir()
+	t.Chdir(work)
+	for _, uri := range []string{"http://", "http:///x", "http://:80/x", "http://:/x", "http://@/x", "http://u:p@/x", "https:///x", "https://:8080/x"} {
+		for _, name := range []string{"f", ""} {
+			_, err := (&Handle{}).FetchFileDest(uri, name)
+			if got := FetchErrorString(err); got != "No address record" {
+				t.Errorf("%s to %q: %q, want %q", uri, name, got, "No address record")
+			}
 		}
 	}
-	t.Setenv("NO_PROXY", "*")
-	_, err := (&Handle{}).FetchFileDest("http:///x", filepath.Join(t.TempDir(), "f"))
-	if got := FetchErrorString(err); got != "No address record" {
-		t.Errorf("without the proxy: %q", got)
+	// One with a host is the proxy's to answer.
+	_, err := (&Handle{}).FetchFileDest("http://host.invalid/x", "f")
+	if got := FetchErrorString(err); got != "Not Found" {
+		t.Errorf("with a host: %q, want the proxy's answer", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) != 1 || asked[0] != "GET http://host.invalid/x" {
+		t.Errorf("the proxy was asked: %q", asked)
+	}
+	if left, _ := os.ReadDir(work); len(left) != 0 {
+		t.Errorf("left in the directory: %v", left)
 	}
 }
 

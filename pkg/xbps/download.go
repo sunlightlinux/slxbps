@@ -522,9 +522,11 @@ func fetchRequestOf(scheme, host string, port int, doc string, first *http.Reque
 	// getaddrinfo(3) takes of a port number what sixteen bits hold.
 	req.URL.Host = net.JoinHostPort(host, strconv.Itoa(port&0xffff))
 	proxy, _ := fetchProxy(req)
-	if host == "" && proxy == nil {
-		// To Dial() that is this machine, to getaddrinfo(3) no name. A
-		// proxy is asked all the same.
+	if host == "" {
+		// To Dial() that is this machine, to getaddrinfo(3) no name.
+		// Upstream asks a proxy for it all the same, with an empty
+		// Host; nobody is meant by that, and no proxy is asked here
+		// (doc/divergences.md).
 		return nil, &net.DNSError{Err: "the URL has no host", IsNotFound: true}
 	}
 	// The document goes out as it is written here: RawPath is for
