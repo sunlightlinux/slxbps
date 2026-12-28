@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -253,6 +255,14 @@ type live struct{ io.Writer }
 // toolsRunning counts the tools that run: a signal is theirs then.
 var toolsRunning atomic.Int32
 
+// toolOver is called when a tool has ended, or could not be started, and
+// what it wrote is still to be passed on; the tests replace it.
+var toolOver = func() {}
+
+// passOnTime is how long what a tool wrote is still passed on when a
+// signal has come after its end; the tests replace it.
+var passOnTime = time.Second
+
 // How the signals of notifyStop are taken and given up; the tests replace
 // these.
 var notifySignals, stopSignals = signal.Notify, signal.Stop
@@ -324,12 +334,36 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 	//
 	// The signals are taken before the tool counts as running, and until
 	// it does no more: in between, guarded has them too, and none is
-	// left to nobody.
+	// left to nobody. One that comes when the tool is over is this
+	// command's: it ends by it when what the tool wrote is passed on.
 	sigs := make(chan os.Signal, 4)
-	notifyStop(sigs)
-	defer leaveStop(sigs)
-	toolsRunning.Add(1)
-	defer toolsRunning.Add(-1)
+	if s := startTool(sigs, tool, args); s != nil {
+		through.finish()
+		return 128 + int(s.(syscall.Signal))
+	}
+	// Ctrl-C ends the tool, and comes here too, as a hangup does, and
+	// that more than once. It is then no more than the end of the tool,
+	// which is still to be written down.
+	var late, tools os.Signal
+	toolsToo := 0
+	take := func(s os.Signal) {
+		if s == tools {
+			toolsToo++
+		} else {
+			late = s
+		}
+	}
+	defer func() {
+		toolEnded(tools)
+		toolsRunning.Add(-1)
+		leaveStop(sigs)
+		for len(sigs) > 0 {
+			take(<-sigs)
+		}
+		if late != nil && toolsRunning.Load() == 0 {
+			stopBy(late)
+		}
+	}()
 	if f != nil {
 		// What is passed on may have nowhere to go (| head): that is to
 		// be an error here, not the end of this command.
@@ -368,45 +402,93 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 		through.unseen = func() { cmd.Process.Signal(syscall.SIGTERM) }
 	}
 	through.start()
-	if err == nil {
-		done, ended := make(chan struct{}), make(chan struct{})
-		go func() {
-			defer close(ended)
-			for {
-				select {
-				case s := <-sigs:
-					// From a terminal the whole foreground group has it
-					// already, and the tool gets it twice: the tools
-					// have no handlers, the first one ends them.
-					cmd.Process.Signal(s)
-				case s := <-winch:
-					// The kernel told the tool when our terminal
-					// changed, which was before its own did.
-					term.CopySize(through.tty, through.like)
-					cmd.Process.Signal(s)
-				case <-done:
-					return
-				}
+	started := err == nil
+	over, giveUp := make(chan struct{}), make(chan struct{})
+	done, ended := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		over, winch := over, winch
+		var enough <-chan time.Time
+		isOver := func() {
+			over, winch = nil, nil
+			if started {
+				tools = signalOf(cmd.ProcessState)
 			}
-		}()
+		}
+		for {
+			select {
+			case s := <-sigs:
+				// From a terminal the whole foreground group has it
+				// already, and the tool gets it twice: the tools
+				// have no handlers, the first one ends them.
+				if over != nil {
+					if started && cmd.Process.Signal(s) == nil {
+						break
+					}
+					<-over
+					isOver()
+				}
+				if take(s); (late != nil || toolsToo > 1) && enough == nil {
+					enough = time.After(passOnTime)
+				}
+			case <-over:
+				isOver()
+			case <-enough:
+				// To pass on what the tool wrote takes as long as its
+				// reader does, or a daemon that is waited for.
+				// Somebody who asks again does not want that.
+				late = cmp.Or(late, tools)
+				close(giveUp)
+			case s := <-winch:
+				// The kernel told the tool when our terminal
+				// changed, which was before its own did.
+				term.CopySize(through.tty, through.like)
+				if started {
+					cmd.Process.Signal(s)
+				}
+			case <-done:
+				return
+			}
+		}
+	}()
+	if started {
 		err = cmd.Wait()
-		close(done)
-		<-ended
 	}
-	through.finish()
+	over <- struct{}{}
+	toolOver()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		through.finish()
+	}()
+	select {
+	case <-finished:
+	case <-giveUp:
+		through.abandon()
+	}
+	close(done)
+	<-ended
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
 		return 0
 	case errors.As(err, &ee):
-		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-			return 128 + int(ws.Signal())
+		if s := signalOf(ee.ProcessState); s != nil {
+			return 128 + int(s.(syscall.Signal))
 		}
 		return ee.ExitCode()
 	default:
 		fmt.Fprintf(stderr, "slxbps: cannot run %s: %v\n", path, err)
 		return 126
 	}
+}
+
+// signalOf is the signal that ended a process, or nil.
+func signalOf(p *os.ProcessState) os.Signal {
+	if ws, ok := p.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return ws.Signal()
+	}
+	return nil
 }
 
 // connect gives cmd the outputs that out and f ask for beyond what it

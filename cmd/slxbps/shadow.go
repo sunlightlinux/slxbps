@@ -5,11 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
-	"github.com/sunlightlinux/slxbps/internal/cproc"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -80,51 +78,6 @@ func tempDirIn(dir, pattern string) (string, error) {
 		dir = real
 	}
 	return os.MkdirTemp(dir, pattern)
-}
-
-// dieBy ends this command by a signal, as it would have without a
-// handler; tests replace it.
-var dieBy = cproc.DieBySignal
-
-// guarded has make make a directory, and gives it with what removes it.
-// A signal that would end this command in between removes it first. While
-// a tool runs the signal is the tool's, as runTool has it, and this
-// command goes on to its end and removes it there.
-func guarded(create func() (string, error)) (dir string, remove func(), err error) {
-	sigs, done := make(chan os.Signal, 4), make(chan struct{})
-	notifyStop(sigs)
-	// Held while the directory is made or removed: what is half made
-	// is removed when it is whole.
-	var mu sync.Mutex
-	gone := func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if dir != "" {
-			os.RemoveAll(dir)
-		}
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	go func() {
-		for {
-			select {
-			case s := <-sigs:
-				if toolsRunning.Load() == 0 {
-					gone()
-					dieBy(s.(syscall.Signal))
-				}
-			case <-done:
-				return
-			}
-		}
-	}()
-	remove = sync.OnceFunc(func() {
-		leaveStop(sigs)
-		close(done)
-		gone()
-	})
-	dir, err = create()
-	return dir, remove, err
 }
 
 // shadowPrefix begins the names of those directories, as runName has them.

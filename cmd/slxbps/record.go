@@ -61,6 +61,10 @@ func catchUp(st *history.Store, cur history.State) error {
 	return nil
 }
 
+// toRecord is called before an operation is written down; the tests
+// replace it.
+var toRecord = func() {}
+
 // recorded runs an operation that changes the packages and records it
 // in the history, when it changed anything. One such operation runs
 // at a time on a root directory: see lock. A failure to record is
@@ -97,6 +101,9 @@ func (e *env) recorded(kind string, op func() int) int {
 	if e.opts.has("no-history") {
 		return op()
 	}
+	// From here a signal does not end this command before what was
+	// changed is written down.
+	defer recordStops()()
 	before, rootdir, err := e.snapshot()
 	if err != nil {
 		e.errorf("%v", err)
@@ -133,9 +140,13 @@ func (e *env) recorded(kind string, op func() int) int {
 			return rv
 		}
 	}
+	toRecord()
 	entry := &history.Entry{Date: time.Now(), Type: kind, Command: redact(e.argv), Status: rv, State: after}
 	if err := st.Add(entry); err != nil {
 		e.errorf("history: %v", err)
+		return rv
+	}
+	if stopAsked() != nil {
 		return rv
 	}
 	// On a terminal, where it is read by somebody and not by a

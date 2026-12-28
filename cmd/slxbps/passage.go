@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -37,6 +38,9 @@ type passage struct {
 
 	flush  []func() // of the filters
 	unseen func()   // called when the tool asks what nobody can see, or nil
+
+	copying   sync.Mutex
+	abandoned bool // the copies are read by now
 }
 
 type hop struct {
@@ -126,6 +130,14 @@ func (r *passage) finish() {
 		}
 		h.from.Close()
 	}
+}
+
+// abandon has what is still passed on, by a finish that is not waited
+// for, stay out of the copies.
+func (r *passage) abandon() {
+	r.copying.Lock()
+	defer r.copying.Unlock()
+	r.abandoned = true
 }
 
 // keep starts a process of its own that holds the outputs of the tool
@@ -272,9 +284,11 @@ func (r *passage) give(i int, b []byte) bool {
 		return false
 	}
 	h := &r.hops[i]
-	if h.copy != nil {
+	r.copying.Lock()
+	if h.copy != nil && !r.abandoned {
 		h.copy.Write(b)
 	}
+	r.copying.Unlock()
 	if !h.gone {
 		_, err := h.to.Write(b)
 		h.gone = err != nil

@@ -489,5 +489,9 @@ func main() {
 	quitAsC()
 	e := &env{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr}
 	e.run = e.runTool
-	os.Exit(dispatch(e, os.Args[1:]))
+	rv := dispatch(e, os.Args[1:])
+	if s := stopAsked(); s != nil {
+		endBy(s)
+	}
+	os.Exit(rv)
 }

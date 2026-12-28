@@ -1,0 +1,203 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
+)
+
+// A signal that comes when the tool has ended, and slxbps still passes on
+// what it wrote, is not lost: slxbps ends by it, as it does a moment
+// later. One that ended the tool as well (Ctrl-C) is the tool's, and what
+// the tool did is still written down. This test runs itself, to be ended.
+func TestSignalWhenTheToolIsOver(t *testing.T) {
+	const name = "SLXBPS_TEST_TOOL_OVER"
+	if how := os.Getenv(name); how != "" {
+		unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}) // for SIGQUIT
+		dir := os.Getenv(name + "_DIR")
+		var nr int
+		fmt.Sscan(os.Getenv(name+"_NR"), &nr)
+		self := os.Getpid()
+		if self <= 1 || nr <= 0 {
+			os.Exit(99)
+		}
+		if how == "daemon" {
+			keeperDirs = nil
+		} else {
+			passOnTime = time.Minute // a slow machine is not what is asked
+		}
+		hangupTaken()
+		quitAsC()
+		toolOver = func() {
+			// Twice for the tool's: a hangup comes from the terminal and
+			// from the shell.
+			for range 2 {
+				syscall.Kill(self, syscall.Signal(nr))
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+		run := func() (string, error) {
+			rv := runFiltered("xbps-install", nil, &teeErr{}, upper)
+			fmt.Printf("status %d", rv)
+			os.Exit(0)
+			return "", nil
+		}
+		if how == "guarded" {
+			guarded(func() (string, error) { return dir, os.Mkdir(dir, 0o755) })
+		}
+		run()
+	}
+	const sick = "#!/nonexistent/interpreter\n"
+	for _, c := range []struct{ how, tool string }{
+		{"ended", "#!/bin/sh\necho done; exit 0\n"},
+		{"guarded", "#!/bin/sh\nexit 0\n"},
+		{"not started", sick},
+		{"daemon", "#!/bin/sh\nsleep 20 &\nexit 0\n"},
+		{"by the same", "#!/bin/sh\n(sleep 0.05; kill -$NR $$) &\nexec sleep 5\n"},
+	} {
+		for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
+			tools, dir := t.TempDir(), filepath.Join(t.TempDir(), "made")
+			os.WriteFile(filepath.Join(tools, "xbps-install"), []byte(c.tool), 0o755)
+			out, err := os.Create(filepath.Join(tools, "out"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestSignalWhenTheToolIsOver$")
+			cmd.Env = append(os.Environ(), "SLXBPS_TOOLS="+tools, "NR="+fmt.Sprint(int(sig)), name+"="+c.how, name+"_DIR="+dir, name+"_NR="+fmt.Sprint(int(sig)))
+			cmd.Stdout, cmd.Stderr = out, out
+			start := time.Now()
+			cmd.Run()
+			out.Seek(0, io.SeekStart)
+			said, _ := io.ReadAll(out)
+			out.Close()
+			ws := cmd.ProcessState.Sys().(syscall.WaitStatus)
+			if c.how == "by the same" {
+				if want := fmt.Sprintf("status %d", 128+int(sig)); ws.Signaled() || !strings.HasSuffix(string(said), want) {
+					t.Errorf("%s, %v: signaled %v, said %q, want %q", c.how, sig, ws.Signaled(), said, want)
+				}
+				continue
+			}
+			if !ws.Signaled() || ws.Signal() != sig {
+				t.Errorf("%s, %v: signaled %v, status %d, said %q", c.how, sig, ws.Signaled(), ws.ExitStatus(), said)
+			}
+			if c.how == "ended" && string(said) != "DONE\n" {
+				t.Errorf("%s, %v: what the tool wrote: %q", c.how, sig, said)
+			}
+			if c.how == "daemon" && time.Since(start) > 10*time.Second {
+				t.Errorf("%s, %v: ended after %v", c.how, sig, time.Since(start))
+			}
+			if exists(dir) {
+				t.Errorf("%s, %v: left", c.how, sig)
+			}
+		}
+	}
+}
+
+// Such a signal after a tool that changed packages ends slxbps when the
+// operation is in the history, with its result, and what else is to be
+// done for the state to be true: the hold of --exclude is released. No
+// other tool runs, and nothing is waited for that takes too long. This
+// test runs itself too.
+func TestSignalAfterAChange(t *testing.T) {
+	const name = "SLXBPS_TEST_AFTER_CHANGE"
+	if how := os.Getenv(name); how != "" {
+		unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{})
+		r := os.Getenv(name + "_ROOT")
+		var nr int
+		fmt.Sscan(os.Getenv(name+"_NR"), &nr)
+		self := os.Getpid()
+		if self <= 1 || nr <= 0 {
+			os.Exit(99)
+		}
+		hangupTaken()
+		quitAsC()
+		stop := func() {
+			syscall.Kill(self, syscall.Signal(nr))
+			time.Sleep(100 * time.Millisecond)
+		}
+		switch how {
+		case "recording":
+			toRecord = stop
+		case "stuck":
+			recordTime = 300 * time.Millisecond
+			toRecord = func() { time.Sleep(time.Minute) }
+			toolOver = stop
+		default:
+			recordTime = time.Minute
+			toolOver = func() {
+				if exists(filepath.Join(r, "changed")) {
+					stop()
+				}
+			}
+		}
+		// The tools of the test change the database as xbps-install
+		// does, for this command to see.
+		modeSet = func(*env, string, []string) int { return exitOK }
+		mayWrite = func(string) error { return nil }
+		e := &env{stdin: strings.NewReader(""), stdout: os.Stdout, stderr: os.Stderr, run: runTool}
+		args := []string{"-r", r, "-y", "install", "b"}
+		if how == "exclude" {
+			args = []string{"-r", r, "-R", "/repo", "-y", "upgrade", "-x", "a"}
+		}
+		rv := dispatch(e, args)
+		if s := stopAsked(); s != nil {
+			endBy(s)
+		}
+		fmt.Printf("status %d", rv)
+		os.Exit(0)
+	}
+	install := func(rv int) string {
+		return "#!/bin/sh\necho \"install $*\" >>$R/calls\ncase \" $* \" in *' -n '*) exit 0;; esac\n" +
+			"cp $R/after $R/var/db/xbps/pkgdb-0.38.plist; : >$R/changed; exit " + fmt.Sprint(rv) + "\n"
+	}
+	pkgdb := "#!/bin/sh\necho \"pkgdb $*\" >>$R/calls\nexit 0\n"
+	for _, c := range []struct {
+		how    string
+		rv     int
+		writes bool
+	}{{"ended", 0, true}, {"ended", 7, true}, {"exclude", 0, true}, {"recording", 0, true}, {"stuck", 0, false}} {
+		for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
+			r, after := root(t, "a-1.0_1"), root(t, "a-1.0_1", "b-1.0_1")
+			data, err := os.ReadFile(filepath.Join(after, "var/db/xbps/pkgdb-0.38.plist"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.WriteFile(filepath.Join(r, "after"), data, 0o644)
+			tools := t.TempDir()
+			os.WriteFile(filepath.Join(tools, "xbps-install"), []byte(install(c.rv)), 0o755)
+			os.WriteFile(filepath.Join(tools, "xbps-pkgdb"), []byte(pkgdb), 0o755)
+			cmd := exec.Command(os.Args[0], "-test.run=^TestSignalAfterAChange$")
+			cmd.Env = append(os.Environ(), "SLXBPS_TOOLS="+tools, "R="+r, name+"="+c.how, name+"_ROOT="+r, name+"_NR="+fmt.Sprint(int(sig)))
+			start := time.Now()
+			said, _ := cmd.CombinedOutput()
+			what := fmt.Sprintf("%s, a tool that ends with %d, %v", c.how, c.rv, sig)
+			if ws := cmd.ProcessState.Sys().(syscall.WaitStatus); !ws.Signaled() || ws.Signal() != sig {
+				t.Errorf("%s: signaled %v, status %d, said %q", what, ws.Signaled(), ws.ExitStatus(), said)
+			}
+			if d := time.Since(start); d > 30*time.Second {
+				t.Errorf("%s: ended after %v", what, d)
+			}
+			last, err := history.Open(r).Last()
+			if err != nil || last == nil {
+				t.Fatalf("%s: %v, no history: %q", what, err, said)
+			}
+			if wrote := last.State["b"].Pkgver == "b-1.0_1"; wrote != c.writes || wrote && last.Status != c.rv {
+				t.Errorf("%s: written down: %v, as %s with status %d", what, wrote, last.Type, last.Status)
+			}
+			calls, _ := os.ReadFile(filepath.Join(r, "calls"))
+			if c.how == "exclude" && (!strings.HasSuffix(string(calls), "-m unhold -- a\n") || exists(filepath.Join(r, heldNotePath))) {
+				t.Errorf("%s: ran %q", what, calls)
+			}
+		}
+	}
+}
