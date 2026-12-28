@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -185,6 +186,12 @@ func NewArchive(r io.Reader, closers ...io.Closer) (*Archive, error) {
 var httpClient = sync.OnceValue(newHTTPClient)
 
 func newHTTPClient() *http.Client {
+	// The transport of Go writes with the log package what it finds
+	// odd on a connection it keeps, "Unsolicited response received on
+	// idle HTTP channel" when a server sends more than it announced.
+	// That would be a line on the standard error of a tool, which
+	// writes nothing of its own with that package.
+	log.SetOutput(io.Discard)
 	return &http.Client{
 		Transport: &http.Transport{
 			Proxy: fetchProxy,

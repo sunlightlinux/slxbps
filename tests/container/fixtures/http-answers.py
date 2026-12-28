@@ -28,6 +28,8 @@ RAW = {
     "chunkedcut": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r\n0123456789\r\n14\r\n0123",
     # a chunk length that is no number
     "chunkedbad": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r\n0123456789\r\nzz\r\n",
+    # more than Content-Length says
+    "long": b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n" + BODY,
     "garbage": b"garbage\r\n\r\n",
     "nocolon": b"HTTP/1.1 200 OK\r\nContent-Length: 30\r\nBogus line\r\n\r\n" + BODY,
     "early": b"HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 30\r\n\r\n" + BODY,

@@ -247,6 +247,10 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- A server that sends more than its `Content-Length` says no longer
+  puts a line of the Go library on the standard error of the tool
+  ("Unsolicited response received on idle HTTP channel ..."), with a
+  date in front of it. xbps 0.60.7 says nothing there.
 - The time a downloaded file gets is the one xbps 0.60.7 reads in
   `Last-Modified`: of the three forms a date has in HTTP only the first
   one (`Tue, 14 Nov 2023 22:13:20 GMT`, or with `UTC`), read as

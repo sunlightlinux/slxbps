@@ -1424,3 +1424,51 @@ func TestFetchLastModified(t *testing.T) {
 		}
 	}
 }
+
+// What a server sends after the body it announced is left unread, and
+// nothing is said of it: the transport of Go would write a line with
+// the log package, to the standard error of the tool.
+func TestFetchMoreThanAnnounced(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n012345678901234567890123456789")
+		buf.Flush()
+		time.Sleep(200 * time.Millisecond)
+	}))
+	defer srv.Close()
+	var said bytes.Buffer
+	var mu sync.Mutex
+	was := log.Writer()
+	log.SetOutput(writerFunc(func(p []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return said.Write(p)
+	}))
+	defer log.SetOutput(was)
+	// The client is made anew, as a tool makes it when it starts.
+	old := httpClient
+	httpClient = sync.OnceValue(newHTTPClient)
+	defer func() { httpClient = old }()
+
+	dest := filepath.Join(t.TempDir(), "f")
+	if rv, err := (&Handle{}).FetchFileDest(srv.URL+"/f", dest); rv != FetchDone || err != nil {
+		t.Fatalf("rv %d, %v", rv, err)
+	}
+	if b, _ := os.ReadFile(dest); string(b) != "01234567890123456789" {
+		t.Errorf("the file has %q", b)
+	}
+	time.Sleep(400 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if said.Len() != 0 {
+		t.Errorf("written with the log package: %q", said.String())
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
