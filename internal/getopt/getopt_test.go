@@ -56,6 +56,7 @@ func TestGetopt(t *testing.T) {
 		{[]string{"a", "--", "-v", "b"}, "", "a -v b", ""},
 		{[]string{"-"}, "", "-", ""},
 		{[]string{"-z"}, "?=", "", "prog: invalid option -- 'z'\n"},
+		{[]string{"-\xc3\xa9"}, "?= ?=", "", "prog: invalid option -- '\xc3'\nprog: invalid option -- '\xa9'\n"},
 		{[]string{"-r"}, "?=", "", "prog: option requires an argument -- 'r'\n"},
 		{[]string{"--nope"}, "?=", "", "prog: unrecognized option '--nope'\n"},
 		{[]string{"--rootdir"}, "?=", "", "prog: option '--rootdir' requires an argument\n"},

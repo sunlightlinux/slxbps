@@ -231,3 +231,5 @@ cd $(mktemp -d) && mkdir -p r/etc/xbps.d r/etc/s && touch r/etc/a r/etc/.b 'r/et
 ! d=$(mktemp -d) && mkdir -p $d/etc/xbps.d && printf '  architecture=q  \n' > $d/etc/xbps.d/a.conf && xbps-uhelper -r $d arch | cat -A
 # a pattern right under / loses the slash of what it finds
 ! d=$(mktemp -d) && printf 'preserve=/et*/passwd\n' > $d/a.conf && xbps-uhelper -d -C $d arch 2>&1 | grep Added
+# an option that is no ASCII character is named byte by byte
+xbps-uhelper -é arch

@@ -521,6 +521,9 @@ All notable changes to slxbps are documented here. Format follows
   in: for the destination directory of xbps-create, where the target of a
   link with `./` in it was written wrong into the package, for `-D` of
   xbps-checkvers, the arguments of xbps-fbulk, and a relative repository.
+- "invalid option -- '...'" names the byte that is no option, as
+  getopt(3) does. One above 0x7f came out as the two bytes of a
+  character that nobody wrote.
 
 ### Tests
 

@@ -107,7 +107,7 @@ func (p *Parser) nextShort() (int, string) {
 	p.cluster = p.cluster[1:]
 	i := strings.IndexByte(p.short, c)
 	if c == ':' || i < 0 {
-		p.errf("invalid option -- '%c'", c)
+		p.errf("invalid option -- '%s'", []byte{c})
 		return '?', ""
 	}
 	if i+1 >= len(p.short) || p.short[i+1] != ':' {
@@ -120,7 +120,7 @@ func (p *Parser) nextShort() (int, string) {
 		return int(c), arg
 	}
 	if p.idx >= len(p.args) {
-		p.errf("option requires an argument -- '%c'", c)
+		p.errf("option requires an argument -- '%s'", []byte{c})
 		return '?', ""
 	}
 	arg := p.args[p.idx]
