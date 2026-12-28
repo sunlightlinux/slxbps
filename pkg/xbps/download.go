@@ -720,7 +720,9 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 		where, there := resp.Header["Location"]
 		resp.Body.Close()
 		needAuth, last = false, resp.StatusCode
-		if !there {
+		// An empty one leads nowhere: as a reference it would be the
+		// URL that was asked, five times over.
+		if !there || strings.TrimSpace(where[0]) == "" {
 			break
 		}
 		next, err := fetchRedirect(req, strings.TrimSpace(where[0]), first)

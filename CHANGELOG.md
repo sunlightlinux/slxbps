@@ -311,6 +311,10 @@ All notable changes to slxbps are documented here. Format follows
   prints there; 1.55.0 said "No Content". xbps 0.60.7 prints the text
   of an errno that nothing has set: "Success" too, or what an earlier
   call left there (`doc/divergences.md`).
+- A redirection with an empty `Location` fails at once ("Moved
+  Temporarily"). Since a relative `Location` is resolved again, the
+  empty one stood for the URL that was asked, which was then asked
+  five times before the same failure.
 - The tools build for 386 and arm again: the change that gives a
   downloaded file the time of `Last-Modified` in whole seconds put a
   number of 64 bits where those machines have 32. There a time after

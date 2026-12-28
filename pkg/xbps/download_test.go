@@ -1299,6 +1299,12 @@ func TestFetchRedirect(t *testing.T) {
 				w.Header().Set("Location", where)
 			}
 			w.WriteHeader(n)
+		case r.URL.Path == "/empty":
+			w.Header().Set("Location", "")
+			w.WriteHeader(http.StatusFound)
+		case r.URL.Path == "/blank":
+			w.Header().Set("Location", "  ")
+			w.WriteHeader(http.StatusMovedPermanently)
 		case strings.HasPrefix(r.URL.Path, "/loop"):
 			w.Header().Set("Location", r.URL.Path+"x")
 			w.WriteHeader(http.StatusFound)
@@ -1343,6 +1349,9 @@ func TestFetchRedirect(t *testing.T) {
 		{srv.URL + "/to/302/" + q("ftp://127.0.0.1/file"), "Invalid URL scheme", []string{"H /to/302/ftp:%2F%2F127.0.0.1%2Ffile Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("file:///etc/hostname"), "No address record", []string{"H /to/302/file:%2F%2F%2Fetc%2Fhostname Range If-Modified-Since"}},
 		{srv.URL + "/to/302/", "Moved Temporarily", []string{"H /to/302/ Range If-Modified-Since"}},
+		// A Location with nothing in it: asked once.
+		{srv.URL + "/empty", "Moved Temporarily", []string{"H /empty Range If-Modified-Since"}},
+		{srv.URL + "/blank", "Moved Permanently", []string{"H /blank Range If-Modified-Since"}},
 		{srv.URL + "/loop", "Moved Temporarily", []string{"H /loop Range If-Modified-Since", "H /loopx Range If-Modified-Since", "H /loopxx Range If-Modified-Since", "H /loopxxx Range If-Modified-Since", "H /loopxxxx Range If-Modified-Since"}},
 		// The user of the URL goes where the server sends, on its host.
 		{withUser + "/to/302/" + q("/file"), "", []string{"H /to/302/%2Ffile Range If-Modified-Since Authorization", "H /file Range If-Modified-Since Authorization"}},
