@@ -148,8 +148,9 @@ Five things are its own.
   whoever has it: the tools hand their environment on to the scripts, and
   slxbps cannot change that from outside. And where that process cannot
   be started, is itself killed, or cannot be told when the tool ends
-  (Linux before 5.3), the port is free while a tool that outlived slxbps
-  still runs.
+  (Linux before 5.3, or slxbps killed in the instant between the start
+  of the tool and telling it of that), the port is free while a tool that
+  outlived slxbps still runs.
 
 ### Scripts
 

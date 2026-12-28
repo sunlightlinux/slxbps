@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -23,10 +24,10 @@ import (
 //
 // The two talk over a pair of sockets, in packets. slxbps sends the
 // limit and the password first (not as arguments, which all may read),
-// then a pidfd of every tool it starts. The process answers the first
-// with a word, and sends why a host could not be connected to when that
-// is for slxbps to say; it has a word back when that was said, so that
-// it stands before what the tool says of it.
+// then "tool" with a pidfd of every one it starts. The process answers
+// the first with a word, and sends why a host could not be connected to when that
+// is for slxbps to say; it has "said" back when that was, so that it
+// stands before what the tool says of it.
 
 // relayName is that process, for who reads the list of processes.
 const relayName = "slxbps-relay"
@@ -69,8 +70,7 @@ func (r *bandwidthRelay) apart() (err error) {
 	}
 	cmd := exec.Command(relayProgram)
 	cmd.Args = []string{relayName}
-	// It connects as the environment says, in the place of the tool.
-	cmd.Dir, cmd.Env = "/", toolEnv(relayName, nil, os.Environ())
+	cmd.Dir, cmd.Env = "/", dialEnv(os.Environ())
 	cmd.ExtraFiles = []*os.File{theirs, ln}
 	// Not of this terminal's session, whose Ctrl-C is not for it.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -104,6 +104,20 @@ func (r *bandwidthRelay) apart() (err error) {
 	}()
 	return nil
 }
+
+// dialEnv is what the process has of env: it connects as that says, in
+// the place of the tool, and has no use for the rest, which may have
+// passwords (HTTP_AUTH). Never nil, which would be all of it.
+func dialEnv(env []string) []string {
+	return slices.DeleteFunc(append([]string{}, env...), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		return !slices.Contains(dialNames, name)
+	})
+}
+
+// dialNames are the variables of xbps.FetchDial, and those of the
+// lookup of names.
+var dialNames = []string{"SOCKS_PROXY", "CONNECTION_TIMEOUT", "FORCE_IPV4", "FORCE_IPV6", "FETCH_BIND_ADDRESS", "LOCALDOMAIN", "RES_OPTIONS"}
 
 // serves tells the process of a tool that was given the relay. slxbps
 // killed before this, right after the tool was started, leaves the tool
@@ -184,14 +198,19 @@ func serveApart(conn *net.UnixConn, ln net.Listener) int {
 	conn.Write([]byte(relayName))
 	var tools sync.WaitGroup
 	for {
-		_, oobn, _, _, err := conn.ReadMsgUnix(buf, rights)
+		n, oobn, _, _, err := conn.ReadMsgUnix(buf, rights)
 		if err != nil {
 			break
 		}
-		if oobn == 0 {
-			said <- struct{}{}
+		if string(buf[:n]) != "tool" {
+			select {
+			case said <- struct{}{}:
+			default: // not asked for: that is not waited on
+			}
 			continue
 		}
+		// Without its pidfd, for which there was no room here, the tool
+		// is not known, and this ends with slxbps.
 		msgs, _ := unix.ParseSocketControlMessage(rights[:oobn])
 		for _, m := range msgs {
 			fds, _ := unix.ParseUnixRights(&m)

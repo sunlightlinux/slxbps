@@ -10,10 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -111,6 +114,8 @@ func TestRelayApart(t *testing.T) {
 	t.Setenv("SOCKS_PROXY", "")
 	t.Setenv("FORCE_IPV4", "1")
 	t.Setenv("FORCE_IPV6", "1")
+	t.Setenv("HTTP_AUTH", "basic:*:user:secret")
+	t.Setenv("HTTP_PROXY", "http://user:secret@127.0.0.1:1")
 	env, err := r.environ(nil)
 	if err != nil || r.process == nil {
 		t.Fatalf("%v, %v", err, r.why)
@@ -120,6 +125,13 @@ func TestRelayApart(t *testing.T) {
 		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/%s", pid, f))
 		if err != nil || bytes.Contains(b, []byte(r.password)) {
 			t.Errorf("%s: %v, %q", f, err, b)
+		}
+		if f == "environ" {
+			for v := range strings.SplitSeq(strings.TrimSuffix(string(b), "\x00"), "\x00") {
+				if name, _, _ := strings.Cut(v, "="); !slices.Contains(dialNames, name) {
+					t.Errorf("its environment has %s", name)
+				}
+			}
 		}
 	}
 	os.Unsetenv("FORCE_IPV4")
@@ -160,5 +172,48 @@ func TestRelayWithoutAProcess(t *testing.T) {
 			c.Close()
 		}
 		r.close()
+	}
+}
+
+// The process ends with slxbps whatever it was sent before: "said" that
+// it did not ask for, and a tool whose pidfd did not arrive.
+func TestRelayProcessEnds(t *testing.T) {
+	for name, sent := range map[string][]string{
+		"said":                  {"said", "said", "said"},
+		"a tool, and no pidfd":  {"tool", "tool", "tool"},
+		"nothing that is known": {"x", "y", "z"},
+	} {
+		fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ours, err := unixConn(os.NewFile(uintptr(fds[0]), "ours"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs, err := unixConn(os.NewFile(uintptr(fds[1]), "theirs"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ended := make(chan int, 1)
+		go func() { ended <- serveApart(theirs, ln) }()
+		for _, s := range append([]string{"4096 password"}, sent...) {
+			ours.Write([]byte(s))
+		}
+		ours.CloseWrite()
+		select {
+		case rv := <-ended:
+			if rv != exitOK {
+				t.Errorf("%s: status %d", name, rv)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: it goes on", name)
+		}
+		ln.Close()
+		ours.Close()
 	}
 }

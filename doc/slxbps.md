@@ -359,7 +359,8 @@ Where that process cannot be started (no `/proc` in a chroot), slxbps
 does it itself, which `-v` and `-d` say. Killed then, it leaves the tool
 without a proxy: the downloads fail, and until the tool ends the port is
 anybody's, as above. The same is so when `slxbps-relay` itself is killed,
-and on a kernel older than 5.3.
+on a kernel older than 5.3, and when slxbps is killed in the instant
+after it started the tool, before `slxbps-relay` was told of it.
 
 ## The same packages on another system
 
