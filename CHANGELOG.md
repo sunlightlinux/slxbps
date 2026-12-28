@@ -148,6 +148,8 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps status` that a signal interrupts ends by that signal, as the
+  tools do, and not with a status of 128 and more.
 - `slxbps`: a signal that asks it to stop (Ctrl-C, SIGTERM) is not lost
   when it comes just after a tool has ended, or when the tool could not
   be started. It ends `slxbps` when what the tool wrote is shown, or

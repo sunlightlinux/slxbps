@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 )
@@ -402,7 +405,44 @@ func TestStatusInterrupted(t *testing.T) {
 	if rv != 128+int(syscall.SIGTERM) || stdout.Len() != 0 {
 		t.Errorf("status %d, printed %q", rv, stdout.String())
 	}
+	// main ends by it, as a tool does, and not with the status.
+	if s := stopAsked(); s != syscall.SIGTERM {
+		t.Errorf("to end by %v", s)
+	}
+	stopping.asked = nil
 	if !strings.Contains(stderr.String(), "ERROR: the tool's\n") {
 		t.Errorf("what the tool said is lost: %q", stderr.String())
+	}
+}
+
+// It ends by that signal, not with a status of its own. The command is
+// this test again, which goes through main.
+func TestStatusDiesByTheSignal(t *testing.T) {
+	const name = "SLXBPS_TEST_STATUS_ROOT"
+	if r := os.Getenv(name); r != "" {
+		unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}) // for SIGQUIT
+		hangupTaken()
+		os.Args = []string{"slxbps", "-r", r, "-R", "/srv/repo", "status"}
+		main()
+	}
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
+		r, dir := root(t, "a-1.0_1"), t.TempDir()
+		started := filepath.Join(dir, "started")
+		os.WriteFile(filepath.Join(dir, "xbps-install"), []byte("#!/bin/sh\necho \"ERROR: the tool's\" >&2\n: >"+started+"\nexec sleep 10\n"), 0o755)
+		cmd := exec.Command(os.Args[0], "-test.run=^TestStatusDiesByTheSignal$")
+		cmd.Env = append(os.Environ(), name+"="+r, "SLXBPS_TOOLS="+dir)
+		var said bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &said, &said
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if !within(t, started) {
+			t.Error("the tool did not start")
+		}
+		cmd.Process.Signal(sig)
+		cmd.Wait()
+		if ws := cmd.ProcessState.Sys().(syscall.WaitStatus); !ws.Signaled() || ws.Signal() != sig || said.String() != "ERROR: the tool's\n" {
+			t.Errorf("%v: signaled %v, status %d, said %q", sig, ws.Signaled(), ws.ExitStatus(), said.String())
+		}
 	}
 }

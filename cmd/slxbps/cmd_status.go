@@ -153,8 +153,8 @@ func countPackages(dir string) jsonFiles {
 // What xbps-install has to say is shown then, not in the middle of what
 // this command says meanwhile. A signal to stop that comes before that
 // is kept, so that what was held back is shown and no tool is left
-// running: the third answer is then the status to end with, and
-// otherwise 0.
+// running: the command then ends by it, the third answer being the
+// status for that, and otherwise 0.
 func upgradesBeside(e *env) func() ([][]string, int, int) {
 	var said bytes.Buffer
 	beside := *e
@@ -177,6 +177,7 @@ func upgradesBeside(e *env) func() ([][]string, int, int) {
 		leaveStop(sigs)
 		select {
 		case s := <-sigs:
+			askStop(s)
 			return lines, rv, 128 + int(s.(syscall.Signal))
 		default:
 			return lines, rv, 0
