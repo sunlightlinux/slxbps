@@ -3,10 +3,10 @@ package main
 import (
 	"bytes"
 	"io"
-	"path"
 	"path/filepath"
 	"strings"
 
+	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/internal/settings"
 )
 
@@ -29,7 +29,7 @@ type jsonExcluded struct {
 func (e *env) leavesOut(rootdir string, named, fromFiles, ofSettings, names []string) {
 	first := func(patterns []string, name string) string {
 		for _, p := range patterns {
-			if ok, _ := path.Match(p, name); ok {
+			if fnmatch.Match(p, name, 0) {
 				return p
 			}
 		}

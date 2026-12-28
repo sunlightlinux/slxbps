@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -597,7 +598,7 @@ func matching(cur history.State, patterns, named []string) []string {
 			continue
 		}
 		for _, p := range patterns {
-			if ok, _ := path.Match(p, name); ok {
+			if fnmatch.Match(p, name, 0) {
 				names = append(names, name)
 				break
 			}

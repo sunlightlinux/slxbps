@@ -271,6 +271,10 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps`: the patterns of `exclude=` and of `--exclude-from` are read
+  as the shell reads them. `[!2]` was "2 or !", so `python[!2]` kept
+  python2 at its version and let python3 be upgraded, and a class as
+  `[[:digit:]]` matched nothing.
 - `slxbps -n upgrade` with something left out of it (`--exclude`, or
   `exclude=` in the settings) whose output nobody reads to the end
   (`| head`) removes its directory `slxbps-dry-run-*` from `var/tmp` or
