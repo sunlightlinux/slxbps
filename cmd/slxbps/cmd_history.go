@@ -263,7 +263,7 @@ func takeSnapshot(e *env, st *history.Store, cur history.State) int {
 func undoLast(e *env, st *history.Store, cur history.State) int {
 	// The last change is the last operation, or what was done
 	// since without a record.
-	en, err := undoTarget(st, cur)
+	en, err := undoTarget(st, cur, e.unsettled)
 	if err != nil {
 		e.errorf("history: %v", err)
 		return exitFailure
@@ -322,8 +322,10 @@ func keepNewest(e *env, st *history.Store) int {
 // in what going back does not touch, a package unpacked then and
 // configured now, is not a state to go back to. An entry that cannot
 // be read may be the one: what is before it is more than the last
-// change, and is gone back to by its number only.
-func undoTarget(st *history.Store, cur history.State) (*history.Entry, error) {
+// change, and is gone back to by its number only. unsettled is the state
+// that an interrupted slxbps left, whose marks were put right now, or nil:
+// its entry is that of the present state.
+func undoTarget(st *history.Store, cur, unsettled history.State) (*history.Entry, error) {
 	ids, err := st.IDs()
 	if err != nil {
 		return nil, err
@@ -336,6 +338,10 @@ func undoTarget(st *history.Store, cur history.State) (*history.Entry, error) {
 		// The operation before an update of repositories has its state.
 		// (An entry with a package half removed, which is as now, is not
 		// one to go back to either.)
+		if unsettled != nil && en.State.Equal(unsettled) {
+			// The present one but for the marks put right just now.
+			continue
+		}
 		if en.Type != history.UpdateRepo && !en.State.Equal(cur) && !history.MakePlan(cur, en.State).Empty() {
 			return en, nil
 		}

@@ -24,6 +24,7 @@ import (
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/ccrash"
+	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/internal/settings"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -89,6 +90,9 @@ type env struct {
 	recordFirst func(rv int)
 	// outErr is the first error of writing to standard output.
 	outErr error
+	// unsettled is the state before the marks were put right that an
+	// interrupted slxbps had left; nil when it left none.
+	unsettled history.State
 	// changing says that the command asked for the lock: it is not
 	// one that only shows something.
 	changing bool

@@ -315,7 +315,7 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 		s.History.Unrecorded = !en.State.Equal(cur)
 		break
 	}
-	if en, err := undoTarget(st, cur); err != nil {
+	if en, err := undoTarget(st, cur, nil); err != nil {
 		e.errorf("history: %v", err)
 	} else if en != nil {
 		s.History.Undo = undoStatus(h, cur, en)

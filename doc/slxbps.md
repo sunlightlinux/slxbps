@@ -1161,7 +1161,8 @@ A way back that fails or is interrupted may be done in part. Then
 slxbps says so, with the command that goes the rest of the way: the
 same `--takeback N`, for `--undo` too, which given again takes back the
 part that was done, or the same `--revert N`. Every package is as it was
-or as it is to be, its marks with it, and may still have to be
+or as it is to be, its marks with it (after a kill the next operation
+that changes packages sets them, see below), and may still have to be
 configured, which the rest of the way does; for `downgrade` that is
 `configure-pending`. The record has the state as it is, as a failed
 operation, and that can be taken back like any other. Interrupted before
@@ -1175,7 +1176,9 @@ after operation N. While they are off, the names are in
 slxbps is killed then (a signal it cannot catch, no memory left, no
 power), the next operation that changes packages puts the marks back
 on those still installed and says so, as it releases what an
-interrupted `upgrade --exclude` left on hold. `downgrade` and
+interrupted `upgrade --exclude` left on hold. The marks that the versions
+it installs are to have are in `/var/db/slxbps/marks-to-set` for the same
+reason, and the next operation sets them on those that got there. `downgrade` and
 `check --reinstall` take the marks off the same way.
 
 An operation whose entry cannot be read is listed as `unreadable`, and

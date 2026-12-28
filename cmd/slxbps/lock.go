@@ -188,7 +188,7 @@ var asRoot = func() bool { return os.Geteuid() == 0 }
 var stateLinks = []string{
 	"var", "var/db", statePath,
 	history.Path, keptPath, lockPath, heldNotePath, reponews.StatePath, reponews.NewsPath,
-	liftedNotes[0].path, liftedNotes[1].path,
+	liftedNotes[0].path, liftedNotes[1].path, marksNotePath,
 }
 
 // stateIsSafe refuses, to root, a root directory where a path of
@@ -240,7 +240,7 @@ func linkIsOurs(path string) bool {
 // another slxbps, waited for, has since replaced. With the lock newly
 // taken, what an interrupted "upgrade --exclude" left on hold is
 // released, and the marks an interrupted way back had taken off are
-// put back.
+// put back, and those it had not come to set are set.
 func (e *env) lockForChange() (unlock func(), rv int) {
 	h, err := e.handle()
 	if err != nil {
@@ -254,8 +254,10 @@ func (e *env) lockForChange() (unlock func(), rv int) {
 	// Without the lock, somebody who may not take it, what is in the
 	// notes may be the doing of a slxbps that runs.
 	if !had && e.locked {
+		e.noteUnsettled(h.Rootdir)
 		e.releaseLeftHeld(h.Rootdir)
 		e.putBackLifted(h.Rootdir)
+		e.setNotedMarks(h.Rootdir)
 		// Only under the lock: a root directory shared with another
 		// host, without locks, may have its repository in use.
 		if e.lockHeld {

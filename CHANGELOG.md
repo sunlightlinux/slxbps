@@ -349,6 +349,11 @@ All notable changes to slxbps are documented here. Format follows
   that was left unpacked and whose installation is finished, its `INSTALL`
   script run. They said `marked`. With `--json` such packages are in a list
   of their own, `configured`, and in `marked` only if their marks changed.
+- `slxbps history --takeback`, `--undo`, `--revert` and `downgrade` that
+  are killed (SIGKILL, no memory, no power) after they installed the old
+  versions leave a note of the marks these are to have, and the next
+  operation sets them. They stayed without the automatic mark, and
+  `--revert N` again left them so, as installed since by somebody.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits

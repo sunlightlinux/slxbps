@@ -2586,6 +2586,14 @@ or
 has taken off for its run, until it has put them back: when it is killed
 before that, the next operation that changes packages puts them back and
 says so.
+.It Pa /var/db/slxbps/marks-to-set
+The versions that
+.Cm history Fl -takeback , -undo , -revert
+or
+.Cm downgrade
+installs, and the marks they are to have (automatic, hold, repolock), until
+those are set: when it is killed before that, the next operation that
+changes packages sets them and says so.
 .It Pa /var/db/slxbps/files
 Copies of the package files that
 .Cm install

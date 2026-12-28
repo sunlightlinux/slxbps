@@ -207,3 +207,90 @@ func TestStateFilesAreRegular(t *testing.T) {
 		}
 	}
 }
+
+// While a way back installs, the marks of what it installs are noted: one
+// killed before it set them leaves the note, and the next operation sets
+// them on what is at the version noted, and says so. A query and a dry run
+// do not, and when the way back ends by itself the note is gone.
+func TestMarksToSet(t *testing.T) {
+	r := takebackRoot(t, "a-1.1_1", "b-1.1_1 a")
+	path := filepath.Join(r, "var/db/slxbps/marks-to-set")
+	note := func() string {
+		data, _ := os.ReadFile(path)
+		return string(data)
+	}
+	for _, fail := range [][]string{nil, {"xbps-install -r"}} {
+		f := &tools{fail: fail}
+		during := "the tool was not run"
+		var errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+			if tool == "xbps-install" && !slices.Contains(args, "-n") {
+				during = note()
+			}
+			return f.run(tool, args, w)
+		}}
+		dispatch(e, []string{"-r", r, "-y", "--no-history", "history", "-t", "1"})
+		if !strings.Contains(during, "a-1.0_1") || strings.Contains(during, "1.1_1") {
+			t.Errorf("fail %q: while xbps-install ran, the note had %q\nran %q", fail, during, f.calls)
+		}
+		if exists(path) {
+			t.Errorf("fail %q: afterwards the note had %q; stderr %q", fail, note(), errb.String())
+		}
+	}
+
+	// b is not at the version noted, and gone is not there.
+	const left = "a-1.1_1 automatic hold\nb-1.0_1 automatic\ngone-1.0_1 automatic\n--rootdir=/ hold\n"
+	p := "xbps-pkgdb -r " + r
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, []byte(left), 0o644)
+	for _, line := range []string{"list-installed", "-n remove b"} {
+		f := &fake{}
+		slx(t, f, append([]string{"-r", r}, strings.Fields(line)...)...)
+		if strings.Contains(strings.Join(f.calls, "|"), "xbps-pkgdb") || note() != left {
+			t.Errorf("%s: ran %q, note %q", line, f.calls, note())
+		}
+	}
+	// One that cannot be set: the note stays.
+	f := &fake{answers: map[string]struct {
+		out string
+		rv  int
+	}{p + " -m hold -- a": {rv: 2}}}
+	if _, stderr, _ := slx(t, f, "-r", r, "--no-history", "repolock", "b"); note() != left || !strings.Contains(stderr, "setting the marks failed with 2") {
+		t.Errorf("a mark that cannot be set: note %q, stderr %q", note(), stderr)
+	}
+	f = &fake{}
+	_, stderr, rv := slx(t, f, "-r", r, "--no-history", "repolock", "b")
+	want := []string{p + " -m auto -- a", p + " -m hold -- a", p + " -m repolock -- b"}
+	if rv != 0 || !slices.Equal(f.calls, want) || exists(path) || !strings.Contains(stderr, "setting the marks that an interrupted slxbps was to set: a\n") {
+		t.Errorf("status %d, note %q, stderr %q\n ran %q\nwant %q", rv, note(), stderr, f.calls, want)
+	}
+}
+
+// The marks that the next operation sets for an interrupted one are no
+// change of their own: --undo takes back the operation that was
+// interrupted, and not the marks alone.
+func TestUndoAfterMarksPutRight(t *testing.T) {
+	r := root(t, "z-1.0_1")
+	snap := func() {
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv != 0 {
+			t.Fatal(stderr)
+		}
+	}
+	snap() // 1
+	setPkgdb(t, r, "z-1.0_1", "e-1.0_1")
+	snap() // 2 external, and 3, as e is without its mark
+	path := filepath.Join(r, "var/db/slxbps/marks-to-set")
+	os.WriteFile(path, []byte("e-1.0_1 automatic\n"), 0o644)
+	f := &tools{}
+	var out, errb strings.Builder
+	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+		if tool == "xbps-pkgdb" && slices.Contains(args, "auto") {
+			setPkgdb(t, r, "z-1.0_1", "e-1.0_1 +auto")
+		}
+		return f.run(tool, args, w)
+	}}
+	rv := dispatch(e, []string{"-r", r, "-y", "history", "--undo"})
+	if rv != 0 || !strings.Contains(out.String(), "after operation 1 ") || !strings.Contains(out.String(), "  removed    e-1.0_1\n") || exists(path) {
+		t.Errorf("status %d, ran %q\n%s%s", rv, f.calls, out.String(), errb.String())
+	}
+}

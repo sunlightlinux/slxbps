@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -230,8 +231,16 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		held, locked := marked(cur, plan.Install)
 		// Noted first: killed from here on, slxbps leaves the names
 		// for the next operation to put the marks back.
+		// So are the marks of what is installed on the way: a repeat
+		// would take a package without them for installed since.
+		if err := noteMarks(h.Rootdir, cur, target, plan.Install); err != nil {
+			e.errorf("%v; nothing was changed", err)
+			return exitFailure
+		}
+		marksNote := filepath.Join(h.Rootdir, marksNotePath)
 		putBack, marksSet, rv := liftMarks(e, h.Rootdir, held, locked)
 		if rv != 0 {
+			e.settleNote(marksNote, nil)
 			return rv
 		}
 		// What an operation that was interrupted left unpacked and has
@@ -251,7 +260,9 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			if rv := runTransaction(e, tool, args); rv != 0 {
 				e.beforeMarks(rv)
 				putBack()
-				e.partOfTheWay(cur, target, w, tool, rv, i > 0)
+				if e.partOfTheWay(cur, target, w, tool, rv, i > 0) {
+					e.settleNote(marksNote, nil)
+				}
 				return rv
 			}
 		}
@@ -286,6 +297,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			e.errorf("the versions are back; setting the marks failed with %d", failed)
 			return failed
 		}
+		e.settleNote(marksNote, nil)
 		if len(other) > 0 {
 			return sayOtherBuilds(e, h, plan, other, w.had)
 		}
@@ -297,11 +309,12 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 // with rv, after an earlier one had done its part or not. The packages
 // that are at the version they were to have get the marks that go with
 // it: what goes the rest of the way later finds nothing to do for them,
-// or takes them for installed since by somebody.
-func (e *env) partOfTheWay(cur, target history.State, w wayTo, tool string, rv int, after bool) {
+// or takes them for installed since by somebody. It says whether all of
+// those marks are set.
+func (e *env) partOfTheWay(cur, target history.State, w wayTo, tool string, rv int, after bool) bool {
 	now, _, err := e.snapshot()
 	if err != nil {
-		return
+		return false
 	}
 	is, want := history.State{}, history.State{}
 	for name, p := range now {
@@ -320,17 +333,19 @@ func (e *env) partOfTheWay(cur, target history.State, w wayTo, tool string, rv i
 		}
 	}
 	if !after {
-		return
+		return true
 	}
 	modes := history.MakePlan(is, want).Modes
+	set := true
 	for _, m := range modeOrder {
-		e.restoreMode(m, modes[m])
+		set = e.restoreMode(m, modes[m]) == exitOK && set
 	}
 	recorded := ""
 	if !e.opts.has("no-history") {
 		recorded = "\nThe state as it is now is recorded; \"slxbps history\" shows it."
 	}
 	e.errorf("%s failed with %d: the packages are part of the way back.%s\n\"slxbps %s\" goes the rest of it.", tool, rv, recorded, w.rest)
+	return set
 }
 
 // orderOfSteps says which tool of a way back runs first, with what

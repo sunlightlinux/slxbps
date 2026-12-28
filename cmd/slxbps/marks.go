@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
+	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/internal/statefile"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
@@ -292,6 +294,93 @@ func (e *env) putBackLifted(rootdir string) {
 		}
 		e.settleNote(note, left)
 	}
+}
+
+// noteUnsettled remembers, when an interrupted slxbps left a note, the
+// packages as it left them: the marks that are put right are no change of
+// somebody's, and the operation it was is still the last one.
+func (e *env) noteUnsettled(rootdir string) {
+	for _, p := range []string{heldNotePath, liftedNotes[0].path, liftedNotes[1].path, marksNotePath} {
+		if _, err := os.Lstat(filepath.Join(rootdir, p)); err == nil {
+			e.unsettled, _, _ = e.snapshot()
+			return
+		}
+	}
+}
+
+// marksNotePath is, under the root directory, the list of the marks that
+// the packages a way back installs are to have: a line for each, its
+// pkgver and which of automatic, hold and repolock. They are set after
+// the last step, and a slxbps that is killed before leaves the note.
+const marksNotePath = statePath + "/marks-to-set"
+
+// noteMarks writes down the marks target has for those of pkgvers that
+// are not installed in that version in cur.
+func noteMarks(rootdir string, cur, target history.State, pkgvers []string) error {
+	var lines []string
+	for _, pkgver := range pkgvers {
+		name, _ := xbps.PkgName(pkgver)
+		if t, ok := target[name]; ok && cur[name].Pkgver != pkgver {
+			line := pkgver
+			for _, m := range []struct {
+				on   bool
+				word string
+			}{{t.Auto, "automatic"}, {t.Hold, "hold"}, {t.Repolock, "repolock"}} {
+				if m.on {
+					line += " " + m.word
+				}
+			}
+			lines = append(lines, line)
+		}
+	}
+	return writeNote(filepath.Join(rootdir, marksNotePath), lines)
+}
+
+// setNotedMarks gives the packages that an interrupted way back had
+// installed the marks they were to have. One that is not at the version
+// noted was not got to, or was changed since, and is left. The caller
+// holds the lock, so no such command is running.
+func (e *env) setNotedMarks(rootdir string) {
+	note := filepath.Join(rootdir, marksNotePath)
+	if _, err := os.Lstat(note); err != nil {
+		return
+	}
+	cur, _, err := e.snapshot()
+	if err != nil {
+		return
+	}
+	data, _ := statefile.Read(note, maxNote)
+	is, want := history.State{}, history.State{}
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || !plainName(f[0]) {
+			continue
+		}
+		name, ok := xbps.PkgName(f[0])
+		p, there := cur[name]
+		if !ok || !there || p.Pkgver != f[0] {
+			continue
+		}
+		is[name] = p
+		p.Auto, p.Hold, p.Repolock = slices.Contains(f, "automatic"), slices.Contains(f, "hold"), slices.Contains(f, "repolock")
+		want[name] = p
+	}
+	if c := history.Diff(is, want); len(c.Marked) > 0 {
+		var names []string
+		for _, ch := range c.Marked {
+			names = append(names, ch.Name)
+		}
+		e.errorf("setting the marks that an interrupted slxbps was to set: %s", strings.Join(names, " "))
+		modes := history.MakePlan(is, want).Modes
+		for _, m := range modeOrder {
+			if rv := e.restoreMode(m, modes[m]); rv != 0 {
+				// The note stays for the next operation.
+				e.errorf("setting the marks failed with %d; the next operation tries again", rv)
+				return
+			}
+		}
+	}
+	e.settleNote(note, nil)
 }
 
 // maxNote is the most that is read of a note: a name a line, and never
