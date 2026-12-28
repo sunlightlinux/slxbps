@@ -522,3 +522,91 @@ func TestHistoryLastNoRecord(t *testing.T) {
 		t.Errorf("no number left: status %d, %q", rv, stderr)
 	}
 }
+
+// A way back that stops on the way leaves each package as it was or as it
+// is to be, marks and all, says how to go on, and gone again comes to the
+// end that one not interrupted comes to.
+func TestTakebackInTwoGoes(t *testing.T) {
+	r := root(t, "a-1.0_1", "d-1.0_1 +auto")
+	if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--snapshot"); rv != 0 {
+		t.Fatal(stderr)
+	}
+	setPkgdb(t, r, "a-1.1_1", "n-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	f := &tools{}
+	stop := true
+	run := func(tool string, args []string, out io.Writer) int {
+		rv := f.run(tool, args, out)
+		if tool == "xbps-install" && args[0] != "-n" && stop {
+			setPkgdb(t, r, "a-1.0_1", "d-1.0_1", "n-1.0_1")
+			data, _ := os.ReadFile(db)
+			os.WriteFile(db, []byte(strings.Replace(string(data), "<string>d-1.0_1</string><key>state</key><string>installed", "<string>d-1.0_1</string><key>state</key><string>unpacked", 1)), 0o644)
+			return 143
+		}
+		return rv
+	}
+	var errb strings.Builder
+	again := func() ([]string, int) {
+		f.calls = nil
+		errb.Reset()
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: run}
+		rv := dispatch(e, []string{"-r", r, "-y", "history", "--takeback", "1"})
+		for i := range f.calls {
+			f.calls[i] = strings.ReplaceAll(f.calls[i], r, "R")
+		}
+		return f.calls, rv
+	}
+	calls, rv := again()
+	want := []string{"xbps-install -n -r R -y -f -- a-1.0_1 d-1.0_1", "xbps-install -r R -y -f -- a-1.0_1 d-1.0_1", "xbps-pkgdb -r R -m auto -- d"}
+	if rv != 143 || !reflect.DeepEqual(calls, want) {
+		t.Errorf("stopped: status %d, ran\n%q\nwant\n%q", rv, calls, want)
+	}
+	if said := errb.String(); !strings.Contains(said, "part of the way back") || !strings.Contains(said, `"slxbps history --takeback 1" goes the rest of it.`) {
+		t.Errorf("stopped: said %q", said)
+	}
+	// (The mark is not in the database: the fake tool wrote none.)
+	stop = false
+	calls, rv = again()
+	want = []string{"xbps-remove -r R -y -- n", "xbps-reconfigure -r R -- d", "xbps-pkgdb -r R -m auto -- d"}
+	if rv != 0 || !reflect.DeepEqual(calls, want) {
+		t.Errorf("again: status %d, ran\n%q\nwant\n%q, said %q", rv, calls, want, errb.String())
+	}
+}
+
+// A package whose removal was interrupted is installed again by the way
+// back, from the repository it came from too, and the present state, which
+// has it half removed, is not one that --undo goes to.
+func TestUndoOfAHalfRemoval(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	r := root(t, "a-1.0_1", "c-1.0_1")
+	repo := filepath.Join(t.TempDir(), "repo")
+	os.Mkdir(repo, 0o755)
+	indexDir(t, repo, "c-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	set := func(from, to string) {
+		data, _ := os.ReadFile(db)
+		if !strings.Contains(string(data), from) {
+			t.Fatalf("no %q in %s", from, data)
+		}
+		os.WriteFile(db, []byte(strings.Replace(string(data), from, to, 1)), 0o644)
+	}
+	set("<key>pkgver</key><string>c-1.0_1</string>", "<key>filename-sha256</key><string>"+strings.Repeat("0", 64)+"</string>"+
+		"<key>metafile-sha256</key><string>"+strings.Repeat("b", 64)+"</string><key>pkgver</key><string>c-1.0_1</string>")
+	snapshot := func() {
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--snapshot"); rv != 0 {
+			t.Fatal(stderr)
+		}
+	}
+	snapshot()
+	set("<string>c-1.0_1</string><key>state</key><string>installed", "<string>c-1.0_1</string><key>state</key><string>half-removed")
+	snapshot()
+	for _, way := range [][]string{{"--undo"}, {"--takeback", "1"}, {"--revert", "2"}} {
+		f := &tools{}
+		var errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: f.run}
+		rv := dispatch(e, append([]string{"-r", r, "-R", repo, "-y", "history"}, way...))
+		if len(f.calls) != 1 || !strings.HasPrefix(f.calls[0], "xbps-install ") || !strings.HasSuffix(f.calls[0], " -f -- c-1.0_1") {
+			t.Errorf("%q: status %d, ran %q, said %q", way, rv, f.calls, errb.String())
+		}
+	}
+}

@@ -323,6 +323,16 @@ All notable changes to slxbps are documented here. Format follows
   `upgrade --exclude` held is released, the hold that a way back took off
   is set again) no longer ends the tool that does it. The marks were left
   for the next operation to put back.
+- `slxbps history --takeback`, `--undo`, `--revert` and `downgrade` that
+  are interrupted or fail on the way can be gone again to their end. A
+  package that had been unpacked and not configured stayed so, with "nothing
+  to do" as the answer, and one half removed likewise; `--revert N` again
+  took what it had put back for installed since by somebody, and left it
+  unconfigured and without its automatic mark. Every package that got to
+  its version now has its marks at once, and the message, which came only
+  when the second step failed, says which command goes the rest of the way.
+  When the last marks could not all be set, the next operation no longer
+  puts a hold back that was to be off.
 - `slxbps history --revert N` of an upgrade removes a package that the
   upgrade brought in for a new version, with that version. It said that
   the package was needed and left it, and a second `--revert N` removed it.

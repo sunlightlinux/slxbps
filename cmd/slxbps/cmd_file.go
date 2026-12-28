@@ -495,11 +495,12 @@ func buildOf(file string) string {
 // repoHasInstalledBuild reports whether the repositories' package of
 // pkgver is the very file the installed package of that version was
 // unpacked from: then it is the build that is there now, and not
-// another one the record asks for.
-func repoHasInstalledBuild(h *xbps.Handle, pkgver string) bool {
+// build, another one the record asks for. (Of one half removed it may be
+// that same one.)
+func repoHasInstalledBuild(h *xbps.Handle, pkgver, build string) bool {
 	name, _ := xbps.PkgName(pkgver)
 	inst := h.PkgdbGetPkg(name)
-	if inst == nil || inst.Str("pkgver") != pkgver || inst.Str("filename-sha256") == "" {
+	if inst == nil || inst.Str("pkgver") != pkgver || inst.Str("filename-sha256") == "" || inst.Str("metafile-sha256") == build {
 		return false
 	}
 	d, _ := h.RpoolGetPkg(pkgver)

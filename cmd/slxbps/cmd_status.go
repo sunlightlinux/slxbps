@@ -345,7 +345,7 @@ func undoStatus(h *xbps.Handle, cur history.State, en *history.Entry) *jsonUndo 
 			return file != "" && (build == "" || buildOf(file) == build)
 		}
 		d, _ := h.RpoolGetPkg(pkgver)
-		if build != "" && repoHasInstalledBuild(h, pkgver) {
+		if build != "" && repoHasInstalledBuild(h, pkgver, build) {
 			d = nil
 		}
 		file := cachedPackage(h, pkgver)

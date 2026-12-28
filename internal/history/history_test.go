@@ -577,6 +577,50 @@ func TestReplace(t *testing.T) {
 	}
 }
 
+// What an interrupted operation left half done, at the version it is to
+// have, is not where it was to come to.
+func TestPlanFinishesWhatWasInterrupted(t *testing.T) {
+	in := func(state string) State { return State{"a": {Pkgver: "a-1_1", State: state}} }
+	for _, c := range []struct {
+		cur, target        string
+		install, configure int
+	}{
+		{"unpacked", "installed", 0, 1},
+		{"half-removed", "installed", 1, 0},
+		{"installed", "unpacked", 0, 0},
+		{"unpacked", "unpacked", 0, 0},
+		{"installed", "installed", 0, 0},
+	} {
+		p := MakePlan(in(c.cur), in(c.target))
+		if len(p.Install) != c.install || len(p.Configure) != c.configure || p.Empty() != (c.install+c.configure == 0) {
+			t.Errorf("from %s to %s: %+v", c.cur, c.target, p)
+		}
+	}
+}
+
+// Taking an operation back that was interrupted, or doing so again after
+// that was.
+func TestRevertFinishesWhatWasInterrupted(t *testing.T) {
+	is := func(pkgver, state string, auto bool) Pkg { return Pkg{Pkgver: pkgver, State: state, Auto: auto} }
+	for _, c := range []struct {
+		what               string
+		before, after, cur State
+		want               Pkg
+		kept               int
+	}{
+		{"a removal taken back in part", State{"a": is("a-1_1", "installed", true)}, State{}, State{"a": is("a-1_1", "unpacked", false)}, is("a-1_1", "installed", true), 0},
+		{"installed again since, and whole", State{"a": is("a-1_1", "installed", true)}, State{}, State{"a": is("a-1_1", "installed", false)}, is("a-1_1", "installed", false), 1},
+		{"an upgrade taken back in part", State{"a": is("a-1_1", "installed", true)}, State{"a": is("a-2_1", "installed", true)}, State{"a": is("a-1_1", "unpacked", true)}, is("a-1_1", "installed", true), 0},
+		{"a removal that was interrupted", State{"a": is("a-1_1", "installed", true)}, State{"a": is("a-1_1", "half-removed", true)}, State{"a": is("a-1_1", "half-removed", true)}, is("a-1_1", "installed", true), 0},
+		{"a removal since, which is not its doing", State{"a": is("a-1_1", "installed", true)}, State{"a": is("a-1_1", "installed", false)}, State{"a": is("a-1_1", "half-removed", false)}, is("a-1_1", "half-removed", true), 0},
+	} {
+		target, kept := Revert(c.before, c.after, c.cur, func(string) []string { return nil })
+		if target["a"] != c.want || len(kept) != c.kept {
+			t.Errorf("%s: %+v, kept %+v, want %+v", c.what, target["a"], kept, c.want)
+		}
+	}
+}
+
 // A package the operation installed goes with what it was installed for,
 // when that goes back to what did without it.
 func TestRevertTakesWhatTheUpgradeBrought(t *testing.T) {

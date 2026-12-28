@@ -196,7 +196,7 @@ func findSources(e *env, h *xbps.Handle, pkgvers []string, builds map[string]str
 		}
 		kept := keptPackage(h, pkgver, build)
 		known := build != "" && (kept != "" || (file != "" && (e.opts.has("unverified") || signed)))
-		if !known && !(leaving && build != "" && repoHasInstalledBuild(h, pkgver)) {
+		if !known && !(leaving && build != "" && repoHasInstalledBuild(h, pkgver, build)) {
 			out, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", pkgver))
 			if rv == 0 && strings.TrimSpace(out) == pkgver {
 				continue

@@ -333,7 +333,9 @@ func undoTarget(st *history.Store, cur history.State) (*history.Entry, error) {
 			return nil, fmt.Errorf("operation %d cannot be read, so the state before the last change is not known (\"slxbps history --takeback N\" goes back to another): %w", ids[i], err)
 		}
 		// The operation before an update of repositories has its state.
-		if en.Type != history.UpdateRepo && !history.MakePlan(cur, en.State).Empty() {
+		// (An entry with a package half removed, which is as now, is not
+		// one to go back to either.)
+		if en.Type != history.UpdateRepo && !en.State.Equal(cur) && !history.MakePlan(cur, en.State).Empty() {
 			return en, nil
 		}
 	}

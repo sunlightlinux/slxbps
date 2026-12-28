@@ -1150,9 +1150,17 @@ checks each against what is installed. slxbps asks it, with a dry run
 of each, which can go first: the installation, unless a package to be
 removed needs one of the newer versions; then the removals, unless one
 of the newer versions needs a package to be removed. If neither can,
-it says so and changes nothing. If the second of the two fails after
-the first was done, it says that the packages are part of the way
-back; the record has the state as it is.
+it says so and changes nothing.
+
+A way back that fails or is interrupted may be done in part. Then
+slxbps says so, with the command that goes the rest of the way: the
+same `--takeback N`, for `--undo` too, which given again takes back the
+part that was done, or the same `--revert N`. Every package is as it was
+or as it is to be, its marks with it, and may still have to be
+configured, which the rest of the way does; for `downgrade` that is
+`configure-pending`. The record has the state as it is, as a failed
+operation, and that can be taken back like any other. Interrupted before
+XBPS wrote to its database, it is not recorded.
 
 A package on hold or locked to its repository would be left at its
 version by XBPS. For the packages whose version changes those marks

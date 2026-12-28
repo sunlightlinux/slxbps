@@ -665,6 +665,10 @@ type Plan struct {
 	Builds map[string]string
 	// Remove are the names of packages the target does not have.
 	Remove []string
+	// Configure are the names of packages at the version of the target
+	// that are unpacked only, and were configured in the target: an
+	// operation was interrupted since.
+	Configure []string
 	// Modes are xbps-pkgdb -m modes to set afterwards, with the
 	// package names for each.
 	Modes map[string][]string
@@ -677,7 +681,7 @@ const Format = 1
 
 // Empty reports whether there is nothing to do.
 func (p *Plan) Empty() bool {
-	return len(p.Install)+len(p.Remove)+len(p.Modes) == 0
+	return len(p.Install)+len(p.Remove)+len(p.Configure)+len(p.Modes) == 0
 }
 
 // MakePlan compares cur with target. A package that the target has
@@ -698,11 +702,14 @@ func MakePlan(cur, target State) *Plan {
 	for _, name := range target.Names() {
 		t := target[name]
 		c, have := cur[name]
-		if !have || c.Pkgver != t.Pkgver || !c.SameBuild(t) {
+		switch {
+		case !have || c.Pkgver != t.Pkgver || !c.SameBuild(t) || c.State == "half-removed":
 			p.Install = append(p.Install, t.Pkgver)
 			if t.Build != "" {
 				p.Builds[t.Pkgver] = t.Build
 			}
+		case c.State == "unpacked" && t.State == "installed":
+			p.Configure = append(p.Configure, name)
 		}
 		mode := func(now, want bool, on, off string) {
 			if now == want {
@@ -773,6 +780,17 @@ func Revert(before, after, cur State, revdeps func(name string) []string) (targe
 		a, hadA := after[name]
 		c, hadC := cur[name]
 		versionChanged := hadA != hadB || (hadA && (a.Pkgver != b.Pkgver || !a.SameBuild(b)))
+		if hadB && hadC && b.State == "installed" && c.Pkgver == b.Pkgver && c.SameBuild(b) &&
+			(c.State == "unpacked" && (versionChanged || a.State == c.State) || c.State == "half-removed" && a.State == c.State) {
+			// What put it back, or was removing it, did not get to its
+			// end. Whoever chose to keep it as it is has it whole.
+			c.State = b.State
+			if !hadA {
+				c = b
+			}
+			target[name] = c
+			versionChanged = false
+		}
 		if versionChanged {
 			// Only from where the operation left it.
 			if hadC != hadA || (hadA && (c.Pkgver != a.Pkgver || !c.SameBuild(a))) {

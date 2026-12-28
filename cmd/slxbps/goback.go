@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"sort"
@@ -25,8 +26,9 @@ func takeback(e *env, st *history.Store, cur history.State, id int) int {
 		same:   fmt.Sprintf("The packages are as they were after operation %d: nothing to do.", id),
 		intro: fmt.Sprintf("Going back to the state after operation %d (%s, %s):", id, target.Type,
 			target.Date.Local().Format("2006-01-02 15:04")),
-		ask: "Do you want to go back?",
-		had: fmt.Sprintf("operation %d had", target.ID),
+		ask:  "Do you want to go back?",
+		had:  fmt.Sprintf("operation %d had", target.ID),
+		rest: fmt.Sprintf("history --takeback %d", target.ID),
 	})
 }
 
@@ -106,10 +108,14 @@ func revert(e *env, st *history.Store, cur history.State, id int) int {
 		same:   fmt.Sprintf("Nothing of what operation %d did is left to take back.", id),
 		intro: fmt.Sprintf("Taking back what operation %d (%s, %s) did:", id, en.Type,
 			en.Date.Local().Format("2006-01-02 15:04")),
-		ask: "Do you want to take it back?",
-		had: fmt.Sprintf("operation %d had before it", id),
+		ask:  "Do you want to take it back?",
+		had:  fmt.Sprintf("operation %d had before it", id),
+		rest: fmt.Sprintf("history --revert %d", id),
 	})
 }
+
+// modeOrder are the modes of a plan, as they are set.
+var modeOrder = []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"}
 
 // wayTo is what goTo says of the state it brings the packages to, and
 // how the operation is recorded.
@@ -119,6 +125,7 @@ type wayTo struct {
 	intro  string // said ahead of the changes
 	ask    string // the question before anything is changed
 	had    string // "operation N had": what a build was wanted from
+	rest   string // the command that goes the rest of a way that failed
 }
 
 // goTo brings the installed packages to the state target: the
@@ -226,10 +233,16 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		if rv != 0 {
 			return rv
 		}
+		// What an operation that was interrupted left unpacked and has
+		// the version it is to have needs no more than its last step.
+		steps = append(steps, "xbps-reconfigure")
 		for i, tool := range steps {
 			args, n := install, len(plan.Install)
-			if tool == "xbps-remove" {
+			switch tool {
+			case "xbps-remove":
 				args, n = remove, len(plan.Remove)
+			case "xbps-reconfigure":
+				args, n = append(e.toolArgs(tool, "--"), plan.Configure...), len(plan.Configure)
 			}
 			if n == 0 {
 				continue
@@ -237,10 +250,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			if rv := runTransaction(e, tool, args); rv != 0 {
 				e.beforeMarks(rv)
 				putBack()
-				if i > 0 {
-					e.errorf("%s failed with %d after %s had been run: the packages are part of the way back.\n"+
-						"The state as it is now is recorded; \"slxbps history\" shows it.", tool, rv, steps[0])
-				}
+				e.partOfTheWay(cur, target, w, tool, rv, i > 0)
 				return rv
 			}
 		}
@@ -256,18 +266,70 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		other := otherBuilds(now, plan.Install, plan.Builds)
 		e.beforeMarks(exitOK)
 		modes := history.MakePlan(now, target).Modes
-		for _, m := range []string{"auto", "manual", "hold", "unhold", "repolock", "repounlock"} {
-			if rv := e.setMode(m, modes[m]); rv != 0 {
-				e.errorf("the versions are back; setting the marks failed with %d", rv)
-				return rv
+		failed, asLifted := exitOK, false
+		for _, m := range modeOrder {
+			if rv := e.restoreMode(m, modes[m]); rv != 0 {
+				failed = cmp.Or(failed, rv)
+				if m != "auto" && m != "manual" {
+					asLifted = true
+				}
 			}
 		}
-		marksSet()
+		// The names stay noted while one may still be without the mark
+		// that was taken off it, and only then: what the note has is put
+		// back by the next operation, on what was to have it no more too.
+		if !asLifted {
+			marksSet()
+		}
+		if failed != 0 {
+			e.errorf("the versions are back; setting the marks failed with %d", failed)
+			return failed
+		}
 		if len(other) > 0 {
 			return sayOtherBuilds(e, h, plan, other, w.had)
 		}
 		return exitOK
 	})
+}
+
+// partOfTheWay is called when a tool of the way from cur to target ended
+// with rv, after an earlier one had done its part or not. The packages
+// that are at the version they were to have get the marks that go with
+// it: what goes the rest of the way later finds nothing to do for them,
+// or takes them for installed since by somebody.
+func (e *env) partOfTheWay(cur, target history.State, w wayTo, tool string, rv int, after bool) {
+	now, _, err := e.snapshot()
+	if err != nil {
+		return
+	}
+	is, want := history.State{}, history.State{}
+	for name, p := range now {
+		c, had := cur[name]
+		if had && c.Pkgver == p.Pkgver && c.SameBuild(p) && c.State == p.State {
+			continue
+		}
+		after = true
+		if t, ok := target[name]; ok && t.Pkgver == p.Pkgver && t.SameBuild(p) {
+			is[name], want[name] = p, t
+		}
+	}
+	for name := range cur {
+		if _, ok := now[name]; !ok {
+			after = true
+		}
+	}
+	if !after {
+		return
+	}
+	modes := history.MakePlan(is, want).Modes
+	for _, m := range modeOrder {
+		e.restoreMode(m, modes[m])
+	}
+	recorded := ""
+	if !e.opts.has("no-history") {
+		recorded = "\nThe state as it is now is recorded; \"slxbps history\" shows it."
+	}
+	e.errorf("%s failed with %d: the packages are part of the way back.%s\n\"slxbps %s\" goes the rest of it.", tool, rv, recorded, w.rest)
 }
 
 // orderOfSteps says which tool of a way back runs first, with what

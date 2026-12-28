@@ -337,5 +337,6 @@ func runDowngrade(e *env, a []string) int {
 		intro:  fmt.Sprintf("Downgrading %s:", name),
 		ask:    "Do you want to downgrade?",
 		had:    "was asked for",
+		rest:   "configure-pending",
 	})
 }
