@@ -93,11 +93,14 @@ _slxbps() {
 			COMPREPLY=($(compgen -W '$(_slxbps_operations)' -- "$cur"))
 			return
 		fi ;;
-	-R|--repository|-L|--bandwidth-limit|--priority|--property|--last|-g|--group)
+	-R|--repository|-L|--bandwidth-limit|--priority|--property|--last|-g|--group|--after|--before)
 		return ;;
 	-l)
 		# --long of the others, a switch.
 		case $cmd in history|hs|list-newest|ln) return ;; esac ;;
+	--type)
+		COMPREPLY=($(compgen -W 'install upgrade remove autoremove remove-orphans downgrade import hold unhold external snapshot takeback revert update-repo' -- "${cur##*,}"))
+		return ;;
 	--sort-by)
 		COMPREPLY=($(compgen -W 'path size type' -- "$cur"))
 		return ;;
@@ -164,7 +167,7 @@ _slxbps() {
 		provides|pv) opts='-i --installed --hint' ;;
 		search-file|sf) opts='-a --available -e --regex -q --quiet' ;;
 		add-repo|ar) opts='-p --priority -S --sync' ;;
-		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo --revert -k --keep --since -p --package --unverified --repack --no-repack --ignore-safety' ;;
+		history|hs) opts='-l --last -s --snapshot -t --takeback -u --undo --revert -k --keep --since -p --package --type --after --before --unverified --repack --no-repack --ignore-safety' ;;
 		update-repo|ur) opts='-f --force' ;;
 		configure-pending|cp) opts='-f --force -x --deps -i --ignore' ;;
 		merge-conf|mc) opts='-k --keep -u --use-new' ;;

@@ -57,6 +57,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- `history --type OPERATION`, `--after DATE` and `--before DATE` list only
+  the operations of a kind or of a time, with `--package`, `--last` and
+  `--json` too.
 - An option of eopkg given by its letter is answered as the long one is:
   `slxbps upgrade -b` says that it is `--no-sync` here, `info -F` that it
   is `--files`, `-w 4` that XBPS downloads one package after another.

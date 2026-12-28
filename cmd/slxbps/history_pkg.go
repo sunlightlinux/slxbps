@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -162,8 +163,8 @@ type jsonPackageEvent struct {
 }
 
 // packageHistory is history --package: every recorded operation that
-// changed one of the packages named, oldest first.
-func packageHistory(e *env, st *history.Store, cur history.State) int {
+// changed one of the packages named, oldest first, of those filter has.
+func packageHistory(e *env, st *history.Store, cur history.State, filter historyFilter) int {
 	seen := map[string]bool{}
 	var names []string
 	for _, v := range e.opts["package"] {
@@ -218,6 +219,8 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 		}
 		rv = int(syscall.ENOENT)
 	}
+	changed := len(events) > 0
+	events = slices.DeleteFunc(events, func(ev packageEvent) bool { return !filter.has(ev.Type, ev.Date) })
 	if keep > 0 && keep < len(events) {
 		events = events[len(events)-keep:]
 	}
@@ -250,6 +253,8 @@ func packageHistory(e *env, st *history.Store, cur history.State) int {
 			rows = append(rows, append(row, ev.changeText(), cmd))
 		}
 		e.table(head, rows)
+	} else if changed {
+		filter.sayNone(e, st, ids)
 	} else if rv == exitOK {
 		e.sayf("No recorded operation changed %s.\n", orList(names))
 	}

@@ -145,7 +145,7 @@ $ slxbps --json status | jq .upgrades
 | `list-keys` (`lk`) | — | reads `/var/db/xbps/keys`: the repository keys that were accepted, and which repositories each signs |
 | `remove-key` (`rk`) | — | removes a file of `/var/db/xbps/keys` |
 | `index` (`ix`) | `index` (`ix`) | `xbps-rindex -c`, `-a`, and with `--remove-obsolete` `-r`, with `--sign-key` `-s` and `-S`: one command for a directory of packages; `--compression FORMAT` is that tool's, for each run that writes the index (eopkg: `--compression-types`) |
-| `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m`; `-p NAME` the operations that changed one package (`dnf history list NAME`) |
+| `history` (`hs`) | `history` (`hs`) | its own record; `-t` runs `xbps-install -f`, `xbps-remove`, `xbps-pkgdb -m`; `-p NAME` the operations that changed one package (`dnf history list NAME`); `--type`, `--after DATE`, `--before DATE` only those of a kind or a time |
 | `config` (`cfg`) | — | reads `xbps.d` as XBPS does, and shows what it comes to: directories, architecture, `syslog`, `bestmatching`, `keepconf`, the repositories in order, `ignorepkg`, `noextract`, `preserve` |
 | `status` (`st`) | — | reads the package database, the indexes, the cache and the record; `xbps-install -un` for the upgrades |
 | `help` (`?`) | `help` (`?`) | |
@@ -580,7 +580,7 @@ removed once released; new ones may be added.
 | `search PATTERN` (with `-i`, `-e`, `--name` too), `list-available` (with `-U` too) | list of `{name, version, pkgver, installed, description}`; `installed` says whether that version is the one installed; with `list-available --long`, `homepage` and `changelog` too, each left out when the package has none |
 | `list-upgrades` | list of `{name, installed, new, action, repository, download_size, installed_size}`; `installed` is empty for a package that would be installed; the sizes, in bytes, are those of the new package: what is fetched (0 from a local repository or when the cache has it) and what it takes installed; with `--long`, `short_desc`, `homepage` and `changelog` too, each left out when the package has none; with `--install-info`, `install_info`, the package installed as `list-installed --install-info` gives it, left out for one that is not installed |
 | `list-repo` | list of `{name, url, enabled, order, file, managed}`; `order` is the place among the enabled ones, 0 when disabled; `managed` is false for a repository that an `include=` brings in |
-| `history`, `history -l N` | list of operations |
+| `history`, `history -l N`, `--type`, `--after`, `--before` | list of operations |
 | `provides NAME...` | list of `{name, kind, pkgver, installed, repository}`; `kind` is `command`, `library` or `virtual`; `repository` is left out when there is none |
 | `check` (with packages, `--only` too) | list of `{package, pkgver, kind, file, dependency, group, message}`, empty when all is well: `kind` is `missing`, `changed` or `unreadable` for a file, `link` for a symbolic link broken or changed, `dependency` for one that is not satisfied, `alternative` for a group whose link is wrong, `metadata` for the package's list of files, or `other`; `file`, `dependency` and `group` are there where the kind has one; `message` is the line of `xbps-pkgdb`. The status is that tool's |
 | `blame PACKAGE...` | list of `{pkgver, source, maintainer, build_date, install_date, source_revisions, repository, homepage, changelog}`, each left out when the package does not say; `source` is `installed` or `repository` |
@@ -954,6 +954,12 @@ NO  DATE              OPERATION  PACKAGE  CHANGE                                
 
 A name in no recorded operation, and not installed, is said with the
 names it is close to (`firefx: did you mean firefox?`), status 2.
+
+`--type OPERATION` lists only the operations of a kind, as the list
+names them (`--type install,upgrade`), `--after DATE` those from a day on
+and `--before DATE` those before one (`2026-12-01`, or with a time of
+day, local time); together, and with `--package`. `--last N` is then the
+last N of these.
 
 `slxbps history --undo` goes back to the state before the last change:
 to the newest recorded state that is not the present one, which is the

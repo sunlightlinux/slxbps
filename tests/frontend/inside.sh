@@ -261,6 +261,18 @@ NO  DATE  OPERATION   CHANGE                   COMMAND
 4   DATE  upgrade     upgraded 1.0_1 -> 1.1_1  -r DIR/root -y upgrade
 6   DATE  autoremove  removed 1.1_1            -r DIR/root -y autoremove B
 X
+# Of a kind, and of a time; --last takes of these.
+t 0 "$S history --type hold,upgrade; $S history --type hold --type unhold -l 1 | sed 1d; $S history -p A --type upgrade | sed 1d; $S history --after 2099-01-01; $S history --type upgrade --before 2000-01-01; $S history --type instal"
+is <<'X'
+NO  DATE  OPERATION  CHANGES      COMMAND
+2   DATE  hold       +0 ~0 -0 *1  -r DIR/root hold A
+4   DATE  upgrade    +0 ~2 -0     -r DIR/root -y upgrade
+3  DATE  unhold  +0 ~0 -0 *1  -r DIR/root unhold A
+4  DATE  upgrade  upgraded 1.0_1 -> 1.1_1  -r DIR/root -y upgrade
+No recorded operation is of that time and type.
+No recorded operation is of that time and type.
+No operation in the record is "instal"; there are: autoremove, external, hold, install, unhold, upgrade.
+X
 t 2 $S history -p Q
 has "Q is in no recorded operation"
 t 0 $S --no-history -y install C

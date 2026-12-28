@@ -23,7 +23,8 @@ func init() {
 			"marks of (*). With the number of an operation, lists the packages it\n" +
 			"changed. With --package NAME, lists every operation that changed that\n" +
 			"package, and how: when it came, each version it went to, a hold or a\n" +
-			"mark set, when it went.\n" +
+			"mark set, when it went. --type, --after and --before leave the others\n" +
+			"out of either list: \"history --type install,upgrade --after 2026-12-01\".\n" +
 			"\n" +
 			"Operations done through slxbps are recorded as they happen. A change made\n" +
 			"otherwise, with xbps-install say, is noticed at the next operation and\n" +
@@ -66,6 +67,9 @@ func init() {
 			{"keep", 'k', "N", "Remove all but the newest N operations from the record"},
 			{"since", 0, "N", "Show what changed between the state after operation N and now"},
 			{"package", 'p', "NAME", "List the operations that changed this package (several: -p a -p b, or a,b)"},
+			{"type", 0, "OPERATION", "List only these operations, as the list names them: install, upgrade, ... (several: a,b)"},
+			{"after", 0, "DATE", "List only those from this day (YYYY-MM-DD [HH:MM], local time) on"},
+			{"before", 0, "DATE", "List only those before this day"},
 			{"unverified", 0, "", "With --takeback, --undo or --revert: accept cached packages that have no valid signature"},
 			{"repack", 0, "", "With --takeback, --undo or --revert: keep a package file of each version that goes, where there is none"},
 			{"no-repack", 0, "", "Do not, though the settings say to repack"},
@@ -110,6 +114,14 @@ func runHistory(e *env, args []string) int {
 		e.errorf("history: --last is for the list of operations and --package")
 		return exitUsage
 	}
+	filter, rv := e.historyFilter()
+	if rv != exitOK {
+		return rv
+	}
+	if filter.any() && n+len(args) > 0 && !e.opts.has("package") {
+		e.errorf("history: --type, --after and --before are for the list of operations and --package")
+		return exitUsage
+	}
 	for _, o := range []string{"unverified", "repack", "no-repack", "ignore-safety"} {
 		if e.opts.has(o) && !e.opts.has("takeback") && !e.opts.has("undo") && !e.opts.has("revert") {
 			e.errorf("history: --%s is for --takeback, --undo and --revert", o)
@@ -140,7 +152,7 @@ func runHistory(e *env, args []string) int {
 	st := history.Open(rootdir)
 	switch {
 	case e.opts.has("package"):
-		return packageHistory(e, st, cur)
+		return packageHistory(e, st, cur, filter)
 	case e.opts.has("since"):
 		return changesSince(e, st, cur)
 	case e.opts.has("snapshot"):
@@ -168,7 +180,7 @@ func runHistory(e *env, args []string) int {
 		}
 		return showOperation(e, st, id)
 	}
-	return listHistory(e, st, cur)
+	return listHistory(e, st, cur, filter)
 }
 
 // historyNumber reads a number the command was given, of an operation
@@ -356,20 +368,25 @@ func operationCells(id int, date time.Time, kind string, status int, command []s
 	return []string{strconv.Itoa(id), date.Local().Format("2006-01-02 15:04"), kind}, cmd
 }
 
-func listHistory(e *env, st *history.Store, cur history.State) int {
+// listHistory lists the operations, or those filter has: of these the
+// last N with --last.
+func listHistory(e *env, st *history.Store, cur history.State, filter historyFilter) int {
 	ids, err := st.IDs()
 	if err != nil {
 		e.errorf("history: %v", err)
 		return exitFailure
 	}
-	first := 0
+	first, most := 0, len(ids)
 	if e.opts.has("last") {
 		n, rv := e.historyNumber("number", e.opts.last("last", ""))
 		if rv != exitOK {
 			return rv
 		}
-		if n < len(ids) {
-			first = len(ids) - n
+		most = min(n, most)
+		// Which are the last of those of a kind is known once the
+		// others were read.
+		if !filter.any() {
+			first = len(ids) - most
 		}
 	}
 	if len(ids) == 0 && !e.opts.has("json") {
@@ -383,8 +400,15 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		if err != nil {
 			// One entry that cannot be read does not hide the others.
 			e.errorf("history: %v", err)
+			if filter.any() {
+				continue
+			}
 			rows = append(rows, []string{strconv.Itoa(ids[i]), "-", "unreadable", "-", "-"})
 			ops = append(ops, jsonOperation{ID: ids[i], Type: "unreadable", Command: []string{}})
+			continue
+		}
+		if !filter.has(en.Type, en.Date) {
+			last = en
 			continue
 		}
 		// The entry read before this one is the nearest before it that
@@ -417,9 +441,13 @@ func listHistory(e *env, st *history.Store, cur history.State) int {
 		last = en
 	}
 	if e.opts.has("json") {
-		return e.jsonOut(ops)
+		return e.jsonOut(ops[max(0, len(ops)-most):])
 	}
-	e.table([]string{"NO", "DATE", "OPERATION", "CHANGES", "COMMAND"}, rows)
+	if len(rows) == 0 {
+		filter.sayNone(e, st, ids)
+		return exitOK
+	}
+	e.table([]string{"NO", "DATE", "OPERATION", "CHANGES", "COMMAND"}, rows[max(0, len(rows)-most):])
 	if last != nil && !last.State.Equal(cur) {
 		e.printf("\nThe packages have changed since operation %d, outside slxbps; the next operation records that.\n", last.ID)
 	}

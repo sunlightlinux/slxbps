@@ -368,6 +368,9 @@ _slxbps() {
 			_arguments $global \
 				'(-l --last)'{-l,--last}'[list only the last N operations, or changes with --package]:count:' \
 				'*'{-p,--package}'[list the operations that changed this package]:package:_slxbps_installed' \
+				'*--type[list only these operations]:operation:(install upgrade remove autoremove remove-orphans downgrade import hold unhold external snapshot takeback revert update-repo)' \
+				'--after[list only those from this day on]:date (YYYY-MM-DD):' \
+				'--before[list only those before this day]:date (YYYY-MM-DD):' \
 				'(-s --snapshot)'{-s,--snapshot}'[record the present state as an operation]' \
 				'(-t --takeback)'{-t,--takeback}'[go back to the state after an operation]:operation:_slxbps_operations' \
 				'(-u --undo)'{-u,--undo}'[go back to the state before the last change]' \

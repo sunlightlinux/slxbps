@@ -1707,6 +1707,25 @@ It needs the entry before
 .Ar N :
 of the oldest entry left in the record, unless it is the first and not a
 snapshot, what it changed is not known.
+.It Fl -type Ar OPERATION
+List only the operations of this kind, as the list names them:
+.Ql install ,
+.Ql upgrade ,
+.Ql remove ,
+.Ql external
+and the others; may be repeated, or several be given as
+.Ar a,b .
+.It Fl -after Ar DATE , Fl -before Ar DATE
+List only the operations from this day on, and those before this day:
+.Ql YYYY-MM-DD ,
+or with a time of day,
+.Ql \(dqYYYY-MM-DD HH:MM\(dq ,
+in local time.
+These three go together, with
+.Fl -package ,
+and with
+.Fl -last ,
+which then takes the last of what they leave.
 .It Fl p , Fl -package Ar NAME
 List every operation that changed the package
 .Ar NAME ,
@@ -2856,6 +2875,9 @@ Take back what operation 12 did, and keep what was done since:
 .Pp
 When firefox came, each version it went to, and its marks:
 .Dl $ slxbps history --package firefox
+.Pp
+The upgrades from that day on:
+.Dl $ slxbps history --type upgrade --after 2026-12-01
 .Pp
 The packages asked for, with their marks, as import reads them:
 .Dl $ slxbps export
