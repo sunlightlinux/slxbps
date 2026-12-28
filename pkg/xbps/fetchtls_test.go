@@ -553,3 +553,30 @@ func TestFetchTLSAboveTrusted(t *testing.T) {
 		}
 	}
 }
+
+// anyExtendedKeyUsage is not the usage of a server, of its certificate
+// or of an authority above it.
+func TestFetchTLSAnyUsage(t *testing.T) {
+	root := testCert(t, "root", nil, nil, isCA)
+	eku := func(u ...x509.ExtKeyUsage) func(*x509.Certificate) {
+		return func(c *x509.Certificate) { c.ExtKeyUsage = u }
+	}
+	anyCA := testCert(t, "authority for any", root, nil, func(c *x509.Certificate) { isCA(c); c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageAny} })
+	const failed = "\nSSL_connect returned 1\n"
+	for _, c := range []struct {
+		name string
+		sent []*testCA
+		want string
+	}{
+		{"serverAuth", []*testCA{testCert(t, "server", root, nil, eku(x509.ExtKeyUsageServerAuth))}, ""},
+		{"any and serverAuth", []*testCA{testCert(t, "both", root, nil, eku(x509.ExtKeyUsageAny, x509.ExtKeyUsageServerAuth))}, ""},
+		{"any", []*testCA{testCert(t, "any", root, nil, eku(x509.ExtKeyUsageAny))}, "Certificate verification failed for /CN=any" + failed},
+		{"under an authority for any", []*testCA{testCert(t, "under", anyCA, nil, nil), anyCA}, "Certificate verification failed for /CN=authority for any" + failed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := tlsFailure(t, c.sent, []*testCA{root}); got != c.want {
+				t.Errorf("said %q, want %q", got, c.want)
+			}
+		})
+	}
+}

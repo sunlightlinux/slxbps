@@ -581,6 +581,30 @@ func checkServerUsage(cs tls.ConnectionState) error {
 	return nil
 }
 
+// checkAnyUsage refuses a chain with a certificate whose extended key
+// usage is anyExtendedKeyUsage and not serverAuth. To crypto/x509
+// that one stands for every usage; X509_check_purpose() asks for
+// serverAuth by its name, of the server's certificate and of every
+// authority above it that has the extension.
+func checkAnyUsage(cs tls.ConnectionState) error {
+	var refused *x509.Certificate
+	for _, chain := range cs.VerifiedChains {
+		i := slices.IndexFunc(chain, func(c *x509.Certificate) bool {
+			return slices.Contains(c.ExtKeyUsage, x509.ExtKeyUsageAny) && !slices.Contains(c.ExtKeyUsage, x509.ExtKeyUsageServerAuth)
+		})
+		if i < 0 {
+			return nil
+		}
+		if refused == nil {
+			refused = chain[i]
+		}
+	}
+	if refused == nil {
+		return nil
+	}
+	return &certError{refused, errors.New("any usage is not that of a server")}
+}
+
 // checkKeyLevel refuses a chain with a key that OpenSSL takes for too
 // small at its security level 2, the one it has had by default since
 // 3.2: an RSA key of less than 2048 bits, or one on a curve of less

@@ -249,6 +249,10 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- A certificate whose extended key usage is `anyExtendedKeyUsage`
+  without `serverAuth`, the server's or one of an authority above it,
+  is refused ("Certificate verification failed for .."), as by xbps
+  0.60.7. To the Go library that usage stands for every other.
 - What stands above a trusted certificate that is not signed by itself
   is held to the rules as well, as in xbps 0.60.7: with an
   intermediate authority or the certificate of the server in
