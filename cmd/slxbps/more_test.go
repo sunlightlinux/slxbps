@@ -253,7 +253,7 @@ func TestUpgradeExclude(t *testing.T) {
 		{"the hold fails: nothing runs, what was held is released", map[string]answer{p + " -m hold -- a b": {rv: 5}},
 			[]string{p + " -m hold -- a b", p + " -m unhold -- a b"}, 5, ""},
 		{"the release fails: said, with the way out", map[string]answer{p + " -m unhold -- a b": {rv: 5}},
-			[]string{p + " -m hold -- a b", up, p + " -m unhold -- a b"}, 5, "still on hold, from --exclude: a b"},
+			[]string{p + " -m hold -- a b", up, p + " -m unhold -- a b"}, 5, "still on hold, from an exclude: a b"},
 	} {
 		f := &fake{answers: c.fail}
 		_, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "-x", "a", "--exclude=held", "-x", "b")
@@ -271,7 +271,7 @@ func TestUpgradeExclude(t *testing.T) {
 	}
 	f := &fake{}
 	_, stderr, _ := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade", "-x", "held")
-	if !reflect.DeepEqual(f.calls, []string{p + " -m unhold -- a", p + " -m unhold -- b", up}) || !strings.Contains(stderr, "interrupted \"upgrade --exclude\" left on hold: a b") || exists(note) {
+	if !reflect.DeepEqual(f.calls, []string{p + " -m unhold -- a", p + " -m unhold -- b", up}) || !strings.Contains(stderr, "interrupted upgrade with an exclude left on hold: a b") || exists(note) {
 		t.Errorf("left held: ran %q, stderr %q, note %v", f.calls, stderr, exists(note))
 	}
 	f = &fake{}
@@ -309,7 +309,7 @@ func TestUpgradeExclude(t *testing.T) {
 	}}, []string{"-r", r, "-R", "/repo", "-y", "upgrade", "-x", "b"})
 	stderr = errb.String()
 	want := []string{p + " -m unhold -- a", p + " -m unhold -- b", p + " -m hold -- b", up, p + " -m unhold -- b"}
-	if data, _ := os.ReadFile(note); !reflect.DeepEqual(f.calls, want) || string(data) != "a\n" || during != "a\nb\n" || !strings.Contains(stderr, "still on hold, from --exclude: a\n") {
+	if data, _ := os.ReadFile(note); !reflect.DeepEqual(f.calls, want) || string(data) != "a\n" || during != "a\nb\n" || !strings.Contains(stderr, "still on hold, from an exclude: a\n") {
 		t.Errorf("partly released: note %q, during %q, stderr %q\n ran %q\nwant %q", data, during, stderr, f.calls, want)
 	}
 	os.Remove(note)

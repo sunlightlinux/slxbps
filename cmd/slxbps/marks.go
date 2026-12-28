@@ -118,7 +118,7 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 		note = filepath.Join(h.Rootdir, heldNotePath)
 		left = notedNames(note)
 		if err := writeNote(note, append(append([]string{}, left...), held...)); err != nil {
-			e.errorf("upgrade: --exclude: %v; nothing was changed", err)
+			e.errorf("upgrade: exclude: %v; nothing was changed", err)
 			return release, exitFailure
 		}
 	}
@@ -137,7 +137,7 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 	return func() int {
 		rv := unhold()
 		if rv != 0 {
-			e.errorf("these packages are still on hold, from --exclude: %s\n\"slxbps unhold\" releases them.", strings.Join(held, " "))
+			e.errorf("these packages are still on hold, from an exclude: %s\n\"slxbps unhold\" releases them.", strings.Join(held, " "))
 		}
 		return rv
 	}, exitOK
@@ -176,7 +176,7 @@ func (e *env) releaseLeftHeld(rootdir string) {
 			continue
 		}
 		if len(released)+len(left) == 0 {
-			e.errorf("releasing the packages an interrupted \"upgrade --exclude\" left on hold: %s", strings.Join(names, " "))
+			e.errorf("releasing the packages an interrupted upgrade with an exclude left on hold: %s", strings.Join(names, " "))
 		}
 		if rv := e.restoreMode("unhold", []string{n}); rv != 0 {
 			left = append(left, n)
@@ -185,7 +185,7 @@ func (e *env) releaseLeftHeld(rootdir string) {
 		}
 	}
 	if len(left) > 0 {
-		e.errorf("these packages are still on hold, from --exclude: %s\n\"slxbps unhold\" releases them.", strings.Join(left, " "))
+		e.errorf("these packages are still on hold, from an exclude: %s\n\"slxbps unhold\" releases them.", strings.Join(left, " "))
 	}
 	e.settleNote(note, left)
 }

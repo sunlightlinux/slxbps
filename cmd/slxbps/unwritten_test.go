@@ -52,7 +52,7 @@ func TestDatabaseNotWritten(t *testing.T) {
 		return 0
 	}}
 	rv := dispatch(e, []string{"-r", r, "-R", "/repo", "-y", "upgrade", "--exclude", "a"})
-	if note, _ := os.ReadFile(filepath.Join(r, heldNotePath)); rv != exitFailure || string(note) != "a\n" || !strings.Contains(errb.String(), "these packages are still on hold, from --exclude: a") {
+	if note, _ := os.ReadFile(filepath.Join(r, heldNotePath)); rv != exitFailure || string(note) != "a\n" || !strings.Contains(errb.String(), "these packages are still on hold, from an exclude: a") {
 		t.Errorf("upgrade --exclude: status %d, noted %q\n%s", rv, note, errb.String())
 	}
 }

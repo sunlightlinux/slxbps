@@ -1407,7 +1407,7 @@ X
 # A run that was killed while it held A: the next operation frees it.
 t 0 "$S hold A && echo A > $d/root/var/db/slxbps/held-for-upgrade && $S unhold E 2>&1 && $S list-installed --hold && ls $d/root/var/db/slxbps | grep -c held || true"
 is <<'X'
-slxbps: releasing the packages an interrupted "upgrade --exclude" left on hold: A
+slxbps: releasing the packages an interrupted upgrade with an exclude left on hold: A
 0
 X
 # And one that was killed on a way back, with A's hold taken off for
@@ -1892,7 +1892,7 @@ X
 # killed had left.
 t 1 "$S --no-history hold Q && echo Q >root/var/db/slxbps/held-for-upgrade; $S --no-history -y install qc2/Q-1.1_1.noarch.xbps 2>&1 | grep interrupted; ls root/var/db/slxbps | grep held; $S list-installed --hold | grep '^Q-'"
 is <<'X'
-slxbps: releasing the packages an interrupted "upgrade --exclude" left on hold: Q
+slxbps: releasing the packages an interrupted upgrade with an exclude left on hold: Q
 X
 # An entry that cannot be read may be what --undo is to go back to.
 t 1 "(l=root/var/db/slxbps/history/\$(ls root/var/db/slxbps/history | tail -1); cp \$l entry.saved; : >\$l; $S -n history --undo; rv=\$?; cp entry.saved \$l; exit \$rv)"
