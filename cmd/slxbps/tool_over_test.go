@@ -317,6 +317,7 @@ func TestSignalAgainAfterAToolDied(t *testing.T) {
 		by = append(by, s)
 	}
 	defer func(d time.Duration) { sameSignal = d }(sameSignal)
+	hangupTaken()
 	takeSignals()
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
 		for _, c := range []struct {
