@@ -122,6 +122,17 @@ func indexFiles(e *env, files []string) error {
 	return nil
 }
 
+// noRepository says why the repository of package files was not made, and
+// gives the status for that. A signal that ended the tool is no fault of
+// the files, and nothing is said of it.
+func (e *env) noRepository(err error) int {
+	if rv := stoppedStatus(); rv != exitOK {
+		return rv
+	}
+	e.errorf("%v", err)
+	return exitFailure
+}
+
 // copyAs copies the file at path, opened by open, to dest, through a new
 // file of dir.
 func copyAs(dir, path, dest string, open func(string) (*os.File, error)) error {
@@ -265,8 +276,7 @@ func (src sources) installArgs(e *env, pkgvers []string) (args []string, clean f
 			clean = func() { os.RemoveAll(repo) }
 		}
 		if err != nil {
-			e.errorf("%v", err)
-			return nil, clean, exitFailure
+			return nil, clean, e.noRepository(err)
 		}
 		args = append(args, "--repository="+repo)
 	}

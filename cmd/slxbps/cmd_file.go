@@ -423,8 +423,7 @@ func (e *env) queryFiles(operands []string) (pkgs []string, done func(), rv int)
 		done = func() { os.RemoveAll(repo) }
 	}
 	if err != nil {
-		e.errorf("%v", err)
-		return nil, done, exitFailure
+		return nil, done, e.noRepository(err)
 	}
 	e.opts["repository"] = append([]string{repo}, e.opts["repository"]...)
 	e.fileRepo = repo

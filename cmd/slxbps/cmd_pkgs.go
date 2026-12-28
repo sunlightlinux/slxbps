@@ -254,8 +254,7 @@ func runInstall(e *env, pkgs []string) int {
 			defer os.RemoveAll(repo)
 		}
 		if err != nil {
-			e.errorf("%v", err)
-			return exitFailure
+			return e.noRepository(err)
 		}
 		args = append(args, "--repository="+repo)
 	}

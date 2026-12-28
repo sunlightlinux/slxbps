@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,7 +57,10 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	// it, is not shown.)
 	probe := append(selfUpdateArgs(e, args), "-n", "xbps")
 	var out both
-	e.run("xbps-install", probe, &out)
+	// Ended by a signal it has no answer, and nothing more is run.
+	if prv := e.run("xbps-install", probe, &out); prv > 128 || stopped() != nil {
+		return cmp.Or(stoppedStatus(), prv)
+	}
 	has := false
 	for _, l := range strings.Split(out.String(), "\n") {
 		if f := strings.Fields(l); len(f) >= 2 && f[1] == "update" {

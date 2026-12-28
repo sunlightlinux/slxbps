@@ -323,6 +323,12 @@ All notable changes to slxbps are documented here. Format follows
   `upgrade --exclude` held is released, the hold that a way back took off
   is set again) no longer ends the tool that does it. The marks were left
   for the next operation to put back.
+- `slxbps`: a question to a tool that a signal ended has no answer.
+  `history --takeback` took the dry run that says which step can go first
+  for a no and removed packages before it installed the old versions; an
+  install that stops for an update of the xbps package ended with the
+  status 16, as if there were none; `downgrade` and the installation of
+  package files said that `xbps-rindex` had failed, with status 1.
 - `slxbps history --takeback`, `--undo`, `--revert` and `downgrade` that
   are interrupted or fail on the way can be gone again to their end. A
   package that had been unpacked and not configured stayed so, with "nothing

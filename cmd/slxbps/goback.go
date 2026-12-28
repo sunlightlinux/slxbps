@@ -352,7 +352,8 @@ func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]strin
 	}
 	msg, rv := probe("xbps-install", install)
 	switch {
-	case stopped() != nil:
+	case stopped() != nil || rv > 128:
+		// Ended by a signal it has no answer: nothing was changed.
 		return nil, rv
 	case rv == 0:
 		return installFirst, exitOK
@@ -365,7 +366,7 @@ func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]strin
 		return nil, rv
 	}
 	if _, rv := probe("xbps-remove", remove); rv != 0 {
-		if stopped() != nil {
+		if stopped() != nil || rv > 128 {
 			return nil, rv
 		}
 		e.errorf("the old versions cannot be installed while the packages to remove are there,\n"+
