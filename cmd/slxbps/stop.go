@@ -128,6 +128,8 @@ func answer(s os.Signal) {
 		stopping.kept = cmp.Or(stopping.kept, s)
 	}
 	if len(stopping.tools) > 0 {
+		// (One that puts marks back is looked for first: a map has no
+		// order, and the others would be told or not as it falls.)
 		for t := range stopping.tools {
 			if t.alone {
 				// Who asks again does not wait for that tool, which
@@ -135,6 +137,8 @@ func answer(s os.Signal) {
 				stopLocked(s)
 				return
 			}
+		}
+		for t := range stopping.tools {
 			t.take(s)
 		}
 		return
@@ -327,7 +331,7 @@ func startTool(tool string, args []string) (*toolRun, os.Signal) {
 			stopping.changed = true
 		}
 	}
-	t := &toolRun{alone: cmp.Or(stopping.asked, stopping.told) != nil, giveUp: make(chan struct{})}
+	t := &toolRun{alone: stopping.restoring > 0 || cmp.Or(stopping.asked, stopping.told) != nil, giveUp: make(chan struct{})}
 	if stopping.tools == nil {
 		stopping.tools = map[*toolRun]bool{}
 	}

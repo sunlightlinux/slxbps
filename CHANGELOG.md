@@ -319,6 +319,10 @@ All notable changes to slxbps are documented here. Format follows
   that somebody sends to the tool alone ends that tool, as before, and not
   the command; the same signal sent to `slxbps` after that ends it, where
   for half a second it was taken for the one that had ended the tool.
+- `slxbps`: a signal that comes while marks are put back (a package that
+  `upgrade --exclude` held is released, the hold that a way back took off
+  is set again) no longer ends the tool that does it. The marks were left
+  for the next operation to put back.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -399,6 +400,27 @@ func TestSignalEndsAListOfTools(t *testing.T) {
 			sameSignal = 50 * time.Millisecond
 		}
 		takeSignals()
+		if os.Getenv("TO") == "over" {
+			// As the tool that is to be ended has ended by itself.
+			over := func() {
+				if _, err := os.Stat(filepath.Join(os.Getenv("R"), "once")); err != nil {
+					return
+				}
+				toolOver = func() {}
+				nr, _ := strconv.Atoi(os.Getenv("NR"))
+				syscall.Kill(os.Getpid(), syscall.Signal(nr))
+				for came := false; !came; time.Sleep(time.Millisecond) {
+					stopping.Lock()
+					answerAll()
+					came = stopping.asked != nil
+					for run := range stopping.tools {
+						came = came || run.late != nil
+					}
+					stopping.Unlock()
+				}
+			}
+			toolOver = over
+		}
 		mayWrite = func(string) error { return nil }
 		modeSet = func(*env, string, []string) int { return exitOK }
 		sleep = func(time.Duration) { fmt.Print("waited") }
@@ -449,6 +471,9 @@ exit 0
 				r, tools := root(t, "a-1.0_1"), t.TempDir()
 				os.MkdirAll(filepath.Join(r, "var/cache/xbps"), 0o755)
 				os.WriteFile(filepath.Join(r, "var/cache/xbps/z-1.0_1.noarch.xbps"), nil, 0o644)
+				kept := filepath.Join(r, keptPath, "z-1.0_1.noarch.xbps")
+				os.MkdirAll(filepath.Dir(kept), 0o755)
+				os.WriteFile(kept, nil, 0o644)
 				for _, n := range []string{"xbps-query", "xbps-install", "xbps-remove", "xbps-pkgdb"} {
 					os.WriteFile(filepath.Join(tools, n), []byte(tool), 0o755)
 				}
@@ -477,10 +502,77 @@ exit 0
 				if to != "tool" && (strings.Contains(string(said), "waited") || strings.Contains(string(said), "[Y/n]") || strings.Contains(string(said), "no package")) {
 					t.Errorf("%s: said %q", what, said)
 				}
+				// The files kept for a way back go after those of the cache.
+				if _, err := os.Lstat(kept); c.what == "cache" && (err == nil) != (to != "tool") {
+					t.Errorf("%s: the file kept: %v", what, err)
+				}
 				if d := time.Since(start); d > 15*time.Second {
 					t.Errorf("%s: ended after %v", what, d)
 				}
 			}
 		}
 	}
+}
+
+// The tool that puts marks back is not told of a signal, a first one or a
+// second, and gets to its end; without the history this command does not
+// wait for it.
+func TestSignalWhileMarksArePutBack(t *testing.T) {
+	const tool = `#!/bin/sh
+echo "${0##*/} $*" >>$R/calls
+case " $* " in *" -m unhold "*)
+	(exec >/dev/null 2>&1; sleep 0.1; kill -$NR $PPID; [ "$TWICE" ] && sleep 0.2 && kill -$NR $PPID) &
+	sleep 0.6
+	echo ended >>$R/calls ;;
+esac
+exit 0
+`
+	for _, history := range []string{"", "--no-history|"} {
+		for _, twice := range []string{"", "yes"} {
+			for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGHUP} {
+				r, tools := root(t, "a-1.0_1"), t.TempDir()
+				for _, n := range []string{"xbps-query", "xbps-install", "xbps-pkgdb"} {
+					os.WriteFile(filepath.Join(tools, n), []byte(tool), 0o755)
+				}
+				cmd := exec.Command(os.Args[0], "-test.run=^TestSignalEndsAListOfTools$")
+				cmd.Env = append(os.Environ(), "SLXBPS_TEST_LIST=-r|"+r+"|-R|/repo|-y|"+history+"upgrade|-x|a", "SLXBPS_TOOLS="+tools, "R="+r,
+					"NR="+fmt.Sprint(int(sig)), "TWICE="+twice, "TO=slxbps")
+				said, _ := cmd.CombinedOutput()
+				what := fmt.Sprintf("%v, %q, twice %q", sig, history, twice)
+				if st := cmd.ProcessState.Sys().(syscall.WaitStatus); !st.Signaled() || st.Signal() != sig {
+					t.Errorf("%s: %v, said %q", what, cmd.ProcessState, said)
+				}
+				for i := 0; i < 500; i++ {
+					if data, _ := os.ReadFile(filepath.Join(r, "calls")); strings.HasSuffix(string(data), "ended\n") {
+						break
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				if data, _ := os.ReadFile(filepath.Join(r, "calls")); !strings.HasSuffix(string(data), " -m unhold -- a\nended\n") {
+					t.Errorf("%s: the marks are not back: %q", what, data)
+				}
+			}
+		}
+	}
+}
+
+// Of two tools that run at once the one that puts marks back decides, and
+// not which of them the map has first.
+func TestSignalWithARestoreBesideATool(t *testing.T) {
+	t.Cleanup(noToolEnded)
+	release := keepStops()
+	defer release()
+	other, alone := &toolRun{}, &toolRun{alone: true}
+	stopping.Lock()
+	defer stopping.Unlock()
+	was := stopping.tools
+	defer func() { stopping.tools = was }()
+	for i := 0; i < 50; i++ {
+		stopping.tools = map[*toolRun]bool{other: true, alone: true}
+		answer(syscall.SIGTERM)
+	}
+	if len(other.got)+len(alone.got) != 0 || stopping.kept != syscall.SIGTERM {
+		t.Errorf("passed on %d and %d times, kept %v", len(other.got), len(alone.got), stopping.kept)
+	}
+	stopping.kept = nil
 }
