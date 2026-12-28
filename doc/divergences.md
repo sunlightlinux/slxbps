@@ -1007,6 +1007,16 @@ beside a good one.
   redirected.
 - A redirection to an `ftp://` URL is refused as an invalid scheme;
   libfetch goes on as an FTP client.
+- A user or a password with a byte over 127 (`http://caf%c3%a9:p@host/`,
+  or in `HTTP_AUTH` and `HTTP_PROXY_AUTH`) is sent as it is, in
+  base64. http_base64() of libfetch reads its bytes as signed numbers
+  and sets bits of the byte before such a one, so the server gets
+  another user.
+- A value of `HTTP_USER_AGENT` or `HTTP_REFERER` with a control
+  character other than a tab fails the transfer ("invalid header field
+  value"); libfetch writes it into the request as it is, a newline and
+  the header line it starts included. Blanks at either end of such a
+  value are not sent; libfetch sends them.
 - An answer that ends in the middle of a chunk, or after its status
   line, is an error. libfetch takes the first for the end of the file
   and the second for an empty file, and the tool reports success with
@@ -1030,7 +1040,9 @@ more case there, a redirection to the same server under another name.
 What net/http refuses in an answer it refuses for every program written
 in Go, since a client and a proxy that read such a header differently
 can be played against each other; and a file that stops in the middle
-of a chunk is not the file. One case there with such answers.
+of a chunk is not the file. One case there with such answers, and one
+with a user of the URL that is not ASCII and a `HTTP_USER_AGENT` of two
+lines.
 
 ## A closed standard descriptor reads and writes as `/dev/null`
 
