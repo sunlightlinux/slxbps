@@ -1067,8 +1067,8 @@ certificate with a common name only.
   URL that was asked and followed; libfetch reads an absolute path or
   a whole URL only and fails with "Invalid URL scheme"; and
   `//host/path` is the host of another URL, as RFC 3986 has it, which
-  gets no password of this one when it is another host, where libfetch asks this host for
-  that path. The scheme of a `Location` may be in capitals
+  gets no password of this one when it is another host, where
+  libfetch asks this host for that path. The scheme of a `Location` may be in capitals
   (`HTTP://host/x`), which libfetch refuses; what follows a `#` in it
   is left out and a blank is sent as `%20`, where libfetch puts both
   into the request as they came. And the

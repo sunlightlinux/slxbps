@@ -945,6 +945,9 @@ func fetchTLSConfig() *tls.Config {
 	caPath, hasPath := os.LookupEnv("SSL_CA_CERT_PATH")
 	if hasFile || hasPath {
 		cfg.RootCAs = fetchRootCAs(caFile, hasFile, caPath, hasPath)
+	} else if sys, err := systemCertPool(); err == nil {
+		// What crypto/tls takes by itself with no RootCAs.
+		cfg.RootCAs = sys
 	}
 	// What is looked at once crypto/x509 has found its chains, in the
 	// order of OpenSSL.
@@ -1031,7 +1034,7 @@ func loadClientCert(certFile, keyFile string) (cert tls.Certificate, err error) 
 func fetchRootCAs(caFile string, hasFile bool, caPath string, hasPath bool) *x509.CertPool {
 	pool := x509.NewCertPool()
 	if !hasPath {
-		if sys, err := x509.SystemCertPool(); err == nil {
+		if sys, err := systemCertPool(); err == nil {
 			pool = sys
 		}
 	}

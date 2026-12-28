@@ -452,6 +452,10 @@ func fetchTrustStore(caFile string, hasFile bool, caPath string, hasPath bool) *
 	return store
 }
 
+// systemCertPool is the trusted certificates of the system; a test
+// has its own.
+var systemCertPool = x509.SystemCertPool
+
 // fullChains is the chains of the server's certificate as OpenSSL
 // has them: each ends at a trusted certificate that is signed by
 // itself, and every certificate below that one is looked at, a
@@ -477,7 +481,7 @@ func (s *trustStore) fullChains(cs tls.ConnectionState) ([][]*x509.Certificate, 
 	}
 	roots, others := x509.NewCertPool(), x509.NewCertPool()
 	if s.system {
-		if sys, err := x509.SystemCertPool(); err == nil {
+		if sys, err := systemCertPool(); err == nil {
 			roots = sys
 		}
 	}

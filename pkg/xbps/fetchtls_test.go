@@ -333,6 +333,13 @@ func isCA(c *x509.Certificate) {
 // "" when there is none.
 func tlsFailure(t *testing.T, sent, trusted []*testCA) string {
 	t.Helper()
+	return tlsFailureWith(t, sent, trusted, false)
+}
+
+// tlsFailureWith is tlsFailure, with those certificates for the ones
+// of the system when systemOnly, and no SSL_CA_CERT_FILE.
+func tlsFailureWith(t *testing.T, sent, trusted []*testCA, systemOnly bool) string {
+	t.Helper()
 	var chain [][]byte
 	for _, c := range sent {
 		chain = append(chain, c.cert.Raw)
@@ -350,8 +357,24 @@ func tlsFailure(t *testing.T, sent, trusted []*testCA) string {
 	if err := os.WriteFile(filepath.Join(dir, "ca.pem"), pems, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("SSL_CA_CERT_FILE", filepath.Join(dir, "ca.pem"))
-	t.Setenv("SSL_CA_CERT_PATH", dir)
+	if systemOnly {
+		// Neither variable: the certificates of the system, which
+		// are those given here.
+		for _, name := range []string{"SSL_CA_CERT_FILE", "SSL_CA_CERT_PATH"} {
+			t.Setenv(name, "")
+			os.Unsetenv(name)
+		}
+		pool := x509.NewCertPool()
+		for _, c := range trusted {
+			pool.AddCert(c.cert)
+		}
+		was := systemCertPool
+		systemCertPool = func() (*x509.CertPool, error) { return pool.Clone(), nil }
+		defer func() { systemCertPool = was }()
+	} else {
+		t.Setenv("SSL_CA_CERT_FILE", filepath.Join(dir, "ca.pem"))
+		t.Setenv("SSL_CA_CERT_PATH", dir)
+	}
 	old := httpClient
 	httpClient = sync.OnceValue(newHTTPClient)
 	defer func() { httpClient = old }()
@@ -528,6 +551,7 @@ func TestFetchTLSAboveTrusted(t *testing.T) {
 			isCA(c)
 			c.ExtraExtensions = []pkix.Extension{{Id: asn1.ObjectIdentifier{1, 2, 3, 4, 5}, Critical: true, Value: []byte{5, 0}}}
 		}, false},
+		{"a signature made with SHA-1", root, func(c *x509.Certificate) { isCA(c); c.SignatureAlgorithm = x509.ECDSAWithSHA1 }, false},
 		{"no authority at all", root, nil, false},
 	} {
 		above := testCert(t, "above", c.root, nil, c.above)
@@ -671,5 +695,24 @@ func TestFetchTLSRootSignature(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Among the certificates of the system too, one that is not signed by
+// itself ends no chain.
+func TestFetchTLSSystemChainEnd(t *testing.T) {
+	root := testCert(t, "root", nil, nil, isCA)
+	inter := testCert(t, "inter", root, nil, isCA)
+	leaf := testCert(t, "leaf", inter, nil, nil)
+	sent := []*testCA{leaf, inter}
+	if got := tlsFailureWith(t, sent, []*testCA{root}, true); got != "" {
+		t.Errorf("the root: said %q, want nothing", got)
+	}
+	if got := tlsFailureWith(t, sent, []*testCA{inter, root}, true); got != "" {
+		t.Errorf("the root and the intermediate: said %q, want nothing", got)
+	}
+	want := "Certificate verification failed for /CN=inter\nSSL_connect returned 1\n"
+	if got := tlsFailureWith(t, sent, []*testCA{inter}, true); got != want {
+		t.Errorf("the intermediate alone: said %q, want %q", got, want)
 	}
 }
