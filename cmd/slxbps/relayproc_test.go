@@ -217,3 +217,101 @@ func TestRelayProcessEnds(t *testing.T) {
 		ours.Close()
 	}
 }
+
+// A slxbps that a signal ends ends at once, and leaves the process of the
+// relay to end by itself: when the signal came before the tool was there
+// and ends that, when the tool was over, when the time to write the
+// operation down ran out; and so it does after a tool that could not be
+// started. This test runs itself, to be ended.
+func TestRelayEndsAfterASignal(t *testing.T) {
+	const name = "SLXBPS_TEST_RELAY_SIGNAL"
+	if how := os.Getenv(name); how != "" {
+		self := os.Getpid()
+		if self <= 1 {
+			os.Exit(99)
+		}
+		term := func() {
+			syscall.Kill(self, syscall.SIGTERM)
+			time.Sleep(100 * time.Millisecond)
+		}
+		takeSignals()
+		relay = newRelay(1<<20, func(string, string) {})
+		if _, err := relay.environ(nil); err != nil || relay.process == nil {
+			os.Exit(98)
+		}
+		pid := relay.process.cmd.Process.Pid
+		sid, _ := unix.Getsid(pid)
+		// It is no tool, and not of the session whose Ctrl-C comes here.
+		stopping.Lock()
+		tool := len(stopping.tools) != 0 || stopping.changed
+		stopping.Unlock()
+		if tool || sid != pid {
+			os.Exit(97)
+		}
+		fmt.Println(relay.ln.Addr())
+		switch how {
+		case "before the tool":
+			notifySignals = func(c chan<- os.Signal, s ...os.Signal) {
+				if s[0] == syscall.SIGINT {
+					term() // the lock is held: it waits
+				}
+			}
+		case "after the tool":
+			toolOver = term
+		case "no time":
+			recordStops()
+			recordTime = 200 * time.Millisecond
+			toolOver = term
+		}
+		rv := runTool("xbps-install", []string{"-y"}, nil)
+		if how == "no time" {
+			time.Sleep(time.Minute)
+		}
+		os.Exit(rv)
+	}
+	for _, c := range []struct {
+		how, tool string
+		rv        int // -1 for the signal
+	}{
+		{"before the tool", "#!/bin/sh\nexec sleep 20\n", 128 + int(syscall.SIGTERM)},
+		{"after the tool", "#!/bin/sh\nexit 0\n", -1},
+		{"no time", "#!/bin/sh\nexit 0\n", -1},
+		{"no tool", "#!/nonexistent/interpreter\n", 126},
+	} {
+		tools := t.TempDir()
+		os.WriteFile(filepath.Join(tools, "xbps-install"), []byte(c.tool), 0o755)
+		cmd := exec.Command(os.Args[0], "-test.run=^TestRelayEndsAfterASignal$")
+		cmd.Env = append(os.Environ(), name+"="+c.how, "SLXBPS_TOOLS="+tools, "SOCKS_PROXY=")
+		begin := time.Now()
+		out, _ := cmd.Output()
+		if rv := cmd.ProcessState.ExitCode(); rv != c.rv || rv == -1 && cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGTERM {
+			t.Errorf("%s: %v", c.how, cmd.ProcessState)
+		}
+		if took := time.Since(begin); took > 15*time.Second {
+			t.Errorf("%s: ended after %v", c.how, took)
+		}
+		port := strings.TrimSpace(string(out))
+		if _, _, err := net.SplitHostPort(port); err != nil {
+			t.Fatalf("%s: %q", c.how, out)
+		}
+		closed := false
+		for range 500 {
+			conn, err := net.Dial("tcp4", port)
+			if closed = errors.Is(err, syscall.ECONNREFUSED); closed {
+				break
+			} else if err == nil {
+				conn.Close()
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if !closed {
+			t.Errorf("%s: the relay is left", c.how)
+		}
+	}
+	// What puts marks back downloads nothing.
+	defer func(r *bandwidthRelay) { relay = r }(relay)
+	relay = &bandwidthRelay{}
+	if relayFor("xbps-pkgdb", []string{"-m", "unhold", "--", "a"}) != nil {
+		t.Error("xbps-pkgdb has the relay")
+	}
+}
