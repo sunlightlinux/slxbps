@@ -148,6 +148,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps`, as root, says of a tool that is not in the directory
+  `SLXBPS_TOOLS` names that it cannot run it, with status 126, as for any
+  user. It said that the tool "was found and is refused", with 127.
 - `slxbps status` that a signal interrupts ends by that signal, as the
   tools do, and not with a status of 128 and more.
 - `slxbps`: a signal that asks it to stop (Ctrl-C, SIGTERM) is not lost
@@ -551,7 +554,7 @@ All notable changes to slxbps are documented here. Format follows
 - The unit tests hold as root and as the root of a user namespace
   (`unshare -r`, a rootless container), and as root they leave nothing
   on the machine: they made the lock of slxbps under `/` and `/mnt`. They
-  hold where `TMPDIR` has a space too, but for four of signals, and skip
+  hold where `TMPDIR` has a space too, and skip
   what needs `127.0.0.1` where the loopback interface is down.
 - `tests/perf` compares the processor time and the memory of the Go tools
   with those of the C tools, on an index of 8000 packages and a system of

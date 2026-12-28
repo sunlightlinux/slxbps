@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -86,10 +87,46 @@ func TestIgnoredSignalStaysIgnoredInTools(t *testing.T) {
 	}
 }
 
+// A tool that is not where SLXBPS_TOOLS says is that for root as for a
+// user, and nothing root refuses is taken for it.
 func TestToolNotFound(t *testing.T) {
-	t.Setenv("SLXBPS_TOOLS", t.TempDir())
-	if rv := runTool("xbps-install", nil, nil); rv != 126 && rv != 127 {
-		t.Errorf("status %d", rv)
+	old := asRoot
+	t.Cleanup(func() { asRoot, rootUID = old, 0 })
+	rootUID = uint32(os.Getuid())
+	base := t.TempDir()
+	if rootsAlone(base) != nil {
+		t.Skip("the test's directories are not the test's alone")
+	}
+	open := filepath.Join(base, "open")
+	os.Mkdir(open, 0o755)
+	os.Chmod(open, 0o777)
+	os.WriteFile(filepath.Join(base, "file"), nil, 0o644)
+	os.Symlink("nowhere", filepath.Join(base, "xbps-install"))
+	for _, root := range []bool{false, true} {
+		asRoot = func() bool { return root }
+		for dir, why := range map[string]string{
+			"":              "no such file or directory", // a link to nothing
+			"nosuch":        "no such file or directory",
+			"nosuch/deeper": "no such file or directory",
+			"file":          "not a directory",
+			"open":          "no such file or directory",
+			"open/nosuch":   "no such file or directory",
+		} {
+			dir := filepath.Join(base, dir)
+			t.Setenv("SLXBPS_TOOLS", dir)
+			tool := filepath.Join(dir, "xbps-install")
+			want, status := "slxbps: cannot run "+tool+": fork/exec "+tool+": "+why+"\n", 126
+			// Another user may put one there: that is said, and not
+			// that there is none now.
+			if root && strings.HasPrefix(dir, open) {
+				want, status = "slxbps: xbps-install was found and is refused: SLXBPS_TOOLS: "+open+" may be changed by another user than root: not run as root. ", 127
+			}
+			var said bytes.Buffer
+			rv := runTool("xbps-install", nil, &apart{Writer: io.Discard, err: &said})
+			if rv != status || !strings.HasPrefix(said.String(), want) {
+				t.Errorf("root %v, %s: status %d, %q; want %d, %q", root, dir, rv, said.String(), status, want)
+			}
+		}
 	}
 }
 

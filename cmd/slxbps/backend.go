@@ -36,7 +36,17 @@ func toolPath(tool string) (string, error) {
 		// run as root. So in a user namespace too (a container), where
 		// another user of it is as much another user.
 		if asRoot() {
-			if err := rootsAlone(p); err != nil {
+			err := rootsAlone(p)
+			// Every directory that is on the way was root's alone, or
+			// this would not be the error. It is not left to exec to
+			// find that there is no tool: in /tmp, say, another user
+			// could put one there until then.
+			for _, none := range []syscall.Errno{syscall.ENOENT, syscall.ENOTDIR} {
+				if errors.Is(err, none) {
+					return "", notThere{&os.PathError{Op: "fork/exec", Path: p, Err: none}}
+				}
+			}
+			if err != nil {
 				return "", notRoots{fmt.Errorf("SLXBPS_TOOLS: %v: not run as root", err)}
 			}
 		}
@@ -66,6 +76,10 @@ func toolPath(tool string) (string, error) {
 // notRoots is why root does not run a program that was found: another
 // user may change it.
 type notRoots struct{ error }
+
+// notThere is that there is no tool where SLXBPS_TOOLS says, as exec
+// tells it to a user who is not root.
+type notThere struct{ *os.PathError }
 
 // toolFault says why a tool is not run: it was not found, or it was and
 // is refused, which is another thing to put right.
@@ -286,6 +300,10 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 		}
 	}
 	path, err := toolPath(tool)
+	if none := (notThere{}); errors.As(err, &none) {
+		fmt.Fprintf(stderr, "slxbps: cannot run %s: %v\n", none.Path, none)
+		return 126
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "slxbps: %s\n", toolFault(tool, err))
 		return 127
