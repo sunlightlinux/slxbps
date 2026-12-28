@@ -1161,13 +1161,16 @@ certificate with a common name only.
   its authority is: OpenSSL takes the wrong one of the two for the
   issuer and stops there, where crypto/x509 goes by the signatures.
 - A root is a certificate that its own key has signed, which is
-  verified unless the hash of the signature is one nobody takes any
-  more (MD5, SHA-1). OpenSSL tells a root by the names and the key
+  verified unless the signature was made with MD5, which crypto/x509
+  does not verify. OpenSSL tells a root by the names and the key
   identifiers alone: a certificate with the name of its issuer and no
   key identifier to tell them apart, trusted by itself in
   `SSL_CA_CERT_FILE`, is a root to xbps and none to slxbps, which
   refuses the server until the certificate that signed it is trusted
-  too.
+  too. The other way round for one case: an authority that another
+  one of the same name has signed with MD5, which names its issuer by
+  name and serial number and has no key identifier, trusted by
+  itself, is a root to slxbps and none to xbps.
 - The trusted certificates are also read from `SSL_CERT_FILE` and
   `SSL_CERT_DIR` when neither `SSL_CA_CERT_FILE` nor
   `SSL_CA_CERT_PATH` replaces those of the system: crypto/x509 goes

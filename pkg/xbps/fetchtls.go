@@ -522,11 +522,15 @@ func (s *trustStore) fullChains(cs tls.ConnectionState) ([][]*x509.Certificate, 
 // has signed, without key identifiers, would be a root otherwise, and
 // what it is trusted for would end there.
 //
-// A signature made with a hash nobody takes any more, the MD5 or the
-// SHA-1 of old private roots, cannot be verified here and is passed
-// over; that of a trusted root proves nothing anyway. OpenSSL goes by
-// the names and the identifiers alone, and so takes a few
-// certificates for roots that are none here (doc/divergences.md).
+// A signature made with MD5, which old private roots have, cannot be
+// verified here and is passed over; that of a trusted root proves
+// nothing anyway. So a certificate that another authority of its name
+// has signed with MD5, with no key identifiers to tell the two apart,
+// is still taken for a root. OpenSSL goes by the names and the
+// identifiers alone, and by more than the key identifier where the
+// issuer is named with its serial number; it takes a few certificates
+// for roots that are none here, and that one for none
+// (doc/divergences.md).
 func signedByItself(c *x509.Certificate) bool {
 	if !bytes.Equal(c.RawIssuer, c.RawSubject) {
 		return false

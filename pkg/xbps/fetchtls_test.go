@@ -654,6 +654,26 @@ func TestFetchTLSRootSignature(t *testing.T) {
 		t.Errorf("a root signed with MD5: said %q, want nothing", got)
 	}
 	const refused = "Certificate verification failed for /CN=root\n"
+	// A signature of MD5 is passed over, the key identifiers are not:
+	// an authority that names the key of another for its issuer is
+	// no root, whatever its signature is made with.
+	otherKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := testCert(t, "root", nil, otherKey, isCA)
+	named := testCert(t, "root", other, key, func(c *x509.Certificate) {
+		isCA(c)
+		c.SubjectKeyId, c.AuthorityKeyId = []byte{1, 2, 3}, other.cert.SubjectKeyId
+	})
+	namedOld := md5Signed(t, named.cert, otherKey)
+	if bytes.Equal(namedOld.AuthorityKeyId, namedOld.SubjectKeyId) || len(namedOld.AuthorityKeyId) == 0 {
+		t.Fatalf("the identifiers are %x and %x", namedOld.AuthorityKeyId, namedOld.SubjectKeyId)
+	}
+	leafOfNamed := testCert(t, "leaf", named, nil, nil)
+	if got := tlsFailure(t, []*testCA{leafOfNamed}, []*testCA{{namedOld, key}}); !strings.HasPrefix(got, refused) {
+		t.Errorf("signed with MD5 by the key it names: said %q, want the certificate refused", got)
+	}
 	// The same root with a signature that is none of its key.
 	raw := bytes.Clone(root.cert.Raw)
 	raw[len(raw)-1] ^= 1
