@@ -1007,6 +1007,19 @@ beside a good one.
   redirected.
 - A redirection to an `ftp://` URL is refused as an invalid scheme;
   libfetch goes on as an FTP client.
+- An answer that ends in the middle of a chunk, or after its status
+  line, is an error. libfetch takes the first for the end of the file
+  and the second for an empty file, and the tool reports success with
+  what it has.
+- An answer in chunks that also has a `Content-Length` is read to the
+  end of its chunks; libfetch stops after that many bytes of them.
+- An answer is refused when its header is not one: a line without a
+  colon or with a control character, a `Content-Length` that is no
+  number or two of them that differ, a status of other than three
+  digits, a `Transfer-Encoding` other than `chunked`. libfetch reads
+  past each of these and writes the file.
+- An answer `100`, `102` or `103` before the real one is passed over;
+  libfetch fails on it.
 
 Reason: the tools use Go's net/http and crypto/tls. The limits are there
 so that a server that says nothing does not hold an update for ever. Two
@@ -1014,6 +1027,10 @@ cases in `fetch.cases`: `SSL_NO_VERIFY_PEER` with a certificate nobody
 vouches for, and a SOCKS proxy that never answers. The password of one
 host is not for another one to see, whatever the first one says: one
 more case there, a redirection to the same server under another name.
+What net/http refuses in an answer it refuses for every program written
+in Go, since a client and a proxy that read such a header differently
+can be played against each other; and a file that stops in the middle
+of a chunk is not the file. One case there with such answers.
 
 ## A closed standard descriptor reads and writes as `/dev/null`
 

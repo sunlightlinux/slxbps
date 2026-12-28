@@ -30,6 +30,12 @@ RAW = {
     "chunkedbad": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r\n0123456789\r\nzz\r\n",
     # more than Content-Length says
     "long": b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n" + BODY,
+    # the status line and nothing more
+    "statusonly": b"HTTP/1.1 200 OK\r\n",
+    # a length for a body that comes in chunks
+    "lenchunk": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\na\r\n0123456789\r\n0\r\n\r\n",
+    "lenjunk": b"HTTP/1.1 200 OK\r\nContent-Length: 30x\r\n\r\n" + BODY,
+    "lentwo": b"HTTP/1.1 200 OK\r\nContent-Length: 30\r\nContent-Length: 20\r\n\r\n" + BODY,
     "garbage": b"garbage\r\n\r\n",
     "nocolon": b"HTTP/1.1 200 OK\r\nContent-Length: 30\r\nBogus line\r\n\r\n" + BODY,
     "early": b"HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 30\r\n\r\n" + BODY,
