@@ -280,8 +280,9 @@ All notable changes to slxbps are documented here. Format follows
   them. `[!2]` was "2 or !", so `python[!2]` kept python2 at its version
   and let python3 be upgraded, and a class as `[[:digit:]]` matched
   nothing. `gtk[+-]` was refused; a class that there is not
-  (`[[:foo:]]`) and a bracket that is not closed behind one are refused
-  now, where they matched nothing and all was upgraded.
+  (`[[:foo:]]`), a bracket that is not closed behind one and a range the
+  wrong way round (`[9-0]`) are refused now, where they matched nothing
+  and all was upgraded.
 - `slxbps -n upgrade` with something left out of it (`--exclude`, or
   `exclude=` in the settings) whose output nobody reads to the end
   (`| head`) removes its directory `slxbps-dry-run-*` from `var/tmp` or
@@ -900,8 +901,8 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-install` with a package database that is there and cannot be read
   (damaged, or no permission) stops before it changes anything, as xbps
   0.60.7 does, with the errno as status. It went on, unpacked the
-  packages, whose files then belonged to no package, and failed when it
-  was to record them.
+  packages, whose files then belonged to no package or replaced those of
+  the version that was recorded, and failed when it was to record them.
 
 ### Tests
 

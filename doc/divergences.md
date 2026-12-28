@@ -32,19 +32,20 @@ and reading an `<integer>` clears it:
 
 - before the first `<integer>` of the database, C mostly takes it for a
   missing one, as above. `xbps-pkgdb -a` then writes an empty database
-  over it, says nothing and exits 0. slxbps says what is
-  wrong, leaves the file as it is and exits 0 too.
+  over it, says nothing and exits 0. slxbps says what is wrong, leaves
+  the file as it is and exits 0 too.
 - behind one, C says "cannot access to pkgdb: Invalid argument" and ends
   with a failed assertion, status 134; slxbps says the same and goes on
   to its own error.
 
 `xbps-install -y PKG` of both stops before it unpacks anything, with the
 `errno` as status, 34 for the number above. With wrong base64 before the
-first `<integer>` that is up to the `errno` left behind: C exits 25,
+first `<integer>`, and with a file that is empty, cut short or no
+property list at all, that is up to the `errno` left behind: C exits 25,
 "Inappropriate ioctl for device", when its output is no terminal, and on
 a terminal installs the package and writes a database with only that one
 over the old one, status 0. slxbps exits 22, "Invalid argument", in both.
-A dry run of slxbps prints its plan after the error.
+A dry run of slxbps prints its plan after the error and exits 0.
 
 The index of a repository is read the same way. With such a `<data>`
 before its first `<integer>`, `xbps-rindex -a` of C says "failed to parse
