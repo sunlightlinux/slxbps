@@ -335,8 +335,10 @@ func runFiltered(tool string, args []string, out io.Writer, f filter) int {
 		signal.Notify(broken, syscall.SIGPIPE)
 		defer signal.Stop(broken)
 	}
-	// Not for a query, which may as well end. Without a filter only a
-	// transaction has an output that is passed on.
+	// For every tool but xbps-query, which may as well end: also for one
+	// that changes nothing this time (a dry run, a check), as that is not
+	// told apart here. There is one for each output that is passed on:
+	// without a filter that is only the standard error of a transaction.
 	if tool != "xbps-query" {
 		if err := through.keep(); err != nil && slices.ContainsFunc(args, func(a string) bool { return a == "-v" || a == "-d" }) {
 			fmt.Fprintf(stderr, "slxbps: %s would not outlive this command, were it killed: %v\n", tool, err)
