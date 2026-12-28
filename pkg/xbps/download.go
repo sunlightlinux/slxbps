@@ -65,9 +65,6 @@ func (h *Handle) FetchFileDest(uri, filename string) (int, error) {
 // remote one; here the first restarts the file and the second is an
 // error.
 func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]byte) (int, error) {
-	if filename == "" {
-		return FetchFailed, syscall.EINVAL
-	}
 	isFile := strings.HasPrefix(uri, "file:") || strings.HasPrefix(uri, "/")
 	if !isFile && !strings.HasPrefix(uri, "http://") && !strings.HasPrefix(uri, "https://") {
 		return FetchFailed, syscall.EPROTONOSUPPORT

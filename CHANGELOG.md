@@ -190,6 +190,13 @@ All notable changes to slxbps are documented here. Format follows
   category (16). A `.part` that is longer than the `file://` source is
   left empty and the run fails, and the next one copies the file; it
   was removed, with "partial answer cannot be used".
+- `xbps-fetch` and `xbps-uhelper fetch` with no name to write to (a URL
+  that ends in a slash, `-o ''`, `URL>`) do what xbps 0.60.7 does: the
+  request is made, and its error is the one reported ("Not Found",
+  "Connection refused", "Malformed URL"); when it is answered, the data
+  is in `.part` of the current directory and the run fails with
+  `(null)`. They refused such a name before anything else, with
+  "invalid argument".
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by

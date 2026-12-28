@@ -940,3 +940,38 @@ func TestFetchOutputErrors(t *testing.T) {
 		t.Errorf("missing source: code %d", got)
 	}
 }
+
+// A URL that ends in a slash, or an empty -o, leaves no name to write to.
+// Upstream goes on with what it has: the transfer is made, to ".part",
+// and fails when that is to get the name.
+func TestFetchEmptyName(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.WriteFile(src, []byte("content\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	rv, err := (&Handle{}).FetchFileDest("file://"+src, "")
+	if rv != FetchFailed {
+		t.Fatalf("rv %d", rv)
+	}
+	if got := FetchErrorString(err); got != "(null)" {
+		t.Errorf("the reason is %q, want (null)", got)
+	}
+	if b, err := os.ReadFile(".part"); err != nil || string(b) != "content\n" {
+		t.Errorf(".part: %q, %v", b, err)
+	}
+	// What the server says comes first.
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	for uri, want := range map[string]string{
+		srv.URL + "/":         "Not Found",
+		"http://127.0.0.1:1/": "Connection refused",
+		"file:x/":             "Malformed URL",
+	} {
+		_, err := (&Handle{}).FetchFileDest(uri, "")
+		if got := FetchErrorString(err); got != want {
+			t.Errorf("%s: %q, want %q", uri, got, want)
+		}
+	}
+}
