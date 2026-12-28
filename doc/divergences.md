@@ -1007,13 +1007,19 @@ accepted by xbps:
 
 Accepted by slxbps, refused by xbps:
 
+- a host with a `_` in the label a `*` stands for (`a_b.example.org`
+  for `*.example.org`);
+- the address `[::ffff:127.0.0.1]` for a certificate of 127.0.0.1;
 - a host written with a dot at its end (`https://example.org./`);
 - `*.org`, a `*` right under a top-level domain;
 - a `*` for a label of the host that starts with `xn--`.
 
 Reason: no code of slxbps's own decides whom a certificate stands for.
 What crypto/x509 takes is what RFC 6125 and RFC 9525 say, and what
-every other program written in Go takes. One case in `fetch.cases`, a
+every other program written in Go takes. A host with a `*` in its own
+name (`https://*.example.org/`), which a certificate with that very
+name would stand for, is never asked for: see the hosts that are no
+names, below. One case in `fetch.cases`, a
 certificate with a common name only.
 
 ## The HTTP client is not libfetch
@@ -1042,6 +1048,13 @@ certificate with a common name only.
   with a redirection that stays on that host, and not to another host
   the server redirects to; libfetch sends them to wherever it is
   redirected.
+- A host of a URL that can be no name and no address is not asked for:
+  one with a second `@` in front of it (`http://a@b@c.test/`, whose
+  host is `b@c.test` to libfetch), with a backslash, a blank, a `#`, a
+  `*`, or a `%` that is not of the zone of an IPv6 address. The error
+  is "No address record", which is what xbps says of them too when the
+  resolver is asked; but there a proxy, or a SOCKS proxy, is given
+  such a host as it stands, and the server gets it in `Host`.
 - A redirection to an `ftp://` URL is refused as an invalid scheme;
   libfetch goes on as an FTP client.
 - Three things of a redirection are better than libfetch has them,

@@ -452,6 +452,10 @@ func fetchRequestOf(scheme, host string, port int, doc string, first *http.Reque
 	if port == 0 {
 		port = std
 	}
+	if !fetchHostNamed(host) {
+		// What getaddrinfo(3) says of it when it is asked.
+		return nil, &net.DNSError{Err: "no host is named so", Name: host, IsNotFound: true}
+	}
 	req, err := http.NewRequest(http.MethodGet, scheme+"://localhost/", nil)
 	if err != nil {
 		return nil, err
@@ -500,6 +504,28 @@ func fetchRequestOf(scheme, host string, port int, doc string, first *http.Reque
 		}
 	}
 	return req, nil
+}
+
+// fetchHostNamed tells whether what fetchHostDoc() took for a host
+// can be the name or the address of one. libfetch asks getaddrinfo(3)
+// for whatever stands there and writes it into the Host header: a
+// second "@" and what is before it, a backslash, a blank, a "#". No
+// host is named so; net/http sends an empty Host for such a one, and a
+// "*" would be compared with the names of a certificate. They are
+// not asked for, by a proxy either (doc/divergences.md), as most of
+// them were not before the URL was taken apart as libfetch takes it
+// apart; the error is the one of a name nobody has. A "%" is of the zone of
+// an IPv6 address only.
+func fetchHostNamed(host string) bool {
+	for i := 0; i < len(host); i++ {
+		switch c := host[i]; {
+		case c >= 0x80, c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '.', c == '_', c == ':':
+		case c == '%' && strings.Contains(host[:i], ":"):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // fetchHostDoc is the rest of fetchParseURL(), for what follows the

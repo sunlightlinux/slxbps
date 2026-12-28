@@ -1084,6 +1084,36 @@ func TestFetchRequestLine(t *testing.T) {
 	}
 }
 
+// A host that is no name and no address is not asked for, not even of
+// a proxy, which would be given it as it stands: libfetch asks, and
+// net/http writes an empty Host for it.
+func TestFetchHostNamed(t *testing.T) {
+	asked := 0
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		io.WriteString(w, "data")
+	}))
+	defer proxy.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	for _, host := range []string{"a@b@c.test", "good.test\\.evil.test", "good.test#.evil.test", "good.test ", "go od.test", "good.test\t", "*.example.org", "a.*.example.org", "good%2etest", "[a@b]"} {
+		rv, err := (&Handle{}).FetchFileDest("http://"+host+"/f", filepath.Join(t.TempDir(), "f"))
+		if rv != FetchFailed || FetchErrorString(err) != "No address record" {
+			t.Errorf("%q: rv %d, %q; want No address record", host, rv, FetchErrorString(err))
+		}
+	}
+	if asked != 0 {
+		t.Errorf("the proxy was asked %d times", asked)
+	}
+	for _, host := range []string{"good.test", "a_b.test", "GOOD.test", "127.1", "[fe80::1%lo]", "caf\xc3\xa9.test"} {
+		asked = 0
+		(&Handle{}).FetchFileDest("http://"+host+"/f", filepath.Join(t.TempDir(), "f"))
+		if asked != 1 {
+			t.Errorf("%q: the proxy was asked %d times, want once", host, asked)
+		}
+	}
+}
+
 func TestFetchHostDoc(t *testing.T) {
 	for _, tc := range []struct {
 		rest, host string

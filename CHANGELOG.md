@@ -249,6 +249,13 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- A URL whose host can be no name and no address is not asked for, of
+  a proxy either: one with a second `@` in front of it
+  (`http://a@b@c.test/`), with a backslash, a blank, a `#`, a `*`, or
+  a `%` outside the zone of an IPv6 address. Since the URL is taken
+  apart as xbps 0.60.7 takes it apart, such a host went to the
+  resolver and to a proxy as it stood, with an empty `Host` header;
+  1.55.0 refused most of them. The error is "No address record".
 - A root in `SSL_CA_CERT_FILE` whose own signature was made with MD5,
   as old private roots have it, is a root again. The check that a
   chain ends at a certificate signed by itself verified that
