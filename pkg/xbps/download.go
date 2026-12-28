@@ -336,10 +336,6 @@ func fetchRequest(uri string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	if host == "" {
-		// To Dial() that is this machine, to getaddrinfo(3) no name.
-		return nil, &net.DNSError{Err: "the URL has no host", IsNotFound: true}
-	}
 	std := 80
 	if scheme == "https" {
 		std = 443
@@ -362,6 +358,11 @@ func fetchRequest(uri string) (*http.Request, error) {
 	}
 	// getaddrinfo(3) takes of a port number what sixteen bits hold.
 	req.URL.Host = net.JoinHostPort(host, strconv.Itoa(port&0xffff))
+	if p, _ := fetchProxy(req); host == "" && p == nil {
+		// To Dial() that is this machine, to getaddrinfo(3) no name. A
+		// proxy is asked all the same.
+		return nil, &net.DNSError{Err: "the URL has no host", IsNotFound: true}
+	}
 	// The document goes out as libfetch quoted it: RawPath is for
 	// that, and is taken when it is a way to write Path.
 	path, query, asked := strings.Cut(doc, "?")

@@ -1132,3 +1132,19 @@ func TestFetchURLBeforeFile(t *testing.T) {
 		}
 	}
 }
+
+// A URL without a host is the proxy's to refuse, when there is one.
+func TestFetchNoHostThroughProxy(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://127.0.0.1:1")
+	for _, uri := range []string{"http://", "http:///x", "https://:8080/x"} {
+		_, err := (&Handle{}).FetchFileDest(uri, filepath.Join(t.TempDir(), "f"))
+		if got := FetchErrorString(err); got != "Connection refused" {
+			t.Errorf("%s: %q, want the proxy's refusal", uri, got)
+		}
+	}
+	t.Setenv("NO_PROXY", "*")
+	_, err := (&Handle{}).FetchFileDest("http:///x", filepath.Join(t.TempDir(), "f"))
+	if got := FetchErrorString(err); got != "No address record" {
+		t.Errorf("without the proxy: %q", got)
+	}
+}

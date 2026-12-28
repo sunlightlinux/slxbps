@@ -218,6 +218,9 @@ All notable changes to slxbps are documented here. Format follows
 - A download whose URL cannot be read ("Malformed URL", "Invalid server
   port") says so when the file it was to be written to cannot be
   written either, as xbps 0.60.7 does: the URL is read first.
+- A URL without a host (`http:///x`) is asked of the proxy when one is
+  set, as xbps 0.60.7 asks it, and the proxy's answer is what is
+  reported.
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by
