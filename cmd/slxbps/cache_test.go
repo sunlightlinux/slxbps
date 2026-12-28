@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -492,5 +494,45 @@ func TestDeleteCacheAllWithMemorySync(t *testing.T) {
 	f := &fake{}
 	if _, stderr, rv := slx(t, f, "-r", r, "--memory-sync", "delete-cache", "--all"); rv != 0 || len(f.calls) != 0 || list() != "" {
 		t.Errorf("status %d, ran %q, %q, cache %q", rv, f.calls, stderr, list())
+	}
+}
+
+// Another user who may write the cache puts a FIFO in the place of a
+// file while it is looked at: delete-cache does not wait on it.
+func TestDeleteCacheWaitsOnNoFIFO(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	repo := localRepo(t, "here-1.0_1")
+	r := root(t, "a-1.0_1")
+	list := cacheOf(t, r, "a-1.0_1.noarch.xbps")
+	file := filepath.Join(r, "var/cache/xbps/a-1.0_1.noarch.xbps")
+	other := filepath.Join(t.TempDir(), "fifo")
+	if list() == "" || syscall.Mkfifo(other, 0o644) != nil {
+		t.Skip("no FIFO")
+	}
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				// The two change places.
+				unix.Renameat2(unix.AT_FDCWD, other, unix.AT_FDCWD, file, unix.RENAME_EXCHANGE)
+			}
+		}
+	}()
+	defer func() { close(stop); <-stopped }()
+	for range 300 {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			slx(t, &fake{}, "-r", r, "-R", repo, "-n", "delete-cache", "-aU")
+		}()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("delete-cache waits on a FIFO")
+		}
 	}
 }

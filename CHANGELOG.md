@@ -177,8 +177,8 @@ All notable changes to slxbps are documented here. Format follows
   installed with `--unverified` is a copy, and the copy is now the file
   that is read to its end first; a FIFO or a link put in the place of a
   package file or its signature is refused, where a FIFO was waited on
-  for ever. A package file is read once in a run, however often it is
-  asked about.
+  for ever, by `delete-cache --all --uninstalled` too. A package file is
+  read once in a run, however often it is asked about.
 - `slxbps`: when slxbps alone is killed while a tool installs, upgrades
   or removes packages, the tool finishes. A package's script that then
   wrote to standard error failed, and the transaction stopped half-way.

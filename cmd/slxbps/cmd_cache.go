@@ -212,8 +212,16 @@ func runDeleteCache(e *env, _ []string) int {
 		if all && uninstalled {
 			// As xbps-remove -OO: the file of the package that is
 			// installed stays, whether a repository has it or not.
-			if d := h.PkgdbGetPkg(pkgver); d != nil && d.Str("pkgver") == pkgver && xbps.FileSHA256Check(file, d.Str("filename-sha256")) == 0 {
-				continue
+			if d := h.PkgdbGetPkg(pkgver); d != nil && d.Str("pkgver") == pkgver {
+				digest, err := packageDigest(file)
+				if err != nil {
+					e.errorf("%s: %s", file, xbps.Strerror(xbps.Errno(err)))
+					status = exitFailure
+					continue
+				}
+				if hex.EncodeToString(digest[:]) == d.Str("filename-sha256") {
+					continue
+				}
 			}
 		}
 		if d, _ := h.RpoolGetPkg(pkgver); d != nil && d.Str("pkgver") == pkgver {
