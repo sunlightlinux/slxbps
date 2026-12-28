@@ -21,6 +21,7 @@ import (
 // libfetch's error categories, which upstream returns from a failed
 // download and so are exit statuses of xbps-install.
 const (
+	fetchErrAbort     = 1
 	fetchErrAuth      = 2
 	fetchErrDown      = 3
 	fetchErrExists    = 4
@@ -65,7 +66,13 @@ func libfetchCode(err error) int {
 	case errors.As(err, &dns), errors.Is(err, errNoAddress):
 		return fetchErrResolv
 	case errors.As(err, &e):
+		// Of a request that broke, the errno it broke with.
+		if te, ok := transportErrno(err); ok {
+			e = te
+		}
 		switch e {
+		case syscall.ECONNABORTED, syscall.ECONNRESET:
+			return fetchErrAbort
 		case syscall.EPERM, syscall.EACCES, syscall.EROFS:
 			return fetchErrAuth
 		case syscall.ENOENT, syscall.EISDIR:

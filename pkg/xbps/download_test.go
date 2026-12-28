@@ -1545,3 +1545,33 @@ func TestFetchConnectHeaders(t *testing.T) {
 		}
 	}
 }
+
+// A connection the server resets before it answers is libfetch's
+// "Connection reset by peer", an aborted transfer, and not the text of
+// the Go library.
+func TestFetchConnectionReset(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			buf := make([]byte, 4096)
+			c.Read(buf)
+			c.(*net.TCPConn).SetLinger(0)
+			c.Close()
+		}
+	}()
+	_, err = (&Handle{}).FetchFileDest("http://"+ln.Addr().String()+"/f", filepath.Join(t.TempDir(), "f"))
+	if got := FetchErrorString(err); got != "Connection reset by peer" {
+		t.Errorf("libfetch's text is %q", got)
+	}
+	if got := libfetchCode(err); got != fetchErrAbort {
+		t.Errorf("code %d, want %d", got, fetchErrAbort)
+	}
+}

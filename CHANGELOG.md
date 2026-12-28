@@ -247,6 +247,11 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- A connection that breaks before the server has answered is reported
+  with the error it broke with, as in xbps 0.60.7 ("Connection reset
+  by peer"), and not with the text of the Go library (`Get
+  "http://..": read tcp 127.0.0.1:47096->..: read: connection reset by
+  peer`).
 - The `CONNECT` that a proxy gets for an `https://` URL no longer has
   `User-Agent: Go-http-client/1.1`. xbps 0.60.7 sends no `User-Agent`
   there, so a proxy could tell the two apart, and one that lets only

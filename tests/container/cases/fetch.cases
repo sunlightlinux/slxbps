@@ -69,6 +69,8 @@ d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && xbps-fetch -o o
 # answers that are not what HTTP says: which ones are taken
 ! d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && for p in chunkedcut statusonly lenchunk lenjunk lentwo nocolon early; do xbps-fetch -o out $u/raw/$p >/dev/null 2>&1; echo "$p $? $(cat out 2>/dev/null)"; rm -f out out.part; done
 d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && for p in garbage; do xbps-fetch -o out $u/raw/$p >/dev/null 2>&1; echo "$p $? $(cat out 2>/dev/null)"; rm -f out out.part; done
+# a connection that is reset before the answer
+d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && xbps-fetch -o out $u/reset 2>&1 | sed "s#$u#URL#"; xbps-install -r $d/root -i --repository=$u/reset -S 2>&1 | sed "s#$u#URL#"; ls -A
 # a transfer that ends before all of it came
 d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && for p in short chunkedbad; do xbps-fetch -o out $u/raw/$p 2>&1 | sed -E "s#$u#URL#; s#[0-9.]+[KMG]?B/s.*|-- stalled --.*#RATE#g"; ls -A; rm -f out out.part; xbps-uhelper fetch "$u/raw/$p>out" 2>&1 | grep ERROR | sed "s#$u#URL#"; rm -f out out.part; done; xbps-install -r $d/root -i --repository=$u/raw/short -S 2>&1 | sed -E "s#$u#URL#; s#[0-9.]+[KMG]?B/s.*|-- stalled --.*#RATE#g"
 # no name to write to: the transfer is made all the same, to ".part"

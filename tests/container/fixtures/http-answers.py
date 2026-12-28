@@ -11,10 +11,13 @@
 #                    such header for each part of WHEN that a "|" ends
 #   /raw/NAME        the bytes of RAW[NAME], whatever they are, and the
 #                    connection is closed
+#   /reset           no answer: the connection is reset
 #   /auth/...        401 without an Authorization header
 #   anything else    200 and "data of PATH", or 304 to a request with
 #                    If-Modified-Since
 import http.server
+import socket
+import struct
 import sys
 import urllib.parse
 
@@ -68,6 +71,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             where = urllib.parse.unquote(part[3])
             where = where.replace("HERE", "127.0.0.1:%d" % port).replace("NAMED", "localhost:%d" % port)
             return self.answer(int(part[2]), where)
+        if part[1] == "reset":
+            self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            self.close_connection = True
+            # Closed here, before the server shuts it down in good order.
+            self.rfile.close()
+            self.wfile.close()
+            self.connection.close()
+            return
         if part[1] == "raw":
             self.wfile.write(RAW[part[2]])
             self.close_connection = True

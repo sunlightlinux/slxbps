@@ -1140,6 +1140,20 @@ func fetchFailureString(err error) string {
 	return FetchErrorString(err)
 }
 
+// transportErrno is the errno a request broke with after its
+// connection was made: a write or a read that failed, which
+// fetch_syserr() of libfetch records as it is ("Connection reset by
+// peer"). It is behind the EIO FetchFileDest puts before the error of
+// a request.
+func transportErrno(err error) (syscall.Errno, bool) {
+	var ue *url.Error
+	var errno syscall.Errno
+	if errors.As(err, &ue) && errors.As(ue.Err, &errno) {
+		return errno, true
+	}
+	return 0, false
+}
+
 // FetchErrorString is xbps_fetch_error_string() for an error of
 // FetchFileDest: the text libfetch has for it, "(null)" where it has
 // none, which is what upstream's xbps-fetch and xbps-uhelper print
@@ -1176,6 +1190,9 @@ func FetchErrorString(err error) string {
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return Strerror(syscall.ECONNREFUSED)
 	case errors.As(err, &errno) && errno != syscall.EIO && errno != syscall.EINVAL:
+		return Strerror(errno)
+	}
+	if errno, ok := transportErrno(err); ok {
 		return Strerror(errno)
 	}
 	// Go's text, without the wrapping errno.
