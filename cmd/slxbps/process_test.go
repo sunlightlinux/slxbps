@@ -210,6 +210,54 @@ func TestLeftLinkRepositories(t *testing.T) {
 	}
 }
 
+// And of the directory an index is read from, which is gone at once when
+// the run is not killed.
+func TestLeftIndexes(t *testing.T) {
+	ended := exec.Command("/bin/true")
+	if err := ended.Run(); err != nil {
+		t.Skip(err)
+	}
+	dead := ended.ProcessState.Pid()
+	if !processGone(dead) {
+		t.Skip("/proc does not say")
+	}
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	h, err := (&env{opts: options{"rootdir": {t.TempDir()}}}).handle()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{}
+	for _, c := range []struct {
+		name string
+		age  time.Duration
+		goes bool
+	}{
+		{fmt.Sprintf("slxbps-index-%d-1", dead), 25 * time.Hour, true},
+		{fmt.Sprintf("slxbps-index-%d-2", dead), 23 * time.Hour, false},
+		{fmt.Sprintf("slxbps-index-%d-3", os.Getpid()), 25 * time.Hour, false},
+		{"slxbps-index-123456789", 25 * time.Hour, false}, // of an earlier release
+	} {
+		d := filepath.Join(tmp, c.name)
+		os.Mkdir(d, 0o700)
+		os.WriteFile(filepath.Join(d, "x86_64-repodata"), nil, 0o600)
+		os.Chtimes(d, time.Now().Add(-c.age), time.Now().Add(-c.age))
+		if !c.goes {
+			want = append(want, c.name)
+		}
+	}
+	repoIndex{"https://e.org/r", []byte("no index")}.packages(h)
+	got := []string{}
+	ents, _ := os.ReadDir(tmp)
+	for _, de := range ents {
+		got = append(got, de.Name())
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("left %q\nwant %q", got, want)
+	}
+}
+
 // What /proc of this system says of this process and of one that ended.
 func TestProcessGone(t *testing.T) {
 	ended := exec.Command("/bin/true")

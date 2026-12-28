@@ -45,6 +45,10 @@ func remoteIndexes(h *xbps.Handle) []repoIndex {
 	return list
 }
 
+// indexPrefix begins the names of the directories of packages, as runName
+// has them.
+const indexPrefix = "slxbps-index-"
+
 // packages is what the index has, name to pkgver, without what waits in
 // its stage unless XBPS is told to use that; ok is false for one that
 // is not there or cannot be read.
@@ -53,15 +57,16 @@ func (ix repoIndex) packages(h *xbps.Handle) (pkgs map[string]string, ok bool) {
 		return nil, false
 	}
 	// The library reads a repository from its directory.
-	dir, err := tempDir("slxbps-index-")
+	dir, err := tempDir(runName(indexPrefix))
 	if err != nil {
 		// Nothing here says what became of it.
-		dir, err = tempDirIn("/tmp", "slxbps-index-")
+		dir, err = tempDirIn("/tmp", runName(indexPrefix))
 	}
 	if err != nil {
 		return nil, false
 	}
 	defer os.RemoveAll(dir)
+	removeLeft(filepath.Dir(dir), indexPrefix)
 	if err := os.WriteFile(filepath.Join(dir, h.Arch()+"-repodata"), ix.data, 0o600); err != nil {
 		return nil, false
 	}

@@ -133,7 +133,8 @@ const shadowPrefix = "slxbps-dry-run-"
 // (SIGKILL, a power cut) left: directories of this user, of a process
 // that is no longer there, a day old at the least. The process may be
 // one of a container that shares dir, which cannot be seen from here; no
-// dry run takes a day, nor does an installation of package files.
+// dry run takes a day, nor does an installation of package files or the
+// reading of an index.
 func removeLeft(dir, prefix string) {
 	ents, _ := os.ReadDir(dir)
 	for _, de := range ents {
