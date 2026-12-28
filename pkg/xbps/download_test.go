@@ -934,6 +934,16 @@ func TestFetchOutputErrors(t *testing.T) {
 	if st, err := os.Stat(filepath.Join(dir, "longer.part")); err != nil || st.Size() != 0 {
 		t.Errorf("longer.part: %v, %v", st, err)
 	}
+	// Of an empty file nothing is missing.
+	empty := filepath.Join(dir, "empty")
+	os.WriteFile(empty, nil, 0o644)
+	os.WriteFile(filepath.Join(dir, "blank.part"), []byte("left behind\n"), 0o644)
+	if rv, err := (&Handle{}).FetchFileDest("file://"+empty, filepath.Join(dir, "blank")); rv != FetchDone {
+		t.Errorf("empty source over a .part: rv %d, %v", rv, err)
+	}
+	if st, err := os.Stat(filepath.Join(dir, "blank")); err != nil || st.Size() != 0 {
+		t.Errorf("empty source over a .part: %v, %v", st, err)
+	}
 	// The source is libfetch's: its text and its category stay.
 	_, err := (&Handle{}).FetchFileDest("file://"+filepath.Join(dir, "none"), filepath.Join(dir, "out"))
 	if got := FetchErrorString(err); got != "No such file or directory" {

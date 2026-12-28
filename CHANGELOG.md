@@ -213,6 +213,8 @@ All notable changes to slxbps are documented here. Format follows
   `inet_aton(3)` reads one (`127.1`, `2130706433`, `0x7f000001`,
   `010.0.0.1`) is that address, as it is to xbps 0.60.7. It was a name
   that nobody knows: "No address record".
+- A `.part` left where an empty `file://` source is copied to does not
+  fail the copy: the file is there, empty, as with xbps 0.60.7.
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by

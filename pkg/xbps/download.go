@@ -154,6 +154,11 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		Dbgf("%s: server sent the whole file, restarting\n", filename)
 		restart = false
 	}
+	if !restart && bodyOffset != 0 && isFile && size == 0 {
+		// A .part of an empty file: it is started again, and nothing
+		// is all there is to copy.
+		bodyOffset = 0
+	}
 	if !restart && bodyOffset != 0 && isFile {
 		// A .part longer than the file it is a copy of. Upstream starts
 		// the .part again and reads the file from where the old one
