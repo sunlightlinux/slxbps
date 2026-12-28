@@ -247,6 +247,11 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- A download that the server ends before all of it came is reported as
+  xbps 0.60.7 reports it: `xbps-install` and the synchronisation of a
+  repository say "Input/output error", and `xbps-install` ends with 5;
+  `xbps-fetch` and `xbps-uhelper fetch` print `(null)`. The reason was
+  "fetching NAME: unexpected EOF", and the status 17.
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by

@@ -7,6 +7,10 @@
 #                    given %-quoted; in it HERE is 127.0.0.1:PORT and
 #                    NAMED is localhost:PORT
 #   /loop/N          302 to /loop/N+1
+#   /lm/WHEN         200 with "Last-Modified: WHEN", WHEN %-quoted; one
+#                    such header for each part of WHEN that a "|" ends
+#   /raw/NAME        the bytes of RAW[NAME], whatever they are, and the
+#                    connection is closed
 #   /auth/...        401 without an Authorization header
 #   anything else    200 and "data of PATH", or 304 to a request with
 #                    If-Modified-Since
@@ -15,6 +19,19 @@ import sys
 import urllib.parse
 
 port, log = int(sys.argv[1]), sys.argv[2]
+
+BODY = b"0123456789" * 3
+RAW = {
+    # less than Content-Length says
+    "short": b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n" + BODY,
+    # a chunk that is not all there
+    "chunkedcut": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r\n0123456789\r\n14\r\n0123",
+    # a chunk length that is no number
+    "chunkedbad": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r\n0123456789\r\nzz\r\n",
+    "garbage": b"garbage\r\n\r\n",
+    "nocolon": b"HTTP/1.1 200 OK\r\nContent-Length: 30\r\nBogus line\r\n\r\n" + BODY,
+    "early": b"HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 30\r\n\r\n" + BODY,
+}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -43,6 +60,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             where = urllib.parse.unquote(part[3])
             where = where.replace("HERE", "127.0.0.1:%d" % port).replace("NAMED", "localhost:%d" % port)
             return self.answer(int(part[2]), where)
+        if part[1] == "raw":
+            self.wfile.write(RAW[part[2]])
+            self.close_connection = True
+            return
+        if part[1] == "lm":
+            self.send_response(200)
+            for when in urllib.parse.unquote(part[2]).split("|"):
+                self.send_header("Last-Modified", when)
+            self.send_header("Content-Length", str(len(BODY)))
+            self.end_headers()
+            self.wfile.write(BODY)
+            return
         if part[1] == "loop":
             return self.answer(302, "/loop/%d" % (int(part[2]) + 1))
         if part[1] == "auth" and "Authorization" not in self.headers:

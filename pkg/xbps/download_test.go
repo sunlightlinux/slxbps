@@ -1325,3 +1325,45 @@ func TestFetchRedirectKeepsCredentials(t *testing.T) {
 		t.Errorf("the servers got %q, want %q", got, want)
 	}
 }
+
+// A transfer that ends before all of it came is no error of libfetch:
+// it has no text for it, and the library says EIO.
+func TestFetchCutTransfer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		switch r.URL.Path {
+		case "/short":
+			buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n0123456789")
+		case "/chunk":
+			buf.WriteString("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r\n0123456789\r\n14\r\n0123")
+		case "/length":
+			buf.WriteString("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\na\r\n0123456789\r\nzz\r\n")
+		}
+		buf.Flush()
+	}))
+	defer srv.Close()
+	for _, path := range []string{"/short", "/chunk", "/length"} {
+		dest := filepath.Join(t.TempDir(), "f")
+		rv, err := (&Handle{}).FetchFileDest(srv.URL+path, dest)
+		if rv != FetchFailed {
+			t.Errorf("%s: rv %d", path, rv)
+			continue
+		}
+		if got := FetchErrorString(err); got != "(null)" {
+			t.Errorf("%s: libfetch's text is %q, want (null)", path, got)
+		}
+		if got := fetchFailureString(err); got != "Input/output error" {
+			t.Errorf("%s: the library says %q", path, got)
+		}
+		if got := libfetchCode(err); got != int(syscall.EIO) {
+			t.Errorf("%s: code %d, want %d", path, got, int(syscall.EIO))
+		}
+		if b, _ := os.ReadFile(dest + ".part"); string(b) != "0123456789" && string(b) != "01234567890123" {
+			t.Errorf("%s: .part has %q", path, b)
+		}
+	}
+}

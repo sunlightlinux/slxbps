@@ -241,11 +241,13 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 			return FetchFailed, &fileReadError{rerr}
 		}
 		if rerr != nil {
-			return FetchFailed, fmt.Errorf("%w: fetching %s: %v", syscall.EIO, filename, rerr)
+			// libfetch records nothing for a read that fails, and
+			// download.c makes EIO of it.
+			return FetchFailed, &outputError{fmt.Errorf("%w: fetching %s: %v", syscall.EIO, filename, rerr)}
 		}
 	}
 	if size > 0 && dloaded+bodyOffset != size {
-		return FetchFailed, fmt.Errorf("%w: file %s is truncated", syscall.EIO, filename)
+		return FetchFailed, &outputError{fmt.Errorf("%w: file %s is truncated", syscall.EIO, filename)}
 	}
 	h.fetchCb(FetchCbData{FileSize: size, FileOffset: bodyOffset, FileDloaded: dloaded, Name: filename, End: true})
 
@@ -848,9 +850,10 @@ type fileReadError struct{ err error }
 func (e *fileReadError) Error() string { return e.err.Error() }
 func (e *fileReadError) Unwrap() error { return syscall.EIO }
 
-// outputError is a failure on the file the transfer is written to: the
-// .part file or the name it gets at the end. Upstream's download.c
-// makes these calls itself, so libfetch has recorded nothing: there is
+// outputError is a failure that upstream's download.c finds itself: on
+// the file the transfer is written to, the .part file or the name it
+// gets at the end, or in a transfer that ends before all of it came,
+// which it makes EIO of. libfetch has recorded nothing then: there is
 // no text of its own for them, and the code is the errno.
 type outputError struct{ err error }
 
