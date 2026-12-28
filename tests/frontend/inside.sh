@@ -2041,6 +2041,12 @@ P  1.0_1  1.1_1  hold  DIR/x3
 ii P-1.0_1 to repack
 Settings:  upgrades leave out the packages that match nothere* P* (exclude)
 X
+# As the shell has it: "[!n]" is every name that starts with no "n".
+echo 'exclude=[!n]*' >$d/xroot/etc/slxbps.conf
+t 0 "$X list-upgrades | sed -n 2p"
+is <<'X'
+P  1.0_1  1.1_1  hold  DIR/x3
+X
 t 0 "$X -y upgrade P >/dev/null 2>&1; $X list-installed"
 is <<'X'
 ii P-1.1_1 to repack
