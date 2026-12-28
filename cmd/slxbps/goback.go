@@ -145,6 +145,9 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		return exitFailure
 	}
 	src := findSources(e, h, plan.Install, plan.Builds, true)
+	if rv := stoppedStatus(); rv != exitOK {
+		return rv
+	}
 	if len(src.missing) > 0 {
 		e.errorf("these versions are neither in the repositories nor in the cache (%s):\n  %s\nNothing was changed. (An operation given --repack keeps the versions it replaces.)",
 			h.Cachedir, strings.Join(src.missing, "\n  "))
@@ -287,6 +290,8 @@ func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]strin
 	}
 	msg, rv := probe("xbps-install", install)
 	switch {
+	case stopped() != nil:
+		return nil, rv
 	case rv == 0:
 		return installFirst, exitOK
 	case rv == int(syscall.EBUSY):
@@ -298,6 +303,9 @@ func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]strin
 		return nil, rv
 	}
 	if _, rv := probe("xbps-remove", remove); rv != 0 {
+		if stopped() != nil {
+			return nil, rv
+		}
 		e.errorf("the old versions cannot be installed while the packages to remove are there,\n"+
 			"and those cannot be removed while the present versions are:\n%s\nNothing was changed.",
 			strings.TrimSpace(e.hide(msg)))

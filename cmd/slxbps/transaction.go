@@ -179,7 +179,7 @@ func runTransaction(e *env, tool string, args []string) int {
 	// the cache and is not fetched again. The question was answered
 	// yes, or there would have been no download: it is not asked again,
 	// of a standard input the first run may have read to its end.
-	for try := 1; rv != 0 && try <= retries && downloadFailed(w.String()) && stopAsked() == nil; try++ {
+	for try := 1; rv != 0 && try <= retries && downloadFailed(w.String()) && stopped() == nil; try++ {
 		wait := retryWait(try)
 		e.errorf("a download failed; trying again in %s (%d of %d)", wait, try, retries)
 		sleep(wait)

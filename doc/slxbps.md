@@ -506,9 +506,14 @@ or option, a missing argument), `1` when slxbps itself fails. When a
 tool fails, its status is passed on unchanged: an `errno` value, as
 XBPS returns (`2` no such package, `19` unresolved dependencies, `16`
 the `xbps` package must be updated first, and so on). A tool that a
-signal ended gives `128` plus its number, and so does `status` when it
-is told to stop while the upgrades are worked out: it ends then, after
-the tool, and shows what that said. A hangup or an interrupt (SIGHUP,
+signal ended gives `128` plus its number. When `slxbps` had that signal
+too (Ctrl-C, or one sent to `slxbps`, which passes it on), the command
+ends with that status and starts no other tool: `info a b c` does not go
+on with `b`. Only the marks that were taken off for the command are put
+back, and an operation that changed packages is in the history. A tool
+that was ended by a signal of its own does not stop the command.
+`status` ends the same way when it is told to stop while the upgrades
+are worked out, after the tool, and shows what that said. A hangup or an interrupt (SIGHUP,
 SIGINT) that slxbps was started to ignore (`nohup`, a background job
 of a script) is ignored by the tools it runs too; for SIGQUIT and
 SIGTERM the Go runtime does not keep that.

@@ -191,7 +191,7 @@ func (e *env) recorded(kind string, op func() int) int {
 // are put back, and the next operation does that then, from the notes
 // that holdFor and liftMarks left.
 func (e *env) beforeMarks(rv int) {
-	if e.recordFirst != nil && stopAsked() != nil {
+	if e.recordFirst != nil && stopped() != nil {
 		e.recordFirst(rv)
 	}
 }

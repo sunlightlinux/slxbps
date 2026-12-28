@@ -341,7 +341,7 @@ func checkReinstall(e *env, pkgs []string) int {
 		rv = status
 	}
 	failed := failedCheck(out)
-	if len(failed) == 0 {
+	if len(failed) == 0 || stopped() != nil {
 		// Nothing that installing again would put right; the status
 		// is the check's.
 		return rv
@@ -372,6 +372,9 @@ func checkReinstall(e *env, pkgs []string) int {
 		return rv
 	}
 	src := findSources(e, h, pkgvers, builds, false)
+	if rv := stoppedStatus(); rv != exitOK {
+		return rv
+	}
 	if len(src.missing) > 0 {
 		e.errorf("these versions are neither in the repositories nor in the cache (%s), and cannot be installed again:\n  %s\nNothing was changed.",
 			h.Cachedir, strings.Join(src.missing, "\n  "))

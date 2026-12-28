@@ -381,6 +381,7 @@ func TestStatusToMergeIsMergeConf(t *testing.T) {
 // A signal to stop while the upgrades are worked out beside: the tool
 // gets it, what it said is shown, and status ends as interrupted.
 func TestStatusInterrupted(t *testing.T) {
+	t.Cleanup(noToolEnded)
 	r := root(t, "a-1.0_1")
 	dir := t.TempDir()
 	started := filepath.Join(dir, "started")

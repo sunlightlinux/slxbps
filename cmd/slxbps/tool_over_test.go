@@ -146,7 +146,7 @@ func TestSignalAfterAChange(t *testing.T) {
 					stop()
 				}
 			}
-		case "about to exit":
+		case "about to exit", "exclude, killed":
 			recordTime = time.Minute
 			exitTime = time.Minute // a slow machine is not what is asked
 		default:
@@ -188,7 +188,7 @@ func TestSignalAfterAChange(t *testing.T) {
 		writes bool
 	}{{"ended", 0, true}, {"ended", 7, true}, {"exclude", 0, true}, {"recording", 0, true}, {"stuck", 0, false},
 		{"about to exit", 0, true}, {"about to exit", 7, true}, {"exclude, again", 0, true},
-		{"exclude, stuck", 0, true}, {"exclude, stuck", 7, true}} {
+		{"exclude, stuck", 0, true}, {"exclude, stuck", 7, true}, {"exclude, killed", 0, true}} {
 		for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
 			r, after := root(t, "a-1.0_1"), root(t, "a-1.0_1", "b-1.0_1")
 			data, err := os.ReadFile(filepath.Join(after, "var/db/xbps/pkgdb-0.38.plist"))
@@ -206,6 +206,11 @@ func TestSignalAfterAChange(t *testing.T) {
 				tool = outlives + tool
 			case "exclude, again":
 				marks = again + marks
+			case "exclude, killed":
+				// The signal ends the tool, and others come while the
+				// hold is released.
+				marks = again + marks
+				tool = strings.Replace(tool, "exit 0\n", "(exec >/dev/null 2>&1; sleep 0.05; kill -$NR $PPID) &\nexec sleep 20\n", 1)
 			case "exclude, stuck":
 				marks = strings.Replace(marks, "exit 0", "case \" $* \" in *' unhold '*) exec sleep 10 >/dev/null 2>&1;; esac", 1)
 			}
@@ -216,6 +221,10 @@ func TestSignalAfterAChange(t *testing.T) {
 			start := time.Now()
 			said, _ := cmd.CombinedOutput()
 			what := fmt.Sprintf("%s, a tool that ends with %d, %v", c.how, c.rv, sig)
+			rv := c.rv
+			if c.how == "exclude, killed" {
+				rv, sig = 128+int(sig), syscall.SIGHUP
+			}
 			if ws := cmd.ProcessState.Sys().(syscall.WaitStatus); !ws.Signaled() || ws.Signal() != sig {
 				t.Errorf("%s: signaled %v, status %d, said %q", what, ws.Signaled(), ws.ExitStatus(), said)
 			}
@@ -226,14 +235,14 @@ func TestSignalAfterAChange(t *testing.T) {
 			if err != nil || last == nil {
 				t.Fatalf("%s: %v, no history: %q", what, err, said)
 			}
-			if wrote := last.State["b"].Pkgver == "b-1.0_1"; wrote != c.writes || wrote && last.Status != c.rv {
+			if wrote := last.State["b"].Pkgver == "b-1.0_1"; wrote != c.writes || wrote && last.Status != rv {
 				t.Errorf("%s: written down: %v, as %s with status %d", what, wrote, last.Type, last.Status)
 			}
 			calls, _ := os.ReadFile(filepath.Join(r, "calls"))
 			// Written before the hold is released, the entry has the
 			// state without it; and written again, for these tools
 			// release none, the one that there is.
-			if held := last.State["a"].Hold; held != (c.how == "exclude" || c.how == "exclude, again") {
+			if held := last.State["a"].Hold; held != (c.how != "exclude, stuck" && strings.HasPrefix(c.how, "exclude")) {
 				t.Errorf("%s: a on hold in the history: %v", what, held)
 			}
 			if ids, err := history.Open(r).IDs(); err != nil || c.writes && len(ids) != 2 {
@@ -248,7 +257,7 @@ func TestSignalAfterAChange(t *testing.T) {
 			if strings.HasPrefix(c.how, "exclude") && (!strings.HasSuffix(string(calls), "-m unhold -- a\n") || exists(filepath.Join(r, heldNotePath))) {
 				t.Errorf("%s: ran %q", what, calls)
 			}
-			if c.how == "exclude, again" && !strings.Contains(string(calls), "own group") {
+			if (c.how == "exclude, again" || c.how == "exclude, killed") && !strings.Contains(string(calls), "own group") {
 				t.Errorf("%s: what puts the hold back was ended: %q", what, calls)
 			}
 		}
@@ -294,6 +303,7 @@ func TestSignalThatAToolAnswers(t *testing.T) {
 // moment later: it is not another one. One that is, the same signal sent
 // again to a command that goes on after its tool, ends it.
 func TestSignalAgainAfterAToolDied(t *testing.T) {
+	t.Cleanup(noToolEnded)
 	self := os.Getpid()
 	if self <= 1 {
 		t.Skip("this process is the first of its namespace")
@@ -367,6 +377,106 @@ func TestSignalAgainAfterAToolDied(t *testing.T) {
 				t.Errorf("%v, %s: ended by %v, want %d", sig, c.what, by, c.ends)
 			}
 			mu.Unlock()
+		}
+	}
+}
+
+// Ctrl-C is for the command, not for one of its tools: when a signal ended
+// a tool, and came to slxbps too, before that or after, no other is
+// started, and the status is that of the tool. When somebody ended the
+// tool alone, the command goes on. This test runs itself, as the command.
+func TestSignalEndsAListOfTools(t *testing.T) {
+	const name = "SLXBPS_TEST_LIST"
+	if line := os.Getenv(name); line != "" {
+		unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{})
+		hangupTaken()
+		sameSignal = time.Minute // a slow machine is not what is asked
+		if os.Getenv("TO") == "tool" {
+			sameSignal = 50 * time.Millisecond
+		}
+		takeSignals()
+		mayWrite = func(string) error { return nil }
+		modeSet = func(*env, string, []string) int { return exitOK }
+		sleep = func(time.Duration) { fmt.Print("waited") }
+		e := &env{stdin: strings.NewReader("y\ny\n"), stdout: os.Stdout, stderr: os.Stderr, run: runTool}
+		rv := dispatch(e, strings.Split(line, "|"))
+		if s := stopAsked(); s != nil {
+			endBy(s)
+		}
+		os.Exit(rv)
+	}
+	// Each run is written down, and the one that has $WHEN in its
+	// arguments is ended: by the signal passed on to it, or by itself,
+	// with slxbps getting it a moment later or not at all.
+	const tool = `#!/bin/sh
+echo "${0##*/} $*" >>$R/calls
+case " ${0##*/} $* " in
+*"$WHEN"*)
+	[ -e $R/once ] && exit 0
+	: >$R/once
+	echo "$SAYS" >&2
+	case $TO in
+	slxbps) (exec >/dev/null 2>&1; sleep 0.05; kill -$NR $PPID) & ;;
+	both) (exec >/dev/null 2>&1; sleep 0.05; kill -$NR $$; sleep 0.1; kill -$NR $PPID) & ;;
+	tool) (exec >/dev/null 2>&1; sleep 0.05; kill -$NR $$) & ;;
+	esac
+	exec sleep 20 ;;
+esac
+exit 0
+`
+	for _, c := range []struct {
+		what, line, when, says string
+		stopped, goesOn        []string // the tools run, by a word of each
+	}{
+		{"info", "info|a|b|c", " a ", "", []string{"a"}, []string{"a", "b", "c"}},
+		{"search-file", "search-file|-a|/a|/b|/c", " /a ", "", []string{"/a"}, []string{"/a", "/b", "/c"}},
+		{"blame", "blame|a|b", " a ", "", []string{"a"}, nil},
+		{"check that installs again", "check|--reinstall", " -a ", "ERROR: a: files check FAILED.", []string{"-a"}, nil},
+		{"a download that is tried again", "-R|/repo|--retry|3|-y|install|b", "install", "ERROR: [trans] failed to download `b-1.0_1' package from repository `/repo': Operation timed out", []string{"b"}, nil},
+		{"upgrade, and its hold", "-R|/repo|-y|--no-history|upgrade|-x|a", " -u ", "", []string{"hold", "-u", "unhold"}, []string{"hold", "-u", "unhold"}},
+		{"upgrade, while it holds", "-R|/repo|-y|--no-history|upgrade|-x|a", " hold ", "", []string{"hold", "unhold"}, []string{"hold", "unhold"}},
+		{"cache", "delete-cache|--all", " -O ", "", []string{"-O"}, []string{"-O"}},
+	} {
+		for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
+			for _, to := range []string{"slxbps", "both", "tool"} {
+				if to == "tool" && c.goesOn == nil {
+					continue
+				}
+				r, tools := root(t, "a-1.0_1"), t.TempDir()
+				os.MkdirAll(filepath.Join(r, "var/cache/xbps"), 0o755)
+				os.WriteFile(filepath.Join(r, "var/cache/xbps/z-1.0_1.noarch.xbps"), nil, 0o644)
+				for _, n := range []string{"xbps-query", "xbps-install", "xbps-remove", "xbps-pkgdb"} {
+					os.WriteFile(filepath.Join(tools, n), []byte(tool), 0o755)
+				}
+				cmd := exec.Command(os.Args[0], "-test.run=^TestSignalEndsAListOfTools$")
+				cmd.Env = append(os.Environ(), name+"=-r|"+r+"|"+c.line, "SLXBPS_TOOLS="+tools, "R="+r,
+					"NR="+fmt.Sprint(int(sig)), "WHEN="+c.when, "SAYS="+c.says, "TO="+to)
+				start := time.Now()
+				said, _ := cmd.CombinedOutput()
+				what := fmt.Sprintf("%s, %v to %s", c.what, sig, to)
+				data, _ := os.ReadFile(filepath.Join(r, "calls"))
+				calls := strings.Split(strings.TrimSpace(string(data)), "\n")
+				want := c.stopped
+				if to == "tool" {
+					want = c.goesOn
+				}
+				right := len(calls) == len(want)
+				for i := 0; right && i < len(calls); i++ {
+					right = slices.Contains(strings.Fields(calls[i]), want[i])
+				}
+				if !right {
+					t.Errorf("%s: ran %q, want %q; said %q", what, calls, want, said)
+				}
+				if rv := cmd.ProcessState.ExitCode(); rv != 128+int(sig) {
+					t.Errorf("%s: %v, said %q", what, cmd.ProcessState, said)
+				}
+				if to != "tool" && (strings.Contains(string(said), "waited") || strings.Contains(string(said), "[Y/n]") || strings.Contains(string(said), "no package")) {
+					t.Errorf("%s: said %q", what, said)
+				}
+				if d := time.Since(start); d > 15*time.Second {
+					t.Errorf("%s: ended after %v", what, d)
+				}
+			}
 		}
 	}
 }

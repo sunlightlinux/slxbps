@@ -565,8 +565,13 @@ func chooseAlternatives(e *env, alts []selectedAlt) int {
 			continue
 		}
 		args := e.toolArgs("xbps-alternatives", "-s", a.Package, "-g", a.Group)
-		if rv := e.run("xbps-alternatives", args, nil); rv != 0 && status == exitOK {
-			status = rv
+		if rv := e.run("xbps-alternatives", args, nil); rv != 0 {
+			if stopped() != nil {
+				return rv
+			}
+			if status == exitOK {
+				status = rv
+			}
 		}
 	}
 	return status

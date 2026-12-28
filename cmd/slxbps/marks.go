@@ -29,6 +29,13 @@ func (e *env) setMode(mode string, names []string) int {
 	return modeSet(e, mode, names)
 }
 
+// restoreMode is setMode for a mark that is put back as it was: also when
+// a signal has ended the tool before.
+func (e *env) restoreMode(mode string, names []string) int {
+	defer restoreMarks()()
+	return e.setMode(mode, names)
+}
+
 // modeSet is readMarks, which looks whether the packages are marked as setMode was to mark
 // them, and says which are not. The tests that have a stand-in for
 // xbps-pkgdb, which marks nothing, replace it.
@@ -116,7 +123,7 @@ func holdFor(e *env, names []string) (release func() int, rv int) {
 		}
 	}
 	unhold := func() int {
-		rv := e.setMode("unhold", held)
+		rv := e.restoreMode("unhold", held)
 		if rv == 0 && note != "" {
 			e.settleNote(note, left)
 		}
@@ -171,7 +178,7 @@ func (e *env) releaseLeftHeld(rootdir string) {
 		if len(released)+len(left) == 0 {
 			e.errorf("releasing the packages an interrupted \"upgrade --exclude\" left on hold: %s", strings.Join(names, " "))
 		}
-		if rv := e.setMode("unhold", []string{n}); rv != 0 {
+		if rv := e.restoreMode("unhold", []string{n}); rv != 0 {
 			left = append(left, n)
 		} else {
 			released = append(released, n)
@@ -214,7 +221,7 @@ func liftMarks(e *env, rootdir string, held, locked []string) (putBack func() (h
 	putBack = func() (int, int) {
 		var rvs [2]int
 		for i, m := range liftedNotes {
-			if rvs[i] = e.setMode(m.mode, names[i]); rvs[i] == 0 {
+			if rvs[i] = e.restoreMode(m.mode, names[i]); rvs[i] == 0 {
 				clear(i)
 			}
 		}
@@ -238,7 +245,7 @@ func liftMarks(e *env, rootdir string, held, locked []string) (putBack func() (h
 	}
 	if rv := e.setMode("unhold", held); rv != 0 {
 		// Some may be off now; no lock was touched.
-		if e.setMode("hold", held) == 0 {
+		if e.restoreMode("hold", held) == 0 {
 			clear(0)
 		}
 		clear(1)
@@ -276,7 +283,7 @@ func (e *env) putBackLifted(rootdir string) {
 		}
 		// One at a time, as the held are released.
 		for _, n := range names {
-			if rv := e.setMode(m.mode, []string{n}); rv != 0 {
+			if rv := e.restoreMode(m.mode, []string{n}); rv != 0 {
 				left = append(left, n)
 			}
 		}

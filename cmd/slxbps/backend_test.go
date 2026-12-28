@@ -22,6 +22,7 @@ import (
 // waits for the tool, so that what the tool did can be recorded and
 // cleaned up after. The tool gets the signal.
 func TestSignalWhileAToolRuns(t *testing.T) {
+	t.Cleanup(noToolEnded)
 	dir := t.TempDir()
 	got := filepath.Join(dir, "got")
 	done := filepath.Join(dir, "done")

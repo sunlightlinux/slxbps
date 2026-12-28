@@ -2522,8 +2522,13 @@ The command line is wrong: an unknown command or option, or a missing
 argument.
 .El
 .Pp
-A tool that a signal ended gives 128 plus the number of the signal, and so
-does
+A tool that a signal ended gives 128 plus the number of the signal.
+When
+.Nm
+had that signal too, the command ends with that status and starts no other
+tool, but for the one that puts marks back that were taken off for the
+command.
+The status is the same for
 .Cm status
 when it is told to stop while the upgrades are worked out.
 A hangup or an interrupt that

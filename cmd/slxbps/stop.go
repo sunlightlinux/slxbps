@@ -24,6 +24,12 @@ import (
 //     to its end without another tool, but for the marks it has to put
 //     back, and without what is only said to the user. That has recordTime.
 //
+// A tool that a signal ended, which came to this command too, is the last
+// one, as a shell ends a list: Ctrl-C is for the command, not for one of
+// its tools. It goes to its end without another, but for what puts marks
+// back, and ends with the status of that tool. A tool that somebody ended
+// by itself ends nothing else.
+//
 // All of them go through one place, answer, which decides by what runs
 // when it has the signal: none is seen by two, or by nobody.
 //
@@ -41,7 +47,9 @@ var stopping struct {
 	kept      os.Signal
 	last      os.Signal // ended the last tool
 	lastAt    time.Time
-	lastMore  int // so often that one may still come here
+	lastMore  int       // so often that one may still come here
+	told      os.Signal // ended a tool and came here too: no other is started
+	restoring int       // marks are being put back
 }
 
 // dieBy ends this process by a signal, as it would have without a
@@ -60,6 +68,9 @@ var sameSignal = 100 * time.Millisecond
 
 // notifySignals takes a signal; the tests replace it.
 var notifySignals = signal.Notify
+
+// stopSignals are the signals that ask a run to stop.
+var stopSignals = []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
 
 // takeSignals takes the signals that ask a run to stop, from here to the
 // end of this command. A hangup or an interrupt that this command was
@@ -86,7 +97,7 @@ func takeLocked() {
 			}
 		}()
 	}
-	for _, s := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
+	for _, s := range stopSignals {
 		if !signal.Ignored(s) {
 			notifySignals(stopping.sigs, s)
 		}
@@ -117,15 +128,21 @@ func answer(s os.Signal) {
 	}
 	if len(stopping.tools) > 0 {
 		for t := range stopping.tools {
+			if t.alone {
+				// Who asks again does not wait for that tool, which
+				// goes on: only what is to be written down is done.
+				stopLocked(s)
+				return
+			}
 			t.take(s)
 		}
 		return
 	}
 	// (Ctrl-C ended the tool, and may be seen here a moment after that:
-	// it is the tool's. Not every command ends with its tool, and the
-	// next one is for this command.)
+	// it is the tool's, and the next one is for this command.)
 	if s == stopping.last && stopping.lastMore > 0 && time.Since(stopping.lastAt) < sameSignal {
 		stopping.lastMore--
+		stopping.told = s
 		return
 	}
 	stopLocked(s)
@@ -169,6 +186,56 @@ func stopAsked() os.Signal {
 	stopping.Lock()
 	defer stopping.Unlock()
 	return stopping.asked
+}
+
+// stopped is the signal that has this command go to its end, or nil: the
+// one it is to end by, or that ended a tool. What runs several tools, or
+// goes on by itself after one, looks at it where a refused tool would not
+// be enough.
+func stopped() os.Signal {
+	stopping.Lock()
+	defer stopping.Unlock()
+	awaitSignal()
+	return cmp.Or(stopping.asked, stopping.told)
+}
+
+// stoppedStatus is the status of a tool that is not started for that, 0
+// when there is no such signal.
+func stoppedStatus() int {
+	if s := stopped(); s != nil {
+		return 128 + int(s.(syscall.Signal))
+	}
+	return exitOK
+}
+
+// restoreMarks is what startTool lets run after a signal: the marks are
+// put back that this command, or an interrupted one, has changed for its
+// run.
+func restoreMarks() (leave func()) {
+	stopping.Lock()
+	defer stopping.Unlock()
+	stopping.restoring++
+	return func() {
+		stopping.Lock()
+		defer stopping.Unlock()
+		stopping.restoring--
+	}
+}
+
+// awaitSignal waits, after a tool that a signal ended, for the same one
+// to come here, where it may still: from Ctrl-C both have it, and which is
+// first is not known. It decides whether the next tool is started. The
+// lock is held, and not while it waits.
+func awaitSignal() {
+	for stopping.told == nil && stopping.asked == nil && stopping.lastMore > 0 && time.Since(stopping.lastAt) < sameSignal {
+		if !slices.Contains(stopSignals, stopping.last) || signal.Ignored(stopping.last) {
+			return
+		}
+		stopping.Unlock()
+		time.Sleep(2 * time.Millisecond)
+		stopping.Lock()
+		answerAll()
+	}
 }
 
 // keepStops has a signal wait until release is called, for a tool that
@@ -234,13 +301,19 @@ func startTool(tool string, args []string) (*toolRun, os.Signal) {
 	if stopping.asked != nil && !marks {
 		return nil, stopping.asked
 	}
+	if stopping.restoring == 0 {
+		awaitSignal()
+		if s := stopping.told; s != nil && !(marks && stopping.asked != nil) {
+			return nil, s
+		}
+	}
 	switch tool {
 	case "xbps-install", "xbps-remove", "xbps-pkgdb", "xbps-reconfigure", "xbps-alternatives":
 		if !slices.Contains(toolOptions(args), "-n") {
 			stopping.changed = true
 		}
 	}
-	t := &toolRun{alone: stopping.asked != nil, giveUp: make(chan struct{})}
+	t := &toolRun{alone: cmp.Or(stopping.asked, stopping.told) != nil, giveUp: make(chan struct{})}
 	if stopping.tools == nil {
 		stopping.tools = map[*toolRun]bool{}
 	}
@@ -318,6 +391,9 @@ func (t *toolRun) ended() {
 		t.timer.Stop()
 	}
 	stopping.last, stopping.lastAt, stopping.lastMore = t.died, time.Now(), t.unseen()
+	if t.again > 0 || slices.ContainsFunc(t.got, func(s gotSignal) bool { return s.Signal == t.died }) {
+		stopping.told = t.died
+	}
 	delete(stopping.tools, t)
 	if t.late != nil && len(stopping.tools) == 0 {
 		stopLocked(t.late)

@@ -145,7 +145,7 @@ func (e *env) notInstalled(pkg string) int {
 // indexes are read only then. A pattern, a file or a virtual package
 // is left out.
 func (e *env) didYouMean(names []string, installedOnly bool) {
-	if stopAsked() != nil {
+	if stopped() != nil {
 		return
 	}
 	h, err := e.handle()

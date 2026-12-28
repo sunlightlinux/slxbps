@@ -820,6 +820,9 @@ func runInfo(e *env, pkgs []string) int {
 		if rv != 0 {
 			status = rv
 		}
+		if rv := stoppedStatus(); rv != exitOK {
+			return rv
+		}
 	}
 	return status
 }
@@ -866,6 +869,9 @@ func runBlame(e *env, pkgs []string) int {
 			return strings.TrimSpace(out), rv
 		}
 		if _, rv := query("pkgver"); rv != 0 {
+			if stopped() != nil {
+				return rv
+			}
 			status = e.noPackage(pkg)
 			continue
 		}
@@ -895,6 +901,10 @@ func runBlame(e *env, pkgs []string) int {
 				e.printf("%-11s %s\n", p[1]+":", strings.Join(lines, "\n            "))
 			}
 		}
+	}
+	// What was not asked for is not left out as if there were none.
+	if rv := stoppedStatus(); rv != exitOK {
+		return rv
 	}
 	if e.opts.has("json") {
 		return e.jsonFound(list, status)
@@ -1181,6 +1191,9 @@ func (e *env) repositoryNote(pkg string) {
 	name, _ := xbps.PkgName(installed)
 	there, rv := e.capture("xbps-query", e.toolArgs("xbps-query", "-R", "-p", "pkgver", "--", name))
 	there = strings.TrimSpace(there)
+	if stopped() != nil {
+		return
+	}
 	var what string
 	switch {
 	case rv != 0 || there == "":

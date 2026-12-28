@@ -405,11 +405,12 @@ func TestExcludeInADryRun(t *testing.T) {
 }
 
 // noToolEnded has this command forget the signal that ended the tool of
-// the test before: for half a second the same one is taken for that.
+// the test before: no other would be started, and the same one again is
+// taken for that for a moment.
 func noToolEnded() {
 	stopping.Lock()
 	defer stopping.Unlock()
-	stopping.last = nil
+	stopping.last, stopping.told = nil, nil
 }
 
 // A signal while no tool runs ends the command, and what guarded made is
@@ -472,6 +473,7 @@ func TestGuardedDirectory(t *testing.T) {
 // A signal is never left to nobody. This one has come, and is not yet
 // looked at, when a tool begins to count as running: that gets it.
 func TestSignalAsAToolStarts(t *testing.T) {
+	t.Cleanup(noToolEnded)
 	noToolEnded()
 	self := os.Getpid()
 	if self <= 1 {

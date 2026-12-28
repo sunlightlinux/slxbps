@@ -139,6 +139,9 @@ func runDeleteCache(e *env, _ []string) int {
 			args = append(args, "-O")
 		}
 		rv := e.run("xbps-remove", e.toolArgs("xbps-remove", args...), nil)
+		if stopped() != nil {
+			return rv
+		}
 		if krv := cleanKept(e, h, nil); rv == 0 {
 			rv = krv
 		}
