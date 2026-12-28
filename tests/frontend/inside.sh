@@ -3528,6 +3528,92 @@ rold-1.0_1: installed successfully.
 rold-1.0_1
 X
 
+# Both are there, and nothing needs rnew: removing it would take rold
+# away, which rapp needs. What rnew needs stays with it, the other orphan
+# goes. With rold on hold rnew goes alone, and what nothing needs goes
+# along as ever.
+mk r3 rold-1.0_1; mk r3 rapp-1.0_1 -D "rold>=0"; mk r3 rdep-1.0_1; mk r3 stray-1.0_1
+mk r3 rnew-1.0_1 -R "rold>=0" -D "rdep>=0"
+W="slxbps -r $d/v6 --ignore-conf-repos -R $d/r3"
+mkdir -p v6/var/db/xbps
+t 0 "{ \$W -y install rnew stray && \$W -y install rapp && \$W mark auto rnew stray; } >/dev/null 2>&1; \$W li | awk '{print \$2}'"
+is <<'X'
+rapp-1.0_1
+rdep-1.0_1
+rnew-1.0_1
+rold-1.0_1
+stray-1.0_1
+X
+cp -a v6 v7
+for c in "remove rnew" "autoremove rnew" "-n remove rnew"; do
+    t 1 "\$W -y $c 2>&1 | sed 's/autoremove/remove/'; \$W -y $c >/dev/null 2>&1"
+    is <<'X'
+slxbps: rnew replaces rold, which rapp needs and xbps-remove would remove with it.
+Nothing was changed. To keep rold:
+  slxbps hold rold
+  slxbps remove rnew
+  slxbps unhold rold
+--force-revdeps removes them all the same.
+X
+done
+t 0 "for n in -n '' ''; do \$W \$n -y remove-orphans 2>&1 | grep -e '^slxbps:' -e '^Removed' -e ' remove '; done; \$W li | awk '{print \$2}'; \$W check >/dev/null 2>&1; echo \$?"
+is <<'X'
+slxbps: rnew replaces rold, which rapp needs and xbps-remove would remove with it: left as it is
+stray  1.0_1  -  remove  DIR/r3
+slxbps: rnew replaces rold, which rapp needs and xbps-remove would remove with it: left as it is
+Removed `stray-1.0_1' successfully.
+slxbps: rnew replaces rold, which rapp needs and xbps-remove would remove with it: left as it is
+rapp-1.0_1
+rdep-1.0_1
+rnew-1.0_1
+rold-1.0_1
+0
+X
+t 0 "{ \$W hold rold && \$W -y remove rnew && \$W unhold rold; } >/dev/null 2>&1; \$W li | awk '{print \$2}'"
+is <<'X'
+rapp-1.0_1
+rdep-1.0_1
+rold-1.0_1
+X
+W="slxbps -r $d/v7 --ignore-conf-repos -R $d/r3"
+t 0 "\$W -y remove rapp >/dev/null 2>&1; \$W -y remove-orphans 2>&1 | grep -e slxbps: -e '^Removed' | sort; \$W li | awk '{print \$2}'"
+is <<'X'
+Removed `rdep-1.0_1' successfully.
+Removed `rnew-1.0_1' successfully.
+Removed `rold-1.0_1' successfully.
+Removed `stray-1.0_1' successfully.
+X
+
+# One that replaces two, of which one is needed: neither goes, and two was
+# asked for by the user. One that is needed by what is left is left too,
+# with what it replaces.
+mkdir -p r4; mk r4 rold-1.0_1; mk r4 rtwo-1.0_1; mk r4 rapp-1.0_1 -D "rold>=0"; mk r4 rtool-1.0_1; mk r4 stray-1.0_1
+mk r4 rhelp-1.0_1 -R "rtool>=0"; mk r4 rnew-1.0_1 -R "rold>=0 rtwo>=0" -D "rhelp>=0"; mk r4 rnewer-1.0_1 -R "rnew>=0"
+W="slxbps -r $d/v8 --ignore-conf-repos -R $d/r4"
+mkdir -p v8/var/db/xbps
+t 0 "{ \$W -y install rnew stray && \$W -y install rapp rtwo rtool && \$W mark auto rnew stray; } >/dev/null 2>&1; \$W -y remove-orphans 2>&1 | grep -e slxbps: -e '^Removed'; \$W li | awk '{print \$2}'"
+is <<'X'
+slxbps: rnew replaces rold, which rapp needs and xbps-remove would remove with it: left as it is
+Removed `stray-1.0_1' successfully.
+rapp-1.0_1
+rhelp-1.0_1
+rnew-1.0_1
+rold-1.0_1
+rtool-1.0_1
+rtwo-1.0_1
+X
+# Of a chain XBPS takes one link only: rold stays, and nothing is refused.
+for c in "remove rnewer" remove-orphans; do
+    rm -rf v9 && mkdir -p v9/var/db/xbps && W="slxbps -r $d/v9 --ignore-conf-repos -R $d/r4"
+    t 0 "{ \$W -y install rnewer && \$W -y install rnew && \$W -y install rapp && \$W mark auto rnewer rnew rhelp; } >/dev/null 2>&1; \$W -y $c 2>&1 | grep -e slxbps: -e '^Removed .rn'; \$W li | awk '{print \$2}' | grep -v rhelp"
+    is <<'X'
+Removed `rnew-1.0_1' successfully.
+Removed `rnewer-1.0_1' successfully.
+rapp-1.0_1
+rold-1.0_1
+X
+done
+
 if [ -n "${STEPS:-}" ] && [ "$steps" != "$STEPS" ]; then
     echo "FAIL [$tools] $steps steps ran, tools/stats counts $STEPS"
     fails=$((fails + 1))

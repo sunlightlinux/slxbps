@@ -315,24 +315,66 @@ func runRemove(e *env, kind string, pkgs []string, more ...string) int {
 		// needs to work, and with --purge what else goes.
 		// A root without any such package (a new one, a
 		// container's) is not asked.
-		var p protection
-		if !e.opts.has("ignore-safety") {
-			h, err := e.handle()
-			if err != nil {
-				e.errorf("%v", err)
-				return exitFailure
-			}
-			p = protected(e, h)
+		h, err := e.handle()
+		if err != nil {
+			e.errorf("%v", err)
+			return exitFailure
 		}
-		var gone []string
-		if purge || len(p.why) > 0 {
+		dryArgs := func() []string {
 			dry := append([]string{}, more...)
 			if !e.opts.has("dry-run") {
 				dry = append(dry, "-n")
 			}
+			return toolArgs(dry...)
+		}
+		// Nor is a package taken away that another one needs, because
+		// one that goes replaces it. An orphan that would is left, and
+		// the others are removed by name.
+		if takes := takenAway(h); len(takes) > 0 && !e.opts.has("force-revdeps") {
+			plan := func() ([]string, int) {
+				gone, out, rv := planRemoved(e, dryArgs())
+				// It would fail the same way: what it said is the
+				// answer, said once.
+				if rv != 0 {
+					e.sayf("%s", e.hide(out))
+				}
+				return gone, rv
+			}
+			gone, rv := plan()
+			if rv != 0 {
+				return rv
+			}
+			if kind != "remove-orphans" {
+				if left := neededReplaced(h, takes, gone, installedNames(h, pkgs)); len(left) > 0 {
+					return e.refuseReplaced(h, left, gone, kind+" "+strings.Join(pkgs, " "))
+				}
+			} else if len(neededReplaced(h, takes, gone, nil)) > 0 {
+				names, left, rv := orphansToGo(h, takes, gone, func(names []string) ([]string, int) {
+					pkgs, more = names, nil
+					return plan()
+				})
+				for _, r := range left {
+					e.errorf("%s: left as it is", r)
+				}
+				if rv != exitOK {
+					return rv
+				}
+				if len(names) == 0 {
+					return exitOK
+				}
+				pkgs, more = names, nil
+				args = toolArgs()
+			}
+		}
+		var p protection
+		if !e.opts.has("ignore-safety") {
+			p = protected(e, h)
+		}
+		var gone []string
+		if purge || len(p.why) > 0 {
 			var out string
 			var rv int
-			gone, out, rv = planRemoved(e, toolArgs(dry...))
+			gone, out, rv = planRemoved(e, dryArgs())
 			// It would fail the same way: what it said is the
 			// answer, said once.
 			if rv != 0 {

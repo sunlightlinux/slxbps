@@ -984,11 +984,12 @@ both are there `xbps-remove` takes the replaced one away with it. The same
 goes for `--undo` and `--revert`. A half removed package that another one
 needs is left, and said, too.
 
-Take care with one that was left: where nothing needs it any more
-`remove-orphans` removes it, and the replaced package goes too, whatever
-needs that. To be rid of it, hold the replaced one for as long as it
-takes: `slxbps hold OLD`, `slxbps remove NEW`, `slxbps unhold OLD`. To
-keep it, `slxbps mark manual NEW`; a hold on it does not.
+`remove`, `autoremove` and `remove-orphans` see to that: where one that
+is installed needs the replaced package, the first two refuse and
+`remove-orphans` leaves the one that replaces it, with what that needs,
+and removes the others. `xbps-remove` itself removes both. To be rid of
+the one that was left, hold the replaced one for as long as it takes:
+`slxbps hold OLD`, `slxbps remove NEW`, `slxbps unhold OLD`.
 
 `slxbps history --revert N` takes back what operation N did and
 nothing else, as `dnf history undo N`: the entry before N and N's own

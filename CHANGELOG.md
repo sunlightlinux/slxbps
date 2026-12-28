@@ -351,6 +351,12 @@ All notable changes to slxbps are documented here. Format follows
   needs it, and the way back installed the one and then removed the other.
   The one that replaces it now goes first or, when something needs it, is
   left, and that is said.
+- `slxbps remove`, `autoremove` and `remove-orphans` do not take away a
+  package that an installed one needs because one that goes replaces it.
+  `xbps-remove` removes the replaced package along, says nothing and ends
+  with 0. The first two refuse, and say how to remove the one alone;
+  `remove-orphans` leaves it and removes the others. `remove` and
+  `autoremove` with `--force-revdeps` remove both.
 - `slxbps`: a way back leaves a half removed package that another needs,
   and says so. It failed, with the advice to give the command again. When a
   tool fails on the way, the message says that what the tool said is to be
