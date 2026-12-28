@@ -146,7 +146,15 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 		e.sayf("%s\n", w.same)
 		return exitOK
 	}
-	e.sayf("%s\n\n%s\n\n", w.intro, strings.Join(changeLines(history.Diff(cur, target)), "\n"))
+	lines := changeLines(history.Diff(cur, target))
+	// One left half removed before is no state to go back to, or to
+	// stay in: whatever this way back is for, its removal is finished.
+	for _, name := range plan.Remove {
+		if c := cur[name]; c.State == "half-removed" && target[name].State == c.State {
+			lines = append(lines, fmt.Sprintf("  %-10s %s (it is half removed: that is finished)", "removed", c.Pkgver))
+		}
+	}
+	e.sayf("%s\n\n%s\n\n", w.intro, strings.Join(lines, "\n"))
 
 	h, err := e.handle()
 	if err != nil {

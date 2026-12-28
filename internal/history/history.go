@@ -636,7 +636,8 @@ func Diff(old, new State) *Changes {
 		n := new[name]
 		o, had := old[name]
 		switch {
-		case !had:
+		// One that was half removed has its files again.
+		case !had, o.State == "half-removed" && n.State != o.State && o.Pkgver == n.Pkgver:
 			c.Installed = append(c.Installed, Change{Name: name, New: n.Pkgver})
 		case o.Pkgver != n.Pkgver:
 			ch := Change{Name: name, Old: o.Pkgver, New: n.Pkgver}

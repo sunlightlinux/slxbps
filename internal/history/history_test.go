@@ -664,3 +664,14 @@ func TestDiffConfigured(t *testing.T) {
 		}
 	}
 }
+
+// A package that was half removed and is there again was installed.
+func TestDiffHalfRemoved(t *testing.T) {
+	p := func(state string) State { return State{"a": {Pkgver: "a-1_1", State: state}} }
+	if d := Diff(p("half-removed"), p("installed")); len(d.Installed) != 1 || len(d.Marked) != 0 {
+		t.Errorf("installed again: %+v", d)
+	}
+	if d := Diff(p("installed"), p("half-removed")); len(d.Marked) != 1 || len(d.Installed) != 0 {
+		t.Errorf("half removed: %+v", d)
+	}
+}

@@ -610,3 +610,39 @@ func TestUndoOfAHalfRemoval(t *testing.T) {
 		}
 	}
 }
+
+// A way back finishes the removal of a package that was left half removed,
+// whatever else it is for, and says so.
+func TestWayBackOfAHalfRemoved(t *testing.T) {
+	r := root(t, "a-1.0_1", "c-1.0_1", "d-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	set := func(from, to string) {
+		data, _ := os.ReadFile(db)
+		if !strings.Contains(string(data), from) {
+			t.Fatalf("no %q in %s", from, data)
+		}
+		os.WriteFile(db, []byte(strings.Replace(string(data), from, to, 1)), 0o644)
+	}
+	snap := func() {
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv != 0 {
+			t.Fatal(stderr)
+		}
+	}
+	snap()
+	set("<string>c-1.0_1</string><key>state</key><string>installed", "<string>c-1.0_1</string><key>state</key><string>half-removed")
+	snap()                                                                                  // 2, and 3
+	set("<key>pkgver</key><string>a-", "<key>hold</key><true/><key>pkgver</key><string>a-") // 4
+	snap()
+	for _, dry := range []string{"-n", "-y"} {
+		f := &tools{}
+		var out, errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f.run}
+		rv := dispatch(e, []string{"-r", r, dry, "history", "--revert", "4"})
+		if strings.Count(out.String(), "\n  removed    c-1.0_1 (it is half removed: that is finished)\n") != 1 || !strings.Contains(out.String(), "  marked     a-1.0_1\n") {
+			t.Errorf("%s: status %d, %s%s", dry, rv, out.String(), errb.String())
+		}
+		if ran := slices.Contains(f.calls, "xbps-remove -r "+r+" -y -- c"); ran != (dry == "-y") {
+			t.Errorf("%s: ran %q", dry, f.calls)
+		}
+	}
+}

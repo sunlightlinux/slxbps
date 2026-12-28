@@ -354,6 +354,10 @@ All notable changes to slxbps are documented here. Format follows
   versions leave a note of the marks these are to have, and the next
   operation sets them. They stayed without the automatic mark, and
   `--revert N` again left them so, as installed since by somebody.
+- `slxbps`: a way back that finishes the removal of a package left half
+  removed by something else says so, in the dry run too. One that installs
+  such a package again says `installed`, and so does the history; it was
+  `marked`.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits
