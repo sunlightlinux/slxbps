@@ -1367,3 +1367,60 @@ func TestFetchCutTransfer(t *testing.T) {
 		}
 	}
 }
+
+// The time of the file is the one http_parse_mtime() reads in
+// Last-Modified, and no other form of a date.
+func TestFetchLastModified(t *testing.T) {
+	const at = 1700000000
+	for _, c := range []struct {
+		headers []string
+		want    int64
+	}{
+		{[]string{"Tue, 14 Nov 2023 22:13:20 GMT"}, at},
+		{[]string{"Tue, 14 Nov 2023 22:13:20 UTC"}, at},
+		// The two other forms of HTTP are not read.
+		{[]string{"Tuesday, 14-Nov-23 22:13:20 GMT"}, 0},
+		{[]string{"Tue Nov 14 22:13:20 2023"}, 0},
+		// strptime(3): any case, long names, blanks or none, a day
+		// of the week that is another one, and what follows GMT.
+		{[]string{"tuesday,14 november 2023 22:13:20GMTxyz"}, at},
+		{[]string{"Mon,   4 Nov 2023 2:3:4 \tGMT"}, 1699063384},
+		{[]string{"Tue, 14 Nov 2023 22: 13:20 GMT"}, at},
+		{[]string{"Tue, 14 Nov 2023 22:13:20 gmt"}, 0},
+		{[]string{"Tue, 14 Nov 2023 22:13:20 +0000"}, 0},
+		{[]string{"14 Nov 2023 22:13:20 GMT"}, 0},
+		{[]string{"Tue , 14 Nov 2023 22:13:20 GMT"}, 0},
+		{[]string{"Tue, 14 Nov 2023 24:13:20 GMT"}, 0},
+		{[]string{"Tue, 32 Nov 2023 22:13:20 GMT"}, 0},
+		// timegm(3) carries the day there is none of.
+		{[]string{"Tue, 31 Feb 2023 22:13:20 GMT"}, 1677881600},
+		{[]string{"Tue, 14 Nov 2023 22:13:61 GMT"}, at + 41},
+		// A year os.Chtimes() has no number for.
+		{[]string{"Tue, 14 Nov 2400 22:13:20 GMT"}, 13597020800},
+		{[]string{"Wed, 31 Dec 1969 23:59:59 GMT"}, -1},
+		// Of several, the last one that is read.
+		{[]string{"Tue, 14 Nov 2023 22:13:20 GMT", "Wed, 15 Nov 2023 22:13:20 GMT"}, at + 86400},
+		{[]string{"Tue, 14 Nov 2023 22:13:20 GMT", "junk"}, at},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for _, h := range c.headers {
+				w.Header().Add("Last-Modified", h)
+			}
+			io.WriteString(w, "data")
+		}))
+		dest := filepath.Join(t.TempDir(), "f")
+		rv, err := (&Handle{}).FetchFileDest(srv.URL+"/f", dest)
+		srv.Close()
+		if rv != FetchDone || err != nil {
+			t.Errorf("%q: rv %d, %v", c.headers, rv, err)
+			continue
+		}
+		st, err := os.Stat(dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := st.ModTime().Unix(); got != c.want {
+			t.Errorf("%q: the file is of %d, want %d", c.headers, got, c.want)
+		}
+	}
+}

@@ -247,6 +247,17 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- The time a downloaded file gets is the one xbps 0.60.7 reads in
+  `Last-Modified`: of the three forms a date has in HTTP only the first
+  one (`Tue, 14 Nov 2023 22:13:20 GMT`, or with `UTC`), read as
+  strptime(3) reads it, so with a day or an hour of one digit, in any
+  case of the letters and with anything after `GMT`. A date in one of
+  the two old forms gave the file its time here and gives it 1970
+  there; a date the Go library refuses and strptime(3) takes did the
+  reverse. Of several such headers the last one counts, not the first,
+  and a year after 2262 no longer ends as one before 1970. The next
+  run asks with `If-Modified-Since` for that time, so the difference
+  decided whether a file was transferred again.
 - A download that the server ends before all of it came is reported as
   xbps 0.60.7 reports it: `xbps-install` and the synchronisation of a
   repository say "Input/output error", and `xbps-install` ends with 5;

@@ -145,8 +145,10 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 		if body == nil {
 			return FetchUnchanged, nil
 		}
-		if t, err := http.ParseTime(resp.Header.Get("Last-Modified")); err == nil {
-			mtime = t
+		for _, v := range resp.Header.Values("Last-Modified") {
+			if t, ok := fetchParseMtime(v); ok {
+				mtime = t
+			}
 		}
 		atime = mtime
 	}
@@ -259,7 +261,9 @@ func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]
 	if err := f.Close(); err != nil {
 		return FetchFailed, &outputError{err}
 	}
-	if err := os.Chtimes(tempfile, atime, mtime); err != nil {
+	// In seconds, as futimens(2) is given them there: os.Chtimes()
+	// counts nanoseconds, and has no number for a year after 2262.
+	if err := syscall.UtimesNano(tempfile, []syscall.Timespec{{Sec: atime.Unix()}, {Sec: mtime.Unix()}}); err != nil {
 		return FetchFailed, &outputError{err}
 	}
 	// rename(2) itself: os.Rename has an error of its own for a
@@ -319,6 +323,92 @@ func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time
 		return resp, nil, 0, -1, &FetchError{resp.StatusCode}
 	}
 	return resp, body, bodyOffset, size, nil
+}
+
+// fetchParseMtime is http_parse_mtime(): the time of a Last-Modified
+// header as strptime(3) reads "%a, %d %b %Y %H:%M:%S GMT", or the same
+// with UTC. The two other forms HTTP has for a date are not read
+// there, so the file gets no time from them; what follows GMT is not
+// looked at. Of several such headers the last one that can be read is
+// taken.
+func fetchParseMtime(v string) (time.Time, bool) {
+	p := &strptime{s: v}
+	p.name(weekdayNames[:])
+	p.lit(",")
+	p.blanks()
+	day := p.num(2, 1, 31)
+	p.blanks()
+	mon := p.name(monthNames[:])
+	p.blanks()
+	year := p.num(4, 0, 9999)
+	p.blanks()
+	hour := p.num(2, 0, 23)
+	p.lit(":")
+	min := p.num(2, 0, 59)
+	p.lit(":")
+	sec := p.num(2, 0, 61)
+	p.blanks()
+	if p.bad || (!strings.HasPrefix(p.s, "GMT") && !strings.HasPrefix(p.s, "UTC")) {
+		return time.Time{}, false
+	}
+	// timegm(3) carries what is too much, as time.Date() does.
+	return time.Date(year, time.Month(mon/2+1), day, hour, min, sec, 0, time.UTC), true
+}
+
+// The names strptime(3) takes for %a and %b in the C locale, the long
+// one before the short one of each.
+var (
+	weekdayNames = [...]string{"sunday", "sun", "monday", "mon", "tuesday", "tue", "wednesday", "wed",
+		"thursday", "thu", "friday", "fri", "saturday", "sat"}
+	monthNames = [...]string{"january", "jan", "february", "feb", "march", "mar", "april", "apr", "may", "may",
+		"june", "jun", "july", "jul", "august", "aug", "september", "sep", "october", "oct", "november", "nov",
+		"december", "dec"}
+)
+
+// strptime reads a string the way strptime(3) of glibc goes through
+// its format: a blank in the format is any number of blanks, and a
+// number may have blanks before it.
+type strptime struct {
+	s   string
+	bad bool
+}
+
+func (p *strptime) blanks() { p.s = strings.TrimLeft(p.s, " \t\n\v\f\r") }
+
+func (p *strptime) lit(c string) {
+	if !strings.HasPrefix(p.s, c) {
+		p.bad = true
+	}
+	p.s = strings.TrimPrefix(p.s, c)
+}
+
+// name is %a or %b: the index in names of the one the string starts
+// with, whatever the case of its letters.
+func (p *strptime) name(names []string) int {
+	for i, n := range names {
+		if len(p.s) >= len(n) && asciiEqualFold(p.s[:len(n)], n) {
+			p.s = p.s[len(n):]
+			return i
+		}
+	}
+	p.bad = true
+	return 0
+}
+
+// num is a number of at most that many digits, between lo and hi,
+// with blanks before it or none.
+func (p *strptime) num(most, lo, hi int) int {
+	p.blanks()
+	n, i := 0, 0
+	for i < most && i < len(p.s) && isdigit(p.s[i]) {
+		n = n*10 + int(p.s[i]-'0')
+		i++
+	}
+	if i == 0 || n < lo || n > hi {
+		p.bad = true
+	}
+	p.s = p.s[i:]
+	return n
 }
 
 // fetchRequest makes the request for an http or https URL with its
