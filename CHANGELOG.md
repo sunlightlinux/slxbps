@@ -145,6 +145,8 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps`: when slxbps alone is killed while a tool installs, upgrades
   or removes packages, the tool finishes. A package's script that then
   wrote to standard error failed, and the transaction stopped half-way.
+  A shell that holds the outputs of the tool open does that; `ps` shows
+  it with `slxbps-keeper` at the end of its command line.
   With outputs that take nothing (`>/dev/full 2>&1`) the tool does not
   end with status 141 any more: it goes on, unless a script fails because
   its own `echo` did.
@@ -472,6 +474,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Documentation
 
+- `slxbps help`, its manual page and the zsh completion no longer say
+  that `-y` answers every question: the import of a repository key is
+  asked with it too, as by `xbps-install`.
 - `tools/stats` counts the steps of the front-end suite as the suite
   runs them (541, not 532; the suite now checks the two agree) and no
   longer counts `TestMain` as a test.
