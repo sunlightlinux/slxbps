@@ -463,7 +463,9 @@ All notable changes to slxbps are documented here. Format follows
   with the error it broke with, as in xbps 0.60.7 ("Connection reset
   by peer"), and not with the text of the Go library (`Get
   "http://..": read tcp 127.0.0.1:47096->..: read: connection reset by
-  peer`).
+  peer`). A server that closes the connection without an answer is
+  reported with the text of the Go library still
+  (`doc/divergences.md`).
 - The `CONNECT` that a proxy gets for an `https://` URL no longer has
   `User-Agent: Go-http-client/1.1`. xbps 0.60.7 sends no `User-Agent`
   there, so a proxy could tell the two apart, and one that lets only
