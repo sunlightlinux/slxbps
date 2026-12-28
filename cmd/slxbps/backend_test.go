@@ -266,24 +266,35 @@ func TestQuestionAfterItsList(t *testing.T) {
 }
 
 // A daemon that a script of a package started has the outputs of the
-// tool still. It is not waited for, and it can go on writing.
+// tool still. It is not waited for, and it can go on writing. What it
+// wrote to one output keeps its order; that between the two is nobody's,
+// as each may be passed on by a process of its own.
 func TestDaemonIsNotWaitedFor(t *testing.T) {
-	alive := filepath.Join(t.TempDir(), "alive")
-	fakeTool(t, "(sleep 2; echo late; echo later >&2; echo end >&2; echo yes >"+alive+") &\necho done; echo last >&2; exit 5\n")
+	dir := t.TempDir()
+	alive, back := filepath.Join(dir, "alive"), filepath.Join(dir, "back")
+	// The daemon goes on when runFiltered is back, or after ten seconds:
+	// it is not the clock that tells whether it was waited for.
+	fakeTool(t, "(i=0; while [ ! -e "+back+" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done\n"+
+		"echo late; echo later >&2; echo end >&2; echo yes >"+alive+") &\necho done; echo last >&2; exit 5\n")
 	same := func(w io.Writer) (io.Writer, func()) { return w, func() {} }
 	for _, f := range []filter{nil, same} {
 		for _, terminal := range []bool{true, false} {
 			os.Remove(alive)
+			os.Remove(back)
 			got := shownIn(t, terminal, func() {
-				start := time.Now()
-				if rv := runFiltered("xbps-install", nil, &teeErr{}, f); rv != 5 || time.Since(start) > 1500*time.Millisecond {
-					t.Errorf("filter %v, terminal %v: status %d after %v", f != nil, terminal, rv, time.Since(start))
+				rv := runFiltered("xbps-install", nil, &teeErr{}, f)
+				if _, err := os.Stat(alive); rv != 5 || err == nil {
+					t.Errorf("filter %v, terminal %v: status %d, waited for the daemon: %v", f != nil, terminal, rv, err == nil)
 				}
+				os.WriteFile(back, nil, 0o644)
 			})
-			for _, l := range []string{"done\n", "last\n", "late\n", "later\nend\n"} {
+			for _, l := range []string{"done\n", "last\n", "late\n", "later\n", "end\n"} {
 				if !strings.Contains(got, l) {
 					t.Errorf("filter %v, terminal %v: no %q in %q", f != nil, terminal, l, got)
 				}
+			}
+			if strings.Index(got, "later\n") > strings.Index(got, "end\n") {
+				t.Errorf("filter %v, terminal %v: one output out of order: %q", f != nil, terminal, got)
 			}
 			if _, err := os.Stat(alive); err != nil {
 				t.Errorf("filter %v, terminal %v: the daemon was ended", f != nil, terminal)
