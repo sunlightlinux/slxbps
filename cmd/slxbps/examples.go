@@ -33,6 +33,7 @@ var examples = map[string][]example{
 	},
 	"fetch": {
 		{"slxbps fetch -o /tmp/pkgs vim", "download vim and what it needs into /tmp/pkgs"},
+		{"slxbps fetch --no-deps vim", "download vim alone, into the current directory"},
 	},
 	"hold": {
 		{"slxbps hold linux", "keep the kernel at its version; \"list-installed --hold\" lists what is held"},

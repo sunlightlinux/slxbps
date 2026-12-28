@@ -405,6 +405,14 @@ Their signatures are verified as for an installation.
 .Bl -tag -width Ds
 .It Fl o , Fl -output Ar DIR
 Directory for the packages (default: the current one).
+.It Fl -no-deps
+Only the packages named, without what they depend on, as eopkg's
+.Cm fetch .
+.Ql xbps-install
+has no option for it: it is given the configuration of the system with one
+more file, which has
+.Ql ignorepkg
+for each dependency.
 .It Fl -from Ar REPOSITORY
 From this repository alone, by its name in
 .Cm list-repo
@@ -2614,6 +2622,9 @@ Remove mpv and the dependencies nothing else needs:
 .Pp
 Download vim and what it needs into /tmp/pkgs:
 .Dl $ slxbps fetch -o /tmp/pkgs vim
+.Pp
+Download vim alone, into the current directory:
+.Dl $ slxbps fetch --no-deps vim
 .Pp
 Keep the kernel at its version; "list-installed --hold" lists what is held:
 .Dl $ slxbps hold linux

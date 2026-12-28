@@ -57,6 +57,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- `fetch --no-deps PACKAGE` downloads the packages named and nothing
+  else, as eopkg's `fetch` does. Without it all that they depend on comes
+  with them, which is what `xbps-install -D` does and has no option for.
 - `history --type OPERATION`, `--after DATE` and `--before DATE` list only
   the operations of a kind or of a time, with `--package`, `--last` and
   `--json` too.

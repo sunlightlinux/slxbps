@@ -182,10 +182,13 @@ func init() {
 			"repository alone, as eopkg's \"fetch --repo\", or those named when it is\n" +
 			"given again, the first asked first: what they do not have is not found.\n" +
 			"The packages of a repository that is a directory are copied,\n" +
-			"once they are found to be what its index has.",
-		runs: "xbps-install -D -y -c DIR [-i --repository=URL...] PACKAGE...",
+			"once they are found to be what its index has.\n" +
+			"\n" +
+			"With --no-deps, the packages named and nothing else, as eopkg's \"fetch\".",
+		runs: "xbps-install -D -y -c DIR [-i --repository=URL...] PACKAGE...; with --no-deps, -C of a copy of the configuration with ignorepkg=DEPENDENCY lines",
 		flags: []flag{
 			{"output", 'o', "DIR", "Directory for the packages (default: the current one)"},
+			{"no-deps", 0, "", "Only the packages named, without what they depend on"},
 			{"from", 0, "REPOSITORY", "Download from this repository only, by its name in list-repo or its URL; may be repeated"},
 		},
 		min: 1, max: -1,
@@ -437,6 +440,13 @@ func runFetch(e *env, pkgs []string) int {
 		return exitFailure
 	}
 	e.opts["cachedir"] = []string{dir}
+	if e.opts.has("no-deps") {
+		back, rv := e.withoutDeps(pkgs)
+		if rv != exitOK {
+			return rv
+		}
+		defer back()
+	}
 	// Nothing is installed: the question xbps-install asks, which
 	// speaks of installing, is answered here.
 	e.opts["yes"] = []string{""}

@@ -1120,6 +1120,14 @@ A-1.1_1.noarch.xbps
 B-1.1_1.noarch.xbps
 1
 X
+# Alone, and with the configuration of the system otherwise: the
+# repository is one of its files.
+t 0 "$S fetch --no-deps -o dl6 B >/dev/null 2>&1; ls dl6 | grep -v sig2; $S -n fetch --no-deps -o dl6 B C | grep -c download; ls -d \${TMPDIR:-/tmp}/slxbps-conf-* 2>/dev/null | wc -l"
+is <<'X'
+B-1.1_1.noarch.xbps
+3
+0
+X
 # One repository alone, by its name; one not configured is said.
 t 0 "mkdir dl2 && $S fetch -o dl2 --from remote E && ls dl2"
 has "E-1.0_1.noarch.xbps"
