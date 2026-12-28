@@ -203,10 +203,12 @@ a URL or a directory here, is refused with the command that asks that
 one alone (`upgrade --from NAME`, `list-available NAME`). So is one given
 to `-r`, which is `--repository` in eopkg and `--rootdir` here, unless a
 directory of that name is there; a new root directory named as a
-repository is written as a path (`-r ./NAME`). Nor is a word after a
-command's `-c`, which is `--component` in eopkg and `--cachedir` here,
-unless it is a path or a directory that is there (`upgrade -c
-system.base` upgraded every package), nor a number after `-R`, which is
+repository is written as a path (`-r ./NAME`). Nor is a component after a
+command's `-c`, which is `--component` in eopkg and `--cachedir` here:
+`upgrade -c system.base` upgraded every package. That is a name of lower
+case words joined by dots, when nothing of that name is there; a new
+cache directory named so is written as a path (`-c ./NAME`), and any
+other name (`-c pkgcache`) is one as it is. Nor is a number after `-R`, which is
 `--retry-attempts` there and `--repository` here. An empty root directory
 (`-r "$ROOT"` in a script, the variable not set) is refused: the tools
 take it for `/`, C and Go alike. So is an empty one of `-C` or `-c`. A command that changes the

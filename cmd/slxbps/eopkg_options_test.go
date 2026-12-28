@@ -99,22 +99,25 @@ func TestCheckConfigIsEopkgs(t *testing.T) {
 }
 
 // "-c COMPONENT" of eopkg's commands is no cache directory: the upgrade
-// was of every package. A directory that is there, a path, and an option
-// before the command are still the cache.
+// was of every package. A word of another form, new or not, what is
+// there, a path, and an option before the command are the cache.
 func TestComponentIsNoCache(t *testing.T) {
 	r := root(t, "foo-1.0_1")
 	t.Chdir(t.TempDir())
 	os.Mkdir("cache", 0o755)
-	os.WriteFile("file", nil, 0o644)
+	os.Mkdir("cache.d", 0o755)
+	os.WriteFile("a.file", nil, 0o644)
 	for _, line := range []string{"-y upgrade -c system.base", "-y install -c system.base", "check -c system.base", "check -c system.base foo",
-		"-y remove -c system.base foo", "list-upgrades -c system.base", "list-installed -c system.base", "list-available -c file", "info -c system.base foo"} {
+		"-y remove -c system.base foo", "list-upgrades -c system.base", "list-installed -c system.base", "list-available -c desktop.kde.core", "info -c system.base foo"} {
 		f := &fake{}
 		out, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/r"}, strings.Fields(line)...)...)
 		if rv != exitUsage || out != "" || len(f.calls) != 0 || !strings.Contains(stderr, "-c is --component in eopkg: XBPS has no components") {
 			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
 		}
 	}
-	for _, line := range []string{"list-upgrades -c cache", "list-upgrades -c ./new", "-c new list-upgrades", "list-upgrades --cachedir new", "search-file -c new /x", "info -- -c system.base"} {
+	for _, line := range []string{"list-upgrades -c cache", "list-upgrades -c cache.d", "list-upgrades -c a.file", "list-upgrades -c ./system.base",
+		"-y install -c pkgcache foo", "-y upgrade -c newdir", "-y remove -c newdir foo", "check -c newdir", "list-upgrades -c New.Dir", "list-upgrades -c .new", "list-upgrades -c 2026.12",
+		"list-upgrades -c ./new", "-c new list-upgrades", "list-upgrades --cachedir new", "search-file -c new /x", "info -- -c system.base"} {
 		f := &fake{}
 		if _, stderr, _ := slx(t, f, append([]string{"-r", r, "-R", "/r"}, strings.Fields(line)...)...); len(f.calls) == 0 {
 			t.Errorf("%s: nothing was run: %q", line, stderr)

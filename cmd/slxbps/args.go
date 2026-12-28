@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -309,11 +310,16 @@ func eopkgCheckConfig(args []string) error {
 // eopkgHasComponent are the commands whose -c is eopkg's --component.
 var eopkgHasComponent = []string{"check", "info", "install", "list-available", "list-installed", "list-upgrades", "remove", "upgrade"}
 
+// componentName is the form of a component of eopkg: "system.base",
+// "desktop.kde.core".
+var componentName = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$`)
+
 // eopkgComponent looks at the arguments of such a command for a -c with
-// a word that is no path and no directory that is there. Here -c is the
+// a component, where nothing of that name is there. Here -c is the
 // global --cachedir: "upgrade -c system.base" would upgrade every
 // package, "check -c system.base" check them all, and the first make a
-// cache in a new directory of that name.
+// cache in a new directory of that name. Any other word is the cache: a
+// script may well name a new directory, "install -c pkgcache foo".
 func eopkgComponent(command string, args []string) error {
 	if !slices.Contains(eopkgHasComponent, command) {
 		return nil
@@ -326,10 +332,10 @@ func eopkgComponent(command string, args []string) error {
 			continue
 		}
 		dir := args[i+1]
-		if dir == "" || strings.Contains(dir, "/") {
+		if !componentName.MatchString(dir) {
 			continue
 		}
-		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+		if _, err := os.Lstat(dir); err == nil {
 			continue
 		}
 		return fmt.Errorf("-c %s: the option is --cachedir here, and there is no such directory\n"+

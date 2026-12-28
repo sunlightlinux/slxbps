@@ -97,8 +97,11 @@ of
 .Cm check ,
 .Cm info
 and the lists is a component, which XBPS has not: after the name of one of
-these, a word that is no path and no directory that is there is refused
-with status 64.
+these, lower case words joined by dots, as
+.Ql system.base ,
+are refused with status 64 when nothing of that name is there.
+A new cache directory named so is written as a path,
+.Ql -c ./NAME .
 .It Fl R , Fl -repository Ar URL
 Use this repository before the configured ones.
 It may be repeated.

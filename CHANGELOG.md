@@ -206,6 +206,16 @@ All notable changes to slxbps are documented here. Format follows
   - What was an error and is none any more: a host or a
     `FETCH_BIND_ADDRESS` written as `127.1`, `0x7f000001` or
     `2130706433`; a `%` in a URL that no two digits follow.
+- `slxbps upgrade -c system.base` is refused, with why: `-c` is
+  `--component` in eopkg and the directory of the cache here, and the
+  upgrade was of every package, with a cache in a new directory
+  `system.base`. So it is after `check`, `info`, `install`,
+  `list-available`, `list-installed`, `list-upgrades` and `remove`.
+  Refused is the form of a component alone, words of lower case letters,
+  digits, `-` and `_` joined by dots (`system.base`,
+  `desktop.kde.core`), when nothing of that name is there. Any other
+  name is the cache as before, a new directory included
+  (`-c pkgcache`); for one of that form write `-c ./NAME`.
 - Unpacking and hashing files takes less: one buffer serves for all of
   them, where each file, however small, had 32 KiB of its own, and a
   file that comes in pieces is written at once. An install of 784
@@ -247,13 +257,8 @@ All notable changes to slxbps are documented here. Format follows
 - The help of `fetch` says that it brings all that a package depends on.
   It said "what is not installed": `xbps-install -D` does not look at
   what is.
-- `slxbps upgrade -c system.base`, and `-c` with a word after the other
-  commands that have it in eopkg, where it is a component, is refused
-  with why. It was taken for the directory of the cache, and the upgrade,
-  or the check, was of every package. A directory that is there, a path
-  (`-c ./NAME`) and `--cachedir` are the cache as before. `-R 5`, eopkg's
-  `--retry-attempts`, is answered with `--retry 5`; it was a repository
-  that is not there.
+- `-R 5`, eopkg's `--retry-attempts`, is answered with `--retry 5`; it
+  was a repository that is not there.
 - `slxbps`, as root, says of a tool that is not in the directory
   `SLXBPS_TOOLS` names that it cannot run it, with status 126, as for any
   user. It said that the tool "was found and is refused", with 127.
