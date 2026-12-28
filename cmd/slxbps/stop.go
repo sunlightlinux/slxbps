@@ -226,6 +226,23 @@ func stoppedStatus() int {
 	return exitOK
 }
 
+// unanswered says whether the tool that ran last, with the status rv, was
+// ended by a signal, this command's or one that only the tool got: a
+// question that it was to answer has no answer then. The status alone does
+// not tell: one above 128 is that of a signal, and also an error number
+// that XBPS exits with, EKEYREJECTED say, or what a wrapper around a tool
+// made of a signal. That is a tool that ended by itself, and its status is
+// its answer.
+func unanswered(rv int) bool {
+	if stopped() != nil {
+		return true
+	}
+	stopping.Lock()
+	defer stopping.Unlock()
+	s, _ := stopping.last.(syscall.Signal)
+	return s != 0 && rv == 128+int(s)
+}
+
 // restoreMarks is what startTool lets run after a signal: the marks are
 // put back that this command, or an interrupted one, has changed for its
 // run.

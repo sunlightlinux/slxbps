@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -121,6 +122,7 @@ exit 0
 		{"takeback, the marks", takeback, back, there, " auto ", "", "-p pkgver -- a-|-p pkgver -- b-|install -n|-m unhold|install -r|remove -r|-m auto|-m unhold", "-p pkgver -- a-|-p pkgver -- b-|install -n|-m unhold|install -r|remove -r|-m auto|-m unhold", ""},
 		{"undo, the first step", "history|--undo", back, there, "install -r", "", "-p pkgver -- a-|-p pkgver -- b-|install -n|-m unhold|install -r|-m hold", "", ""},
 		{"revert, its step", "history|--revert|4", revertRoot, there, "install -r", "", "-p pkgver -- a-|install -r", "", ""},
+		{"revert, asking whether the removal can be", "history|--revert|2", revertRoot, there, "remove -n", "", "remove -n", "", ""},
 		{"downgrade, the index of the file kept", "downgrade|a", versionsRoot, "", "rindex", "", "-p pkgver -- a-|rindex -a", "", ""},
 		{"downgrade, its step", "downgrade|a", versionsRoot, "", "install -r", "", "-p pkgver -- a-|rindex -a|-m unhold|install -r|-m hold", "-p pkgver -- a-|rindex -a|-m unhold|install -r", ""},
 		{"import, the first alternative", "import|ROOT/sel", alts, "", " F ", "", "-g F ", "", "-g F |-g G "},
@@ -181,6 +183,43 @@ exit 0
 					t.Errorf("%s: ended after %v", what, d)
 				}
 			}
+		}
+	}
+}
+
+// A dry run that ends by itself with a status above 128, an error number
+// or what a wrapper made of a signal, has answered: no. Only one that a
+// signal ended has not.
+func TestStatusAbove128IsAnAnswer(t *testing.T) {
+	noToolEnded()
+	t.Cleanup(noToolEnded)
+	for _, c := range []struct{ end, ran string }{
+		{"exit 129", "install -n|remove -n|remove -r|install -r"},
+		{"kill -TERM $$", "install -n"},
+	} {
+		r := root(t, "a-1.0_1", "b-1.0_1 a")
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "--snapshot"); rv != 0 {
+			t.Fatal(stderr)
+		}
+		setPkgdb(t, r, "a-1.1_1", "b-1.1_1 a", "n-1.0_1 a")
+		dir := t.TempDir()
+		for _, n := range []string{"xbps-query", "xbps-install", "xbps-remove", "xbps-pkgdb", "xbps-rindex", "xbps-reconfigure"} {
+			os.WriteFile(filepath.Join(dir, n), []byte("#!/bin/sh\nline=\"${0##*/} $*\"\n"+
+				"case $line in xbps-query*\"-p pkgver\"*) for a; do :; done; echo \"$a\"; exit ;; esac\n"+
+				"echo \"$line\" >>"+r+"/calls\ncase $line in \"xbps-install -n\"*) "+c.end+" ;; esac\nexit 0\n"), 0o755)
+		}
+		t.Setenv("SLXBPS_TOOLS", dir)
+		var errb strings.Builder
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: &errb, run: runTool}
+		rv := dispatch(e, []string{"-r", r, "-y", "--no-history", "history", "--takeback", "1"})
+		data, _ := os.ReadFile(filepath.Join(r, "calls"))
+		calls, words := strings.Split(strings.TrimSpace(string(data)), "\n"), strings.Split(c.ran, "|")
+		right := len(calls) == len(words)
+		for i := 0; right && i < len(calls); i++ {
+			right = strings.Contains(calls[i], words[i])
+		}
+		if !right || (c.end != "exit 129") != (rv == 128+int(syscall.SIGTERM)) {
+			t.Errorf("%s: status %d, ran %q, want %q; %s", c.end, rv, calls, words, errb.String())
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"io"
 	"maps"
 	"slices"
@@ -165,8 +166,8 @@ func (n *needs) ask(e *env, target history.State) (again bool, rv int) {
 	var out both
 	args := append(append([]string{"-n"}, e.toolArgs("xbps-remove", "--")...), gone...)
 	trv := e.run("xbps-remove", args, &out)
-	if rv := stoppedStatus(); rv != exitOK {
-		return false, rv
+	if unanswered(trv) {
+		return false, cmp.Or(stoppedStatus(), trv)
 	}
 	if trv == 0 {
 		return false, exitOK

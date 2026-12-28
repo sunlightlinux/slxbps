@@ -358,6 +358,9 @@ All notable changes to slxbps are documented here. Format follows
   removed by something else says so, in the dry run too. One that installs
   such a package again says `installed`, and so does the history; it was
   `marked`.
+- `slxbps`: a tool that ends by itself with a status above 128 (an error
+  number, or a wrapper's) is no longer taken for one that a signal ended,
+  whose question has no answer.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits

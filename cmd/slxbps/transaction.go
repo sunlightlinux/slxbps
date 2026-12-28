@@ -58,7 +58,7 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	probe := append(selfUpdateArgs(e, args), "-n", "xbps")
 	var out both
 	// Ended by a signal it has no answer, and nothing more is run.
-	if prv := e.run("xbps-install", probe, &out); prv > 128 || stopped() != nil {
+	if prv := e.run("xbps-install", probe, &out); unanswered(prv) {
 		return cmp.Or(stoppedStatus(), prv)
 	}
 	has := false
