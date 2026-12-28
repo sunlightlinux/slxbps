@@ -575,10 +575,18 @@ const fetchMaxRequests = 5
 // fetchDo is the loop of http_request(): it sends req, sends it once
 // more with the credentials of HTTP_AUTH when the answer is 401 (they
 // go to whoever asks for them, and to nobody who does not), and
-// follows a redirection of 301, 302, 303, 305 or 307 to where its
-// Location says, which is an absolute path on the same server or a
-// whole URL: libfetch resolves nothing else. The request that follows
-// has the Range of the first one and not its If-Modified-Since.
+// follows a redirection of 301, 302, 303, 305, 307 or 308 to where
+// its Location says. The request that follows has the Range of the
+// first one.
+//
+// Three things of it are not libfetch's, which is the one that is
+// wrong there (doc/divergences.md): 308 is followed, where
+// http_redirect() does not know it and the transfer fails; a relative
+// Location is resolved as RFC 3986 says, where only an absolute path
+// or a whole URL is read, and "//host/path" is taken for a path; and
+// the If-Modified-Since of the first request goes along,
+// where it is lost and a file that has not changed is transferred
+// again.
 //
 // The user and the password of the URL go with a redirection that
 // stays on the host. Upstream sends them to any host it is redirected
@@ -629,7 +637,7 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 			resp.Body.Close()
 			continue
 		case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
-			http.StatusUseProxy, http.StatusTemporaryRedirect:
+			http.StatusUseProxy, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
 		default:
 			return resp, nil
 		}
@@ -663,6 +671,11 @@ func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.
 	var err error
 	scheme, rest, colon := strings.Cut(where, ":")
 	switch {
+	case strings.HasPrefix(where, "//"):
+		// The host of another URL with the scheme of this one, as RFC
+		// 3986 has it; to libfetch a path of this host. What is said
+		// of another host holds for it: it gets no password.
+		next, err = fetchRequestFrom(req.URL.Scheme+":"+where, first)
 	case strings.HasPrefix(where, "/"):
 		// fetchMakeURL(): the path is not looked at, and goes out as
 		// the server wrote it.
@@ -674,8 +687,19 @@ func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.
 		}
 		next, err = fetchRequestFrom(where, first)
 	case !colon:
-		// A relative one, which fetchParseURL() cannot read.
-		return nil, syscall.EPROTONOSUPPORT
+		// A relative one, which fetchParseURL() cannot read and RFC
+		// 9110 allows: it is resolved against the URL that was asked.
+		ref, perr := url.Parse(where)
+		if perr != nil {
+			return nil, syscall.EPROTONOSUPPORT
+		}
+		to := req.URL.ResolveReference(ref)
+		doc := to.EscapedPath()
+		if to.RawQuery != "" || to.ForceQuery {
+			doc += "?" + to.RawQuery
+		}
+		port, _ := strconv.Atoi(req.URL.Port())
+		next, err = fetchRequestOf(req.URL.Scheme, req.URL.Hostname(), port, doc, first)
 	case scheme == "file" && !strings.HasPrefix(rest, "///"), (scheme == "ftp" || scheme == "socks5") && !strings.HasPrefix(rest, "//"):
 		return nil, errMalformedURL
 	case scheme == "file":
@@ -692,7 +716,7 @@ func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.
 	next = next.WithContext(first.Context())
 	auth := next.Header.Get("Authorization")
 	for k, v := range first.Header {
-		if k != "Authorization" && k != "If-Modified-Since" {
+		if k != "Authorization" {
 			next.Header[k] = v
 		}
 	}

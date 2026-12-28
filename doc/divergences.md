@@ -1044,6 +1044,19 @@ certificate with a common name only.
   redirected.
 - A redirection to an `ftp://` URL is refused as an invalid scheme;
   libfetch goes on as an FTP client.
+- Three things of a redirection are better than libfetch has them,
+  which is the one that is wrong there. A `308` is followed; libfetch
+  does not know it for a redirection and fails with "Permanent
+  Redirect". A relative `Location` (`../pool/file`, `file?x`), which
+  RFC 9110 allows and mirrors and CDNs send, is resolved against the
+  URL that was asked and followed; libfetch reads an absolute path or
+  a whole URL only and fails with "Invalid URL scheme"; and
+  `//host/path` is the host of another URL, as RFC 3986 has it, which
+  gets no password of this one, where libfetch asks this host for
+  that path. And the
+  `If-Modified-Since` of the first request goes with the one that
+  follows, so a file that has not changed is not transferred; libfetch
+  drops it and transfers the file again at every run.
 - A user or a password with a byte over 127 (`http://caf%c3%a9:p@host/`,
   or in `HTTP_AUTH` and `HTTP_PROXY_AUTH`) is sent as it is, in
   base64. http_base64() of libfetch reads its bytes as signed numbers
@@ -1078,6 +1091,10 @@ cases in `fetch.cases`: `SSL_NO_VERIFY_PEER` with a certificate nobody
 vouches for, and a SOCKS proxy that never answers. The password of one
 host is not for another one to see, whatever the first one says: one
 more case there, a redirection to the same server under another name.
+A mirror that answers with 308 or with a relative `Location` worked
+with slxbps and has to go on working, and a repository index behind a
+redirection is not to be fetched whole at every synchronisation: four
+cases there, one for each and one for the password.
 What net/http refuses in an answer it refuses for every program written
 in Go, since a client and a proxy that read such a header differently
 can be played against each other; and a file that stops in the middle

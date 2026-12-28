@@ -1194,8 +1194,8 @@ func TestFetchStatusText(t *testing.T) {
 		text   string
 		code   int
 	}{
-		{302, "Moved Temporarily", 8}, // no Location: nowhere to go
-		{308, "Permanent Redirect", 8},
+		{302, "Moved Temporarily", 8},  // no Location: nowhere to go
+		{308, "Permanent Redirect", 8}, // no Location either
 		{306, "Unknown HTTP error", 17},
 		{403, "Forbidden", 2},
 		{404, "Not Found", 16},
@@ -1221,10 +1221,10 @@ func TestFetchStatusText(t *testing.T) {
 }
 
 // A redirection is followed as http_request() of libfetch follows one:
-// to an absolute path or a whole URL and to nothing else, for 301, 302,
-// 303, 305 and 307, five requests at the most, with the Range of the
-// first request, without its If-Modified-Since, and with no Referer
-// that nobody asked for.
+// five requests at the most, with the Range of the first request and
+// with no Referer that nobody asked for. Three things are better than
+// there: 308 is followed, a relative Location is, and the
+// If-Modified-Since of the first request goes along.
 func TestFetchRedirect(t *testing.T) {
 	var mu sync.Mutex
 	var got []string
@@ -1240,6 +1240,8 @@ func TestFetchRedirect(t *testing.T) {
 		mu.Unlock()
 		code, where, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/to/"), "/")
 		switch n, err := strconv.Atoi(code); {
+		case r.URL.RawQuery == "stop":
+			io.WriteString(w, "0123456789")
 		case strings.HasPrefix(r.URL.Path, "/to/") && err == nil:
 			if where, _ = url.PathUnescape(where); where != "" {
 				w.Header().Set("Location", where)
@@ -1260,22 +1262,27 @@ func TestFetchRedirect(t *testing.T) {
 		url, why string
 		want     []string
 	}{
-		{srv.URL + "/to/302/" + q("/file"), "", []string{"H /to/302/%2Ffile Range If-Modified-Since", "H /file Range"}},
-		{srv.URL + "/to/301/" + q(srv.URL+"/file"), "", []string{"H /to/301/http:%2F%2FH%2Ffile Range If-Modified-Since", "H /file Range"}},
-		{srv.URL + "/to/303/" + q("/x#frag"), "", []string{"H /to/303/%2Fx%23frag Range If-Modified-Since", "H /x#frag Range"}},
-		{srv.URL + "/to/305/" + q("/file"), "", []string{"H /to/305/%2Ffile Range If-Modified-Since", "H /file Range"}},
-		{srv.URL + "/to/307/" + q("/file"), "", []string{"H /to/307/%2Ffile Range If-Modified-Since", "H /file Range"}},
-		{srv.URL + "/to/308/" + q("/file"), "Permanent Redirect", []string{"H /to/308/%2Ffile Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("/file"), "", []string{"H /to/302/%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
+		{srv.URL + "/to/301/" + q(srv.URL+"/file"), "", []string{"H /to/301/http:%2F%2FH%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
+		{srv.URL + "/to/303/" + q("/x#frag"), "", []string{"H /to/303/%2Fx%23frag Range If-Modified-Since", "H /x#frag Range If-Modified-Since"}},
+		{srv.URL + "/to/305/" + q("/file"), "", []string{"H /to/305/%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
+		{srv.URL + "/to/307/" + q("/file"), "", []string{"H /to/307/%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
+		// Not libfetch's: 308, and a Location that is relative.
+		{srv.URL + "/to/308/" + q("/file"), "", []string{"H /to/308/%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("../file"), "", []string{"H /to/302/..%2Ffile Range If-Modified-Since", "H /to/file Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("sub/f?stop"), "", []string{"H /to/302/sub%2Ff%3Fstop Range If-Modified-Since", "H /to/302/sub/f?stop Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("a%20b/c?stop#frag"), "", []string{"H /to/302/a%2520b%2Fc%3Fstop%23frag Range If-Modified-Since", "H /to/302/a%20b/c?stop Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("?stop"), "", []string{"H /to/302/%3Fstop Range If-Modified-Since", "H /to/302/%3Fstop?stop Range If-Modified-Since"}},
+		// One that leads to itself is asked five times, as any other.
+		{srv.URL + "/to/302/file", "Moved Temporarily", []string{"H /to/302/file Range If-Modified-Since", "H /to/302/file Range If-Modified-Since", "H /to/302/file Range If-Modified-Since", "H /to/302/file Range If-Modified-Since", "H /to/302/file Range If-Modified-Since"}},
 		{srv.URL + "/to/300/" + q("/file"), "Multiple Choices", []string{"H /to/300/%2Ffile Range If-Modified-Since"}},
-		{srv.URL + "/to/302/file", "Invalid URL scheme", []string{"H /to/302/file Range If-Modified-Since"}},
-		{srv.URL + "/to/302/" + q("../file"), "Invalid URL scheme", []string{"H /to/302/..%2Ffile Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("http:/file"), "Malformed URL", []string{"H /to/302/http:%2Ffile Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("ftp://127.0.0.1/file"), "Invalid URL scheme", []string{"H /to/302/ftp:%2F%2F127.0.0.1%2Ffile Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("file:///etc/hostname"), "No address record", []string{"H /to/302/file:%2F%2F%2Fetc%2Fhostname Range If-Modified-Since"}},
 		{srv.URL + "/to/302/", "Moved Temporarily", []string{"H /to/302/ Range If-Modified-Since"}},
-		{srv.URL + "/loop", "Moved Temporarily", []string{"H /loop Range If-Modified-Since", "H /loopx Range", "H /loopxx Range", "H /loopxxx Range", "H /loopxxxx Range"}},
+		{srv.URL + "/loop", "Moved Temporarily", []string{"H /loop Range If-Modified-Since", "H /loopx Range If-Modified-Since", "H /loopxx Range If-Modified-Since", "H /loopxxx Range If-Modified-Since", "H /loopxxxx Range If-Modified-Since"}},
 		// The user of the URL goes where the server sends, on its host.
-		{withUser + "/to/302/" + q("/file"), "", []string{"H /to/302/%2Ffile Range If-Modified-Since Authorization", "H /file Range Authorization"}},
+		{withUser + "/to/302/" + q("/file"), "", []string{"H /to/302/%2Ffile Range If-Modified-Since Authorization", "H /file Range If-Modified-Since Authorization"}},
 	} {
 		mu.Lock()
 		got = nil
@@ -1300,6 +1307,36 @@ func TestFetchRedirect(t *testing.T) {
 	}
 }
 
+// A file that has not changed is not transferred again because the
+// server redirects to it: the If-Modified-Since of the first request
+// goes to where the file is, which libfetch forgets.
+func TestFetchRedirectUnchanged(t *testing.T) {
+	served := 0
+	when := time.Unix(1700000000, 0)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/moved" {
+			w.Header().Set("Location", "/file")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		if r.Header.Get("If-Modified-Since") == "" {
+			served++
+		}
+		http.ServeContent(w, r, "file", when, strings.NewReader("0123456789"))
+	}))
+	defer srv.Close()
+	dest := filepath.Join(t.TempDir(), "f")
+	for i, want := range []int{FetchDone, FetchUnchanged} {
+		rv, err := (&Handle{}).FetchFileDest(srv.URL+"/moved", dest)
+		if rv != want || err != nil {
+			t.Errorf("fetch %d: rv %d, %v; want %d", i+1, rv, err, want)
+		}
+	}
+	if served != 1 {
+		t.Errorf("the file was transferred %d times, want once", served)
+	}
+}
+
 // The user and the password of a URL do not go to another host than
 // the one they were written for, wherever that one redirects to.
 func TestFetchRedirectKeepsCredentials(t *testing.T) {
@@ -1310,20 +1347,30 @@ func TestFetchRedirectKeepsCredentials(t *testing.T) {
 		mu.Lock()
 		got = append(got, r.Host+r.URL.Path+" "+r.Header.Get("Authorization"))
 		mu.Unlock()
-		if r.URL.Path == "/away" {
+		switch r.URL.Path {
+		case "/away":
 			w.Header().Set("Location", other+"/file")
+			w.WriteHeader(http.StatusFound)
+		case "/away2":
+			// The host of another URL, and no path of this one.
+			w.Header().Set("Location", strings.TrimPrefix(other, "http:")+"/file")
 			w.WriteHeader(http.StatusFound)
 		}
 	}))
 	defer srv.Close()
 	_, port, _ := strings.Cut(strings.TrimPrefix(srv.URL, "http://"), ":")
 	other = "http://localhost:" + port
-	(&Handle{}).FetchFileDest("http://me:mine@127.0.0.1:"+port+"/away", filepath.Join(t.TempDir(), "f"))
-	mu.Lock()
-	defer mu.Unlock()
-	want := []string{"127.0.0.1:" + port + "/away Basic bWU6bWluZQ==", "localhost:" + port + "/file "}
-	if !slices.Equal(got, want) {
-		t.Errorf("the servers got %q, want %q", got, want)
+	for _, from := range []string{"/away", "/away2"} {
+		mu.Lock()
+		got = nil
+		mu.Unlock()
+		(&Handle{}).FetchFileDest("http://me:mine@127.0.0.1:"+port+from, filepath.Join(t.TempDir(), "f"))
+		mu.Lock()
+		want := []string{"127.0.0.1:" + port + from + " Basic bWU6bWluZQ==", "localhost:" + port + "/file "}
+		if !slices.Equal(got, want) {
+			t.Errorf("the servers got %q, want %q", got, want)
+		}
+		mu.Unlock()
 	}
 }
 

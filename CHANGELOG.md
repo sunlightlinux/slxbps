@@ -235,15 +235,17 @@ All notable changes to slxbps are documented here. Format follows
 - A redirection is followed as xbps 0.60.7 follows one. The request
   that follows has no `Referer`: the Go library added one with the URL
   that was asked for first, which told the server redirected to what
-  that URL was, a token in it included. It has no `If-Modified-Since`
-  either, so the file is transferred again, as there. `Location` is an
-  absolute path, which is asked for as the server wrote it (a `#` and
-  what follows included), or a whole `http://` or `https://` URL;
-  anything else, a relative path among them, is "Invalid URL scheme" or
-  "Malformed URL" where it was resolved and followed. 305 is followed
-  and 308 is not ("Permanent Redirect"); a redirection without a
-  `Location` is "Moved Temporarily" and the like; and five requests are
-  made for one URL at the most, where ten redirections were followed.
+  that URL was, a token in it included. A `Location` that is an
+  absolute path is asked for as the server wrote it (a `#` and what
+  follows included); one with a scheme that is neither `http` nor
+  `https` is "Invalid URL scheme" or "Malformed URL". 305 is followed;
+  a redirection without a `Location` is "Moved Temporarily" and the
+  like; and five requests are made for one URL at the most, where ten
+  redirections were followed. Three things stay as they were, better
+  than there (`doc/divergences.md`): 308 is followed, a relative
+  `Location` is resolved and followed, and the `If-Modified-Since` of
+  the first request goes with the one that follows, so that a file
+  that has not changed is not transferred again.
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
