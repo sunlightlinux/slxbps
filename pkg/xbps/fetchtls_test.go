@@ -465,3 +465,32 @@ func TestFetchTLSKeyLevel(t *testing.T) {
 		})
 	}
 }
+
+// A certificate whose key is for signing certificates only is none of
+// a server.
+func TestFetchTLSServerUsage(t *testing.T) {
+	root := testCert(t, "root", nil, nil, isCA)
+	usage := func(u x509.KeyUsage) func(*x509.Certificate) {
+		return func(c *x509.Certificate) { c.KeyUsage = u }
+	}
+	const failed = "\nSSL_connect returned 1\n"
+	for _, c := range []struct {
+		name string
+		leaf *testCA
+		want string
+	}{
+		{"no keyUsage", testCert(t, "any", root, nil, nil), ""},
+		{"digitalSignature", testCert(t, "signs", root, nil, usage(x509.KeyUsageDigitalSignature)), ""},
+		{"keyAgreement", testCert(t, "agrees", root, nil, usage(x509.KeyUsageKeyAgreement)), ""},
+		{"keyCertSign only", testCert(t, "signs certificates", root, nil, usage(x509.KeyUsageCertSign)),
+			"Certificate verification failed for /CN=signs certificates" + failed},
+		{"cRLSign and dataEncipherment", testCert(t, "signs lists", root, nil, usage(x509.KeyUsageCRLSign|x509.KeyUsageDataEncipherment)),
+			"Certificate verification failed for /CN=signs lists" + failed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := tlsFailure(t, []*testCA{c.leaf}, []*testCA{root}); got != c.want {
+				t.Errorf("said %q, want %q", got, c.want)
+			}
+		})
+	}
+}

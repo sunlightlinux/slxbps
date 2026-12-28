@@ -526,6 +526,21 @@ func (s *trustStore) walk(c *x509.Certificate, sent []*x509.Certificate, trusted
 	return false, c
 }
 
+// checkServerUsage refuses a certificate of a server whose keyUsage
+// leaves it nothing to do in TLS: neither digitalSignature nor
+// keyEncipherment nor keyAgreement, which is what X509_check_purpose()
+// asks of one. crypto/x509 looks at the extended usage only.
+func checkServerUsage(cs tls.ConnectionState) error {
+	if len(cs.PeerCertificates) == 0 {
+		return nil
+	}
+	const tlsUsages = x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment | x509.KeyUsageKeyAgreement
+	if own := cs.PeerCertificates[0]; own.KeyUsage != 0 && own.KeyUsage&tlsUsages == 0 {
+		return &certError{own, errors.New("the key is not for a server")}
+	}
+	return nil
+}
+
 // checkKeyLevel refuses a chain with a key that OpenSSL takes for too
 // small at its security level 2, the one it has had by default since
 // 3.2: an RSA key of less than 2048 bits, or one on a curve of less
