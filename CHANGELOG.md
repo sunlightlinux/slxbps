@@ -924,6 +924,9 @@ All notable changes to slxbps are documented here. Format follows
   `/dev/null` there, so none of its own files can receive its messages;
   where the C tools then fail with `EBADF`, this is listed in
   `doc/divergences.md` and pinned by container cases.
+- `doc/divergences.md` says what a `<data>` element with wrong base64 does
+  to the package database and to the index of a repository: xbps 0.60.7
+  may take either for a missing one and write a new one over it.
 
 ## [1.55.0] - 2026-12-27
 

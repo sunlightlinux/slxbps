@@ -25,6 +25,27 @@ element too, and such a size that there can be no memory for, ENOMEM
 a segmentation fault and `xbps-alternatives -l` with an assertion in C,
 and with the error alone here.
 
+Wrong base64 in a `<data>` element, `<data>YWJ</data>` say, is such
+damage: both refuse the same ones, and both read blanks and line breaks
+inside it. The `errno` left behind is that of whatever was done before,
+and reading an `<integer>` clears it:
+
+- before the first `<integer>` of the database, C mostly takes it for a
+  missing one, as above. `xbps-pkgdb -a` then writes an empty database
+  over it, says nothing and exits 0. slxbps leaves the file as it is.
+- behind one, C says "cannot access to pkgdb: Invalid argument" and ends
+  with a failed assertion, status 134; slxbps says the same and goes on
+  to its own error.
+
+The index of a repository is read the same way. With such a `<data>`
+before its first `<integer>`, `xbps-rindex -a` of C says "failed to parse
+index: No such file or directory" and writes an index with nothing but
+the packages of the command line in it, status 0. slxbps says "Invalid
+argument", changes nothing and exits 1, as C does behind an `<integer>`.
+
+Ten cases in `query.cases`, one in `pkgdb.cases` and one in
+`rindex.cases`.
+
 Reason: on the write side, "no database" means "start a new one", which
 would replace a damaged database with an empty one.
 
@@ -737,7 +758,7 @@ into the index, and no C xbps opens that repository again. slxbps
 leaves the package out then too. One case in `rindex.cases`.
 
 The other tools of slxbps read `<data/>`, in an index and in the
-package database, as they always did.
+package database, as they always did. One case in `query.cases`.
 
 ## A property list of more than 1 GiB inside an archive is refused
 
