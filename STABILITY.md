@@ -32,8 +32,8 @@ XBPS, and what it promises is that they stay the ones XBPS has.
   the manual says.
 - **A divergence needs a reason and a record.** It is allowed where the
   upstream behaviour is an accident that loses data or hides an error,
-  never for taste. Each has an entry in doc/divergences.md and a case in
-  `tests/container` marked `! `.
+  never for taste. Each has an entry in doc/divergences.md and, where a
+  command line can show it, a case in `tests/container` marked `! `.
 - **The version follows upstream's.** `xbps-uhelper -V` reports the
   XBPS version being implemented, because `xbps-src` and scripts parse
   it; the slxbps revision is in the `GIT:` field.

@@ -11,7 +11,7 @@ files on disk.
 
 | Project | Details |
 |---|---|
-| **Latest release** | v1.55.0 (2026-12-27); the first, v1.49.0 (2026-12-08), has all 16 tools, and v1.50.0 the `slxbps` front end — [CHANGELOG.md](CHANGELOG.md) |
+| **Latest release** | v1.56.0 (2026-12-28); the first, v1.49.0 (2026-12-08), has all 16 tools, and v1.50.0 the `slxbps` front end — [CHANGELOG.md](CHANGELOG.md) |
 | **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, real packages of Void install, update and remove to the same root with both, and `xbps-src` builds the same packages with them, on the host and inside the masterdir — see [doc/roadmap.md](doc/roadmap.md). Since v1.50.0: the `slxbps` front end ([doc/slxbps.md](doc/slxbps.md)) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
@@ -37,7 +37,8 @@ still use the files an upgrade replaced, and answers as JSON. It runs the
 
 **Not there yet:** use on real systems. Every tool is ported and
 released. Outside containers they run on one machine, a test VM of the
-project that has had slxbps as its package manager since 2026-12-10;
+project that has slxbps as its package manager, since 2026-12-10 and
+again since it was set up anew on 2026-12-27;
 no system has been installed with them.
 `xbps-install` and `xbps-remove` are compared with the C ones on what
 they print and on every file they leave, with made-up packages and

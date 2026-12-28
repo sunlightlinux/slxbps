@@ -6,6 +6,25 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-28
+
+A package database that cannot be read is an error to every command that
+needs it, and nothing is changed over it: `xbps-install` stops before it
+unpacks, and `xbps-remove -OO` no longer empties the package cache. The
+`slxbps` command does not remove a package that an installed one needs
+because another one replaces it, and finishes a way back in the history
+that was interrupted when it is given again. Downloads behave as those of
+xbps 0.60.7 in many more places, and certificates are verified as
+strictly. New are `exclude=` in `/etc/slxbps.conf`, `history --long` and
+its filters, `fetch --no-deps`, `files --long`, `--bandwidth-limit` and
+more of what eopkg has. Installing and checking packages takes less time
+and memory.
+
+Read "Changed" before an update where scripts use these tools: some exit
+statuses and messages are others, some servers are refused that were
+accepted, and files of `xbps.d` whose name starts with a period are no
+longer read.
+
 ### Security
 
 - The user and the password of an `https://` URL are no longer sent in
@@ -243,14 +262,12 @@ All notable changes to slxbps are documented here. Format follows
   --remove-obsolete`, `merge-conf`) to standard error, as the tools
   write theirs. With the output in a file the question was not seen, and
   the command waited.
-
 - Opening a package takes less: the read buffers of an archive, 64 and
   128 KiB, serve the next archive after it is closed, and zstd is
   decoded in the goroutine that reads, as libzstd does, with one block
   decoder where there were up to four. `xbps-rindex -a` over 785 small
   packages takes less than half the processor time, and over 156 real
   ones a third less memory.
-
 - A file in `xbps.d` whose name starts with a period, such as
   `.old.conf`, is not configuration any more, as it never was for xbps
   0.60.7. Whoever has one loses what it sets, without a message: a
