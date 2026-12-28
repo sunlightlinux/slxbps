@@ -87,9 +87,12 @@ Five things are its own.
   its name. Somebody who can write to the cache directory between the
   check and the installation is root already.
   When the installation and the removals cannot be ordered, or a
-  version cannot be had, nothing is changed; a signal sent while a
-  tool runs is left to the tool, and slxbps waits for it, records the
-  state and removes the temporary repository.
+  version cannot be had, nothing is changed. A signal that asks slxbps
+  to stop while a tool runs is the tool's first: slxbps passes it on and
+  waits for it. After a tool that the signal ended no further one is
+  started, but for one that puts marks back; an operation that changed
+  packages is written down in the history, for which slxbps takes five
+  seconds at most, the temporary repository is removed, and slxbps ends.
   An old version is an old version: going back can reinstall a package
   with a vulnerability that an update had fixed. Nothing warns of that.
 - **Repository files**: a name becomes part of a file name and a URL a
@@ -135,12 +138,15 @@ Five things are its own.
 - **The download limit** (`--bandwidth-limit`): slxbps is then the
   SOCKS proxy of the tools it runs, on a TCP port of the loopback that
   every user of the machine can connect to. Nothing is passed on
-  without the password only those tools are given; the guide says what
-  another local user can still do
+  without a password that the tools get in `SOCKS_PROXY`, and with them
+  the scripts of packages that they run; the guide says what another
+  local user can still do
   ([doc/slxbps.md](doc/slxbps.md#a-limit-for-the-downloads)). The tools
   keep checking signatures and TLS themselves. The proxy is a process of
-  its own (`slxbps-relay`), which holds the port until the tool has
-  ended, also when slxbps is killed: whoever took the port before that
+  its own (`slxbps-relay`), which gets the limit and the password over a
+  socket pair, not as arguments, and of the environment only what says
+  how to connect. It holds the port until the tool has ended, also when
+  slxbps is killed: whoever took the port before that
   would be given the password, the names of the hosts, and what is sent
   without TLS, `HTTP_AUTH` included. Two things remain. After the command
   the port is anybody's, and a program that the script of a package left
