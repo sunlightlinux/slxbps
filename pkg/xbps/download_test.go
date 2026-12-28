@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -482,11 +483,14 @@ func TestFetchHTTPAuth(t *testing.T) {
 		{"basic:*:user:s:ecret", srv.URL + "/open", FetchDone, []string{"/open bytes=100- "}},
 		{"basic:*:user:other", srv.URL + "/private", FetchFailed,
 			[]string{"/private bytes=100- ", "/private bytes=100- Basic dXNlcjpvdGhlcg=="}},
+		// Refused, the request is made once more as it was: with the
+		// user of the URL, or with nothing when HTTP_AUTH is not what
+		// http_authorize() reads.
 		{"basic:*:user:s:ecret", withUser + "/private", FetchFailed,
-			[]string{"/private bytes=100- Basic bWU6bWluZQ=="}},
-		{"basic:*:user", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
-		{"ba\u017fic:*:user:s:ecret", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
-		{"digest:*:user:s:ecret", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
+			[]string{"/private bytes=100- Basic bWU6bWluZQ==", "/private bytes=100- Basic bWU6bWluZQ=="}},
+		{"basic:*:user", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- ", "/private bytes=100- "}},
+		{"ba\u017fic:*:user:s:ecret", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- ", "/private bytes=100- "}},
+		{"digest:*:user:s:ecret", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- ", "/private bytes=100- "}},
 		{"", srv.URL + "/private", FetchFailed, []string{"/private bytes=100- "}},
 	} {
 		t.Setenv("HTTP_AUTH", tc.auth)
@@ -1212,5 +1216,112 @@ func TestFetchStatusText(t *testing.T) {
 		if got := libfetchCode(err); got != tc.code {
 			t.Errorf("%d: category %d, want %d", tc.status, got, tc.code)
 		}
+	}
+}
+
+// A redirection is followed as http_request() of libfetch follows one:
+// to an absolute path or a whole URL and to nothing else, for 301, 302,
+// 303, 305 and 307, five requests at the most, with the Range of the
+// first request, without its If-Modified-Since, and with no Referer
+// that nobody asked for.
+func TestFetchRedirect(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		line := r.Host + " " + r.RequestURI
+		for _, h := range []string{"Range", "If-Modified-Since", "Referer", "Authorization"} {
+			if v := r.Header.Get(h); v != "" {
+				line += " " + h
+			}
+		}
+		got = append(got, strings.ReplaceAll(line, r.Host, "H"))
+		mu.Unlock()
+		code, where, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/to/"), "/")
+		switch n, err := strconv.Atoi(code); {
+		case strings.HasPrefix(r.URL.Path, "/to/") && err == nil:
+			if where, _ = url.PathUnescape(where); where != "" {
+				w.Header().Set("Location", where)
+			}
+			w.WriteHeader(n)
+		case strings.HasPrefix(r.URL.Path, "/loop"):
+			w.Header().Set("Location", r.URL.Path+"x")
+			w.WriteHeader(http.StatusFound)
+		default:
+			w.Header().Set("Last-Modified", "Tue, 14 Nov 2023 22:13:20 GMT")
+			io.WriteString(w, "0123456789")
+		}
+	}))
+	defer srv.Close()
+	withUser := strings.Replace(srv.URL, "://", "://me:mine@", 1)
+	q := url.PathEscape
+	for _, tc := range []struct {
+		url, why string
+		want     []string
+	}{
+		{srv.URL + "/to/302/" + q("/file"), "", []string{"H /to/302/%2Ffile Range If-Modified-Since", "H /file Range"}},
+		{srv.URL + "/to/301/" + q(srv.URL+"/file"), "", []string{"H /to/301/http:%2F%2FH%2Ffile Range If-Modified-Since", "H /file Range"}},
+		{srv.URL + "/to/303/" + q("/x#frag"), "", []string{"H /to/303/%2Fx%23frag Range If-Modified-Since", "H /x#frag Range"}},
+		{srv.URL + "/to/305/" + q("/file"), "", []string{"H /to/305/%2Ffile Range If-Modified-Since", "H /file Range"}},
+		{srv.URL + "/to/307/" + q("/file"), "", []string{"H /to/307/%2Ffile Range If-Modified-Since", "H /file Range"}},
+		{srv.URL + "/to/308/" + q("/file"), "Permanent Redirect", []string{"H /to/308/%2Ffile Range If-Modified-Since"}},
+		{srv.URL + "/to/300/" + q("/file"), "Multiple Choices", []string{"H /to/300/%2Ffile Range If-Modified-Since"}},
+		{srv.URL + "/to/302/file", "Invalid URL scheme", []string{"H /to/302/file Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("../file"), "Invalid URL scheme", []string{"H /to/302/..%2Ffile Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("http:/file"), "Malformed URL", []string{"H /to/302/http:%2Ffile Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("ftp://127.0.0.1/file"), "Invalid URL scheme", []string{"H /to/302/ftp:%2F%2F127.0.0.1%2Ffile Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("file:///etc/hostname"), "No address record", []string{"H /to/302/file:%2F%2F%2Fetc%2Fhostname Range If-Modified-Since"}},
+		{srv.URL + "/to/302/", "Moved Temporarily", []string{"H /to/302/ Range If-Modified-Since"}},
+		{srv.URL + "/loop", "Moved Temporarily", []string{"H /loop Range If-Modified-Since", "H /loopx Range", "H /loopxx Range", "H /loopxxx Range", "H /loopxxxx Range"}},
+		// The user of the URL goes where the server sends, on its host.
+		{withUser + "/to/302/" + q("/file"), "", []string{"H /to/302/%2Ffile Range If-Modified-Since Authorization", "H /file Range Authorization"}},
+	} {
+		mu.Lock()
+		got = nil
+		mu.Unlock()
+		dest := filepath.Join(t.TempDir(), "f")
+		os.WriteFile(dest, []byte("old"), 0o644)
+		old := time.Unix(1600000000, 0)
+		os.Chtimes(dest, old, old)
+		os.WriteFile(dest+".part", []byte("01234"), 0o644)
+		rv, err := (&Handle{}).FetchFileDest(tc.url, dest)
+		if tc.why == "" && rv != FetchDone {
+			t.Errorf("%s: rv %d, %v", tc.url, rv, err)
+		}
+		if tc.why != "" && (rv != FetchFailed || FetchErrorString(err) != tc.why) {
+			t.Errorf("%s: rv %d, %q, want %q", tc.url, rv, FetchErrorString(err), tc.why)
+		}
+		mu.Lock()
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: the server got\n\t%q, want\n\t%q", tc.url, got, tc.want)
+		}
+		mu.Unlock()
+	}
+}
+
+// The user and the password of a URL do not go to another host than
+// the one they were written for, wherever that one redirects to.
+func TestFetchRedirectKeepsCredentials(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	var other string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got = append(got, r.Host+r.URL.Path+" "+r.Header.Get("Authorization"))
+		mu.Unlock()
+		if r.URL.Path == "/away" {
+			w.Header().Set("Location", other+"/file")
+			w.WriteHeader(http.StatusFound)
+		}
+	}))
+	defer srv.Close()
+	_, port, _ := strings.Cut(strings.TrimPrefix(srv.URL, "http://"), ":")
+	other = "http://localhost:" + port
+	(&Handle{}).FetchFileDest("http://me:mine@127.0.0.1:"+port+"/away", filepath.Join(t.TempDir(), "f"))
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"127.0.0.1:" + port + "/away Basic bWU6bWluZQ==", "localhost:" + port + "/file "}
+	if !slices.Equal(got, want) {
+		t.Errorf("the servers got %q, want %q", got, want)
 	}
 }

@@ -327,6 +327,12 @@ func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time
 // They are sent as libfetch sends them, as basic authentication, when
 // either is not empty.
 func fetchRequest(uri string) (*http.Request, error) {
+	return fetchRequestFrom(uri, nil)
+}
+
+// fetchRequestFrom is fetchRequest() for the URL that the answer to
+// first, or to a request that came from first, redirects to.
+func fetchRequestFrom(uri string, first *http.Request) (*http.Request, error) {
 	user, pwd, rest, ok := fetchUserinfo(uri)
 	if !ok {
 		return nil, errUserinfoLength
@@ -336,6 +342,16 @@ func fetchRequest(uri string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+	req, err := fetchRequestOf(scheme, host, port, doc, first)
+	if err == nil && (user != "" || pwd != "") {
+		req.SetBasicAuth(user, pwd)
+	}
+	return req, err
+}
+
+// fetchRequestOf makes the request for the document doc of host, which
+// is written as it is to be sent. A port of 0 is the one of the scheme.
+func fetchRequestOf(scheme, host string, port int, doc string, first *http.Request) (*http.Request, error) {
 	std := 80
 	if scheme == "https" {
 		std = 443
@@ -346,6 +362,10 @@ func fetchRequest(uri string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, scheme+"://localhost/", nil)
 	if err != nil {
 		return nil, err
+	}
+	if first != nil {
+		// What fetchProxy() goes by.
+		req.Response = &http.Response{Request: first}
 	}
 	// The name the server is asked by, as http_request() writes it: the
 	// port is there when it is not the one of the scheme.
@@ -358,23 +378,26 @@ func fetchRequest(uri string) (*http.Request, error) {
 	}
 	// getaddrinfo(3) takes of a port number what sixteen bits hold.
 	req.URL.Host = net.JoinHostPort(host, strconv.Itoa(port&0xffff))
-	if p, _ := fetchProxy(req); host == "" && p == nil {
+	proxy, _ := fetchProxy(req)
+	if host == "" && proxy == nil {
 		// To Dial() that is this machine, to getaddrinfo(3) no name. A
 		// proxy is asked all the same.
 		return nil, &net.DNSError{Err: "the URL has no host", IsNotFound: true}
 	}
-	// The document goes out as libfetch quoted it: RawPath is for
+	// The document goes out as it is written here: RawPath is for
 	// that, and is taken when it is a way to write Path.
 	path, query, asked := strings.Cut(doc, "?")
 	req.URL.RawQuery, req.URL.ForceQuery = query, asked
+	req.URL.Path, req.URL.RawPath = path, path
 	if p, err := url.PathUnescape(path); err == nil {
-		req.URL.Path, req.URL.RawPath = p, path
-	} else {
-		// A "%" with no two digits after it is nobody's way to write a
-		// path; it goes out all the same, as an opaque URL. Path is
-		// what a relative redirection is resolved against.
-		req.URL.Path, req.URL.Opaque = path, path
-		if p, _ := fetchProxy(req); (p != nil && scheme == "http") || strings.HasPrefix(path, "//") {
+		req.URL.Path = p
+	}
+	if req.URL.EscapedPath() != path {
+		// Not a way to write a path, to net/http: a "%" with no two
+		// digits after it, or what a redirection gave and nobody
+		// quoted. It goes out all the same, as an opaque URL.
+		req.URL.Opaque = path
+		if (proxy != nil && scheme == "http") || strings.HasPrefix(path, "//") {
 			// A proxy is asked for the whole URL, and net/http does
 			// not make that of an opaque one. Nor can an opaque one
 			// start with two slashes, which are where a host starts:
@@ -382,9 +405,6 @@ func fetchRequest(uri string) (*http.Request, error) {
 			// another way to ask for the same.
 			req.URL.Opaque = "//" + req.Host + path
 		}
-	}
-	if user != "" || pwd != "" {
-		req.SetBasicAuth(user, pwd)
 	}
 	return req, nil
 }
@@ -454,23 +474,125 @@ func requestDocument(req *http.Request) string {
 	return doc
 }
 
-// fetchDo sends req, and once more with the credentials of HTTP_AUTH
-// when the answer is 401 and the URL had none, as http_request() does:
-// they go to whoever asks for them, and to nobody who does not.
+// fetchMaxRequests is MAX_REDIRECT of http.c: the requests that are
+// made for one URL, the first one and those for authorization
+// included.
+const fetchMaxRequests = 5
+
+// fetchDo is the loop of http_request(): it sends req, sends it once
+// more with the credentials of HTTP_AUTH when the answer is 401 (they
+// go to whoever asks for them, and to nobody who does not), and
+// follows a redirection of 301, 302, 303, 305 or 307 to where its
+// Location says, which is an absolute path on the same server or a
+// whole URL: libfetch resolves nothing else. The request that follows
+// has the Range of the first one and not its If-Modified-Since.
+//
+// The user and the password of the URL go with a redirection that
+// stays on the host. Upstream sends them to any host it is redirected
+// to (doc/divergences.md).
 func fetchDo(req *http.Request) (*http.Response, error) {
-	resp, err := httpClient().Do(req)
-	if err != nil || resp.StatusCode != http.StatusUnauthorized || req.Header.Get("Authorization") != "" {
-		return resp, err
+	first := req
+	urlAuth := req.Header.Get("Authorization")
+	needAuth, last := false, 0
+	for i := 0; i < fetchMaxRequests; i++ {
+		if needAuth && urlAuth == "" {
+			p := os.Getenv("HTTP_AUTH")
+			if p == "" {
+				return nil, &FetchError{http.StatusUnauthorized}
+			}
+			req = req.Clone(req.Context())
+			if user, pwd, ok := fetchAuthorize(p); ok {
+				req.SetBasicAuth(user, pwd)
+			}
+		}
+		// Not Client.Do(), which reads Location before anybody is
+		// asked, and fails on one that net/url cannot read.
+		resp, err := httpClient().Transport.RoundTrip(req)
+		if err != nil {
+			return nil, &url.Error{Op: "Get", URL: req.URL.String(), Err: err}
+		}
+		switch resp.StatusCode {
+		case http.StatusUnauthorized:
+			if needAuth {
+				return resp, nil
+			}
+			needAuth, last = true, resp.StatusCode
+			resp.Body.Close()
+			continue
+		case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+			http.StatusUseProxy, http.StatusTemporaryRedirect:
+		default:
+			return resp, nil
+		}
+		where, there := resp.Header["Location"]
+		resp.Body.Close()
+		needAuth, last = false, resp.StatusCode
+		if !there {
+			break
+		}
+		next, err := fetchRedirect(req, strings.TrimSpace(where[0]), first)
+		if err != nil {
+			return nil, err
+		}
+		if next.Header.Get("Authorization") != "" {
+			urlAuth = next.Header.Get("Authorization")
+		} else if urlAuth != "" && asciiEqualFold(next.URL.Hostname(), req.URL.Hostname()) {
+			next.Header.Set("Authorization", urlAuth)
+		} else {
+			urlAuth = ""
+		}
+		req = next
 	}
-	user, pwd, ok := fetchAuthorize(os.Getenv("HTTP_AUTH"))
-	// resp.Request is the last one of a redirection.
-	if !ok || resp.Request.URL.User != nil {
-		return resp, nil
+	return nil, &FetchError{last}
+}
+
+// fetchRedirect makes the request for where the answer to req
+// redirects to, with the headers of first that a request has whatever
+// its URL is.
+func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.Request, error) {
+	var next *http.Request
+	var err error
+	scheme, rest, colon := strings.Cut(where, ":")
+	switch {
+	case strings.HasPrefix(where, "/"):
+		// fetchMakeURL(): the path is not looked at, and goes out as
+		// the server wrote it.
+		port, _ := strconv.Atoi(req.URL.Port())
+		next, err = fetchRequestOf(req.URL.Scheme, req.URL.Hostname(), port, where, first)
+	case scheme == "http" || scheme == "https":
+		if !strings.HasPrefix(rest, "//") {
+			return nil, errMalformedURL
+		}
+		next, err = fetchRequestFrom(where, first)
+	case !colon:
+		// A relative one, which fetchParseURL() cannot read.
+		return nil, syscall.EPROTONOSUPPORT
+	case scheme == "file" && !strings.HasPrefix(rest, "///"), (scheme == "ftp" || scheme == "socks5") && !strings.HasPrefix(rest, "//"):
+		return nil, errMalformedURL
+	case scheme == "file":
+		// http_request() goes on with it, and has no host to ask.
+		return nil, &net.DNSError{Err: "redirected to a file", IsNotFound: true}
+	default:
+		// ftp too: upstream goes on as an FTP client there
+		// (doc/divergences.md).
+		return nil, syscall.EPROTONOSUPPORT
 	}
-	resp.Body.Close()
-	again := resp.Request.Clone(req.Context())
-	again.SetBasicAuth(user, pwd)
-	return httpClient().Do(again)
+	if err != nil {
+		return nil, err
+	}
+	next = next.WithContext(first.Context())
+	auth := next.Header.Get("Authorization")
+	for k, v := range first.Header {
+		if k != "Authorization" && k != "If-Modified-Since" {
+			next.Header[k] = v
+		}
+	}
+	// The Referer of HTTP_REFERER=auto is the URL asked for.
+	setRequestHeaders(next)
+	if auth != "" {
+		next.Header.Set("Authorization", auth)
+	}
+	return next, nil
 }
 
 // fetchAuthorize is http_authorize(): the user and the password of

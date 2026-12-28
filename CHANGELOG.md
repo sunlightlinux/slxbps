@@ -232,6 +232,21 @@ All notable changes to slxbps are documented here. Format follows
   451, 507) had the name the server gives it where xbps says "Unknown
   HTTP error". For these the exit status of `xbps-install` was 11,
   where it is 17.
+- A redirection is followed as xbps 0.60.7 follows one. The request
+  that follows has no `Referer`: the Go library added one with the URL
+  that was asked for first, which told the server redirected to what
+  that URL was, a token in it included. It has no `If-Modified-Since`
+  either, so the file is transferred again, as there. `Location` is an
+  absolute path, which is asked for as the server wrote it (a `#` and
+  what follows included), or a whole `http://` or `https://` URL;
+  anything else, a relative path among them, is "Invalid URL scheme" or
+  "Malformed URL" where it was resolved and followed. 305 is followed
+  and 308 is not ("Permanent Redirect"); a redirection without a
+  `Location` is "Moved Temporarily" and the like; and five requests are
+  made for one URL at the most, where ten redirections were followed.
+  A request refused with 401 is made once more also when `HTTP_AUTH`
+  is not of the form that is read, or when the URL has a user, as
+  there.
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by

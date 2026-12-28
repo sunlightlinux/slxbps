@@ -1001,11 +1001,19 @@ beside a good one.
   before the connection is made; libfetch waits without one.
 - A SOCKS proxy may give its address as a name, and a user or password
   for it may have 128 to 255 bytes; libfetch fails with either.
+- The user and the password of a URL (`http://user:password@host/`) go
+  with a redirection that stays on that host, and not to another host
+  the server redirects to; libfetch sends them to wherever it is
+  redirected.
+- A redirection to an `ftp://` URL is refused as an invalid scheme;
+  libfetch goes on as an FTP client.
 
 Reason: the tools use Go's net/http and crypto/tls. The limits are there
 so that a server that says nothing does not hold an update for ever. Two
 cases in `fetch.cases`: `SSL_NO_VERIFY_PEER` with a certificate nobody
-vouches for, and a SOCKS proxy that never answers.
+vouches for, and a SOCKS proxy that never answers. The password of one
+host is not for another one to see, whatever the first one says: one
+more case there, a redirection to the same server under another name.
 
 ## A closed standard descriptor reads and writes as `/dev/null`
 
