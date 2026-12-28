@@ -377,7 +377,7 @@ their marks, the repositories and the alternatives chosen:
 ```
 # slxbps export, 2026-12-09 21:28 UTC: 59 packages asked for.
 # "slxbps import FILE" installs them, with their marks, on another system.
-repository https://repo-default.ionutnechita.ro/current
+repository https://repo.example.org/current
 package NetworkManager
 package tree hold
 package oniguruma repolock automatic
@@ -1030,7 +1030,7 @@ On a system that took slxbps from its own repository after Void's:
 ```
 $ slxbps versions NetworkManager
 VERSION   WHERE
-1.58.1_4  installed, http://repo-default-internal.ionutnechita.ro/current, https://repo-default.ionutnechita.ro/current, cache
+1.58.1_4  installed, http://mirror.example.org/current, https://repo.example.org/current, cache
 1.58.1_2  https://repo-default.voidlinux.org/current
 $ slxbps -n downgrade NetworkManager
 Downgrading NetworkManager:

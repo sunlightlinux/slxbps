@@ -1832,7 +1832,7 @@ names it is close to. The xbps-* tools are those of 1.51.2.
   indexes with `-a`, where an index of the dependencies of every
   package is made once: xbps_rpool_get_pkg_revdeps() goes through all
   of them for each package, which for glibc's 74505 lines took
-  more than two minutes on sl-demo1; now a second, with the same packages for each (checked
+  more than two minutes on a test machine; now a second, with the same packages for each (checked
   against it for 612 names and pkgvers of the Void and Sunlight
   indexes).
 - `search` lists once a version that two repositories have: with a
