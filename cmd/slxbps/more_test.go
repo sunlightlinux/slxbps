@@ -433,14 +433,16 @@ func TestGuardedDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	toolsRunning.Add(1)
+	run, _ := startTool("xbps-query", nil)
 	syscall.Kill(self, syscall.SIGTERM)
 	select {
 	case s := <-ended:
 		t.Errorf("ended by %v while a tool ran", s)
 	case <-time.After(200 * time.Millisecond):
 	}
-	toolsRunning.Add(-1)
+	stopping.Lock()
+	delete(stopping.tools, run)
+	stopping.Unlock()
 	if !exists(made) {
 		t.Error("removed while a tool ran")
 	}
@@ -451,24 +453,34 @@ func TestGuardedDirectory(t *testing.T) {
 	}
 }
 
-// A signal is never left to nobody: runTool takes them before the tool
-// counts as running, and until after it does no more.
-func TestSignalsOfATool(t *testing.T) {
-	defer func() { notifySignals, stopSignals = signal.Notify, signal.Stop }()
-	var running []int32
+// A signal is never left to nobody. This one has come, and is not yet
+// looked at, when a tool begins to count as running: that gets it.
+func TestSignalAsAToolStarts(t *testing.T) {
+	self := os.Getpid()
+	if self <= 1 {
+		t.Fatal(self)
+	}
+	var by []syscall.Signal
+	defer func(f func(syscall.Signal)) { dieBy = f }(dieBy)
+	dieBy = func(s syscall.Signal) { by = append(by, s) }
+	_, remove, err := guarded(func() (string, error) { return "", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remove()
+	defer func() { notifySignals = signal.Notify }()
 	notifySignals = func(c chan<- os.Signal, s ...os.Signal) {
-		running = append(running, toolsRunning.Load())
+		if s[0] == syscall.SIGINT {
+			syscall.Kill(self, syscall.SIGTERM)
+			time.Sleep(100 * time.Millisecond)
+		}
 		signal.Notify(c, s...)
 	}
-	stopSignals = func(c chan<- os.Signal) {
-		running = append(running, toolsRunning.Load())
-		signal.Stop(c)
-	}
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "xbps-query"), []byte("#!/bin/sh\nexit 3\n"), 0o755)
+	os.WriteFile(filepath.Join(dir, "xbps-query"), []byte("#!/bin/sh\nexec sleep 5\n"), 0o755)
 	t.Setenv("SLXBPS_TOOLS", dir)
-	if rv := runTool("xbps-query", nil, io.Discard); rv != 3 || len(running) < 2 || slices.Max(running) != 0 {
-		t.Errorf("status %d, tools running when the signals are taken and left: %v", rv, running)
+	if rv := runTool("xbps-query", nil, io.Discard); rv != 128+int(syscall.SIGTERM) || len(by) != 0 {
+		t.Errorf("status %d, ended by %v", rv, by)
 	}
 }
 

@@ -162,8 +162,7 @@ func upgradesBeside(e *env) func() ([][]string, int, int) {
 	beside.run = func(tool string, args []string, out io.Writer) int {
 		return e.run(tool, args, &apart{out, &said})
 	}
-	sigs := make(chan os.Signal, 1)
-	notifyStop(sigs)
+	release := keepStops()
 	var lines [][]string
 	var rv int
 	done := make(chan struct{})
@@ -174,14 +173,10 @@ func upgradesBeside(e *env) func() ([][]string, int, int) {
 	return func() ([][]string, int, int) {
 		<-done
 		io.WriteString(e.stderr, e.hide(said.String()))
-		leaveStop(sigs)
-		select {
-		case s := <-sigs:
-			askStop(s)
+		if s := release(); s != nil {
 			return lines, rv, 128 + int(s.(syscall.Signal))
-		default:
-			return lines, rv, 0
 		}
+		return lines, rv, 0
 	}
 }
 

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"maps"
 	"os"
+	"os/signal"
 	"slices"
 	"sync"
 	"syscall"
@@ -22,14 +24,21 @@ import (
 //     to its end without another tool, but for the marks it has to put
 //     back, and without what is only said to the user. That has recordTime.
 //
+// All of them go through one place, answer, which decides by what runs
+// when it has the signal: none is seen by two, or by nobody.
+//
 // stopping is what is known of that.
 var stopping struct {
 	sync.Mutex
-	remove map[*func()]bool // what guarded made
+	sigs   chan os.Signal    // as they come
+	tools  map[*toolRun]bool // that run
+	remove map[*func()]bool  // what guarded made
 
 	recording bool      // in recorded, whose end writes the history
 	changed   bool      // a tool ran in it that changes packages
 	asked     os.Signal // the end is by this one, when it is written
+	keep      bool      // a signal is kept, by keepStops
+	kept      os.Signal
 	last      os.Signal // ended the last tool
 	lastAt    time.Time
 }
@@ -43,17 +52,79 @@ var dieBy = cproc.DieBySignal
 // replace it.
 var recordTime = 5 * time.Second
 
-// stopBy ends this command by a signal that it had taken, or has it end
-// so when the operation that runs is written down; it returns only then.
-func stopBy(s os.Signal) {
+// notifySignals takes a signal; the tests replace it.
+var notifySignals = signal.Notify
+
+// takeSignals takes the signals that ask a run to stop, from here to the
+// end of this command. A hangup or an interrupt that this command was
+// started to ignore (nohup, a background job of a script) is left alone:
+// taken, it would be at its default action in the tools, and end them.
+// Only for SIGHUP and SIGINT does the Go runtime keep what it was started
+// with; SIGQUIT and SIGTERM are never seen as ignored here. (SIGQUIT,
+// which is Ctrl-\, would print the goroutines if it were not taken.)
+func takeSignals() {
 	stopping.Lock()
 	defer stopping.Unlock()
-	stopLocked(s)
+	takeLocked()
 }
 
+func takeLocked() {
+	if stopping.sigs == nil {
+		sigs := make(chan os.Signal, 16)
+		stopping.sigs = sigs
+		go func() {
+			for s := range sigs {
+				stopping.Lock()
+				answer(s)
+				stopping.Unlock()
+			}
+		}()
+	}
+	for _, s := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
+		if !signal.Ignored(s) {
+			notifySignals(stopping.sigs, s)
+		}
+	}
+}
+
+// answerAll answers what has come by now, before what runs is changed.
+func answerAll() {
+	for {
+		select {
+		case s := <-stopping.sigs:
+			answer(s)
+		default:
+			return
+		}
+	}
+}
+
+// answer does what a signal asks for. The lock is held.
+func answer(s os.Signal) {
+	if stopping.keep {
+		stopping.kept = cmp.Or(stopping.kept, s)
+	}
+	if len(stopping.tools) > 0 {
+		for t := range stopping.tools {
+			t.take(s)
+		}
+		return
+	}
+	// (Ctrl-C ended the tool, and may be seen here a moment after that:
+	// it is the tool's.)
+	if s != stopping.last || time.Since(stopping.lastAt) >= time.Second/2 {
+		stopLocked(s)
+	}
+}
+
+// stopLocked ends this command by a signal, or has it end so when the
+// operation that runs is written down; it returns only then. The lock is
+// held.
 func stopLocked(s os.Signal) {
 	switch {
 	case stopping.asked != nil:
+	case stopping.keep:
+		stopping.kept = cmp.Or(stopping.kept, s)
 	case stopping.recording && stopping.changed:
 		stopping.asked = s
 		time.AfterFunc(recordTime, func() { endBy(s) })
@@ -86,23 +157,66 @@ func stopAsked() os.Signal {
 	return stopping.asked
 }
 
-// askStop has the command end by s when it is at its end.
-func askStop(s os.Signal) {
+// keepStops has a signal wait until release is called, for a tool that
+// runs beside this command: it gets the signal, and what it said is shown
+// first. release returns the signal that came, or nil; the command is to
+// go to its end then, where it ends by it.
+func keepStops() (release func() os.Signal) {
 	stopping.Lock()
 	defer stopping.Unlock()
-	if stopping.asked == nil {
-		stopping.asked = s
+	takeLocked()
+	stopping.keep = true
+	return func() os.Signal {
+		stopping.Lock()
+		defer stopping.Unlock()
+		answerAll()
+		s := stopping.kept
+		stopping.keep, stopping.kept = false, nil
+		if stopping.asked == nil {
+			stopping.asked = s
+		}
+		return s
 	}
 }
 
-// startTool counts a tool as running, with its signals taken by sigs, and
-// says whether it may run: a signal that came is answered first.
-func startTool(sigs chan<- os.Signal, tool string, args []string) os.Signal {
+// toolRun is a tool that runs, and what it has to do with the signals
+// that come. The lock of stopping is held for all of it.
+type toolRun struct {
+	proc   *os.Process // nil until it is started
+	got    []gotSignal // while it ran
+	over   bool
+	died   os.Signal // that ended it, or nil
+	again  int       // so often that signal came after its end
+	late   os.Signal // too late for the tool: this command's
+	timer  *time.Timer
+	giveUp chan struct{} // closed when what it wrote takes too long
+}
+
+type gotSignal struct {
+	os.Signal
+	at time.Time
+}
+
+// exitTime is how soon after a signal a tool has to end, by itself, for
+// the signal to have come too late for it. The tools leave the signals at
+// their default action: one that does not die by a signal was exiting
+// already, which takes no more than moments. But for a time a tool may
+// have a handler, as xbps-rindex has while it asks for a passphrase and,
+// after Ctrl-C, asks again: it has answered the signal, goes on, and ends
+// when its work is done, much later. That signal is over. The tests
+// replace it.
+var exitTime = 250 * time.Millisecond
+
+// startTool has a tool count as running, or says by which signal this
+// command is to end instead.
+func startTool(tool string, args []string) (*toolRun, os.Signal) {
 	stopping.Lock()
 	defer stopping.Unlock()
+	takeLocked()
+	answerAll()
 	marks := tool == "xbps-pkgdb" && slices.Contains(toolOptions(args), "-m")
 	if stopping.asked != nil && !marks {
-		return stopping.asked
+		return nil, stopping.asked
 	}
 	switch tool {
 	case "xbps-install", "xbps-remove", "xbps-pkgdb", "xbps-reconfigure", "xbps-alternatives":
@@ -110,44 +224,88 @@ func startTool(sigs chan<- os.Signal, tool string, args []string) os.Signal {
 			stopping.changed = true
 		}
 	}
-	notifyStop(sigs)
-	toolsRunning.Add(1)
-	return nil
+	t := &toolRun{giveUp: make(chan struct{})}
+	if stopping.tools == nil {
+		stopping.tools = map[*toolRun]bool{}
+	}
+	stopping.tools[t] = true
+	return t, nil
 }
 
-// toolEnded is told by which signal a tool ended, nil for none.
-func toolEnded(s os.Signal) {
+// started has the tool get what came since startTool, and from now on.
+func (t *toolRun) started(p *os.Process) {
 	stopping.Lock()
 	defer stopping.Unlock()
-	stopping.last, stopping.lastAt = s, time.Now()
+	t.proc = p
+	for _, s := range t.got {
+		p.Signal(s.Signal)
+	}
 }
 
-// takeStops takes the signals until leave is called, for what is not over
-// at once when one comes and no tool runs.
-func takeStops() (leave func()) {
-	sigs, done := make(chan os.Signal, 4), make(chan struct{})
-	notifyStop(sigs)
-	go func() {
-		for {
-			select {
-			case s := <-sigs:
-				stopping.Lock()
-				// (Ctrl-C ended the tool, and is seen here a moment after
-				// that: it is the tool's.)
-				tools := toolsRunning.Load() > 0 || s == stopping.last && time.Since(stopping.lastAt) < time.Second/2
-				if !tools {
-					stopLocked(s)
-				}
-				stopping.Unlock()
-			case <-done:
-				return
-			}
+func (t *toolRun) take(s os.Signal) {
+	if t.over {
+		if s == t.died {
+			t.again++
+		} else {
+			t.late = s
 		}
-	}()
-	return sync.OnceFunc(func() {
-		leaveStop(sigs)
-		close(done)
+		t.hurry()
+		return
+	}
+	// From a terminal the whole foreground group has it already, and the
+	// tool gets it twice: the first one ends it.
+	t.got = append(t.got, gotSignal{s, time.Now()})
+	if t.proc != nil {
+		t.proc.Signal(s)
+	}
+}
+
+// isOver is told by which signal the tool ended, nil for none. One
+// that it got when it was about to exit is this command's: see exitTime.
+func (t *toolRun) isOver(died os.Signal) {
+	stopping.Lock()
+	defer stopping.Unlock()
+	answerAll()
+	t.over, t.died = true, died
+	for _, s := range t.got {
+		if s.Signal != died && time.Since(s.at) < exitTime {
+			t.late = s.Signal
+		}
+	}
+	t.hurry()
+}
+
+// hurry bounds what is still to be done for a tool that is over. To pass
+// on what it wrote takes as long as its reader does, or a daemon that is
+// waited for, and somebody who asks this command to stop, or asks again,
+// does not want that. The signal that ended the tool may come here twice:
+// a hangup does.
+func (t *toolRun) hurry() {
+	if t.timer != nil || t.late == nil && t.again < 2 {
+		return
+	}
+	t.timer = time.AfterFunc(passOnTime, func() {
+		stopping.Lock()
+		defer stopping.Unlock()
+		t.late = cmp.Or(t.late, t.died)
+		close(t.giveUp)
 	})
+}
+
+// ended has the tool count as running no more. A signal that was too late
+// for it is answered.
+func (t *toolRun) ended() {
+	stopping.Lock()
+	defer stopping.Unlock()
+	answerAll()
+	if t.timer != nil {
+		t.timer.Stop()
+	}
+	stopping.last, stopping.lastAt = t.died, time.Now()
+	delete(stopping.tools, t)
+	if t.late != nil && len(stopping.tools) == 0 {
+		stopLocked(t.late)
+	}
 }
 
 // recordStops has the signals wait, until leave is called, for the
@@ -160,11 +318,11 @@ func recordStops() (leave func()) {
 		return func() {}
 	}
 	stopping.recording, stopping.changed = true, false
-	leaveSignals := takeStops()
+	takeLocked()
 	return func() {
-		leaveSignals()
 		stopping.Lock()
 		defer stopping.Unlock()
+		answerAll()
 		stopping.recording = false
 	}
 }
@@ -172,8 +330,8 @@ func recordStops() (leave func()) {
 // guarded has make make a directory, and gives it with what removes it.
 // A signal that would end this command in between removes it first. While
 // a tool runs the signal is the tool's, as runTool has it, and this
-// command goes on to its end and removes it there; runTool ends it, by
-// stopBy, for one that comes when the tool is over.
+// command goes on to its end and removes it there, or is ended after the
+// tool.
 func guarded(create func() (string, error)) (dir string, remove func(), err error) {
 	// Held while the directory is made or removed: what is half made
 	// is removed when it is whole.
@@ -192,10 +350,9 @@ func guarded(create func() (string, error)) (dir string, remove func(), err erro
 		stopping.remove = map[*func()]bool{}
 	}
 	stopping.remove[&gone] = true
+	takeLocked()
 	stopping.Unlock()
-	leave := takeStops()
 	remove = sync.OnceFunc(func() {
-		leave()
 		gone()
 		stopping.Lock()
 		defer stopping.Unlock()

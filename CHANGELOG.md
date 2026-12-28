@@ -151,9 +151,9 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps status` that a signal interrupts ends by that signal, as the
   tools do, and not with a status of 128 and more.
 - `slxbps`: a signal that asks it to stop (Ctrl-C, SIGTERM) is not lost
-  when it comes just after a tool has ended, or when the tool could not
-  be started. It ends `slxbps` when what the tool wrote is shown, or
-  after a second. When packages were changed the operation is written
+  when it comes as a tool starts, is about to exit or has just ended, or
+  when the tool could not be started. It ends `slxbps` when what the
+  tool wrote is shown, or after a second. When packages were changed the operation is written
   down in the history first, also when the signal comes while that is
   done, and marks taken off for it are put back; five seconds at most.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,

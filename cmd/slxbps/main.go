@@ -486,7 +486,7 @@ func init() {
 func main() {
 	relayMain()
 	ccrash.Panics()
-	quitAsC()
+	takeSignals()
 	e := &env{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr}
 	e.run = e.runTool
 	rv := dispatch(e, os.Args[1:])

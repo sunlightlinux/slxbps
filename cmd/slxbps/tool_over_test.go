@@ -1,6 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"os"
@@ -37,7 +42,7 @@ func TestSignalWhenTheToolIsOver(t *testing.T) {
 			passOnTime = time.Minute // a slow machine is not what is asked
 		}
 		hangupTaken()
-		quitAsC()
+		takeSignals()
 		toolOver = func() {
 			// Twice for the tool's: a hangup comes from the terminal and
 			// from the shell.
@@ -120,7 +125,7 @@ func TestSignalAfterAChange(t *testing.T) {
 			os.Exit(99)
 		}
 		hangupTaken()
-		quitAsC()
+		takeSignals()
 		stop := func() {
 			syscall.Kill(self, syscall.Signal(nr))
 			time.Sleep(100 * time.Millisecond)
@@ -132,6 +137,9 @@ func TestSignalAfterAChange(t *testing.T) {
 			recordTime = 300 * time.Millisecond
 			toRecord = func() { time.Sleep(time.Minute) }
 			toolOver = stop
+		case "about to exit":
+			recordTime = time.Minute
+			exitTime = time.Minute // a slow machine is not what is asked
 		default:
 			recordTime = time.Minute
 			toolOver = func() {
@@ -146,7 +154,7 @@ func TestSignalAfterAChange(t *testing.T) {
 		mayWrite = func(string) error { return nil }
 		e := &env{stdin: strings.NewReader(""), stdout: os.Stdout, stderr: os.Stderr, run: runTool}
 		args := []string{"-r", r, "-y", "install", "b"}
-		if how == "exclude" {
+		if strings.HasPrefix(how, "exclude") {
 			args = []string{"-r", r, "-R", "/repo", "-y", "upgrade", "-x", "a"}
 		}
 		rv := dispatch(e, args)
@@ -160,12 +168,15 @@ func TestSignalAfterAChange(t *testing.T) {
 		return "#!/bin/sh\necho \"install $*\" >>$R/calls\ncase \" $* \" in *' -n '*) exit 0;; esac\n" +
 			"cp $R/after $R/var/db/xbps/pkgdb-0.38.plist; : >$R/changed; exit " + fmt.Sprint(rv) + "\n"
 	}
+	// The relay reaches a tool that will not end by it any more.
+	const outlives = "#!/bin/sh\ntrap '' $NR\ncase \" $* \" in *' -n '*) ;; *) kill -$NR $PPID; sleep 0.3;; esac\n"
 	pkgdb := "#!/bin/sh\necho \"pkgdb $*\" >>$R/calls\nexit 0\n"
 	for _, c := range []struct {
 		how    string
 		rv     int
 		writes bool
-	}{{"ended", 0, true}, {"ended", 7, true}, {"exclude", 0, true}, {"recording", 0, true}, {"stuck", 0, false}} {
+	}{{"ended", 0, true}, {"ended", 7, true}, {"exclude", 0, true}, {"recording", 0, true}, {"stuck", 0, false},
+		{"about to exit", 0, true}, {"about to exit", 7, true}} {
 		for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
 			r, after := root(t, "a-1.0_1"), root(t, "a-1.0_1", "b-1.0_1")
 			data, err := os.ReadFile(filepath.Join(after, "var/db/xbps/pkgdb-0.38.plist"))
@@ -174,10 +185,15 @@ func TestSignalAfterAChange(t *testing.T) {
 			}
 			os.WriteFile(filepath.Join(r, "after"), data, 0o644)
 			tools := t.TempDir()
-			os.WriteFile(filepath.Join(tools, "xbps-install"), []byte(install(c.rv)), 0o755)
-			os.WriteFile(filepath.Join(tools, "xbps-pkgdb"), []byte(pkgdb), 0o755)
+			tool, marks := install(c.rv), pkgdb
+			switch c.how {
+			case "about to exit":
+				tool = outlives + tool
+			}
+			os.WriteFile(filepath.Join(tools, "xbps-install"), []byte(tool), 0o755)
+			os.WriteFile(filepath.Join(tools, "xbps-pkgdb"), []byte(marks), 0o755)
 			cmd := exec.Command(os.Args[0], "-test.run=^TestSignalAfterAChange$")
-			cmd.Env = append(os.Environ(), "SLXBPS_TOOLS="+tools, "R="+r, name+"="+c.how, name+"_ROOT="+r, name+"_NR="+fmt.Sprint(int(sig)))
+			cmd.Env = append(os.Environ(), "SLXBPS_TOOLS="+tools, "R="+r, "NR="+fmt.Sprint(int(sig)), name+"="+c.how, name+"_ROOT="+r, name+"_NR="+fmt.Sprint(int(sig)))
 			start := time.Now()
 			said, _ := cmd.CombinedOutput()
 			what := fmt.Sprintf("%s, a tool that ends with %d, %v", c.how, c.rv, sig)
@@ -195,9 +211,44 @@ func TestSignalAfterAChange(t *testing.T) {
 				t.Errorf("%s: written down: %v, as %s with status %d", what, wrote, last.Type, last.Status)
 			}
 			calls, _ := os.ReadFile(filepath.Join(r, "calls"))
-			if c.how == "exclude" && (!strings.HasSuffix(string(calls), "-m unhold -- a\n") || exists(filepath.Join(r, heldNotePath))) {
+			if strings.HasPrefix(c.how, "exclude") && (!strings.HasSuffix(string(calls), "-m unhold -- a\n") || exists(filepath.Join(r, heldNotePath))) {
 				t.Errorf("%s: ran %q", what, calls)
 			}
 		}
+	}
+}
+
+// A tool that answers a signal itself and goes on, as xbps-rindex does at
+// its question for a passphrase, is not the end of this command: the next
+// step runs.
+func TestSignalThatAToolAnswers(t *testing.T) {
+	if os.Getpid() <= 1 {
+		t.Fatal("this process is the first of its namespace")
+	}
+	hangupTaken()
+	var by []syscall.Signal
+	defer func(f func(syscall.Signal)) { dieBy = f }(dieBy)
+	dieBy = func(s syscall.Signal) { by = append(by, s) }
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(t.TempDir(), "key.pem")
+	os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)}), 0o600)
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
+		dir, tools := t.TempDir(), t.TempDir()
+		binpkg(t, filepath.Join(dir, "a-1.0_1.x86_64.xbps"), "a-1.0_1", "x86_64")
+		calls := filepath.Join(tools, "calls")
+		os.WriteFile(filepath.Join(tools, "xbps-rindex"), []byte("#!/bin/sh\necho \"$*\" >>"+calls+"\n"+
+			fmt.Sprintf("trap : %d\nkill -%d $PPID\nsleep 1\nexit 0\n", sig, sig)), 0o755)
+		t.Setenv("SLXBPS_TOOLS", tools)
+		var out bytes.Buffer
+		e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &out, run: runTool}
+		rv := dispatch(e, []string{"-r", root(t), "index", "--sign-key", key, "--signed-by", "Me", dir})
+		data, _ := os.ReadFile(calls)
+		if len(by) != 0 || strings.Count(string(data), "\n") < 2 {
+			t.Errorf("%v: ended by %v, status %d, ran %q, said %q", sig, by, rv, data, out.String())
+		}
+		by = nil
 	}
 }

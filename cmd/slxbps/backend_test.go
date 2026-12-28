@@ -25,7 +25,7 @@ func TestSignalWhileAToolRuns(t *testing.T) {
 	got := filepath.Join(dir, "got")
 	done := filepath.Join(dir, "done")
 	script := "#!/bin/sh\ntrap 'echo term >" + got + "' TERM\n: >" + filepath.Join(dir, "started") + "\n" +
-		"i=0; while [ $i -lt 100 ] && ! [ -s " + got + " ]; do sleep 0.05; i=$((i+1)); done\n: >" + done + "\nexit 7\n"
+		"i=0; while [ $i -lt 100 ] && ! [ -s " + got + " ]; do sleep 0.05; i=$((i+1)); done\nsleep 1\n: >" + done + "\nexit 7\n"
 	if err := os.WriteFile(filepath.Join(dir, "xbps-install"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -39,9 +39,16 @@ func TestSignalWhileAToolRuns(t *testing.T) {
 		}
 		syscall.Kill(os.Getpid(), syscall.SIGTERM)
 	}()
+	var by []syscall.Signal
+	defer func(f func(syscall.Signal)) { dieBy = f }(dieBy)
+	dieBy = func(s syscall.Signal) { by = append(by, s) }
 	rv := runTool("xbps-install", nil, nil)
 	if rv != 7 {
 		t.Errorf("status %d", rv)
+	}
+	// The tool went on after it, and so does this command.
+	if len(by) != 0 {
+		t.Errorf("ended by %v", by)
 	}
 	if _, err := os.Stat(done); err != nil {
 		t.Error("the tool was not waited for")
