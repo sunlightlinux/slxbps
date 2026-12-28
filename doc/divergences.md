@@ -1097,6 +1097,11 @@ certificate with a common name only.
   number or two of them that differ, a status of other than three
   digits, a `Transfer-Encoding` other than `chunked`. libfetch reads
   past each of these and writes the file.
+- A `Last-Modified` in one of the two old forms HTTP has for a date
+  (`Tuesday, 14-Nov-23 22:13:20 GMT`, `Tue Nov 14 22:13:20 2023`) gives
+  the file its time. libfetch reads the first form only: the file is
+  of 1970 there, and since the next request asks with that time it is
+  transferred again at every run, the index of a repository too.
 - An answer `100`, `102` or `103` before the real one is passed over;
   libfetch fails on it.
 

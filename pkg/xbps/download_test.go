@@ -1502,7 +1502,8 @@ func TestFetchCutTransfer(t *testing.T) {
 }
 
 // The time of the file is the one http_parse_mtime() reads in
-// Last-Modified, and no other form of a date.
+// Last-Modified, or the one of the two other forms HTTP has for a
+// date.
 func TestFetchLastModified(t *testing.T) {
 	const at = 1700000000
 	// Where a struct timespec has 32 bits for the seconds, the last
@@ -1517,9 +1518,11 @@ func TestFetchLastModified(t *testing.T) {
 	}{
 		{[]string{"Tue, 14 Nov 2023 22:13:20 GMT"}, at},
 		{[]string{"Tue, 14 Nov 2023 22:13:20 UTC"}, at},
-		// The two other forms of HTTP are not read.
-		{[]string{"Tuesday, 14-Nov-23 22:13:20 GMT"}, 0},
-		{[]string{"Tue Nov 14 22:13:20 2023"}, 0},
+		// The two other forms of HTTP, which libfetch does not read.
+		{[]string{"Tuesday, 14-Nov-23 22:13:20 GMT"}, at},
+		{[]string{"Tue Nov 14 22:13:20 2023"}, at},
+		{[]string{"Tue Nov  4 02:03:04 2023"}, 1699063384},
+		{[]string{"Tuesday, 14-Nov-23 22:13:20 PST"}, 0},
 		// strptime(3): any case, long names, blanks or none, a day
 		// of the week that is another one, and what follows GMT.
 		{[]string{"tuesday,14 november 2023 22:13:20GMTxyz"}, at},

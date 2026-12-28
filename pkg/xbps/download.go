@@ -329,11 +329,30 @@ func (h *Handle) httpGet(uri string, offset int64, refetch bool, since time.Time
 
 // fetchParseMtime is http_parse_mtime(): the time of a Last-Modified
 // header as strptime(3) reads "%a, %d %b %Y %H:%M:%S GMT", or the same
-// with UTC. The two other forms HTTP has for a date are not read
-// there, so the file gets no time from them; what follows GMT is not
-// looked at. Of several such headers the last one that can be read is
-// taken.
+// with UTC; what follows GMT is not looked at. Of several such headers
+// the last one that can be read is taken.
+//
+// The two other forms HTTP has for a date, that of RFC 850 and that of
+// asctime(3), are not read there: the file is of 1970 then, and is
+// transferred again at every run. A client has to take all three (RFC
+// 9110), and they are read here (doc/divergences.md).
 func fetchParseMtime(v string) (time.Time, bool) {
+	if t, ok := fetchParseMtimeC(v); ok {
+		return t, true
+	}
+	// The zone of the first is GMT and no other: time.Parse() takes
+	// any three letters there, for a zone it does not know.
+	if t, err := time.Parse(time.RFC850, v); err == nil && strings.HasSuffix(v, " GMT") {
+		return t, true
+	}
+	if t, err := time.Parse(time.ANSIC, v); err == nil {
+		return t, true
+	}
+	return time.Time{}, false
+}
+
+// fetchParseMtimeC is the form http_parse_mtime() reads.
+func fetchParseMtimeC(v string) (time.Time, bool) {
 	p := &strptime{s: v}
 	p.name(weekdayNames[:])
 	p.lit(",")
