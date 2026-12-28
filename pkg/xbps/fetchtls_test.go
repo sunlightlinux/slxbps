@@ -580,3 +580,38 @@ func TestFetchTLSAnyUsage(t *testing.T) {
 		})
 	}
 }
+
+// The signature a trusted root has made of itself is not looked at: an
+// old one of MD5 cannot be verified, and none proves a thing.
+func TestFetchTLSRootSignature(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := testCert(t, "root", nil, key, isCA)
+	leaf := testCert(t, "leaf", root, nil, nil)
+	// The same root with a signature that is none of its key.
+	raw := bytes.Clone(root.cert.Raw)
+	raw[len(raw)-1] ^= 1
+	other, err := x509.ParseCertificate(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.CheckSignatureFrom(other) == nil {
+		t.Fatal("the signature is still good")
+	}
+	if got := tlsFailure(t, []*testCA{leaf}, []*testCA{{other, key}}); got != "" {
+		t.Errorf("said %q, want nothing", got)
+	}
+	// One that names the key of another for its issuer, under the same
+	// name, is no root.
+	stranger := testCert(t, "root", nil, nil, isCA)
+	under := testCert(t, "root", stranger, nil, func(c *x509.Certificate) {
+		isCA(c)
+		c.SubjectKeyId, c.AuthorityKeyId = []byte{1, 2, 3}, stranger.cert.SubjectKeyId
+	})
+	leaf2 := testCert(t, "leaf", under, nil, nil)
+	if got := tlsFailure(t, []*testCA{leaf2}, []*testCA{under}); !strings.HasPrefix(got, "Certificate verification failed for /CN=root\n") {
+		t.Errorf("said %q, want the certificate refused", got)
+	}
+}

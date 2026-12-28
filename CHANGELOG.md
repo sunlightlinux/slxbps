@@ -249,6 +249,12 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- A root in `SSL_CA_CERT_FILE` whose own signature was made with MD5,
+  as old private roots have it, is a root again. The check that a
+  chain ends at a certificate signed by itself verified that
+  signature, which the Go library does not do for MD5, and refused the
+  server; xbps 0.60.7 does not look at the signature of a trusted
+  root, and neither did 1.55.0.
 - A certificate whose extended key usage is `anyExtendedKeyUsage`
   without `serverAuth`, the server's or one of an authority above it,
   is refused ("Certificate verification failed for .."), as by xbps
