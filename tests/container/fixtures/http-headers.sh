@@ -1,5 +1,5 @@
 #!/bin/sh
-# http-headers.sh [tls|cn|chain|socks]: start fixtures/http-headers.py in
+# http-headers.sh [tls|cn|chain [noca|rsa1024|signonly]|socks]: start fixtures/http-headers.py in
 # a new directory that has a file named "file", and print the directory.
 # Its URL is in its file "url", the requests go to its file "log".
 # With "tls" it is an https one, and there are self-signed certificates
@@ -11,7 +11,11 @@
 # there are revocation lists: root.crl and inter.crl of the two, inter-
 # revoked.crl with the server's certificate, root-revoked.crl with the
 # intermediate's, inter-expired.crl and inter-future.crl; forged-
-# new.crl and forged-old.crl are of another key. With "socks" it is http, and there is fixtures/socks5.py for it, with its port in
+# new.crl and forged-old.crl are of another key. A second word makes
+# the server's certificate one that is refused: "noca" one issued by
+# mid.crt, which root.crt issued and which is no authority's, "rsa1024"
+# one with a key of 1024 bits, "signonly" one whose keyUsage is
+# keyCertSign and nothing else. With "socks" it is http, and there is fixtures/socks5.py for it, with its port in
 # the file "socks".
 set -e
 d=$(mktemp -d)
@@ -45,6 +49,19 @@ if [ "$1" = chain ]; then
 	issue inter 2 root basicConstraints=critical,CA:TRUE
 	issue server 3 inter subjectAltName=IP:127.0.0.1
 	cat server.crt inter.crt server.key > server.pem
+	san=subjectAltName=IP:127.0.0.1
+	case "$2" in
+	noca)
+		issue mid 4 root $san
+		issue server 5 mid $san
+		cat server.crt mid.crt server.key > server.pem ;;
+	rsa1024)
+		key="-newkey rsa:1024 -nodes" issue server 6 inter $san
+		cat server.crt inter.crt server.key > server.pem ;;
+	signonly)
+		issue server 7 inter "$(printf '%s\nkeyUsage=critical,keyCertSign' $san)"
+		cat server.crt inter.crt server.key > server.pem ;;
+	esac
 	printf '[ca]\ndefault_ca=c\n[c]\ndatabase=index\ndefault_md=sha256\n' > ca.cnf
 	crl() { # NAME ISSUER REVOKED FROM TO
 		if [ -n "$3" ]; then printf 'R\t400101000000Z\t260101000000Z\t%s\tunknown\t/CN=x\n' "$3"; fi > index
@@ -67,8 +84,9 @@ port=$(($(cat /tmp/txn-port 2>/dev/null || echo 18000) + 1))
 echo $port > /tmp/txn-port
 python3 /ct/fixtures/http-headers.py "$port" "$d/log" ${tls:+tls} >/dev/null 2>&1 &
 n=0
-# Not to /dev/null: see txn-remote.sh.
-while ! /ref/xbps-fetch -o "$d/probe" "$scheme://127.0.0.1:$port/file" >/dev/null 2>&1; do
+# Not to /dev/null: see txn-remote.sh. Any certificate will do here,
+# one that a case is about being refused too.
+while ! SSL_NO_VERIFY_PEER=1 /ref/xbps-fetch -o "$d/probe" "$scheme://127.0.0.1:$port/file" >/dev/null 2>&1; do
     n=$((n + 1)); [ $n -lt 100 ] || exit 1
     sleep 0.1
 done

@@ -122,6 +122,9 @@ d=$(sh /ct/fixtures/http-headers.sh chain) && cd $d && u=$(cat url) && t() { ech
 ! d=$(sh /ct/fixtures/http-headers.sh cn) && cd $d && SSL_CA_CERT_FILE=server.crt xbps-fetch -o out $(cat url)/file 2>&1 | grep -v "^out" | sed "s#$(cat url)#URL#"; ls
 # trusted, and not signed by itself: an intermediate authority or the server's own certificate ends no chain
 d=$(sh /ct/fixtures/http-headers.sh chain) && cd $d && u=$(cat url) && for ca in root.crt inter.crt server.crt "inter.crt root.crt" "server.crt root.crt" "server.crt inter.crt"; do echo "[$ca]"; cat $ca > ca; SSL_CA_CERT_FILE=ca xbps-fetch -o out $u/file 2>&1 | grep -v "^out" | sed "s#$u#URL#"; rm -f out; done
+# a certificate that is refused for what it is, and which one is named: one issued by a certificate that
+# is no authority's, one with a key of 1024 bits, one whose key is for signing certificates only
+for k in noca rsa1024 signonly; do d=$(sh /ct/fixtures/http-headers.sh chain $k) && cd $d && u=$(cat url) && echo "[$k]" && SSL_CA_CERT_FILE=root.crt xbps-fetch -o out $u/file 2>&1 | grep -v "^out" | sed "s#$u#URL#"; ls out 2>&1; done
 # and the certificate of SSL_CLIENT_CERT_FILE, for a server that asks for one
 d=$(sh /ct/fixtures/http-headers.sh tls) && cd $d && u=$(cat url) && export SSL_CA_CERT_FILE=server.crt && t() { echo "$*"; env "$@" xbps-fetch -o out $u/file >/dev/null 2>&1; echo $?; rm -f out; } && (t A=; t SSL_CLIENT_CERT_FILE=client.pem; t SSL_CLIENT_CERT_FILE=client.crt; t SSL_CLIENT_CERT_FILE=client.crt SSL_CLIENT_KEY_FILE=client.key; t SSL_CLIENT_CERT_FILE=client.crt SSL_CLIENT_KEY_FILE=server.key; t SSL_CLIENT_CERT_FILE=none; t SSL_CLIENT_KEY_FILE=client.key); grep -E "^GET|certificate" log
 # CONNECTION_TIMEOUT, in milliseconds, is for the connection and for nothing after it

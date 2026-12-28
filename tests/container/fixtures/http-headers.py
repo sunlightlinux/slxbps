@@ -52,6 +52,8 @@ class Server(http.server.HTTPServer):
 server = Server(("127.0.0.1", port), Handler)
 if tls:
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    # A key that is too small for a client is served all the same.
+    ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
     ctx.load_cert_chain("server.pem")
     ctx.load_verify_locations("client.pem")
     ctx.verify_mode = ssl.CERT_OPTIONAL
