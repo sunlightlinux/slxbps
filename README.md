@@ -234,7 +234,7 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 686 test functions, upstream's ATF cases among them
+go test ./...                             # 699 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 2146 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
