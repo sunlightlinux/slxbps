@@ -259,6 +259,10 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps -n upgrade` with something left out of it (`--exclude`, or
+  `exclude=` in the settings) whose output nobody reads to the end
+  (`| head`) removes its directory `slxbps-dry-run-*` from `var/tmp` or
+  `TMPDIR`, as it does when any other signal ends it.
 - The help of `fetch` says that it brings all that a package depends on.
   It said "what is not installed": `xbps-install -D` does not look at
   what is.

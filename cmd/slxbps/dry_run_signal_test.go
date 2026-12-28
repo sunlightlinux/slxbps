@@ -52,6 +52,45 @@ func TestDryRunEndedByASignal(t *testing.T) {
 	}
 }
 
+// A dry run whose reader has gone (| head) ends by SIGPIPE, as any
+// command, and leaves nothing either; so does one that gives its answer
+// as JSON.
+func TestDryRunIntoABrokenPipe(t *testing.T) {
+	const name = "SLXBPS_TEST_PIPE_ROOT"
+	if r := os.Getenv(name); r != "" {
+		e := &env{stdin: strings.NewReader(""), stdout: os.Stdout, stderr: os.Stderr, run: func(_ string, _ []string, w io.Writer) int {
+			if ents, _ := os.ReadDir(filepath.Join(r, "var/tmp")); len(ents) != 1 {
+				os.Exit(99)
+			}
+			io.WriteString(w, "b-1.1_1 update noarch /repo 10 5\n")
+			return 0
+		}}
+		os.Exit(dispatch(e, append([]string{"-r", r, "-R", "/repo"}, strings.Fields(os.Getenv(name+"_LINE"))...)))
+	}
+	for _, line := range []string{"list-upgrades -x a", "--json list-upgrades -x a", "-n upgrade --no-sync -x a"} {
+		r := root(t, "a-1.0_1", "b-1.0_1")
+		os.MkdirAll(filepath.Join(r, "var/tmp"), 0o755)
+		cmd := exec.Command(os.Args[0], "-test.run=^TestDryRunIntoABrokenPipe$")
+		cmd.Env = append(os.Environ(), name+"="+r, name+"_LINE="+line)
+		var errb strings.Builder
+		cmd.Stderr = &errb
+		rd, wr, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rd.Close()
+		cmd.Stdout = wr
+		err = cmd.Run()
+		wr.Close()
+		if ents, _ := os.ReadDir(filepath.Join(r, "var/tmp")); len(ents) != 0 {
+			t.Errorf("%s: left: %v", line, ents)
+		}
+		if ws := cmd.ProcessState.Sys().(syscall.WaitStatus); !ws.Signaled() || ws.Signal() != syscall.SIGPIPE || errb.Len() != 0 {
+			t.Errorf("%s: %v, %q", line, err, &errb)
+		}
+	}
+}
+
 // hangupTaken has this process see SIGHUP although it was started with it
 // ignored: under nohup, or by a test that comes after one that ignores it.
 func hangupTaken() {

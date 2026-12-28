@@ -13,6 +13,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/settings"
@@ -122,8 +124,13 @@ func (e *env) out() io.Writer { return keepErr{e} }
 type keepErr struct{ e *env }
 
 func (k keepErr) Write(p []byte) (int, error) {
-	if _, err := k.e.stdout.Write(p); err != nil && k.e.outErr == nil {
-		k.e.outErr = err
+	if _, err := k.e.stdout.Write(p); err != nil {
+		if errors.Is(err, syscall.EPIPE) {
+			pipeBroken()
+		}
+		if k.e.outErr == nil {
+			k.e.outErr = err
+		}
 	}
 	return len(p), nil
 }

@@ -39,6 +39,7 @@ var stopping struct {
 	sigs   chan os.Signal    // as they come
 	tools  map[*toolRun]bool // that run
 	remove map[*func()]bool  // what guarded made
+	pipe   chan os.Signal    // has SIGPIPE while there is any of that
 
 	recording bool      // in recorded, whose end writes the history
 	changed   bool      // a tool ran in it that changes packages
@@ -163,6 +164,19 @@ func stopLocked(s os.Signal) {
 		// The lock is held: no tool is started any more.
 		removeGuarded()
 		dieBy(s.(syscall.Signal))
+	}
+}
+
+// pipeBroken ends this command when what it writes goes nowhere any more
+// (| head) as the signal for that would have, which has to wait while
+// there is something that guarded made: see guarded. Where that signal
+// was not taken, this command is gone already.
+func pipeBroken() {
+	stopping.Lock()
+	defer stopping.Unlock()
+	// While a tool runs its output matters, not this command's.
+	if len(stopping.remove) > 0 && len(stopping.tools) == 0 {
+		stopLocked(syscall.SIGPIPE)
 	}
 }
 
@@ -460,12 +474,21 @@ func guarded(create func() (string, error)) (dir string, remove func(), err erro
 	}
 	stopping.remove[&gone] = true
 	takeLocked()
+	// Untaken, it ends a Go program in the middle of the write. Taken,
+	// the write fails, and who writes calls pipeBroken.
+	if stopping.pipe == nil {
+		stopping.pipe = make(chan os.Signal, 1)
+	}
+	signal.Notify(stopping.pipe, syscall.SIGPIPE)
 	stopping.Unlock()
 	remove = sync.OnceFunc(func() {
 		gone()
 		stopping.Lock()
 		defer stopping.Unlock()
 		delete(stopping.remove, &gone)
+		if len(stopping.remove) == 0 {
+			signal.Stop(stopping.pipe)
+		}
 	})
 	dir, err = create()
 	return dir, remove, err

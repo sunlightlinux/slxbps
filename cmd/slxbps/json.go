@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -21,6 +23,9 @@ func (e *env) jsonOut(v any) int {
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(v); err != nil {
+		if errors.Is(err, syscall.EPIPE) {
+			pipeBroken()
+		}
 		e.errorf("%v", err)
 		return exitFailure
 	}
