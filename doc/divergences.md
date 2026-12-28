@@ -1068,7 +1068,10 @@ certificate with a common name only.
   a whole URL only and fails with "Invalid URL scheme"; and
   `//host/path` is the host of another URL, as RFC 3986 has it, which
   gets no password of this one, where libfetch asks this host for
-  that path. And the
+  that path. The scheme of a `Location` may be in capitals
+  (`HTTP://host/x`), which libfetch refuses; what follows a `#` in it
+  is left out and a blank is sent as `%20`, where libfetch puts both
+  into the request as they came. And the
   `If-Modified-Since` of the first request goes with the one that
   follows, so a file that has not changed is not transferred; libfetch
   drops it and transfers the file again at every run.

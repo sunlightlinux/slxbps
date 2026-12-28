@@ -1272,7 +1272,7 @@ func TestFetchRedirect(t *testing.T) {
 		mu.Unlock()
 		code, where, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/to/"), "/")
 		switch n, err := strconv.Atoi(code); {
-		case r.URL.RawQuery == "stop":
+		case strings.HasPrefix(r.URL.RawQuery, "stop"):
 			io.WriteString(w, "0123456789")
 		case strings.HasPrefix(r.URL.Path, "/to/") && err == nil:
 			if where, _ = url.PathUnescape(where); where != "" {
@@ -1296,7 +1296,18 @@ func TestFetchRedirect(t *testing.T) {
 	}{
 		{srv.URL + "/to/302/" + q("/file"), "", []string{"H /to/302/%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
 		{srv.URL + "/to/301/" + q(srv.URL+"/file"), "", []string{"H /to/301/http:%2F%2FH%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
-		{srv.URL + "/to/303/" + q("/x#frag"), "", []string{"H /to/303/%2Fx%23frag Range If-Modified-Since", "H /x#frag Range If-Modified-Since"}},
+		{srv.URL + "/to/303/" + q("/x#frag"), "", []string{"H /to/303/%2Fx%23frag Range If-Modified-Since", "H /x Range If-Modified-Since"}},
+		// What a server or a CDN sends: a colon that is of no scheme, a
+		// scheme in capitals, a blank.
+		{srv.URL + "/to/302/" + q("x?stop&t=12:30"), "", []string{"H /to/302/x%3Fstop&t=12:30 Range If-Modified-Since", "H /to/302/x?stop&t=12:30 Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("../sub/a:b"), "", []string{"H /to/302/..%2Fsub%2Fa:b Range If-Modified-Since", "H /to/sub/a:b Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("../a:b"), "", []string{"H /to/302/..%2Fa:b Range If-Modified-Since", "H /to/a:b Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q(strings.Replace(srv.URL, "http", "HTTP", 1)+"/file"), "", []string{"H /to/302/HTTP:%2F%2FH%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q(strings.Replace(srv.URL, "http", "Http", 1)+"/file#frag"), "", []string{"H /to/302/Http:%2F%2FH%2Ffile%23frag Range If-Modified-Since", "H /file Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("/a b"), "", []string{"H /to/302/%2Fa%20b Range If-Modified-Since", "H /a%20b Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("./a:b?stop"), "", []string{"H /to/302/.%2Fa:b%3Fstop Range If-Modified-Since", "H /to/302/a:b?stop Range If-Modified-Since"}},
+		// No scheme and no path either: a first part with a colon.
+		{srv.URL + "/to/302/" + q("1x:/y"), "Invalid URL scheme", []string{"H /to/302/1x:%2Fy Range If-Modified-Since"}},
 		{srv.URL + "/to/305/" + q("/file"), "", []string{"H /to/305/%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
 		{srv.URL + "/to/307/" + q("/file"), "", []string{"H /to/307/%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
 		// Not libfetch's: 308, and a Location that is relative.

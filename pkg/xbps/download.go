@@ -653,7 +653,8 @@ const fetchMaxRequests = 5
 // wrong there (doc/divergences.md): 308 is followed, where
 // http_redirect() does not know it and the transfer fails; a relative
 // Location is resolved as RFC 3986 says, where only an absolute path
-// or a whole URL is read, and "//host/path" is taken for a path; and
+// or a whole URL with a scheme in small letters is read, and
+// "//host/path" is taken for a path; and
 // the If-Modified-Since of the first request goes along,
 // where it is lost and a file that has not changed is transferred
 // again.
@@ -744,7 +745,16 @@ func fetchDo(req *http.Request) (*http.Response, error) {
 func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.Request, error) {
 	var next *http.Request
 	var err error
-	scheme, rest, colon := strings.Cut(where, ":")
+	// What follows a "#" is for whoever shows the document, and a
+	// blank cannot stand in the line of a request: the one is left
+	// out and the other quoted, where libfetch sends both as they
+	// came (doc/divergences.md).
+	where, _, _ = strings.Cut(where, "#")
+	where = strings.ReplaceAll(where, " ", "%20")
+	scheme, rest, colon := fetchCutScheme(where)
+	if colon {
+		where = scheme + ":" + rest
+	}
 	switch {
 	case strings.HasPrefix(where, "//"):
 		// The host of another URL with the scheme of this one, as RFC
@@ -801,6 +811,25 @@ func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.
 		next.Header.Set("Authorization", auth)
 	}
 	return next, nil
+}
+
+// fetchCutScheme takes the scheme off a reference, in small letters:
+// a letter and then letters, digits, "+", "-" and ".", up to a colon
+// (RFC 3986). A colon after anything else is one of a relative
+// reference, of its path ("sub/a:b") or of what is asked in it
+// ("x?t=12:30").
+func fetchCutScheme(ref string) (scheme, rest string, ok bool) {
+	for i := 0; i < len(ref); i++ {
+		switch c := ref[i]; {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+		case i > 0 && (c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'):
+		case i > 0 && c == ':':
+			return strings.ToLower(ref[:i]), ref[i+1:], true
+		default:
+			return "", ref, false
+		}
+	}
+	return "", ref, false
 }
 
 // fetchAuthorize is http_authorize(): the user and the password of
