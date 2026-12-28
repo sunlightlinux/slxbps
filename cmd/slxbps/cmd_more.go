@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"io"
 	"maps"
 	"slices"
@@ -268,23 +269,98 @@ type jsonSizedFile struct {
 	Size int64  `json:"size"`
 }
 
-// filesBySize lists the files of a package with the size each has in
-// it, the largest first: of the installed one, from the list of files
-// XBPS keeps beside the package database, or, as queryPackage has it,
-// of the one in the repositories, from the list in the package.
-func filesBySize(e *env, pkg string) int {
+// jsonLongFile is a file or a link of a package with all that the
+// package says of it, for files --long. A link has a target, and no
+// size and digest.
+type jsonLongFile struct {
+	Path   string `json:"path"`
+	Type   string `json:"type"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256,omitempty"`
+	Target string `json:"target,omitempty"`
+}
+
+// fileOrders are the values of files --sort-by.
+var fileOrders = []string{"path", "size", "type"}
+
+// filesLong lists the files and links of a package with what they are,
+// their sizes and digests, in the order --sort-by names.
+func filesLong(e *env, pkg string) int {
+	order := e.opts.last("sort-by", "path")
+	if !slices.Contains(fileOrders, order) {
+		e.errorf("files: --sort-by is one of %s, not %q", strings.Join(fileOrders, ", "), order)
+		return exitUsage
+	}
+	files, rv := listOfFiles(e, pkg)
+	if rv != exitOK {
+		return rv
+	}
+	list := []jsonLongFile{}
+	var total int64
+	links := 0
+	// The words are those of search-file --json.
+	for _, t := range []struct{ key, word string }{{"files", "file"}, {"conf_files", "configuration"}, {"links", "link"}} {
+		for f := range listedFiles(files, t.key) {
+			l := jsonLongFile{Path: f.Str("file"), Type: t.word}
+			if t.word == "link" {
+				l.Target = f.Str("target")
+				links++
+			} else {
+				if num, ok := f.GetNumber("size"); ok {
+					l.Size = num.Int64()
+				}
+				l.SHA256 = f.Str("sha256")
+				total += l.Size
+			}
+			list = append(list, l)
+		}
+	}
+	slices.SortStableFunc(list, func(a, b jsonLongFile) int {
+		by := 0
+		switch order {
+		case "size":
+			by = cmp.Compare(b.Size, a.Size)
+		case "type":
+			by = cmp.Compare(a.Type, b.Type)
+		}
+		return cmp.Or(by, cmp.Compare(a.Path, b.Path))
+	})
+	if e.opts.has("json") {
+		return e.jsonOut(list)
+	}
+	rows := make([][]string, 0, len(list))
+	for _, f := range list {
+		row := []string{f.Type, size(f.Size), f.SHA256, f.Path}
+		if f.Type == "link" {
+			row[1] = "-"
+			row[3] += " -> " + f.Target
+		}
+		if row[2] == "" {
+			row[2] = "-"
+		}
+		rows = append(rows, row)
+	}
+	e.table([]string{"TYPE", "SIZE", "SHA256", "FILE"}, rows)
+	e.printf("\n%s, %s; %s\n", plural(len(list)-links, "file"), size(total), plural(links, "link"))
+	return exitOK
+}
+
+// listOfFiles is the list of its files that a package has: of the
+// installed one, that which XBPS keeps beside the package database, or,
+// as queryPackage has it, of the one in the repositories or in a package
+// file, that in the package.
+func listOfFiles(e *env, pkg string) (files *plist.Dict, rv int) {
 	pkgs, done, rv := e.queryFiles([]string{pkg})
 	defer done()
 	if rv != exitOK {
-		return rv
+		return nil, rv
 	}
 	pkg = pkgs[0]
 	h, err := e.handle()
 	if err != nil {
 		e.errorf("%v", err)
-		return exitFailure
+		return nil, exitFailure
 	}
-	var files *plist.Dict
 	if !e.available(pkg) {
 		of := pkg
 		if d := e.installedProvider(h, pkg); d != nil {
@@ -300,12 +376,22 @@ func filesBySize(e *env, pkg string) int {
 			e.sayNoPackage(pkg, mode)
 		}
 		if rv != 0 {
-			return rv
+			return nil, rv
 		}
 		if files, err = plist.InternalizeDict(out.Bytes()); err != nil {
 			e.errorf("%s: its list of files cannot be read: %v", pkg, err)
-			return exitFailure
+			return nil, exitFailure
 		}
+	}
+	return files, exitOK
+}
+
+// filesBySize lists the files of a package with the size each has in
+// it, the largest first.
+func filesBySize(e *env, pkg string) int {
+	files, rv := listOfFiles(e, pkg)
+	if rv != exitOK {
+		return rv
 	}
 	list := []jsonSizedFile{}
 	var total int64
@@ -419,17 +505,34 @@ func init() {
 			"With --size, its files with the size each has in the package, the\n" +
 			"largest first, and the sum, as eopkg's \"info --files --sort-by size\";\n" +
 			"links take no room and are left out. A file changed since it was\n" +
-			"installed may have another size on the disk.",
-		runs: "xbps-query [-R] -f PACKAGE; --size reads the list of files XBPS keeps of an installed package, or xbps-query -R --cat=/files.plist PACKAGE",
+			"installed may have another size on the disk.\n" +
+			"\n" +
+			"With --long, all that the package says of each file and link: what it\n" +
+			"is, its size, its SHA256 and where a link points, by path or as\n" +
+			"--sort-by says, as eopkg's \"info --files\".",
+		runs: "xbps-query [-R] -f PACKAGE; --size and --long read the list of files XBPS keeps of an installed package, or xbps-query -R --cat=/files.plist PACKAGE",
 		flags: []flag{
 			available,
 			{"size", 's', "", "The files with their sizes, the largest first"},
+			{"long", 'l', "", "The files and links with type, size, SHA256 and target"},
+			{"sort-by", 0, "ORDER", "The order of --long: path, size (the largest first) or type"},
 		},
 		json: true,
 		min:  1, max: 1,
 		run: func(e *env, a []string) int {
+			if e.opts.has("size") && e.opts.has("long") {
+				e.errorf("files: only one of --size and --long")
+				return exitUsage
+			}
+			if e.opts.has("sort-by") && !e.opts.has("long") {
+				e.errorf("files: --sort-by is for --long")
+				return exitUsage
+			}
 			if e.opts.has("size") {
 				return filesBySize(e, a[0])
+			}
+			if e.opts.has("long") {
+				return filesLong(e, a[0])
 			}
 			return queryPackage(e, a[0], fileLine, "-f")
 		},

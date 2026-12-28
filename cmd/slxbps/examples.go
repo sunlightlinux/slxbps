@@ -80,6 +80,7 @@ var examples = map[string][]example{
 		{"slxbps files vim", "the files of the installed vim"},
 		{"slxbps files -a htop", "the files of htop in the repositories"},
 		{"slxbps files --size linux-firmware", "its files with their sizes, the largest first, and the sum"},
+		{"slxbps files --long --sort-by type bash", "its files and links with type, size and SHA256"},
 	},
 	"show-file": {
 		{"slxbps show-file sudo /etc/sudoers", "the sudoers file as the package brought it"},

@@ -3225,6 +3225,20 @@ SIZE  FILE
 3 files, 13 B
 same
 X
+# files --long: the links too, with what the package says of each.
+$F -R $d/up2 files -a -l SZ >sz.repo 2>&1
+$F files --long $d/up2/SZ-1.0_1.noarch.xbps >sz.file 2>&1
+t 0 "$F files -l --sort-by type SZ | sed -E 's/([0-9a-f]{8})[0-9a-f]{56}/\\1/'; $F files -l SZ | tee sz.inst >/dev/null; cmp sz.inst sz.repo && cmp sz.inst sz.file && echo same"
+is <<'X'
+TYPE           SIZE  SHA256    FILE
+configuration  3 B   bf6aaaab  /etc/sz.conf
+file           0 B   e3b0c442  /usr/share/sz/empty
+file           10 B  84d89877  /usr/share/sz/ten
+link           -     -         /usr/share/sz/link -> /usr/share/sz/ten
+
+3 files, 13 B; 1 link
+same
+X
 t 2 $F files --size nothing
 has "no package nothing, installed or in the repositories"
 

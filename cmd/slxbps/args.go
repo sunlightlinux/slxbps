@@ -226,7 +226,7 @@ var eopkgOnlyOptions = map[string]string{
 	"language":                     "the packages of XBPS have their descriptions in one language",
 	"description":                  "\"search\" looks in the names and the short descriptions unless told otherwise",
 	"release":                      "a package of XBPS has no list of its releases; \"blame\" shows where its changes are told",
-	"sort-by":                      "\"slxbps files --size PACKAGE\" lists the files of a package by size",
+	"sort-by":                      "\"slxbps files --long PACKAGE\" describes the files of a package, and has --sort-by path, size or type",
 	"long":                         "\"slxbps info PACKAGE...\" shows all that is known of packages",
 	"no-fetch":                     "the index is not fetched, unless --sync is given",
 	"skip-signing":                 "nothing is signed, unless --sign-key is given",

@@ -420,7 +420,9 @@ _slxbps() {
 		files|fl)
 			_arguments $global \
 				'(-a --available)'{-a,--available}'[ask the repositories, installed or not]' \
-				'(-s --size)'{-s,--size}'[the files with their sizes, the largest first]' \
+				'(-s --size -l --long)'{-s,--size}'[the files with their sizes, the largest first]' \
+				'(-l --long -s --size)'{-l,--long}'[the files and links with type, size, SHA256 and target]' \
+				'--sort-by[the order of --long]:order:(path size type)' \
 				'1:package:_slxbps_installed' ;;
 		show-file|cat)
 			_arguments $global \

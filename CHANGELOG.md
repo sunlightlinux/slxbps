@@ -57,6 +57,10 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- `files --long PACKAGE` (`-l`), as eopkg's `info --files`: each file and
+  link with its type, size, SHA256 and target, by path or as `--sort-by
+  size` or `type` says; with `--json` too, and of a package in the
+  repositories or in a file.
 - `exclude=PATTERN...` in `/etc/slxbps.conf`, as eopkg's
   `/etc/eopkg/blacklist`: every `upgrade` leaves the installed packages
   whose name matches at their version, as `--exclude-from` does for one

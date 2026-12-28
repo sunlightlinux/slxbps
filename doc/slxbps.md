@@ -120,7 +120,7 @@ $ slxbps --json status | jq .upgrades
 | `depends` (`deps`) | — | `xbps-query -x`; `--full` the whole tree (`--fulldeptree`), or status 19 and which dependency nothing satisfies; `-t` that tree drawn, each package under what needs it, from the package database or the indexes (pactree); `--graph` that tree for Graphviz (`xbps-dgraph -f`) |
 | `rdepends` (`rdeps`) | — | `xbps-query -X`; `-t` the whole tree of what depends on it, and on those, drawn: what goes with it and through what; from the indexes with `-a` (an index of their dependencies made once: glibc, 74505 lines, in a second) |
 | `graph` | — | reads the package database and the indexes: the installed packages with their dependencies as one graph for Graphviz, or those named and all they need; `--reverse` all that needs them; `-o FILE` (pacgraph, debtree; `depends --graph` is `xbps-dgraph`'s, of one package) |
-| `files` (`fl`) | — | `xbps-query -f`; of a virtual package, of the one that provides it; `-s` the files with their sizes, the largest first, and the sum (eopkg: `info --files --sort-by size`) |
+| `files` (`fl`) | — | `xbps-query -f`; of a virtual package, of the one that provides it; `-s` the files with their sizes, the largest first, and the sum (eopkg: `info --files --sort-by size`); `-l` the files and links with type, size, SHA256 and target, `--sort-by path`, `size` or `type` (eopkg: `info --files`) |
 | `show-file` (`cat`) | — | `xbps-query --cat=FILE`: the file as the package has it, not the one on disk |
 | `blame` (`bl`) | `blame` (`bl`) | maintainer, when built, source revisions, repository, when installed, changelog |
 | `versions` (`vs`) | — | the versions of a package that can be had, newest first: installed, in which repositories, in the cache (with a signature that stands or not, or damaged), kept by slxbps (`dnf list --showduplicates`, `apt policy`) |
@@ -599,6 +599,7 @@ removed once released; new ones may be added.
 | `depends PACKAGE` (with `-a`, `--full` too), `rdepends PACKAGE` | list of strings, the lines of the command: patterns (`foo>=1.0`) for `depends`, packages with their version for `depends --full` and `rdepends` |
 | `files PACKAGE` | list of `{path, target}`, `target` being there for a link. These are the lines of `xbps-query -f`, which writes a link as `path -> target`: a file whose own name has ` -> ` in it reads as a link |
 | `files --size PACKAGE` | list of `{path, size}`, the largest first: the size in bytes the file has in the package; links are left out |
+| `files --long PACKAGE` | list of `{path, type, size, sha256, target}`, in the order of `--sort-by`; `type` is `file`, `configuration` or `link`, `target` is there for a link, whose `size` is 0, and `sha256` for the others |
 | `config` | `{rootdir, confdir, sysconfdir, cachedir, metadir, architecture, native_architecture, syslog, bestmatching, keepconf, repositories, ignorepkg, noextract, preserve}`, the last four lists of strings |
 | `list-newest` | list of `{name, version, pkgver, was, repository, noticed}`: `was` is the version before, empty for a package that was not there; `noticed` the time in UTC as RFC 3339 |
 | `list-keys` | list of `{fingerprint, sha256, bits, signed_by, state, repositories}`; `state` is `ok`, `mismatch`, `too-short` or `unreadable` |

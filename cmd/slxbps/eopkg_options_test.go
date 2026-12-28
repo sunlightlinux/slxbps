@@ -15,7 +15,7 @@ func TestEopkgOptions(t *testing.T) {
 		"--username me list-repo":             "https://USER:PASSWORD@HOST/...",
 		"list-installed --with-build-host=x":  "do not say where they were built",
 		"search-file --long /etc/passwd":      "\"slxbps info PACKAGE...\" shows",
-		"info --files --sort-by size foo":     "slxbps files --size PACKAGE",
+		"info --files --sort-by size foo":     "slxbps files --long PACKAGE",
 		"add-repo --no-fetch x https://e.org": "unless --sync is given",
 		"install --exclude dep foo":           "a new dependency cannot be left out",
 		"install foo --exclude-from f":        "\"slxbps hold PACKAGE\" first",

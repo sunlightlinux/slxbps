@@ -93,7 +93,13 @@ _slxbps() {
 			COMPREPLY=($(compgen -W '$(_slxbps_operations)' -- "$cur"))
 			return
 		fi ;;
-	-R|--repository|-L|--bandwidth-limit|--priority|--property|-l|--last|-g|--group)
+	-R|--repository|-L|--bandwidth-limit|--priority|--property|--last|-g|--group)
+		return ;;
+	-l)
+		# --long of the others, a switch.
+		case $cmd in history|hs|list-newest|ln) return ;; esac ;;
+	--sort-by)
+		COMPREPLY=($(compgen -W 'path size type' -- "$cur"))
 		return ;;
 	-k|--keep)
 		# -k of merge-conf takes nothing.
@@ -167,7 +173,7 @@ _slxbps() {
 		depends|deps) opts='-a --available --full -t --tree --graph' ;;
 		rdepends|rdeps) opts='-a --available -t --tree' ;;
 		graph) opts='-a --available --reverse -o --output' ;;
-		files|fl) opts='-a --available -s --size' ;;
+		files|fl) opts='-a --available -s --size -l --long --sort-by' ;;
 		show-file|cat) opts='-a --available' ;;
 		alternatives|alt) opts='-a --available -s --set -g --group --package' ;;
 		esac

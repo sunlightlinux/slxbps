@@ -995,12 +995,30 @@ and the sum, as eopkg's
 .Cm info Fl -files -sort-by Cm size .
 Links take no room and are left out.
 A file changed since it was installed may have another size on the disk.
+.It Fl l , Fl -long
+List its files and links with all that the package says of each: what it is,
+.Ql file ,
+.Ql configuration
+or
+.Ql link ,
+its size, its SHA256 and where a link points, as eopkg's
+.Cm info Fl -files .
+.It Fl -sort-by Ar ORDER
+The order of
+.Fl -long :
+.Ql path ,
+the default,
+.Ql size ,
+the largest first, or
+.Ql type .
 .El
 .Pp
 Runs
 .Ql xbps-query [-R] -f PACKAGE ;
 .Fl -size
-reads the list of files XBPS keeps of an installed package, or that of the
+and
+.Fl -long
+read the list of files XBPS keeps of an installed package, or that of the
 one in the repositories with
 .Ql xbps-query -R --cat=/files.plist PACKAGE .
 .It Cm show-file , Cm cat Ar PACKAGE FILE
@@ -2671,6 +2689,9 @@ The files of htop in the repositories:
 .Pp
 Its files with their sizes, the largest first, and the sum:
 .Dl $ slxbps files --size linux-firmware
+.Pp
+Its files and links with type, size and SHA256:
+.Dl $ slxbps files --long --sort-by type bash
 .Pp
 The sudoers file as the package brought it:
 .Dl $ slxbps show-file sudo /etc/sudoers
