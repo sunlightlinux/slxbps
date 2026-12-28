@@ -46,7 +46,7 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	// On hold, the xbps package is not updated, and XBPS does nothing
 	// else until it is.
 	if cur, _, err := e.snapshot(); err == nil && cur["xbps"].Hold {
-		e.errorf("the xbps package has an update, which XBPS wants installed before anything else, and it is on hold or excluded: nothing was upgraded\n\"slxbps unhold xbps\", or an upgrade without --exclude xbps, lets it through.")
+		e.errorf("the xbps package has an update, which XBPS wants installed before anything else, and it is on hold or excluded: nothing was upgraded\n\"slxbps unhold xbps\", or an upgrade without --exclude xbps, or without it in the exclude of /etc/slxbps.conf, lets it through.")
 		return rv
 	}
 	// The tool ends with that status for other things too, a

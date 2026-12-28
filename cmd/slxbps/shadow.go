@@ -164,9 +164,10 @@ func shadowRoot(h *xbps.Handle, names []string) (root string, err error) {
 }
 
 // excluded are the installed packages that --exclude names and those
-// that match a line of the files of --exclude-from. A name that is no
-// installed package is an error.
-func (e *env) excluded() (names []string, rv int) {
+// that match a line of the files of --exclude-from, or the exclude of
+// the settings, which leaves pkgs, those the upgrade names, alone. A
+// name that is no installed package is an error.
+func (e *env) excluded(pkgs []string) (names []string, rv int) {
 	names = append(names, e.opts["exclude"]...)
 	var patterns []string
 	for _, file := range e.opts["exclude-from"] {
@@ -177,7 +178,9 @@ func (e *env) excluded() (names []string, rv int) {
 		}
 		patterns = append(patterns, p...)
 	}
-	if len(names)+len(patterns) == 0 {
+	// (What is wrong with the settings the caller says.)
+	set, _ := e.settingsQuiet()
+	if len(names)+len(patterns)+len(set.Exclude) == 0 {
 		return nil, exitOK
 	}
 	cur, _, err := e.snapshot()
@@ -190,5 +193,23 @@ func (e *env) excluded() (names []string, rv int) {
 			return nil, e.excludesNoPackage(n)
 		}
 	}
-	return append(names, matching(cur, patterns, names)...), exitOK
+	names = append(names, matching(cur, patterns, names)...)
+	return append(names, matching(cur, set.Exclude, append(namesIn(pkgs), names...))...), exitOK
+}
+
+// namesIn are the names of the packages that arguments of upgrade ask
+// for: "foo", "foo-1.0_1" and "foo>=1.0" are all foo.
+func namesIn(pkgs []string) []string {
+	names := make([]string, 0, len(pkgs))
+	for _, p := range pkgs {
+		n, ok := xbps.PkgPatternName(p)
+		if !ok {
+			n, ok = xbps.PkgName(p)
+		}
+		if !ok {
+			n = p
+		}
+		names = append(names, n)
+	}
+	return names
 }

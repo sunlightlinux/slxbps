@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
@@ -31,6 +32,10 @@ func TestParse(t *testing.T) {
 		{"bandwidth-limit=10000001\n", Settings{}, `line 1: bandwidth-limit is a number of KB a second from 0 to 10000000, not "10000001"`},
 		{"bandwidth-limit=+5\n", Settings{}, `not "+5"`},
 		{"bandwidth-limit=5M\n", Settings{}, `not "5M"`},
+		{"exclude=linux* firefox\n", Settings{Exclude: []string{"linux*", "firefox"}}, ""},
+		{"exclude=a\nexclude = b\tc \n", Settings{Exclude: []string{"b", "c"}}, ""},
+		{"exclude=a\nexclude=\n", Settings{}, ""},
+		{"repack=true\nexclude=a [b\n", Settings{}, `line 2: exclude: "[b" is not a pattern`},
 		{"download-retries=two\n", Settings{}, `not "two"`},
 		{"history-keep=1000000\n", Settings{HistoryKeep: 1000000}, ""},
 		{"repack=yes\n", Settings{}, `line 1: repack is true or false, not "yes"`},
@@ -52,7 +57,7 @@ func TestParse(t *testing.T) {
 		if err != nil {
 			msg = err.Error()
 		}
-		if s != c.want || (c.err == "") != (err == nil) || !strings.Contains(msg, c.err) {
+		if !reflect.DeepEqual(s, c.want) || (c.err == "") != (err == nil) || !strings.Contains(msg, c.err) {
 			t.Errorf("%q: %+v, %q", c.text, s, msg)
 		}
 	}
@@ -60,7 +65,7 @@ func TestParse(t *testing.T) {
 
 func TestRead(t *testing.T) {
 	r := t.TempDir()
-	if s, err := Read(r, anyLink); err != nil || s != (Settings{}) {
+	if s, err := Read(r, anyLink); err != nil || !reflect.DeepEqual(s, Settings{}) {
 		t.Fatalf("no file: %+v, %v", s, err)
 	}
 	os.MkdirAll(filepath.Join(r, "etc"), 0o755)

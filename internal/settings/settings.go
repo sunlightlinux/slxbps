@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -52,6 +53,10 @@ type Settings struct {
 	// BandwidthLimit is how many KB a second the downloads may take, as
 	// with --bandwidth-limit; 0 is no limit.
 	BandwidthLimit int
+	// Exclude: an upgrade leaves the installed packages whose name
+	// matches one of these patterns at their version, as with
+	// --exclude-from.
+	Exclude []string
 }
 
 // Parse reads the text of a settings file: lines "key=value", empty
@@ -101,6 +106,16 @@ func Parse(text string) (Settings, error) {
 				return Settings{}, fmt.Errorf("line %d: bandwidth-limit is a number of KB a second from 0 to %d, not %q", i+1, MaxBandwidthLimit, value)
 			}
 			s.BandwidthLimit = n
+		case "exclude":
+			// Several to the line, with blanks between them, which no
+			// name of a package has.
+			s.Exclude = nil
+			for _, p := range strings.Fields(value) {
+				if _, err := path.Match(p, ""); err != nil {
+					return Settings{}, fmt.Errorf("line %d: exclude: %q is not a pattern", i+1, p)
+				}
+				s.Exclude = append(s.Exclude, p)
+			}
 		default:
 			return Settings{}, fmt.Errorf("line %d: unknown setting %q", i+1, key)
 		}
@@ -117,11 +132,11 @@ const maxSize = 1 << 20
 // that follow takes: it is the administrator's, who may keep it
 // elsewhere.
 func Read(rootdir string, follow func(path string) bool) (Settings, error) {
-	path := filepath.Join(rootdir, Path)
-	data, err := statefile.ReadLinked(path, maxSize, follow)
+	file := filepath.Join(rootdir, Path)
+	data, err := statefile.ReadLinked(file, maxSize, follow)
 	if errors.Is(err, os.ErrNotExist) {
 		// A link to nowhere is a file that cannot be read, not no file.
-		if _, lerr := os.Lstat(path); lerr != nil {
+		if _, lerr := os.Lstat(file); lerr != nil {
 			return Settings{}, nil
 		}
 	}
@@ -130,7 +145,7 @@ func Read(rootdir string, follow func(path string) bool) (Settings, error) {
 	}
 	s, err := Parse(string(data))
 	if err != nil {
-		return Settings{}, fmt.Errorf("%s: %v", path, err)
+		return Settings{}, fmt.Errorf("%s: %v", file, err)
 	}
 	return s, nil
 }

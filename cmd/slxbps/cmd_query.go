@@ -258,7 +258,8 @@ func init() {
 			"hold and lock, when, and from which repository, as eopkg's\n" +
 			"\"list-upgrades --install-info\". With --from, what \"upgrade --from\" of\n" +
 			"that repository would do, and with --exclude or --exclude-from what\n" +
-			"\"upgrade\" with them would do.",
+			"\"upgrade\" with them would do. What exclude= in /etc/slxbps.conf leaves\n" +
+			"out of every upgrade is left out here too.",
 		runs: "xbps-install -un [-i --repository=URL], after xbps-install -S with --sync",
 		flags: []flag{
 			{"sync", 'S', "", "Fetch the repository indexes first"},
@@ -281,6 +282,10 @@ func init() {
 			}
 			if e.noRepositories() {
 				return exitFailure
+			}
+			// What only reads goes on.
+			if _, err := e.settingsQuiet(); err != nil {
+				e.errorf("%v; what its exclude would leave out is listed too", err)
 			}
 			lines, rv := upgrades(e)
 			if rv != 0 {

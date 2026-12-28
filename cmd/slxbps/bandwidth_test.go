@@ -409,7 +409,7 @@ func TestBandwidthLimitUnreadable(t *testing.T) {
 		{"files a", exitOK, true, "-"},
 		{"--memory-sync list-upgrades", exitFailure, false, "nothing was fetched"},
 		{"--memory-sync search a", exitFailure, false, "nothing was fetched"},
-		{"--memory-sync -L 0 list-upgrades", exitOK, true, "-"},
+		{"--memory-sync -L 0 list-upgrades", exitOK, true, "what its exclude would leave out is listed too"},
 		// A repository that is a directory of this system is not
 		// downloaded from.
 		{"--ignore-conf-repos -R /r update-repo", exitOK, true, "-"},

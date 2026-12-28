@@ -655,6 +655,67 @@ func TestSelfUpdateOnHold(t *testing.T) {
 	}
 }
 
+// exclude= in the settings: an upgrade of all holds what matches for the
+// run, with what --exclude names; one that names a package does not hold
+// that one; a dry run and list-upgrades are shown it held; and with a
+// file that cannot be understood an upgrade does not start, while
+// list-upgrades goes on and says so.
+func TestExcludeSetting(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1", "linux6.1-6.1_1", "linux6.6-6.6_1")
+	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
+	os.MkdirAll(filepath.Join(r, "var/tmp"), 0o755)
+	conf := filepath.Join(r, "etc/slxbps.conf")
+	os.WriteFile(conf, []byte("exclude=linux* nothere*\n"), 0o644)
+	p := "xbps-pkgdb -r " + r
+	up := "xbps-install -r " + r + " --repository=/repo -y -u"
+	for _, c := range []struct {
+		args string
+		want []string
+	}{
+		{"", []string{p + " -m hold -- linux6.1 linux6.6", up, p + " -m unhold -- linux6.1 linux6.6"}},
+		{"-x a", []string{p + " -m hold -- a linux6.1 linux6.6", up, p + " -m unhold -- a linux6.1 linux6.6"}},
+		{"linux6.6 b", []string{p + " -m hold -- linux6.1", up + " -- linux6.6 b", p + " -m unhold -- linux6.1"}},
+		{"linux6.6>=6 linux6.1-6.2_1", []string{up + " -- linux6.6>=6 linux6.1-6.2_1"}},
+	} {
+		f := &fake{}
+		_, stderr, rv := slx(t, f, append([]string{"-r", r, "-R", "/repo", "-y", "--no-history", "upgrade", "--no-sync"}, strings.Fields(c.args)...)...)
+		if rv != 0 || !reflect.DeepEqual(f.calls, c.want) {
+			t.Errorf("upgrade %s: status %d, stderr %q\n ran %q\nwant %q", c.args, rv, stderr, f.calls, c.want)
+		}
+	}
+	for _, line := range [][]string{{"-n", "upgrade", "--no-sync"}, {"list-upgrades"}, {"status"}} {
+		held := ""
+		e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard}
+		e.run = func(tool string, args []string, w io.Writer) int {
+			if held == "" && tool == "xbps-install" && args[1] != r {
+				h := xbps.Handle{Rootdir: args[1]}
+				if err := h.Init(); err != 0 {
+					t.Error(err)
+				} else if h.PkgdbInit() == 0 {
+					for _, n := range []string{"a", "b", "linux6.1", "linux6.6"} {
+						if modeIs(h.PkgdbGetPkg(n), "hold") {
+							held += n + " "
+						}
+					}
+				}
+			}
+			return 0
+		}
+		if rv := dispatch(e, append([]string{"-r", r, "-R", "/repo"}, line...)); rv != 0 || held != "linux6.1 linux6.6 " {
+			t.Errorf("%q: status %d, shown on hold: %q", line, rv, held)
+		}
+	}
+	os.WriteFile(conf, []byte("exclude=[a\n"), 0o644)
+	f := &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade"); rv != exitFailure || len(f.calls) != 0 || !strings.Contains(stderr, `line 1: exclude: "[a" is not a pattern`) {
+		t.Errorf("bad setting: status %d, ran %q, stderr %q", rv, f.calls, stderr)
+	}
+	f = &fake{}
+	if _, stderr, rv := slx(t, f, "-r", r, "-R", "/repo", "list-upgrades"); rv != 0 || len(f.calls) != 1 || !strings.Contains(stderr, "is not a pattern; what its exclude would leave out is listed too") {
+		t.Errorf("bad setting, list: status %d, ran %q, stderr %q", rv, f.calls, stderr)
+	}
+}
+
 // upgrade --exclude-from: the installed packages that match a line of
 // the file are held for the run, with those --exclude names.
 func TestUpgradeExcludeFrom(t *testing.T) {

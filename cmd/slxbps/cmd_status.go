@@ -78,11 +78,13 @@ type jsonStatus struct {
 // not be read, when it could not: the operations that change
 // packages refuse to start until that is put right.
 type jsonSettings struct {
-	Repack          bool   `json:"repack"`
-	HistoryKeep     int    `json:"history_keep"` // 0: every operation is kept
-	DownloadRetries int    `json:"download_retries"`
-	BandwidthLimit  int    `json:"bandwidth_limit"` // KB a second; 0: none
-	Error           string `json:"error,omitempty"`
+	Repack          bool `json:"repack"`
+	HistoryKeep     int  `json:"history_keep"` // 0: every operation is kept
+	DownloadRetries int  `json:"download_retries"`
+	BandwidthLimit  int  `json:"bandwidth_limit"` // KB a second; 0: none
+	// Exclude are the patterns of what no upgrade changes.
+	Exclude []string `json:"exclude"`
+	Error   string   `json:"error,omitempty"`
 }
 
 type jsonStatusRepo struct {
@@ -314,11 +316,13 @@ func statusOf(e *env) (s jsonStatus, rv int) {
 	} else if en != nil {
 		s.History.Undo = undoStatus(h, cur, en)
 	}
+	s.Settings.Exclude = []string{}
 	if set, err := readSettings(h.Rootdir); err != nil {
 		s.Settings.Error = err.Error()
 	} else {
 		s.Settings.Repack, s.Settings.HistoryKeep, s.Settings.DownloadRetries = set.Repack, set.HistoryKeep, set.DownloadRetries
 		s.Settings.BandwidthLimit = set.BandwidthLimit
+		s.Settings.Exclude = append(s.Settings.Exclude, set.Exclude...)
 	}
 	return s, exitOK
 }
@@ -419,7 +423,7 @@ func showStatus(e *env, s jsonStatus) {
 	switch {
 	case s.Settings.Error != "":
 		e.sayf("Settings:      %s\n               (what changes the packages does not start until that is put right)\n", s.Settings.Error)
-	case s.Settings.Repack || s.Settings.HistoryKeep > 0 || s.Settings.DownloadRetries > 0 || s.Settings.BandwidthLimit > 0:
+	case s.Settings.Repack || s.Settings.HistoryKeep > 0 || s.Settings.DownloadRetries > 0 || s.Settings.BandwidthLimit > 0 || len(s.Settings.Exclude) > 0:
 		var what []string
 		if s.Settings.Repack {
 			what = append(what, "versions about to be replaced or removed are repacked first (repack=true)")
@@ -432,6 +436,9 @@ func showStatus(e *env, s jsonStatus) {
 		}
 		if n := s.Settings.BandwidthLimit; n > 0 {
 			what = append(what, fmt.Sprintf("downloads take no more than %d KB a second (bandwidth-limit=%d)", n, n))
+		}
+		if x := s.Settings.Exclude; len(x) > 0 {
+			what = append(what, fmt.Sprintf("upgrades leave out the packages that match %s (exclude)", strings.Join(x, " ")))
 		}
 		e.printf("Settings:      %s\n", strings.Join(what, "\n               "))
 	}

@@ -3,8 +3,10 @@ package fuzz
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,11 +146,13 @@ func FuzzSettings(f *testing.F) {
 	f.Add("repack=true\n")
 	f.Add("# keep\nrepack = false\r\nhistory-keep=50\n")
 	f.Add("history-keep=+5\n")
+	f.Add("exclude=linux* [a-c]?\t#x\nexclude = [\n")
+	f.Add("download-retries=3\nbandwidth-limit=500\nexclude=a b\n")
 	f.Add("repack\n=\x00\nhistory-keep=99999999999999999999")
 	f.Fuzz(func(t *testing.T, text string) {
 		s, err := settings.Parse(text)
 		if err != nil {
-			if s != (settings.Settings{}) {
+			if !reflect.DeepEqual(s, settings.Settings{}) {
 				t.Fatalf("settings %+v with the error %v", s, err)
 			}
 			return
@@ -160,7 +164,9 @@ func FuzzSettings(f *testing.F) {
 		if s.HistoryKeep > 0 {
 			out += "history-keep=" + strconv.Itoa(s.HistoryKeep) + "\n"
 		}
-		if again, err := settings.Parse(out); err != nil || again != s {
+		out += "download-retries=" + strconv.Itoa(s.DownloadRetries) + "\nbandwidth-limit=" + strconv.Itoa(s.BandwidthLimit) + "\n"
+		out += "exclude=" + strings.Join(s.Exclude, " ") + "\n"
+		if again, err := settings.Parse(out); err != nil || !reflect.DeepEqual(again, s) {
 			t.Fatalf("%q read back as %+v, %v; it was %+v", out, again, err, s)
 		}
 	})

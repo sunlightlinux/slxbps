@@ -26,7 +26,7 @@ func upgrades(e *env) ([][]string, int) {
 	}
 	// What is left out is on hold for the upgrade; here, for what the
 	// dry run is shown.
-	names, rv := e.excluded()
+	names, rv := e.excluded(nil)
 	if rv != exitOK {
 		return nil, rv
 	}

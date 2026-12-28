@@ -57,6 +57,12 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Added
 
+- `exclude=PATTERN...` in `/etc/slxbps.conf`, as eopkg's
+  `/etc/eopkg/blacklist`: every `upgrade` leaves the installed packages
+  whose name matches at their version, as `--exclude-from` does for one
+  run, unless it names the package. `list-upgrades`, `status` and dry
+  runs leave them out too, and `status` shows the setting
+  (`settings.exclude` in its JSON).
 - `slxbps --json status` has `key_state` for a signed repository, the
   `state` that `list-keys` gives its key: a key that is too short to
   verify anything is not to be mistaken for one that was not accepted.

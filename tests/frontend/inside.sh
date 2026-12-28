@@ -1974,6 +1974,28 @@ t 1 slxbps -r $d/uroot0 -R $d/r3 --ignore-conf-repos -y upgrade --exclude-from $
 is <<'X'
 slxbps: upgrade: --exclude-from: open DIR/nofile: no such file or directory; nothing was changed
 X
+# exclude= in the settings: every upgrade leaves out what matches, the
+# list shows it, and the one that names a package asks for it.
+cp -r $d/r3 $d/x3
+X="slxbps -r $d/xroot -R $d/x3 --ignore-conf-repos"
+$X -y install P >/dev/null 2>&1
+(cd x3 && /ref/xbps-create -q -A noarch -n P-1.1_1 -s "to repack" ../p && /ref/xbps-rindex -a "$d"/x3/P-1.1_1.noarch.xbps >/dev/null 2>&1)
+mkdir -p $d/xroot/etc && echo 'exclude=nothere* P*' >$d/xroot/etc/slxbps.conf
+t 0 "$X list-upgrades | sed -n 2p; $X -y upgrade >/dev/null 2>&1; $X list-installed; $X list-installed --hold; $X status | grep '^Settings'"
+is <<'X'
+P  1.0_1  1.1_1  hold  DIR/x3
+ii P-1.0_1 to repack
+Settings:  upgrades leave out the packages that match nothere* P* (exclude)
+X
+t 0 "$X -y upgrade P >/dev/null 2>&1; $X list-installed"
+is <<'X'
+ii P-1.1_1 to repack
+X
+echo 'exclude=[P' >$d/xroot/etc/slxbps.conf
+t 1 $X -y upgrade
+is <<'X'
+slxbps: DIR/xroot/etc/slxbps.conf: line 1: exclude: "[P" is not a pattern
+X
 # list-newest: a repository is seen, then has a package more, which
 # an update-repo writes down and the list shows.
 cp -r $d/r3 $d/n3

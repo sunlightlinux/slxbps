@@ -152,16 +152,17 @@ func TestStatusSettings(t *testing.T) {
 	os.MkdirAll(filepath.Join(r, "etc"), 0o755)
 	conf := filepath.Join(r, "etc/slxbps.conf")
 	for _, c := range []struct{ conf, line, json string }{
-		{"", "", `"settings":{"bandwidth_limit":0,"download_retries":0,"history_keep":0,"repack":false}`},
-		{"repack=false\n", "", `"settings":{"bandwidth_limit":0,"download_retries":0,"history_keep":0,"repack":false}`},
-		{"repack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n", `"settings":{"bandwidth_limit":0,"download_retries":0,"history_keep":0,"repack":true}`},
+		{"", "", `"settings":{"bandwidth_limit":0,"download_retries":0,"exclude":[],"history_keep":0,"repack":false}`},
+		{"repack=false\n", "", `"settings":{"bandwidth_limit":0,"download_retries":0,"exclude":[],"history_keep":0,"repack":false}`},
+		{"repack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n", `"settings":{"bandwidth_limit":0,"download_retries":0,"exclude":[],"history_keep":0,"repack":true}`},
 		{"repack=maybe\n", "Settings:      " + conf + `: line 1: repack is true or false, not "maybe"` + "\n               (what changes the packages does not start until that is put right)\n",
-			`"settings":{"bandwidth_limit":0,"download_retries":0,"error":"` + conf + `: line 1: repack is true or false, not \"maybe\"","history_keep":0,"repack":false}`},
-		{"history-keep=1\n", "Settings:      the history keeps its newest 1 operation (history-keep=1)\n", `"settings":{"bandwidth_limit":0,"download_retries":0,"history_keep":1,"repack":false}`},
-		{"bandwidth-limit=300\n", "Settings:      downloads take no more than 300 KB a second (bandwidth-limit=300)\n", `"settings":{"bandwidth_limit":300,"download_retries":0,"history_keep":0,"repack":false}`},
-		{"download-retries=3\n", "Settings:      a run a download stopped is tried again 3 times (download-retries=3)\n", `"settings":{"bandwidth_limit":0,"download_retries":3,"history_keep":0,"repack":false}`},
+			`"settings":{"bandwidth_limit":0,"download_retries":0,"error":"` + conf + `: line 1: repack is true or false, not \"maybe\"","exclude":[],"history_keep":0,"repack":false}`},
+		{"history-keep=1\n", "Settings:      the history keeps its newest 1 operation (history-keep=1)\n", `"settings":{"bandwidth_limit":0,"download_retries":0,"exclude":[],"history_keep":1,"repack":false}`},
+		{"bandwidth-limit=300\n", "Settings:      downloads take no more than 300 KB a second (bandwidth-limit=300)\n", `"settings":{"bandwidth_limit":300,"download_retries":0,"exclude":[],"history_keep":0,"repack":false}`},
+		{"exclude=linux* a\n", "Settings:      upgrades leave out the packages that match linux* a (exclude)\n", `"settings":{"bandwidth_limit":0,"download_retries":0,"exclude":["linux*","a"],"history_keep":0,"repack":false}`},
+		{"download-retries=3\n", "Settings:      a run a download stopped is tried again 3 times (download-retries=3)\n", `"settings":{"bandwidth_limit":0,"download_retries":3,"exclude":[],"history_keep":0,"repack":false}`},
 		{"history-keep=30\nrepack=true\n", "Settings:      versions about to be replaced or removed are repacked first (repack=true)\n" +
-			"               the history keeps its newest 30 operations (history-keep=30)\n", `"settings":{"bandwidth_limit":0,"download_retries":0,"history_keep":30,"repack":true}`},
+			"               the history keeps its newest 30 operations (history-keep=30)\n", `"settings":{"bandwidth_limit":0,"download_retries":0,"exclude":[],"history_keep":30,"repack":true}`},
 	} {
 		os.Remove(conf)
 		if c.conf != "" {

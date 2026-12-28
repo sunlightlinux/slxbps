@@ -2420,6 +2420,18 @@ downloads take no more than
 .Ar KB
 kilobytes a second, as with
 .Fl -bandwidth-limit .
+With
+.Ql exclude=PATTERN ...
+every
+.Cm upgrade
+leaves the installed packages whose name matches one of the patterns at
+their version, as with
+.Fl -exclude-from ,
+unless it names the package;
+.Cm list-upgrades
+and
+.Cm status
+leave them out too.
 A line that cannot be understood is an error, and no operation that changes
 the packages is started, nor one that fetches indexes or packages to the
 disk, unless

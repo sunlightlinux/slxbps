@@ -121,6 +121,8 @@ func init() {
 			"operation, when the run was killed). A package that needs a newer version\n" +
 			"of an excluded one stops the upgrade, as a package on hold does. A dry\n" +
 			"run holds nothing, and shows what the upgrade without them would do.\n" +
+			"exclude=PATTERN... in /etc/slxbps.conf does it for every upgrade, but for\n" +
+			"a package named: \"upgrade linux6.6\" is asked for.\n" +
 			"\n" +
 			"--repack makes, before the upgrade, a package file of every installed\n" +
 			"version it is about to replace or remove that neither a kept file nor a\n" +
@@ -375,36 +377,24 @@ func runUpgrade(e *env, pkgs []string) int {
 	if !e.opts.has("no-sync") {
 		e.dryRunFetchesNothing()
 	}
-	if e.opts.has("dry-run") && (e.opts.has("exclude") || e.opts.has("exclude-from")) {
-		names, rv := e.excluded()
+	if e.opts.has("dry-run") {
+		names, rv := e.excluded(pkgs)
 		if rv != exitOK {
 			return rv
 		}
-		back, rv := e.asIfHeld(names)
-		if rv != exitOK {
-			return rv
+		if len(names) > 0 {
+			back, rv := e.asIfHeld(names)
+			if rv != exitOK {
+				return rv
+			}
+			defer back()
+			return installRepacking(e, upgradeArgs(e, pkgs, false), false, false)
 		}
-		defer back()
-		return installRepacking(e, upgradeArgs(e, pkgs, false), false, false)
-	}
-	exclude := e.opts["exclude"]
-	var patterns []string
-	for _, file := range e.opts["exclude-from"] {
-		p, err := readExcludes(file)
-		if err != nil {
-			e.errorf("upgrade: --exclude-from: %v; nothing was changed", err)
-			return exitFailure
-		}
-		patterns = append(patterns, p...)
 	}
 	return e.recorded("upgrade", func() int {
-		if len(patterns) > 0 {
-			cur, _, err := e.snapshot()
-			if err != nil {
-				e.errorf("%v", err)
-				return exitFailure
-			}
-			exclude = append(append([]string{}, exclude...), matching(cur, patterns, exclude)...)
+		exclude, rv := e.excluded(pkgs)
+		if rv != exitOK {
+			return rv
 		}
 		release, rv := holdFor(e, exclude)
 		if rv != exitOK {
