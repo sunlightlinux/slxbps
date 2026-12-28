@@ -345,6 +345,10 @@ All notable changes to slxbps are documented here. Format follows
   One that a package which stays needs is left, and said, also when it is
   needed for a shared library alone, or for a virtual package that nothing
   else provides any more; `xbps-remove` is asked before the first step.
+- `slxbps history` and the plan of a way back say `configured` of a package
+  that was left unpacked and whose installation is finished, its `INSTALL`
+  script run. They said `marked`. With `--json` such packages are in a list
+  of their own, `configured`, and in `marked` only if their marks changed.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits

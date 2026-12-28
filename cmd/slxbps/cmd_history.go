@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,9 +21,9 @@ func init() {
 		long: "Without arguments, lists the operations recorded for this system, the\n" +
 			"newest last: its number, when, what, and how many packages it installed\n" +
 			"(+), changed the version or the build of (~), removed (-) and changed the\n" +
-			"marks of (*). With the number of an operation, lists the packages it\n" +
-			"changed; with --long, those of each operation of the list, as eopkg\n" +
-			"does. With --package NAME, lists every operation that changed that\n" +
+			"marks of or configured (*). With the number of an operation, lists the\n" +
+			"packages it changed; with --long, those of each operation of the list, as\n" +
+			"eopkg does. With --package NAME, lists every operation that changed that\n" +
 			"package, and how: when it came, each version it went to, a hold or a\n" +
 			"mark set, when it went. --type, --after and --before leave the others\n" +
 			"out of either list: \"history --type install,upgrade --after 2026-12-01\".\n" +
@@ -451,8 +452,15 @@ func listHistory(e *env, st *history.Store, cur history.State, filter historyFil
 		}
 		c := history.Diff(prev, en.State)
 		changes := fmt.Sprintf("+%d ~%d -%d", len(c.Installed), len(c.Upgraded)+len(c.Downgraded)+len(c.Rebuilt), len(c.Removed))
-		if len(c.Marked) > 0 {
-			changes += fmt.Sprintf(" *%d", len(c.Marked))
+		// One configured and marked is one package.
+		others := len(c.Marked)
+		for _, ch := range c.Configured {
+			if !slices.Contains(c.Marked, ch) {
+				others++
+			}
+		}
+		if others > 0 {
+			changes += fmt.Sprintf(" *%d", others)
 		}
 		if en.Type == "snapshot" || !known {
 			changes = fmt.Sprintf("%d packages", len(en.State))

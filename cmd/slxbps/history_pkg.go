@@ -25,7 +25,7 @@ type packageEvent struct {
 	// what it changed is not known, only that the package was there.
 	Change   string
 	Old, New string // pkgvers; empty when absent
-	// Marks, for marked, says what changed: manual or automatic,
+	// Marks, for marked and configured, says what changed: manual or automatic,
 	// hold or unhold, repolock or repounlock, a state "a -> b".
 	Marks []string
 }
@@ -77,11 +77,17 @@ func packageChange(name string, prev, next history.State) (change, old, new stri
 		list   []history.Change
 	}{
 		{"installed", c.Installed}, {"upgraded", c.Upgraded}, {"downgraded", c.Downgraded},
-		{"rebuilt", c.Rebuilt}, {"removed", c.Removed}, {"marked", c.Marked},
+		{"rebuilt", c.Rebuilt}, {"removed", c.Removed},
+		{"configured", c.Configured}, {"marked", c.Marked},
 	} {
 		if len(k.list) == 1 {
-			if k.change == "marked" {
-				marks = markChanges(prev[name], next[name])
+			switch o := prev[name]; k.change {
+			case "configured":
+				// That says what became of the state.
+				o.State = next[name].State
+				fallthrough
+			case "marked":
+				marks = markChanges(o, next[name])
 			}
 			return k.change, k.list[0].Old, k.list[0].New, marks
 		}
@@ -141,8 +147,10 @@ func (ev packageEvent) changeText() string {
 		return fmt.Sprintf("%s %s -> %s", ev.Change, ver(ev.Old), ver(ev.New))
 	case "removed":
 		return "removed " + ver(ev.Old)
-	case "marked":
-		return fmt.Sprintf("marked %s: %s", ver(ev.New), strings.Join(ev.Marks, ", "))
+	case "configured", "marked":
+		if len(ev.Marks) > 0 {
+			return fmt.Sprintf("%s %s: %s", ev.Change, ver(ev.New), strings.Join(ev.Marks, ", "))
+		}
 	case "present":
 		return "present " + ver(ev.New) + " (the record starts here)"
 	}

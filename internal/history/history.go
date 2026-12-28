@@ -600,14 +600,19 @@ type Changes struct {
 	// Rebuilt are packages whose version stayed and whose build is
 	// another: the version was built again and installed over itself.
 	Rebuilt []Change
+	// Configured are packages whose version and build stayed, and
+	// that were unpacked and are installed: what was left of their
+	// installation was done, their INSTALL script run.
+	Configured []Change
 	// Marked are packages whose version and build stayed and whose
-	// state or marks (automatic, hold, repolock) changed.
+	// marks (automatic, hold, repolock) changed, one of Configured too,
+	// or whose state did otherwise.
 	Marked []Change
 }
 
 // Empty reports whether nothing changed.
 func (c *Changes) Empty() bool {
-	return len(c.Installed)+len(c.Removed)+len(c.Upgraded)+len(c.Downgraded)+len(c.Rebuilt)+len(c.Marked) == 0
+	return len(c.Installed)+len(c.Removed)+len(c.Upgraded)+len(c.Downgraded)+len(c.Rebuilt)+len(c.Configured)+len(c.Marked) == 0
 }
 
 // Diff compares two states.
@@ -645,7 +650,14 @@ func Diff(old, new State) *Changes {
 		case !o.SameBuild(n):
 			c.Rebuilt = append(c.Rebuilt, Change{Name: name, Old: o.Pkgver, New: n.Pkgver})
 		default:
-			c.Marked = append(c.Marked, Change{Name: name, Old: o.Pkgver, New: n.Pkgver})
+			ch := Change{Name: name, Old: o.Pkgver, New: n.Pkgver}
+			if o.State == "unpacked" && n.State == "installed" {
+				c.Configured = append(c.Configured, ch)
+				if o.State = n.State; o.same(n) {
+					break
+				}
+			}
+			c.Marked = append(c.Marked, ch)
 		}
 	}
 	for _, name := range removed {

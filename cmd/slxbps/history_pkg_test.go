@@ -130,3 +130,44 @@ func TestHistoryPackageNewestUnreadable(t *testing.T) {
 		t.Errorf("status %d, %q", rv, stderr)
 	}
 }
+
+// What was unpacked and is configured now is said to be configured: its
+// INSTALL script ran. The way back says so before, and the record after.
+func TestHistorySaysConfigured(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	whole, _ := os.ReadFile(db)
+	snap := func() {
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv != 0 {
+			t.Fatal(stderr)
+		}
+	}
+	// Both unpacked, and b automatic.
+	half := strings.ReplaceAll(string(whole), "<string>installed</string>", "<string>unpacked</string>")
+	half = strings.Replace(half, "<key>pkgver</key><string>b-", "<key>automatic-install</key><true/><key>pkgver</key><string>b-", 1)
+	snap()                                // 1
+	os.WriteFile(db, []byte(half), 0o644) // as an interrupted run leaves it
+	out, stderr, rv := slx(t, &fake{}, "-r", r, "-n", "history", "--takeback", "1")
+	if rv != 0 || !strings.Contains(out, "\n  configured a-1.0_1\n  configured b-1.0_1\n  marked     b-1.0_1\n") {
+		t.Errorf("the dry run: status %d\n%s%s", rv, out, stderr)
+	}
+	snap() // 2 external, 3
+	os.WriteFile(db, whole, 0o644)
+	snap() // 4 external, 5
+	out, _, _ = slx(t, &fake{}, "-r", r, "history", "4")
+	if !strings.Contains(out, "  configured a-1.0_1\n  configured b-1.0_1\n  marked     b-1.0_1\n") {
+		t.Errorf("the entry:\n%s", out)
+	}
+	out, _, _ = slx(t, &fake{}, "-r", r, "history")
+	if !regexp.MustCompile(`\n4 .* external +\+0 ~0 -0 \*2 `).MatchString(out) {
+		t.Errorf("the list:\n%s", out)
+	}
+	out, _, _ = slx(t, &fake{}, "-r", r, "history", "-p", "a,b", "--last", "2")
+	if !regexp.MustCompile(`(?s) a +configured 1\.0_1 +-\n.* b +configured 1\.0_1: manual +-\n`).MatchString(out) {
+		t.Errorf("of the packages:\n%s", out)
+	}
+	doc := compact(jsonOf(t, &fake{}, 0, "-r", r, "history", "4"))
+	if !strings.Contains(doc, `"configured":[{"name":"a","new":"a-1.0_1","old":"a-1.0_1"},{"name":"b",`) || !strings.Contains(doc, `"marked":[{"name":"b",`) {
+		t.Errorf("json: %s", doc)
+	}
+}

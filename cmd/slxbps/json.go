@@ -164,6 +164,7 @@ type jsonChanges struct {
 	Downgraded []jsonChange `json:"downgraded"`
 	Rebuilt    []jsonChange `json:"rebuilt"`
 	Removed    []jsonChange `json:"removed"`
+	Configured []jsonChange `json:"configured"`
 	Marked     []jsonChange `json:"marked"`
 }
 
@@ -171,7 +172,8 @@ func toJSONChanges(c *history.Changes) jsonChanges {
 	return jsonChanges{
 		Installed: jsonChangeList(c.Installed), Upgraded: jsonChangeList(c.Upgraded),
 		Downgraded: jsonChangeList(c.Downgraded), Rebuilt: jsonChangeList(c.Rebuilt),
-		Removed: jsonChangeList(c.Removed), Marked: jsonChangeList(c.Marked),
+		Removed: jsonChangeList(c.Removed), Configured: jsonChangeList(c.Configured),
+		Marked: jsonChangeList(c.Marked),
 	}
 }
 

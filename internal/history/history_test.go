@@ -642,3 +642,25 @@ func TestRevertTakesWhatTheUpgradeBrought(t *testing.T) {
 		t.Errorf("a stays: %+v, kept %+v", target, kept)
 	}
 }
+
+// A package that was unpacked and is installed was configured, which is
+// more than a mark; one whose marks changed as well is told of twice.
+func TestDiffConfigured(t *testing.T) {
+	p := func(state string, auto bool) State {
+		return State{"a": {Pkgver: "a-1_1", State: state, Auto: auto}}
+	}
+	for _, c := range []struct {
+		old, new           State
+		configured, marked int
+	}{
+		{p("unpacked", false), p("installed", false), 1, 0},
+		{p("unpacked", false), p("installed", true), 1, 1},
+		{p("installed", false), p("installed", true), 0, 1},
+		{p("installed", false), p("unpacked", false), 0, 1},
+		{p("unpacked", false), p("unpacked", false), 0, 0},
+	} {
+		if d := Diff(c.old, c.new); len(d.Configured) != c.configured || len(d.Marked) != c.marked || d.Empty() != (c.configured+c.marked == 0) {
+			t.Errorf("%+v to %+v: %+v", c.old, c.new, d)
+		}
+	}
+}

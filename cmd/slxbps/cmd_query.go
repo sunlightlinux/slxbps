@@ -964,6 +964,7 @@ func changeLines(c *history.Changes) []string {
 	add("downgraded", c.Downgraded, arrow)
 	add("rebuilt", c.Rebuilt, func(ch history.Change) string { return ch.New })
 	add("removed", c.Removed, func(ch history.Change) string { return ch.Old })
+	add("configured", c.Configured, func(ch history.Change) string { return ch.New })
 	add("marked", c.Marked, func(ch history.Change) string { return ch.New })
 	return out
 }

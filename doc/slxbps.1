@@ -1660,7 +1660,7 @@ changed the version of
 .Pq Ql ~ ,
 removed
 .Pq Ql -
-and changed the marks of
+and changed the marks of or configured
 .Pq Ql * .
 With the number of an operation, list the packages it changed.
 .Pp
@@ -1748,8 +1748,8 @@ which then takes the last of what they leave.
 List every operation that changed the package
 .Ar NAME ,
 oldest first, and how: installed, upgraded or downgraded from one version to
-another, rebuilt, marked (what changed of hold, repolock, automatic and its
-state), removed.
+another, rebuilt, configured (it was unpacked), marked (what changed of hold,
+repolock, automatic and its state), removed.
 The oldest entry read, when what it changed is not known (a snapshot that
 starts the record, the oldest left by
 .Fl -keep ,
