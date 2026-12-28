@@ -321,8 +321,18 @@ func TestToolsForRoot(t *testing.T) {
 	overflowUID = func() uint32 { return 4000000000 }
 	t.Cleanup(func() { inUserNamespace, overflowUID = oldNS, oldOver })
 	if os.Geteuid() != 0 {
-		if _, err := toolPath("xbps-query"); err == nil || !strings.Contains(err.Error(), filepath.Dir(mine)+" may be changed by another user") {
-			t.Errorf("a user's directory in a user namespace: %v", err)
+		// The first directory on the way that is not root's alone is
+		// named: with TMPDIR in a home, that is the home.
+		first := mine
+		for dir := mine; dir != "/"; dir = filepath.Dir(dir) {
+			if fi, err := os.Lstat(dir); err != nil {
+				t.Fatal(err)
+			} else if !rootsOnly(fi) {
+				first = dir
+			}
+		}
+		if _, err := toolPath("xbps-query"); err == nil || !strings.Contains(err.Error(), " "+first+" may be changed by another user") {
+			t.Errorf("a user's directory in a user namespace: %v, want %s", err, first)
 		}
 	}
 	// The test's own root has a directory of its own: what it does not
