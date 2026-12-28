@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -1172,5 +1173,44 @@ func TestFetchBarePath(t *testing.T) {
 	}
 	if _, err := (&Handle{}).FetchFileDest(dir+"/x%23y", filepath.Join(t.TempDir(), "out")); FetchErrorString(err) != "No such file or directory" {
 		t.Errorf("x%%23y as a bare path: %v", err)
+	}
+}
+
+// A status is called what lib/fetch/http.errors calls it, and is of
+// the category it has there: one that is not in that list is unknown.
+func TestFetchStatusText(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		code, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))
+		w.WriteHeader(code)
+	}))
+	defer srv.Close()
+	for _, tc := range []struct {
+		status int
+		text   string
+		code   int
+	}{
+		{302, "Moved Temporarily", 8}, // no Location: nowhere to go
+		{308, "Permanent Redirect", 8},
+		{306, "Unknown HTTP error", 17},
+		{403, "Forbidden", 2},
+		{404, "Not Found", 16},
+		{408, "Request Time-out", 15},
+		{414, "Request-URI Too Large", 11},
+		{418, "Unknown HTTP error", 17},
+		{429, "Unknown HTTP error", 17},
+		{451, "Unknown HTTP error", 17},
+		{504, "Gateway Time-out", 15},
+		{505, "HTTP Version not supported", 11},
+		{507, "Unknown HTTP error", 17},
+		{203, "Non-Authoritative Information", 6},
+		{204, "(null)", 10},
+	} {
+		_, err := (&Handle{}).FetchFileDest(srv.URL+"/"+strconv.Itoa(tc.status), filepath.Join(t.TempDir(), "f"))
+		if got := FetchErrorString(err); got != tc.text {
+			t.Errorf("%d: %q, want %q", tc.status, got, tc.text)
+		}
+		if got := libfetchCode(err); got != tc.code {
+			t.Errorf("%d: category %d, want %d", tc.status, got, tc.code)
+		}
 	}
 }

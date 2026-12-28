@@ -21,19 +21,22 @@ import (
 // libfetch's error categories, which upstream returns from a failed
 // download and so are exit statuses of xbps-install.
 const (
-	fetchErrAuth    = 2
-	fetchErrDown    = 3
-	fetchErrExists  = 4
-	fetchErrMoved   = 8
-	fetchErrNetwork = 9
-	fetchErrProto   = 11
-	fetchErrResolv  = 12
-	fetchErrServer  = 13
-	fetchErrTemp    = 14
-	fetchErrTimeout = 15
-	fetchErrUnavail = 16
-	fetchErrUnknown = 17
-	fetchErrURL     = 18
+	fetchErrAuth      = 2
+	fetchErrDown      = 3
+	fetchErrExists    = 4
+	fetchErrInfo      = 6
+	fetchErrMoved     = 8
+	fetchErrNetwork   = 9
+	fetchErrOK        = 10
+	fetchErrProto     = 11
+	fetchErrResolv    = 12
+	fetchErrServer    = 13
+	fetchErrTemp      = 14
+	fetchErrTimeout   = 15
+	fetchErrUnavail   = 16
+	fetchErrUnknown   = 17
+	fetchErrURL       = 18
+	fetchErrUnchanged = 20
 )
 
 // libfetchCode is fetchLastErrCode for an error of FetchFileDest: the
@@ -53,23 +56,7 @@ func libfetchCode(err error) int {
 	}
 	switch {
 	case errors.As(err, &fe):
-		switch s := fe.Status; {
-		case s == 401, s == 402, s == 403, s == 407:
-			return fetchErrAuth
-		case s == 404, s == 410, s == 416:
-			return fetchErrUnavail
-		case s == 408, s == 504:
-			return fetchErrTimeout
-		case s == 409:
-			return fetchErrExists
-		case s == 503:
-			return fetchErrTemp
-		case s == 412, s == 417, s == 500, s == 502:
-			return fetchErrServer
-		case s >= 300 && s < 400:
-			return fetchErrMoved
-		}
-		return fetchErrProto
+		return httpError(fe.Status).cat
 	case errors.Is(err, errMalformedURL), errors.Is(err, errInvalidPort), errors.Is(err, syscall.EPROTONOSUPPORT):
 		return fetchErrURL
 	case errors.As(err, &dns), errors.Is(err, errNoAddress):

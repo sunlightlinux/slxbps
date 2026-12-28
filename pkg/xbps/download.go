@@ -792,11 +792,69 @@ func (h *Handle) fetchCb(d FetchCbData) {
 // FetchError is a refusal by the server.
 type FetchError struct{ Status int }
 
-func (e *FetchError) Error() string {
-	if t := http.StatusText(e.Status); t != "" {
-		return t
+func (e *FetchError) Error() string { return httpError(e.Status).text }
+
+// httpErrors is lib/fetch/http.errors: what libfetch calls a status,
+// and the category it puts it in.
+var httpErrors = map[int]struct {
+	cat  int
+	text string
+}{
+	100: {fetchErrOK, "Continue"},
+	101: {fetchErrOK, "Switching Protocols"},
+	200: {fetchErrOK, "OK"},
+	201: {fetchErrOK, "Created"},
+	202: {fetchErrOK, "Accepted"},
+	203: {fetchErrInfo, "Non-Authoritative Information"},
+	204: {fetchErrOK, "No Content"},
+	205: {fetchErrOK, "Reset Content"},
+	206: {fetchErrOK, "Partial Content"},
+	300: {fetchErrMoved, "Multiple Choices"},
+	301: {fetchErrMoved, "Moved Permanently"},
+	302: {fetchErrMoved, "Moved Temporarily"},
+	303: {fetchErrMoved, "See Other"},
+	304: {fetchErrUnchanged, "Not Modified"},
+	305: {fetchErrInfo, "Use Proxy"},
+	307: {fetchErrMoved, "Temporary Redirect"},
+	308: {fetchErrMoved, "Permanent Redirect"},
+	400: {fetchErrProto, "Bad Request"},
+	401: {fetchErrAuth, "Unauthorized"},
+	402: {fetchErrAuth, "Payment Required"},
+	403: {fetchErrAuth, "Forbidden"},
+	404: {fetchErrUnavail, "Not Found"},
+	405: {fetchErrProto, "Method Not Allowed"},
+	406: {fetchErrProto, "Not Acceptable"},
+	407: {fetchErrAuth, "Proxy Authentication Required"},
+	408: {fetchErrTimeout, "Request Time-out"},
+	409: {fetchErrExists, "Conflict"},
+	410: {fetchErrUnavail, "Gone"},
+	411: {fetchErrProto, "Length Required"},
+	412: {fetchErrServer, "Precondition Failed"},
+	413: {fetchErrProto, "Request Entity Too Large"},
+	414: {fetchErrProto, "Request-URI Too Large"},
+	415: {fetchErrProto, "Unsupported Media Type"},
+	416: {fetchErrUnavail, "Requested Range Not Satisfiable"},
+	417: {fetchErrServer, "Expectation Failed"},
+	500: {fetchErrServer, "Internal Server Error"},
+	501: {fetchErrProto, "Not Implemented"},
+	502: {fetchErrServer, "Bad Gateway"},
+	503: {fetchErrTemp, "Service Unavailable"},
+	504: {fetchErrTimeout, "Gateway Time-out"},
+	505: {fetchErrProto, "HTTP Version not supported"},
+	999: {fetchErrProto, "Protocol error"},
+}
+
+// httpError is fetch_finderr() on that table: a status that is not in
+// it is unknown, whatever the server calls it.
+func httpError(status int) (e struct {
+	cat  int
+	text string
+}) {
+	if e, ok := httpErrors[status]; ok {
+		return e
 	}
-	return "HTTP status " + strconv.Itoa(e.Status)
+	e.cat, e.text = fetchErrUnknown, "Unknown HTTP error"
+	return e
 }
 
 // parseContentRange reads "bytes first-last/total" and "bytes */total".
@@ -857,6 +915,11 @@ func FetchErrorString(err error) string {
 	case errors.As(err, &ce):
 		return ce.Error()
 	case errors.As(err, &fe):
+		// A status libfetch has no complaint about is no error of its
+		// own, whatever was made of the answer.
+		if httpError(fe.Status).cat == fetchErrOK {
+			return "(null)"
+		}
 		return fe.Error()
 	case errors.As(err, &dns):
 		return "No address record"

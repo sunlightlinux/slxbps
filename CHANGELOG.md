@@ -224,6 +224,14 @@ All notable changes to slxbps are documented here. Format follows
 - `xbps-fetch /path/to/file` and `xbps-uhelper fetch /path/to/file` take
   a `%` of the path for the character it is, as xbps 0.60.7 does: only
   after `file://` is `%41` an "A". The file named `a%41b` was not found.
+- The answer of a server that is an error is called what xbps 0.60.7
+  calls it, and `xbps-install` ends with the status it ends with there.
+  The names were those of the Go library: 302 was "Found" for "Moved
+  Temporarily", 408 "Request Timeout" for "Request Time-out", 414, 504
+  and 505 alike, and a status that libfetch has no name for (418, 429,
+  451, 507) had the name the server gives it where xbps says "Unknown
+  HTTP error". For these the exit status of `xbps-install` was 11,
+  where it is 17.
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by
