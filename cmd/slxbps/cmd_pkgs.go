@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -575,7 +574,7 @@ func parseExcludes(text string) ([]string, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		if _, err := path.Match(line, ""); err != nil {
+		if !fnmatch.Valid(line) {
 			return nil, fmt.Errorf("line %d: %q is not a pattern", i+1, line)
 		}
 		patterns = append(patterns, line)

@@ -9,11 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/internal/statefile"
 )
 
@@ -111,7 +111,7 @@ func Parse(text string) (Settings, error) {
 			// name of a package has.
 			s.Exclude = nil
 			for _, p := range strings.Fields(value) {
-				if _, err := path.Match(p, ""); err != nil {
+				if !fnmatch.Valid(p) {
 					return Settings{}, fmt.Errorf("line %d: exclude: %q is not a pattern", i+1, p)
 				}
 				// It would match nothing, and what was meant by it

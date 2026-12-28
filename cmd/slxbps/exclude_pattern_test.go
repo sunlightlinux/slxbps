@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sunlightlinux/slxbps/internal/history"
+	"github.com/sunlightlinux/slxbps/internal/settings"
 )
 
 // The patterns of exclude= and of --exclude-from are those of the
@@ -29,6 +30,19 @@ func TestExcludePatternsAreTheShells(t *testing.T) {
 		}
 		if got := matching(cur, patterns, nil); !slices.Equal(got, want) {
 			t.Errorf("%s leaves out %v, want %v", pattern, got, want)
+		}
+	}
+}
+
+// A line is refused by the rules it is matched by: one that they can
+// read is taken, and one that could match nothing is said to be none.
+func TestExcludePatternsAreCheckedAsMatched(t *testing.T) {
+	for line, ok := range map[string]bool{"gtk[+-]": true, "gtk[]+]": true, "py*[[:foo:]]": false, "python[[:digit:]": false, "[b": false} {
+		if _, err := parseExcludes(line + "\n"); (err == nil) != ok {
+			t.Errorf("--exclude-from, %q: %v", line, err)
+		}
+		if _, err := settings.Parse("exclude=" + line + "\n"); (err == nil) != ok {
+			t.Errorf("exclude=%s: %v", line, err)
 		}
 	}
 }
