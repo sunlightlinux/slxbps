@@ -6,6 +6,16 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.56.1] - 2026-12-28
+
+`slxbps upgrade` and `slxbps install` do their work when the `slxbps`
+package itself has a new version: it is updated first, then the rest.
+`slxbps upgrade xbps` no longer puts the C xbps in the place of slxbps.
+
+To come to this release from an earlier one, run
+`xbps-install -Syu xbps`, once and while slxbps still has an update;
+from here on `slxbps upgrade` does it.
+
 ### Fixed
 
 - `slxbps upgrade` updates the `slxbps` package itself. Where that is
