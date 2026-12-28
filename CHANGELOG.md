@@ -247,6 +247,11 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- A certificate with an RSA key of less than 2048 bits, the server's or
+  one of an authority above it, is refused ("Certificate verification
+  failed for .."), as by xbps 0.60.7 with the OpenSSL it is built with
+  today (3.2 or newer, security level 2). The Go library takes a key
+  of 1024 bits, and so did the tools.
 - A certificate in `SSL_CA_CERT_FILE` or `SSL_CA_CERT_PATH` that is not
   signed by itself, an intermediate authority or the certificate of
   the server, no longer ends a chain: its issuer has to be trusted as

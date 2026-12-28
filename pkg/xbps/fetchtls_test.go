@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -422,6 +423,40 @@ func TestFetchTLSChainEnd(t *testing.T) {
 		{"the intermediate only, the root sent", []*testCA{leaf, inter, root}, []*testCA{inter}, "Certificate verification failed for /CN=inter" + failed},
 		{"its own only", []*testCA{leaf, inter}, []*testCA{leaf}, "Certificate verification failed for /CN=inter" + failed},
 		{"its own only, and nothing sent", []*testCA{leaf}, []*testCA{leaf}, "Certificate verification failed for /CN=leaf" + failed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := tlsFailure(t, c.sent, c.trusted); got != c.want {
+				t.Errorf("said %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A key OpenSSL takes for too small is refused, the server's or an
+// authority's.
+func TestFetchTLSKeyLevel(t *testing.T) {
+	small, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Skip(err)
+	}
+	big, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := testCert(t, "root", nil, nil, isCA)
+	weakLeaf := testCert(t, "small key", root, small, nil)
+	goodLeaf := testCert(t, "key of 2048 bits", root, big, nil)
+	weakRoot := testCert(t, "small root", nil, small, isCA)
+	underWeak := testCert(t, "under", weakRoot, nil, nil)
+	const failed = "\nSSL_connect returned 1\n"
+	for _, c := range []struct {
+		name          string
+		sent, trusted []*testCA
+		want          string
+	}{
+		{"2048 bits", []*testCA{goodLeaf}, []*testCA{root}, ""},
+		{"1024 bits", []*testCA{weakLeaf}, []*testCA{root}, "Certificate verification failed for /CN=small key" + failed},
+		{"an authority of 1024 bits", []*testCA{underWeak}, []*testCA{weakRoot}, "Certificate verification failed for /CN=small root" + failed},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := tlsFailure(t, c.sent, c.trusted); got != c.want {

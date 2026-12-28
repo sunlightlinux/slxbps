@@ -819,6 +819,7 @@ func fetchTLSConfig() *tls.Config {
 	store := fetchTrustStore(caFile, hasFile, caPath, hasPath)
 	checks := []func(tls.ConnectionState) error{
 		func(cs tls.ConnectionState) error { return checkChainEnd(cs, store) },
+		checkKeyLevel,
 	}
 	if file, ok := os.LookupEnv("SSL_CRL_FILE"); ok {
 		crls, err := loadCRLs(file)

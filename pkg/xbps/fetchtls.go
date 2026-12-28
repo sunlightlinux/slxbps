@@ -2,6 +2,8 @@ package xbps
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/tls"
 	"crypto/x509"
@@ -522,6 +524,36 @@ func (s *trustStore) walk(c *x509.Certificate, sent []*x509.Certificate, trusted
 		}
 	}
 	return false, c
+}
+
+// checkKeyLevel refuses a chain with a key that OpenSSL takes for too
+// small at its security level 2, the one it has had by default since
+// 3.2: an RSA key of less than 2048 bits, or one on a curve of less
+// than 224. crypto/tls takes an RSA key of 1024 bits. The certificate
+// named is the first with such a key, from the server's own up.
+func checkKeyLevel(cs tls.ConnectionState) error {
+	var weak *x509.Certificate
+	for _, chain := range cs.VerifiedChains {
+		i := slices.IndexFunc(chain, func(c *x509.Certificate) bool {
+			switch key := c.PublicKey.(type) {
+			case *rsa.PublicKey:
+				return key.N.BitLen() < 2048
+			case *ecdsa.PublicKey:
+				return key.Curve.Params().BitSize < 224
+			}
+			return false
+		})
+		if i < 0 {
+			return nil
+		}
+		if weak == nil {
+			weak = chain[i]
+		}
+	}
+	if weak == nil {
+		return nil
+	}
+	return &certError{weak, errors.New("the key is too small")}
 }
 
 // x509NameOneline is X509_NAME_oneline() for the subject of c: "/" and
