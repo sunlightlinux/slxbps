@@ -971,13 +971,6 @@ among them, can get one of the three numbers and receive its messages.
 Nothing tells such a descriptor from a `/dev/null` the caller passed, so
 the C error cannot be given without also giving it to them.
 
-## Not implemented yet
-
-Not divergences in behaviour, but the tool says so instead of doing the
-work:
-
-- `ftp://` URLs and repositories (refused as an invalid scheme)
-
 ## The search for orphans ends on a damaged database
 
 A package database with a `pkgver` that is none (`c-1_x`) cannot be
@@ -987,3 +980,10 @@ The search for orphans then finds no package by such a `pkgver`, and
 xbps adds it again at every turn until the memory is gone. slxbps has
 it once, fails with "Failed to queue package orphans: Invalid argument"
 and leaves the database as it is. One case in `remove.cases`.
+
+## Not implemented yet
+
+Not divergences in behaviour, but the tool says so instead of doing the
+work:
+
+- `ftp://` URLs and repositories (refused as an invalid scheme)
