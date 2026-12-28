@@ -28,6 +28,13 @@ func TestStateLinks(t *testing.T) {
 		if err := os.Symlink(elsewhere, filepath.Join(r, p)); err != nil {
 			t.Fatal(err)
 		}
+		// The link is the test's: where that is root, others may have
+		// made it only in a directory they may write.
+		if os.Geteuid() == 0 {
+			if err := os.Chmod(filepath.Join(r, filepath.Dir(p)), 0o777); err != nil {
+				t.Fatal(err)
+			}
+		}
 		f := &fake{}
 		_, stderr, rv := slx(t, f, "-r", r, "hold", "foo")
 		if rv != exitFailure || len(f.calls) != 0 || stderr != "slxbps: "+filepath.Join(r, p)+" is a symbolic link that another user than root may have made: slxbps does not write its state through one; nothing was done\n" {
@@ -203,6 +210,10 @@ func TestPurgeStaysInRoot(t *testing.T) {
 func TestCacheRepositoryCopies(t *testing.T) {
 	r := root(t, "p-1.0_1")
 	cache := t.TempDir()
+	// Another user may write there, whoever runs the test.
+	if err := os.Chmod(cache, 0o777); err != nil {
+		t.Fatal(err)
+	}
 	f := filepath.Join(cache, "p-1.0_1.noarch.xbps")
 	binpkg(t, f, "p-1.0_1", "noarch")
 	first, _ := os.ReadFile(f)
@@ -240,6 +251,9 @@ func TestCacheRepositoryCopies(t *testing.T) {
 	// Kept files, and a cache root alone may change, are linked to.
 	t.Cleanup(func() { rootUID = 0 })
 	rootUID = uint32(os.Getuid())
+	if err := os.Chmod(cache, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if rootsAlone(f) != nil {
 		t.Skip("the test's directories are not the test's alone")
 	}
@@ -257,11 +271,9 @@ func TestCacheRepositoryCopies(t *testing.T) {
 }
 
 // As root, a tool of SLXBPS_TOOLS that another user may replace is
-// not run.
+// not run. Whether this is a user namespace is asked of the machine
+// first: in one, /usr/bin has an owner it does not map.
 func TestToolsForRoot(t *testing.T) {
-	oldNS0 := inUserNamespace
-	inUserNamespace = func() bool { return false }
-	t.Cleanup(func() { inUserNamespace = oldNS0 })
 	old := asRoot
 	asRoot = func() bool { return true }
 	t.Cleanup(func() { asRoot = old })
@@ -302,7 +314,12 @@ func TestToolsForRoot(t *testing.T) {
 			t.Errorf("a user's directory in a user namespace was taken")
 		}
 	}
-	overflowUID = func() uint32 { return uint32(os.Getuid()) }
+	// The test's own root has a directory of its own: what it does not
+	// map is /, as the machine has it.
+	overflowUID = oldOver
+	if os.Geteuid() != 0 {
+		overflowUID = func() uint32 { return uint32(os.Getuid()) }
+	}
 	if p, err := toolPath("xbps-query"); err != nil || p != filepath.Join(mine, "xbps-query") {
 		t.Errorf("an unmapped owner's directory in a user namespace: %q, %v", p, err)
 	}
@@ -359,10 +376,9 @@ func TestLeftReposRemoved(t *testing.T) {
 // the same: a link of root's into a directory others may write is no
 // better than that directory.
 func TestToolsThroughLinks(t *testing.T) {
-	oldRoot, oldNS := asRoot, inUserNamespace
+	oldRoot := asRoot
 	asRoot = func() bool { return true }
-	inUserNamespace = func() bool { return false }
-	t.Cleanup(func() { asRoot, inUserNamespace, rootUID = oldRoot, oldNS, 0 })
+	t.Cleanup(func() { asRoot, rootUID = oldRoot, 0 })
 	rootUID = uint32(os.Getuid())
 	base := t.TempDir()
 	if rootsAlone(base) != nil {
@@ -489,9 +505,8 @@ func TestNoPasswordWithMarksShown(t *testing.T) {
 // replace is not run either: in /tmp anybody can put one beside a
 // slxbps of root's, and "su" and "sudo -E" keep a user's PATH.
 func TestFoundToolsForRoot(t *testing.T) {
-	oldRoot, oldNS, oldExe := asRoot, inUserNamespace, executable
-	inUserNamespace = func() bool { return false }
-	t.Cleanup(func() { asRoot, inUserNamespace, executable, rootUID = oldRoot, oldNS, oldExe, 0 })
+	oldRoot, oldExe := asRoot, executable
+	t.Cleanup(func() { asRoot, executable, rootUID = oldRoot, oldExe, 0 })
 	rootUID = uint32(os.Getuid())
 	t.Setenv("SLXBPS_TOOLS", "")
 	base := t.TempDir()
@@ -556,9 +571,8 @@ func TestFoundToolsForRoot(t *testing.T) {
 // and "slinitctl" for needs-restart, is found in PATH as they are: as
 // root, not one that another user may change.
 func TestProgramsFromPathForRoot(t *testing.T) {
-	oldRoot, oldNS := asRoot, inUserNamespace
-	inUserNamespace = func() bool { return false }
-	t.Cleanup(func() { asRoot, inUserNamespace, rootUID = oldRoot, oldNS, 0 })
+	oldRoot := asRoot
+	t.Cleanup(func() { asRoot, rootUID = oldRoot, 0 })
 	rootUID = uint32(os.Getuid())
 	asRoot = func() bool { return true }
 	r := confRoot(t)
@@ -599,9 +613,7 @@ func TestProgramsFromPathForRoot(t *testing.T) {
 // way is not taken as text, where "link/.." is the directory the link
 // is in.
 func TestRootsAloneDotDotAfterLink(t *testing.T) {
-	oldNS := inUserNamespace
-	inUserNamespace = func() bool { return false }
-	t.Cleanup(func() { inUserNamespace, rootUID = oldNS, 0 })
+	t.Cleanup(func() { rootUID = 0 })
 	rootUID = uint32(os.Getuid())
 	base := t.TempDir()
 	os.Chmod(base, 0o755)
@@ -672,10 +684,9 @@ func TestLeftReposOfARootNamedAsAPattern(t *testing.T) {
 // Root makes no temporary directory where another user could put
 // something else in its place, whatever TMPDIR says.
 func TestTemporaryDirectoryOfRoot(t *testing.T) {
-	oldRoot, oldNS := asRoot, inUserNamespace
+	oldRoot := asRoot
 	asRoot = func() bool { return true }
-	inUserNamespace = func() bool { return false }
-	t.Cleanup(func() { asRoot, inUserNamespace, rootUID = oldRoot, oldNS, 0 })
+	t.Cleanup(func() { asRoot, rootUID = oldRoot, 0 })
 	rootUID = uint32(os.Getuid())
 	r := root(t, "a-1.0_1", "b-1.0_1")
 	if rootsAlone(r) != nil {

@@ -339,8 +339,8 @@ func TestMergeConfNoACLOfTheDirectory(t *testing.T) {
 	yours, newer := filepath.Join(dir, "moduli"), filepath.Join(dir, "moduli.new-9.10_1")
 	// The group reads yours; user 33, who is not in it, does not.
 	os.Chmod(yours, 0o640)
-	// user::rwx, user:33:r-x, group::r-x, mask::r-x, other::---
-	def := posixACL([3]uint32{0x01, 7, 0xffffffff}, [3]uint32{0x02, 5, 33}, [3]uint32{0x04, 5, 0xffffffff}, [3]uint32{0x10, 5, 0xffffffff}, [3]uint32{0x20, 0, 0xffffffff})
+	// user::rwx, user:UID:r-x, group::r-x, mask::r-x, other::---
+	def := posixACL([3]uint32{0x01, 7, 0xffffffff}, [3]uint32{0x02, 5, uint32(os.Getuid())}, [3]uint32{0x04, 5, 0xffffffff}, [3]uint32{0x10, 5, 0xffffffff}, [3]uint32{0x20, 0, 0xffffffff})
 	if err := unix.Setxattr(dir, "system.posix_acl_default", def, 0); err != nil {
 		t.Skipf("no access lists on this file system: %v", err)
 	}
@@ -366,9 +366,9 @@ func TestMergeConfKeepsACL(t *testing.T) {
 	r := confRoot(t)
 	yours := filepath.Join(r, "etc/ssh/moduli")
 	os.Chmod(yours, 0o600)
-	// user::rw-, user:12345:rw-, group::---, mask::rw-, other::---
+	// user::rw-, user:UID:rw-, group::---, mask::rw-, other::---
 	acl := binary.LittleEndian.AppendUint32(nil, 2)
-	for _, e := range [][3]uint32{{0x01, 6, 0xffffffff}, {0x02, 6, 12345}, {0x04, 0, 0xffffffff}, {0x10, 6, 0xffffffff}, {0x20, 0, 0xffffffff}} {
+	for _, e := range [][3]uint32{{0x01, 6, 0xffffffff}, {0x02, 6, uint32(os.Getuid())}, {0x04, 0, 0xffffffff}, {0x10, 6, 0xffffffff}, {0x20, 0, 0xffffffff}} {
 		acl = binary.LittleEndian.AppendUint16(acl, uint16(e[0]))
 		acl = binary.LittleEndian.AppendUint16(acl, uint16(e[1]))
 		acl = binary.LittleEndian.AppendUint32(acl, e[2])
@@ -453,7 +453,7 @@ func aclRoot(t *testing.T) string {
 	r := confRoot(t)
 	yours := filepath.Join(r, "etc/ssh/moduli")
 	os.Chmod(yours, 0o600)
-	acl := posixACL([3]uint32{0x01, 6, 0xffffffff}, [3]uint32{0x02, 6, 12345}, [3]uint32{0x04, 0, 0xffffffff}, [3]uint32{0x10, 6, 0xffffffff}, [3]uint32{0x20, 0, 0xffffffff})
+	acl := posixACL([3]uint32{0x01, 6, 0xffffffff}, [3]uint32{0x02, 6, uint32(os.Getuid())}, [3]uint32{0x04, 0, 0xffffffff}, [3]uint32{0x10, 6, 0xffffffff}, [3]uint32{0x20, 0, 0xffffffff})
 	if err := unix.Setxattr(yours, "system.posix_acl_access", acl, 0); err != nil {
 		t.Skipf("no access lists on this file system: %v", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,10 +33,16 @@ func (f *fake) run(tool string, args []string, out io.Writer) int {
 }
 
 // slx runs one command line against a fake and an empty root.
+// Without a -r the root directory is that of the machine: its lock counts
+// as taken. Root would make it there, wait for a slxbps that runs, and
+// not go on where it is root of a user namespace only.
 func slx(t *testing.T, f *fake, args ...string) (stdout, stderr string, rv int) {
 	t.Helper()
 	var out, errb bytes.Buffer
 	e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: f.run}
+	e.locked = !slices.ContainsFunc(args, func(a string) bool {
+		return strings.HasPrefix(a, "-r") || strings.HasPrefix(a, "--rootdir")
+	})
 	rv = dispatch(e, args)
 	return out.String(), errb.String(), rv
 }
@@ -150,11 +157,12 @@ func TestCommandsRun(t *testing.T) {
 		{"-r ROOT configure-pending", []string{"xbps-reconfigure -r ROOT -a"}},
 		{"-r ROOT cp -f", []string{"xbps-reconfigure -r ROOT -a -f"}},
 		{"-r ROOT cp -f foo bar", []string{"xbps-reconfigure -r ROOT -f -- foo bar"}},
-		{"-r /mnt configure-pending foo", []string{"xbps-reconfigure -r /mnt -- foo"}},
-		// A cache without packages is not given to the tool.
-		{"-c CACHE -n dc -a", []string{"xbps-remove -c CACHE -n -O"}},
-		{"-c CACHE delete-cache --all", []string{"xbps-remove -c CACHE -O"}},
-		{"-c CACHE dc -a -n", []string{"xbps-remove -c CACHE -n -O"}},
+		{"-r ROOT configure-pending foo", []string{"xbps-reconfigure -r ROOT -- foo"}},
+		// A cache without packages is not given to the tool. The root
+		// has no repositories, whose packages would stay in the cache.
+		{"-r ROOT -c CACHE -n dc -a", []string{"xbps-remove -r ROOT -c CACHE -n -O"}},
+		{"-r ROOT -c CACHE delete-cache --all", []string{"xbps-remove -r ROOT -c CACHE -O"}},
+		{"-r ROOT -c CACHE dc -a -n", []string{"xbps-remove -r ROOT -c CACHE -n -O"}},
 	} {
 		// What changes packages records them, in the history of the
 		// root: an empty one, as "/" of the machine that runs the

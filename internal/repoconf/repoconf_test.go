@@ -538,6 +538,9 @@ func TestRewriteKeepsTheGroup(t *testing.T) {
 			gid = g
 		}
 	}
+	if gid < 0 && os.Geteuid() == 0 {
+		gid = 1 // root gives a file any group, if its namespace has it
+	}
 	if gid < 0 {
 		t.Skip("this user has one group")
 	}

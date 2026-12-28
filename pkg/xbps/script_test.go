@@ -7,6 +7,8 @@ import (
 	"syscall"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
 
@@ -99,9 +101,11 @@ func TestPkgExecBufferTmpdir(t *testing.T) {
 
 	os.Setenv("TMPDIR", "")
 	rv := h.PkgExecBuffer(script, "foo-1_1", "post", false)
-	if os.Geteuid() != 0 {
+	// Root may write there, but not the root of a user namespace, whose
+	// / is still of the system's.
+	if unix.Access("/", unix.W_OK) != nil {
 		if rv != int(syscall.EACCES) && rv != int(syscall.EROFS) {
-			t.Errorf("empty TMPDIR, not root: rv = %d, want a refusal to write in /", rv)
+			t.Errorf("empty TMPDIR, / not writable: rv = %d, want a refusal to write in /", rv)
 		}
 		return
 	}

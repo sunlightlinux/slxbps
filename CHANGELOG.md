@@ -545,6 +545,9 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Tests
 
+- The unit tests hold as root and as the root of a user namespace
+  (`unshare -r`, a rootless container), and as root they leave nothing
+  on the machine: they made the lock of slxbps under `/` and `/mnt`.
 - `tests/perf` compares the processor time and the memory of the Go tools
   with those of the C tools, on an index of 8000 packages and a system of
   300, in the container of `tests/container`. It asserts ratios, and is
