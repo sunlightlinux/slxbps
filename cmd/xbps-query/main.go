@@ -3,16 +3,14 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
-	"regexp"
-	"regexp/syntax"
 	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/ccrash"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
+	"github.com/sunlightlinux/slxbps/internal/ere"
 	"github.com/sunlightlinux/slxbps/internal/fnmatch"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/internal/term"
@@ -373,82 +371,6 @@ func repoList(h *xbps.Handle) int {
 
 // ---- search (search.c) ----
 
-// compileRegex stands in for regcomp(REG_EXTENDED|REG_NOSUB|REG_ICASE).
-// Go's RE2 syntax covers POSIX ERE as people write it; back-references
-// are the notable construct it does not have (and ERE does not define).
-func compileRegex(pattern string) (*regexp.Regexp, error) {
-	re, err := regexp.Compile("(?i)" + ereToRE2(pattern))
-	if err == nil {
-		return re, nil
-	}
-	// Report the common mistakes in regerror(3)'s words; scripts and
-	// people both see this message.
-	msg := err.Error()
-	if se, ok := err.(*syntax.Error); ok {
-		switch se.Code {
-		case syntax.ErrMissingParen:
-			msg = "Unmatched ( or \\("
-		case syntax.ErrUnexpectedParen:
-			msg = "Unmatched ) or \\)"
-		case syntax.ErrMissingBracket:
-			msg = "Unmatched [, [^, [:, [., or [="
-		case syntax.ErrInvalidCharRange:
-			msg = "Invalid range end"
-		case syntax.ErrInvalidRepeatSize:
-			msg = "Invalid content of \\{\\}"
-		case syntax.ErrTrailingBackslash:
-			msg = "Trailing backslash"
-		case syntax.ErrMissingRepeatArgument, syntax.ErrInvalidRepeatOp:
-			msg = "Invalid preceding regular expression"
-		}
-	}
-	return nil, errors.New(msg)
-}
-
-// ereToRE2 rewrites the one construct people write that glibc's ERE
-// accepts and RE2 rejects: a ')' with no '(' open is an ordinary
-// character.
-func ereToRE2(p string) string {
-	var b strings.Builder
-	depth, inBracket := 0, false
-	for i := 0; i < len(p); i++ {
-		c := p[i]
-		switch {
-		case inBracket:
-			// "[]a]" and "[^]a]": a ']' first in the list is literal.
-			if c == ']' {
-				inBracket = false
-			}
-		case c == '\\' && i+1 < len(p):
-			b.WriteByte(c)
-			i++
-			c = p[i]
-		case c == '[':
-			inBracket = true
-			b.WriteByte(c)
-			if i+1 < len(p) && p[i+1] == '^' {
-				i++
-				b.WriteByte('^')
-			}
-			if i+1 < len(p) && p[i+1] == ']' {
-				i++
-				b.WriteString("\\]")
-			}
-			continue
-		case c == '(':
-			depth++
-		case c == ')':
-			if depth == 0 {
-				b.WriteString("\\)")
-				continue
-			}
-			depth--
-		}
-		b.WriteByte(c)
-	}
-	return b.String()
-}
-
 func asciiLower(s string) string {
 	for i := 0; i < len(s); i++ {
 		if s[i] >= 'A' && s[i] <= 'Z' {
@@ -470,10 +392,10 @@ func containsFold(s, sub string) bool {
 }
 
 func search(h *xbps.Handle, repoMode bool, pattern string, useRegex bool) int {
-	var re *regexp.Regexp
+	var re *ere.Regexp
 	if useRegex {
 		var err error
-		if re, err = compileRegex(pattern); err != nil {
+		if re, err = ere.Compile(pattern); err != nil {
 			xbps.Errorf("failed to compile regexp: %s: %s\n", pattern, err)
 			return 1
 		}
@@ -534,10 +456,10 @@ func search(h *xbps.Handle, repoMode bool, pattern string, useRegex bool) int {
 }
 
 func searchProp(h *xbps.Handle, repoMode bool, pattern, prop string, useRegex bool) int {
-	var re *regexp.Regexp
+	var re *ere.Regexp
 	if useRegex {
 		var err error
-		if re, err = compileRegex(pattern); err != nil {
+		if re, err = ere.Compile(pattern); err != nil {
 			xbps.Errorf("failed to compile regexp: %s: %s\n", pattern, err)
 			return 1
 		}
@@ -831,10 +753,10 @@ func showPkgRevdeps(h *xbps.Handle, pkg string, repoMode bool) int {
 // ---- ownedby (ownedby.c) ----
 
 func ownedby(h *xbps.Handle, pat string, repoMode, useRegex bool) int {
-	var re *regexp.Regexp
+	var re *ere.Regexp
 	if useRegex {
 		var err error
-		if re, err = compileRegex(pat); err != nil {
+		if re, err = ere.Compile(pat); err != nil {
 			return int(syscall.EINVAL)
 		}
 	}

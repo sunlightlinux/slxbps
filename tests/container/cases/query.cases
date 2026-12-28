@@ -195,6 +195,15 @@ XBPS_TARGET_ARCH=aarch64 xbps-query -R xbps
 xbps-query --regex -s ')'
 xbps-query --regex -s '[a'
 xbps-query --regex -s 'a{2,1}'
+# regular expressions as glibc has them: what POSIX leaves open, words and the like, and every error
+for p in "^xbps-?" "\\<gnu\\>" "\\bGNU\\b" "u\\Bt" "\\w+\\W\\w+-1" "^\\S+$" "lib**-1" "(|x)z" "bash|" "()" "b{1}{2}" "[\\.]so" "[[.-.]]2" "[[=z=]]lib" "[[:upper:]]z" "[+--]1" "[]a-]z" "\\d" "\\Z" "\\z" "\\\`x" "e\\'" "x\\-y" "a}" "a)" "b^" "$" "."; do xbps-query --regex -s "$p" >out 2>&1; echo "$p $? $(sha256sum <out)"; done
+for p in "^*" "a|*b" "{1}" "a{" "a{1" "a{}" "a{1a}" "a{32768}" "(a" "[a" "[" "[^" "[]" "[Z-a]" "[a-c-e]" "[[:foo:]]" "[[:alpha:" "[[:digit:]-z]" "[[.ab.]]" "a\\" "\\1" "(?i)a" "(?:a)"; do xbps-query --regex -s "$p"; echo $?; xbps-query --regex -p pkgver -s "$p"; echo $?; xbps-query --regex -o "$p"; echo $?; done 2>&1
+xbps-query --regex -o "/\\<xbps\\>[^/]*$"; xbps-query --regex -o "bin/x[[:alpha:]]+-(query|r.*x)\\'"
+! xbps-query --regex -s '(s)\1'
+# an anchor in a group with a bound, which glibc tests for one copy only
+! cd $(mktemp -d) && mkdir p && xbps-create -q -A noarch -n foo-1_1 -s aaaa p && xbps-rindex -a foo-1_1.noarch.xbps && xbps-query -i --repository=$PWD -R --regex -s '(a$){2}'
+# more steps than slxbps compiles
+! xbps-query --regex -s 'xbps|(a{1000}){1100}'
 # local repository
 xbps-query -i --repository=/repo -L
 xbps-query -i --repository=/repo -vL

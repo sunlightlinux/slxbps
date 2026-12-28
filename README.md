@@ -201,9 +201,9 @@ pkg/plist/        proplib: object model, XML reader and writer
 pkg/xbps/         libxbps: configuration, pkgdb, repositories, versions, archives,
                   downloads, signatures, transactions, unpacking, scripts
 internal/         what the tools share and libxbps does not have: getopt_long,
-                  fnmatch, C's stdio buffering, syslog(3), execvp(3), the
-                  transaction's questions and tables (txn); for slxbps, the
-                  record of operations (history), the repository files
+                  fnmatch, regcomp (ere), C's stdio buffering, syslog(3),
+                  execvp(3), the transaction's questions and tables (txn);
+                  for slxbps, the record of operations (history), the repository files
                   (repoconf), what came new to the repositories (reponews)
                   and its settings file (settings)
 completions/      bash and zsh completions (upstream's for the tools, and slxbps's)

@@ -495,6 +495,15 @@ All notable changes to slxbps are documented here. Format follows
   `downgrade` left under `/var/db/slxbps`. A file or a link with the name
   of one, and another user's directory, is left alone there too.
 
+- `xbps-query --regex` (`-s`, `-s -p` and `-o`) takes the regular
+  expressions of xbps, POSIX extended ones as glibc has them, instead of
+  handing the pattern to Go's: `\<gtk\>` finds the word, `a**` and
+  `[[.-.]]` are valid, `(?i)a` and `^*` are not, `\d` is a "d", `[\.]` has
+  a backslash in it, and a mistake is named as regerror(3) names it. A
+  letter is an ASCII one, and a byte a character, as in the C locale the
+  tool runs in. Back-references are the exception: see
+  doc/divergences.md.
+
 ### Tests
 
 - `tests/perf` compares the processor time and the memory of the Go tools

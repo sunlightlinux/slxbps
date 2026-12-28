@@ -901,6 +901,40 @@ glibc's fnmatch(3) with `FNM_PERIOD` says that `*?[.]` does not match
 says that it does, which is what POSIX has. 19 of 304 million random
 pairs of a pattern and a name differ, all of this kind. One case in
 `uhelper.cases`.
+
+## Back-references in a regular expression
+
+`xbps-query --regex -s '(s)\1'` finds a double "s" with xbps 0.60.7:
+glibc has back-references in extended regular expressions, where POSIX
+has none. slxbps says "failed to compile regexp: (s)\1: Back references
+are not supported" and fails; with `-o` it fails without a message, as
+for any pattern that is not valid. Without them a match takes a time
+that grows with the text and not without a limit. One case in
+`query.cases`.
+
+Two more things of glibc's matcher are not followed. A `^` in the middle
+of a pattern matches there after a newline that the part before it
+matched, and a `$` before one, though a newline does not separate lines
+for these tools; no case has that. And an anchor (`^`, `$`, `\<`, `\>`,
+`\b`, `\'`) in a group that a bound repeats twice or more is tested by
+glibc for one of the copies only: `(a$){2}` finds "aa", `(^a){2}` and
+`(\<a){2}` find "aab", `((ab\b)){2}` finds "abab", and `a($|b){2}` finds
+"abc". Written out, as `(a$)(a$)`, glibc finds nothing either, and slxbps
+takes the bound for what it stands for. One case in `query.cases`.
+
+## The size of a regular expression
+
+A bound is written out when the expression is compiled, here as in glibc:
+`(a{1000}){1100}` is 1.1 million times "a". slxbps compiles up to
+1048576 (2^20) steps and says "failed to compile regexp: ...: Memory
+exhausted" beyond, status 1. glibc has no such limit but the memory:
+`xbps-query --regex -s 'xbps|(a{1000}){1100}'` takes 240 MB with xbps
+0.60.7 and prints the packages, and `((a{1,100}){1,100}){1,100}` takes
+1.2 GB. The other way around, slxbps answers where glibc does not:
+`(){32767}` ends the C tool with a segmentation fault, and
+`[a-z]{1,32767}Q` with "Memory exhausted" when it may not have more than
+4 GB. One case in `query.cases`.
+
 ## `SSL_CRL_FILE`: which revocation lists are used
 
 As with xbps 0.60.7, every certificate of the server's chain, the
