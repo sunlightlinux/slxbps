@@ -1002,6 +1002,13 @@ directory, and fails with `(null)` when that is to get the empty name;
 the file stays. slxbps asks nobody and writes nothing: "invalid
 argument", with the same status 1.
 
+What is wrong with the URL itself is said first by both, in the same
+words: a scheme that is not known, a port that is no number, and a URL
+with no host or with a host that cannot be a name (`http://`,
+`http://:80/`, `http://a@b@c/`), which is "No address record". A host
+that only a resolver can tell is not there (`http://./`) is "No address
+record" with xbps, which asks, and "invalid argument" here.
+
 Reason: a file nobody asked for, under a name that hides it, in
 whatever directory the tool was started in. Two cases in `fetch.cases`.
 

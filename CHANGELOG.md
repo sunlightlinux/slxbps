@@ -326,10 +326,12 @@ All notable changes to slxbps are documented here. Format follows
   was removed, with "partial answer cannot be used".
 - `xbps-fetch` and `xbps-uhelper fetch` with no name to write to (a URL
   that ends in a slash, `-o ''`, `URL>`) say what is wrong with the URL
-  first ("Malformed URL", "Invalid URL scheme"), as xbps 0.60.7 does,
-  and "invalid argument" only for a URL that is good. Nobody is asked
-  and nothing is written, as before; xbps makes the transfer and
-  leaves a file named `.part` in the current directory
+  first ("Malformed URL", "Invalid URL scheme", and "No address
+  record" for one with no host or with a host that is no name:
+  `http://`, `https:///x`, `http://:80/`, `http://a@b@c/`), as xbps
+  0.60.7 does, and "invalid argument" only for a URL that is good.
+  Nobody is asked and nothing is written, as before; xbps makes the
+  transfer and leaves a file named `.part` in the current directory
   (`doc/divergences.md`).
 - An `http://` or `https://` URL is taken apart as xbps 0.60.7 takes it
   apart, and the server is asked for the same document. All that

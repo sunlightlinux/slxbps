@@ -986,6 +986,22 @@ func TestFetchEmptyName(t *testing.T) {
 		"http://127.0.0.1:1/": "invalid argument",
 		"file:x/":             "Malformed URL",
 		"foo://bar/":          "Invalid URL scheme",
+		// No host, or one that is no name: nobody could be asked.
+		"http://":       "No address record",
+		"http:///":      "No address record",
+		"https://":      "No address record",
+		"https:///x":    "No address record",
+		"http://:80/":   "No address record",
+		"http://@/":     "No address record",
+		"http://u:p@/":  "No address record",
+		"http://[]/":    "No address record",
+		"http://[/":     "No address record",
+		"http://a@b@c/": "No address record",
+		"http://a@@b/":  "No address record",
+		"http://a b/":   "No address record",
+		"http://%41/":   "No address record",
+		"http://?q":     "No address record",
+		"http://:x/":    "Invalid server port",
 	} {
 		rv, err := (&Handle{}).FetchFileDest(uri, "")
 		if rv != FetchFailed {
