@@ -144,7 +144,12 @@ and
 then show what the indexes had when they were last fetched, and say so.
 The commands that install, remove, upgrade, fetch and clean the cache have
 it, and
-.Cm history Fl -takeback ,
+.Cm history Fl -takeback , -undo
+and
+.Fl -revert ,
+.Cm downgrade ,
+.Cm import ,
+.Cm check Fl -reinstall ,
 .Cm index ,
 .Cm merge-conf
 and
@@ -785,12 +790,15 @@ use is said to have none that stands.
 With
 .Fl -json ,
 a list of
-.Ql {pkgver, installed, repositories, cache, signed, kept} ,
+.Ql {pkgver, installed, repositories, cache, signed, kept, damaged} ,
 newest first,
 .Ql cache
 and
 .Ql kept
-the files or empty.
+the files or empty, and
+.Ql damaged
+those of the files that cannot be read to their end, which are not
+installed.
 .It Cm why Ar PACKAGE...
 Say whether a package was installed on request or as a dependency, and for
 a dependency show the packages installed on request that need it, each with
@@ -1870,6 +1878,8 @@ repository no longer in use, and XBPS would not install from it.
 Those unknown, failed and unreadable are listed, with
 .Fl v
 all, and a failed or unreadable one ends the command with status 1.
+It takes no package and none of the other options of
+.Cm check .
 .It Fl -only Ar CHECKS
 Run only these checks of the packages, by a comma:
 .Ql files ,
@@ -1885,7 +1895,6 @@ Not with
 .Fl -conf-files
 or
 .Fl -reinstall .
-Takes no package and none of the other options.
 .El
 .Pp
 Runs
@@ -2370,6 +2379,24 @@ Where it cannot be opened, as a symbolic link or by root for any other
 reason than a read-only file system,
 .Nm
 does not go on without it.
+.It Sy slxbps-keeper
+Not a file: the name, at the end of its command line, of a shell that
+.Nm
+starts beside each tool that installs or removes packages, and beside
+others while their output is filtered.
+It holds the outputs of the tool open, so that when
+.Nm
+alone is killed the tool and the scripts of packages can still write and
+the transaction is finished.
+Without
+.Pa /bin/sh
+or
+.Xr cat 1
+the tool runs without it, which
+.Fl v
+and
+.Fl d
+say.
 .It Pa /var/db/slxbps/hold-lifted , /var/db/slxbps/repolock-lifted
 The packages whose hold or repository lock
 .Cm history Fl -takeback , -undo , -revert ,
@@ -2404,6 +2431,14 @@ an xbps tool writes itself is not covered.
 The command line is wrong: an unknown command or option, or a missing
 argument.
 .El
+.Pp
+A tool that a signal ended gives 128 plus the number of the signal, and so
+does
+.Cm status
+when it is told to stop while the upgrades are worked out.
+A hangup or an interrupt that
+.Nm
+was started to ignore is ignored by the tools it runs too.
 .Pp
 When a tool fails, its status is passed on unchanged, an
 .Xr errno 3
@@ -2750,7 +2785,8 @@ Each operation done through
 that changes the packages is recorded under
 .Pa <rootdir>/var/db/slxbps/history ,
 one file per operation: its number, date, the command line, the status it
-ended with, and the packages afterwards with their version, state and marks.
+ended with, and the packages afterwards with their version, build, state
+and marks.
 .Fl -no-history
 keeps an operation out of the record.
 On a terminal, an operation recorded ends with its number and how to take
@@ -2776,7 +2812,13 @@ a configured repository, when it still has exactly that version;
 .It
 the package cache, where downloaded packages stay until
 .Cm delete-cache
-removes them.
+removes them;
+.It
+the package files that slxbps kept in
+.Pa /var/db/slxbps/files ,
+copies of those installed from a file and those
+.Cm repack
+made.
 .El
 .Pp
 A cached package is used only when the signature beside it verifies with the

@@ -133,7 +133,7 @@ $ slxbps --json status | jq .upgrades
 | `merge-conf` (`mc`) | — | the configuration files with a `FILE.new-VERSION` that XBPS left beside them: `diff -u` of each, then keep yours, use the new one (yours kept as `FILE.old`, the file replaced at once), or leave both; `-k` / `-u` for all without asking (pacdiff, etc-update) |
 | `configure-pending` (`cp`) | `configure-pending` (`cp`) | `xbps-reconfigure -a`; with packages, `xbps-reconfigure PACKAGE...` (`-f` to run a configured one again, `-x` their dependencies too); `-i PACKAGE` leaves one out of all |
 | `check` | `check` | `xbps-pkgdb -a`, or the packages named; `--only files,dependencies,alternatives,pkgdb` some of the checks (`--checks`); `--reinstall` installs again, at their version and build, those whose files fail it, and checks them again; `--conf-files` lists the configuration files changed since installation (eopkg: `check --config`; here `--config` is the global option, and `check --config PACKAGE` is refused with the name of this one); `--cache` holds the downloaded packages against their signatures and the indexes |
-| — | `repack` | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
+| `repack` | — | makes a package file of an installed version out of its files, where there is none to go back with; `upgrade --repack` does it for what is replaced |
 | `delete-cache` (`dc`) | `delete-cache` (`dc`) | removes what no repository has and the history does not need; `-a` is `xbps-remove -O` |
 | `alternatives` (`alt`) | — | `xbps-alternatives -l`; `--package PACKAGE` the groups of one package (`-l PACKAGE`); `--set PACKAGE` runs `-s` |
 | `update-repo` (`ur`) | `update-repo` (`ur`) | `xbps-install -S`, recorded in the history when an index changed; `update-repo REPO...`, by name in `list-repo` or URL, only those (`-i --repository=URL`), as eopkg; `-f` fetches every index whole again, as eopkg's `--force` (the copies are dated to the epoch, and get their date back where the fetch fails) |
@@ -822,6 +822,13 @@ The lock is slxbps's own and ends with it: if slxbps is killed with a
 signal it cannot catch while a tool runs, that tool goes on without
 the lock. It is not handed down to the tools on purpose, since a
 service that a package's script starts would then hold it for good.
+
+The tool does finish. A shell that slxbps starts beside each tool that
+installs or removes packages (and beside others while their output is
+filtered), seen as `slxbps-keeper` at the end of its command line, holds
+the outputs of the tool open, so that the tool and the scripts of
+packages can still write when slxbps is gone. Without `/bin/sh` or `cat`
+the tool runs without it, which `-v` and `-d` say.
 
 Changes made otherwise, by `xbps-install` directly or by the C tools,
 are not missed: before recording an operation slxbps compares the
