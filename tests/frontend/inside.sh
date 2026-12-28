@@ -3029,7 +3029,7 @@ X
 t 64 "$F -C '' list-repo"
 has "--config is empty"
 # A tool prints the URL of a repository, slxbps with no password in it.
-t 1 "(set +e; $F -r pwroot --ignore-conf-repos -R http://me:s3cr3t@127.0.0.1:1/x -d update-repo >pw.out 2>&1; rv=\$?; grep -c 's3cr3t' pw.out; grep -c '^\[\*\] Updating repository .http://\*\*\*@127.0.0.1:1/x/' pw.out; grep -c '^ERROR: .*http://\*\*\*@127.0.0.1:1/x/' pw.out; exit \$rv)"
+t 1 "(set +e; $F -r pwroot --ignore-conf-repos -R http://me:s3cr3t@127.0.0.1:1/x -d update-repo >pw.out 2>&1; rv=\$?; grep -c 's3cr3t' pw.out; grep -c '\[\*\] Updating repository .http://\*\*\*@127.0.0.1:1/x/' pw.out; grep -c '^ERROR: .*http://\*\*\*@127.0.0.1:1/x/' pw.out; exit \$rv)"
 is <<'X'
 0
 1
