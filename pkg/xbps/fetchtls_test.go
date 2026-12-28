@@ -2,6 +2,7 @@ package xbps
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -275,5 +276,125 @@ func TestX509NameOneline(t *testing.T) {
 	const want = "/C=RO/ST=Cluj/L=Cluj-Napoca/O=Caf\\xC3\\xA9, Inc./OU=a\\/b/CN=*.example.org/emailAddress=a@example.org/1.2.3.4=x"
 	if got := x509NameOneline(cert); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// testCA is a certificate made for a test, with its key.
+type testCA struct {
+	cert *x509.Certificate
+	key  crypto.Signer
+}
+
+// testCert makes a certificate of 127.0.0.1 with that common name,
+// signed by parent, or by itself when that is nil; change may make it
+// another one, and key is its key when not nil.
+func testCert(t *testing.T, name string, parent *testCA, key crypto.Signer, change func(*x509.Certificate)) *testCA {
+	t.Helper()
+	if key == nil {
+		k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key = k
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: name},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		BasicConstraintsValid: true, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+	}
+	if change != nil {
+		change(tmpl)
+	}
+	by := parent
+	if by == nil {
+		by = &testCA{tmpl, key}
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, by.cert, key.Public(), by.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &testCA{cert, key}
+}
+
+// isCA makes a certificate one of an authority.
+func isCA(c *x509.Certificate) {
+	c.IsCA, c.KeyUsage = true, x509.KeyUsageCertSign|x509.KeyUsageCRLSign
+}
+
+// tlsFailure asks a server that sends those certificates, its own
+// first, with those trusted, and returns what is said of the failure;
+// "" when there is none.
+func tlsFailure(t *testing.T, sent, trusted []*testCA) string {
+	t.Helper()
+	var chain [][]byte
+	for _, c := range sent {
+		chain = append(chain, c.cert.Raw)
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: chain, PrivateKey: sent[0].key}}}
+	srv.StartTLS()
+	defer srv.Close()
+	dir := t.TempDir()
+	var pems []byte
+	for _, c := range trusted {
+		pems = append(pems, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.cert.Raw})...)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ca.pem"), pems, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CA_CERT_FILE", filepath.Join(dir, "ca.pem"))
+	t.Setenv("SSL_CA_CERT_PATH", dir)
+	old := httpClient
+	httpClient = sync.OnceValue(newHTTPClient)
+	defer func() { httpClient = old }()
+	var said bytes.Buffer
+	fetchStderr = &said
+	defer func() { fetchStderr = os.Stderr }()
+	_, err := (&Handle{}).FetchFileDest(srv.URL+"/f", filepath.Join(dir, "f"))
+	if (err != nil) != (said.Len() > 0) {
+		t.Errorf("%v, and said %q", err, said.String())
+	}
+	return said.String()
+}
+
+// The certificate that is named is the one OpenSSL stops at: the one
+// that may not sign, the one with an extension nobody knows, the one
+// that is not for a server.
+func TestFetchTLSRefusedCert(t *testing.T) {
+	root := testCert(t, "root", nil, nil, isCA)
+	inter := testCert(t, "inter", root, nil, isCA)
+	leaf := testCert(t, "leaf", inter, nil, nil)
+	noCA := testCert(t, "no authority", root, nil, nil)
+	underNoCA := testCert(t, "under", noCA, nil, nil)
+	odd := testCert(t, "odd", inter, nil, func(c *x509.Certificate) {
+		c.ExtraExtensions = []pkix.Extension{{Id: asn1.ObjectIdentifier{1, 2, 3, 4, 5}, Critical: true, Value: []byte{5, 0}}}
+	})
+	forClients := testCert(t, "for clients", root, nil, func(c *x509.Certificate) {
+		isCA(c)
+		c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+	})
+	underForClients := testCert(t, "under", forClients, nil, nil)
+	const failed = "\nSSL_connect returned 1\n"
+	for _, c := range []struct {
+		name          string
+		sent, trusted []*testCA
+		want          string
+	}{
+		{"good", []*testCA{leaf, inter}, []*testCA{root}, ""},
+		{"no authority for it", []*testCA{leaf, inter}, []*testCA{noCA}, "Certificate verification failed for /CN=inter" + failed},
+		{"signed by one that may not", []*testCA{underNoCA, noCA}, []*testCA{root}, "Certificate verification failed for /CN=no authority" + failed},
+		{"an extension nobody knows", []*testCA{odd, inter}, []*testCA{root}, "Certificate verification failed for /CN=odd" + failed},
+		{"an authority for clients", []*testCA{underForClients, forClients}, []*testCA{root}, "Certificate verification failed for /CN=for clients" + failed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := tlsFailure(t, c.sent, c.trusted); got != c.want {
+				t.Errorf("said %q, want %q", got, c.want)
+			}
+		})
 	}
 }

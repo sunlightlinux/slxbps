@@ -360,30 +360,50 @@ func tlsFailureLines(err error, host string, roots *x509.CertPool) []string {
 
 // refusedCert is the certificate OpenSSL has at hand when it gives up:
 // the one that is no good by itself, or, when no authority is found,
-// the last of those the server sent that follow from its own.
+// the last of those the server sent that follow from its own, whether
+// that one may sign or not.
 func refusedCert(cve *tls.CertificateVerificationError) *x509.Certificate {
-	var inv x509.CertificateInvalidError
-	if errors.As(cve.Err, &inv) && inv.Cert != nil {
-		return inv.Cert
-	}
-	if len(cve.UnverifiedCertificates) == 0 {
+	sent := cve.UnverifiedCertificates
+	if len(sent) == 0 {
 		return nil
 	}
-	top := cve.UnverifiedCertificates[0]
-	for range cve.UnverifiedCertificates {
-		next := top
-		for _, c := range cve.UnverifiedCertificates[1:] {
-			if c != top && bytes.Equal(c.RawSubject, top.RawIssuer) && top.CheckSignatureFrom(c) == nil {
+	// From the server's own certificate up, by the signatures.
+	chain := []*x509.Certificate{sent[0]}
+	for range sent {
+		top := chain[len(chain)-1]
+		var next *x509.Certificate
+		for _, c := range sent[1:] {
+			if !slices.Contains(chain, c) && bytes.Equal(c.RawSubject, top.RawIssuer) &&
+				c.CheckSignature(top.SignatureAlgorithm, top.RawTBSCertificate, top.Signature) == nil {
 				next = c
 				break
 			}
 		}
-		if next == top {
+		if next == nil {
 			break
 		}
-		top = next
+		chain = append(chain, next)
 	}
-	return top
+	var inv x509.CertificateInvalidError
+	switch {
+	case errors.As(cve.Err, new(x509.UnhandledCriticalExtension)):
+		for _, c := range chain {
+			if len(c.UnhandledCriticalExtensions) > 0 {
+				return c
+			}
+		}
+	case errors.As(cve.Err, &inv) && inv.Reason == x509.IncompatibleUsage:
+		// The first that is not for a server, from the top down.
+		for _, c := range slices.Backward(chain) {
+			if len(c.ExtKeyUsage)+len(c.UnknownExtKeyUsage) > 0 &&
+				!slices.Contains(c.ExtKeyUsage, x509.ExtKeyUsageServerAuth) && !slices.Contains(c.ExtKeyUsage, x509.ExtKeyUsageAny) {
+				return c
+			}
+		}
+	case errors.As(cve.Err, &inv) && inv.Cert != nil:
+		return inv.Cert
+	}
+	return chain[len(chain)-1]
 }
 
 // x509NameOneline is X509_NAME_oneline() for the subject of c: "/" and

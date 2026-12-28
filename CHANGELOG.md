@@ -247,6 +247,12 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- The certificate named in "Certificate verification failed for .." is
+  the one xbps 0.60.7 names in three more cases: the certificate that
+  signed the next one without being one of an authority, the one with
+  a critical extension nobody knows, and the authority that is not
+  for servers. It was the certificate of the server, or the last one
+  it sent.
 - A connection that breaks before the server has answered is reported
   with the error it broke with, as in xbps 0.60.7 ("Connection reset
   by peer"), and not with the text of the Go library (`Get
