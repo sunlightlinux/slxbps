@@ -342,7 +342,7 @@ func TestRevert(t *testing.T) {
 		"madeauto": p("madeauto-1_1", "auto"), "locked": p("locked-1_1", "lock"),
 		"later": p("later-1_1"), // installed since
 	}
-	target, kept := Revert(before, after, cur, func(string) []string { return nil })
+	target, kept := Revert(before, after, cur, func(string, State) []string { return nil })
 	want := State{
 		"gone":     p("gone-1_1", "auto"),
 		"up":       p("up-1_1"),
@@ -385,7 +385,7 @@ func TestRevertKeepsWhatIsNeeded(t *testing.T) {
 	cur := State{"a": p("a-1_1", false), "t": p("t-1_1", false), "g": p("g-1_1", true), "e": p("e-1_1", true),
 		"x": p("x-1_1", false), "y": p("y-1_1", true), "j": p("j-1_1", false)}
 	revdeps := map[string][]string{"g": {"t", "j"}, "e": {"g"}, "x": {"t"}, "y": {"t"}}
-	target, kept := Revert(before, after, cur, func(n string) []string { return revdeps[n] })
+	target, kept := Revert(before, after, cur, func(n string, _ State) []string { return revdeps[n] })
 	if got := target.Names(); !reflect.DeepEqual(got, []string{"a", "e", "g", "j", "x"}) {
 		t.Errorf("target %v", got)
 	}
@@ -614,7 +614,7 @@ func TestRevertFinishesWhatWasInterrupted(t *testing.T) {
 		{"a removal that was interrupted", State{"a": is("a-1_1", "installed", true)}, State{"a": is("a-1_1", "half-removed", true)}, State{"a": is("a-1_1", "half-removed", true)}, is("a-1_1", "installed", true), 0},
 		{"a removal since, which is not its doing", State{"a": is("a-1_1", "installed", true)}, State{"a": is("a-1_1", "installed", false)}, State{"a": is("a-1_1", "half-removed", false)}, is("a-1_1", "half-removed", true), 0},
 	} {
-		target, kept := Revert(c.before, c.after, c.cur, func(string) []string { return nil })
+		target, kept := Revert(c.before, c.after, c.cur, func(string, State) []string { return nil })
 		if target["a"] != c.want || len(kept) != c.kept {
 			t.Errorf("%s: %+v, kept %+v, want %+v", c.what, target["a"], kept, c.want)
 		}
@@ -622,12 +622,17 @@ func TestRevertFinishesWhatWasInterrupted(t *testing.T) {
 }
 
 // A package the operation installed goes with what it was installed for,
-// when that goes back to what did without it.
+// when that goes back to a version that does without it.
 func TestRevertTakesWhatTheUpgradeBrought(t *testing.T) {
 	p := func(pkgver string) Pkg { return Pkg{Pkgver: pkgver, State: "installed"} }
 	before := State{"a": p("a-1_1")}
 	after := State{"a": p("a-2_1"), "n": p("n-1_1")}
-	needs := func(string) []string { return []string{"a"} }
+	needs := func(_ string, target State) []string {
+		if target["a"].Pkgver == "a-1_1" {
+			return nil
+		}
+		return []string{"a"}
+	}
 	if target, kept := Revert(before, after, after, needs); len(target) != 1 || target["a"].Pkgver != "a-1_1" || len(kept) != 0 {
 		t.Errorf("%+v, kept %+v", target, kept)
 	}

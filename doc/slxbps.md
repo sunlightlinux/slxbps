@@ -984,9 +984,13 @@ upgraded or rebuilt goes back to the version and build before, and a
 mark it set or took off is put back; a package installed later stays.
 A package whose version, build or presence is no longer what N left is
 not touched, and said; so is one that N installed and that was marked
-or held since, or that a package which stays depends on (a library
-that N brought and that something installed later uses, but not
-something that goes back, with N, to a version that did without it):
+or held since, or that a package which stays needs (a library that N
+brought and that something installed later uses, but not something that
+goes back, with N, to a version that does without it). A package is
+needed by its name, for a virtual package that nothing else provides, or
+for a shared library that nothing else has; where the old version of what
+needed it is found nowhere, it is left too. `xbps-remove` is asked, in a
+dry run, before anything is changed, and what it would refuse is left:
 
 ```
 $ slxbps history --revert 4

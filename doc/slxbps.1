@@ -1709,7 +1709,9 @@ What was done since stays: a package installed since is kept, and one whose
 version, build or presence is no longer what the operation left is not
 touched, and named on standard error; so is a package the operation
 installed that was marked or held since, or that a package which stays
-depends on.
+needs, by its name, for a virtual package or for a shared library.
+.Xr xbps-remove 1
+is asked that before anything is changed.
 The way is that of
 .Fl -takeback ,
 with its options, and it is recorded as an operation

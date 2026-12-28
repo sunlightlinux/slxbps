@@ -755,10 +755,11 @@ type Kept struct {
 // set or took off is put back. A package whose version, build or
 // presence is not what the operation left is not touched, and is in
 // kept; so is one it installed whose marks were changed since, and one
-// it installed that a package that stays depends on (revdeps gives the
-// names of the installed packages that depend on one). What the
-// operation did not change is as cur has it.
-func Revert(before, after, cur State, revdeps func(name string) []string) (target State, kept []Kept) {
+// it installed that a package that stays needs (needs gives the names of
+// the packages that need one in the state target, where they are at the
+// versions they are to have). What the operation did not change is as
+// cur has it.
+func Revert(before, after, cur State, needs func(name string, target State) []string) (target State, kept []Kept) {
 	target = State{}
 	for name, p := range cur {
 		target[name] = p
@@ -840,14 +841,8 @@ func Revert(before, after, cur State, revdeps func(name string) []string) (targe
 			if stays || !installed {
 				continue
 			}
-			for _, r := range revdeps(name) {
-				// One that goes back to what it was before the
-				// operation did without this package then.
-				t, stays := target[r]
-				if b, was := before[r]; was && t.Pkgver == b.Pkgver && t.SameBuild(b) {
-					stays = false
-				}
-				if stays {
+			for _, r := range needs(name, target) {
+				if _, stays := target[r]; stays {
 					target[name] = cur[name]
 					kept = append(kept, Kept{Name: name, Then: after[name].Pkgver, Now: cur[name].Pkgver, NeededBy: r})
 					again = true

@@ -3455,6 +3455,48 @@ hasnot "unpacked"
 has "hold"
 rm -rf $w
 
+# ---------------------------------------------------------------- history --revert, and who needs what goes
+# An upgrade of app brings newlib in. Taken back, newlib goes with it;
+# but not when a package needs a library of it, or what only it provides
+# any more: what xbps-remove would refuse is not begun.
+cd /tmp && d=$(mktemp -d) && cd "$d"
+mkdir r1 r2 r3
+mk() { # directory pkgver [options of xbps-create]
+    to=$1 pkgver=$2; shift 2
+    rm -rf pk && mkdir -p pk/usr/share/${pkgver%-*} && echo $pkgver >pk/usr/share/${pkgver%-*}/f
+    (cd $to && /ref/xbps-create -q -A noarch -n $pkgver -s "a test" "$@" ../pk >/dev/null && /ref/xbps-rindex -a "$d/$to/$pkgver.noarch.xbps" >/dev/null 2>&1)
+}
+mk r1 app-1.0_1; mk r1 other-1.0_1 -D "vnew>=0"; mk r1 oldprov-1.0_1 -P "vnew-1.0_1"
+mk r2 app-2.0_1 -D "newlib>=1.0"; mk r2 newlib-1.0_1 -P "vnew-1.0_1" --shlib-provides "libnew.so.1"
+mk r2 shu-1.0_1 --shlib-requires "libnew.so.1"; mk r3 oldprov-2.0_1
+way() { # root first-packages then...: installs, upgrades app, does the rest
+    mkdir -p $1/var/db/xbps; V="slxbps -r $d/$1 --ignore-conf-repos"
+    $V -R $d/r1 -y install $2 && $V -R $d/r2 -R $d/r1 -y upgrade app && { [ -z "${3:-}" ] || $V -R $d/r3 -R $d/r2 -R $d/r1 -y $3; }
+}
+t 0 "way v1 app >/dev/null 2>&1 && \$V -R $d/r1 -y history --revert 2 >/dev/null && \$V li | awk '{print \$2}'"
+is <<'X'
+app-1.0_1
+X
+t 0 "way v2 app 'install shu' >/dev/null 2>&1; for n in -n ''; do \$V -R $d/r1 \$n -y history --revert 2 2>&1 | grep -v '^ *[0-9]' | grep -e slxbps: -e ' removed '; done; \$V li | awk '{print \$2}'; \$V history | awk 'END {print \$4, \$5}'"
+is <<'X'
+slxbps: newlib, which operation 2 installed, is needed by shu: left as it is
+slxbps: newlib, which operation 2 installed, is needed by shu: left as it is
+app-1.0_1
+newlib-1.0_1
+shu-1.0_1
+revert +0
+X
+t 0 "way v3 'app oldprov other' 'upgrade oldprov' >/dev/null 2>&1; for n in -n ''; do \$V -R $d/r1 \$n -y history --revert 2 2>&1 | grep -v '^ *[0-9]' | grep -e slxbps: -e ' removed '; done; \$V li | awk '{print \$2}'; \$V history | awk 'END {print \$4, \$5}'"
+is <<'X'
+slxbps: newlib, which operation 2 installed, is needed by other: left as it is
+slxbps: newlib, which operation 2 installed, is needed by other: left as it is
+app-1.0_1
+newlib-1.0_1
+oldprov-2.0_1
+other-1.0_1
+revert +0
+X
+
 if [ -n "${STEPS:-}" ] && [ "$steps" != "$STEPS" ]; then
     echo "FAIL [$tools] $steps steps ran, tools/stats counts $STEPS"
     fails=$((fails + 1))

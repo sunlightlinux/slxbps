@@ -342,6 +342,9 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps history --revert N` of an upgrade removes a package that the
   upgrade brought in for a new version, with that version. It said that
   the package was needed and left it, and a second `--revert N` removed it.
+  One that a package which stays needs is left, and said, also when it is
+  needed for a shared library alone, or for a virtual package that nothing
+  else provides any more; `xbps-remove` is asked before the first step.
 - `slxbps`: a dry run with `--exclude` that a signal ends (Ctrl-C,
   SIGTERM) while no tool runs ends by that signal, as the tools do, and
   not with a status of 128 and more. A shell shows the same; who waits

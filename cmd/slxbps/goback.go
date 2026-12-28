@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 
@@ -76,17 +75,19 @@ func revert(e *env, st *history.Store, cur history.State, id int) int {
 		e.errorf("%v", err)
 		return exitFailure
 	}
-	revdeps := func(name string) []string {
-		var names []string
-		for _, pv := range h.PkgdbGetPkgRevdeps(name).Strings() {
-			if n, ok := xbps.PkgName(pv); ok {
-				names = append(names, n)
-			}
+	needs := newNeeds(h, cur)
+	target, kept := history.Revert(before, en.State, cur, needs.by)
+	// What is removed is asked of xbps-remove too, before anything is
+	// done: the plan is not to have what it refuses then.
+	for again := true; again; {
+		var rv int
+		if again, rv = needs.ask(e, target); rv != exitOK {
+			return rv
 		}
-		sort.Strings(names)
-		return names
+		if again {
+			target, kept = history.Revert(before, en.State, cur, needs.by)
+		}
 	}
-	target, kept := history.Revert(before, en.State, cur, revdeps)
 	for _, k := range kept {
 		switch {
 		case k.NeededBy != "":
