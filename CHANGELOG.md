@@ -54,6 +54,12 @@ All notable changes to slxbps are documented here. Format follows
   through `slxbps` for that only when a URL in use has a user or a
   password. The `xbps-*` tools by themselves print it, as those of xbps
   0.60.7 do. doc/slxbps.md says what is not hidden.
+- `slxbps` as root makes its temporary directories (the repository of
+  `install FILE.xbps`, an index that is compared, the root directory of
+  a dry run with `--exclude`) only where no other user can replace them.
+  A `TMPDIR` of a user's own, handed on by `sudo -E` or a service, let
+  that user swap the directory for a link while root wrote there; the
+  command says so and stops, and compares an index in `/tmp` instead.
 
 ### Added
 
@@ -70,7 +76,7 @@ All notable changes to slxbps are documented here. Format follows
   with them, which is what `xbps-install -D` does and has no option for.
 - `history --type OPERATION`, `--after DATE` and `--before DATE` list only
   the operations of a kind or of a time, with `--package`, `--last` and
-  `--json` too.
+  `--json` too. Two days with nothing between them are a usage error.
 - An option of eopkg given by its letter is answered as the long one is:
   `slxbps upgrade -b` says that it is `--no-sync` here, `info -F` that it
   is `--files`, `-w 4` that XBPS downloads one package after another.
@@ -83,7 +89,8 @@ All notable changes to slxbps are documented here. Format follows
   whose name matches at their version, as `--exclude-from` does for one
   run, unless it names the package. `list-upgrades`, `status` and dry
   runs leave them out too, and `status` shows the setting
-  (`settings.exclude` in its JSON).
+  (`settings.exclude` in its JSON). The patterns are of names: one with
+  a comma, a quote, `#`, `<`, `>` or `=` is an error.
 - An upgrade that cannot be, because it needs a newer version of a
   package that `exclude=`, `--exclude` or `--exclude-from` leaves out of
   it, says so, with the package and what leaves it out; `MISSING:
@@ -92,13 +99,6 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps --json status` has `key_state` for a signed repository, the
   `state` that `list-keys` gives its key: a key that is too short to
   verify anything is not to be mistaken for one that was not accepted.
-
-- `slxbps` as root makes its temporary directories (the repository of
-  `install FILE.xbps`, an index that is compared, the root directory of
-  a dry run with `--exclude`) only where no other user can replace them.
-  A `TMPDIR` of a user's own, handed on by `sudo -E` or a service, let
-  that user swap the directory for a link while root wrote there; the
-  command says so and stops, and compares an index in `/tmp` instead.
 
 - `--bandwidth-limit KB` (`-L`), as eopkg's, for the commands that fetch
   indexes or packages: all their downloads together take no more than
@@ -256,6 +256,18 @@ All notable changes to slxbps are documented here. Format follows
   `slxbps remove-repo` does not find it; the file stays on disk. To keep
   the settings, rename the file to a name without the period (`mv
   /etc/xbps.d/.old.conf /etc/xbps.d/old.conf`); otherwise delete it.
+- `slxbps check PACKAGE` of a package that is not installed ends with
+  status 2, with the names it is close to, as the documentation says; it
+  ended with 0. The other packages named are checked all the same. A
+  virtual package is checked as the one that provides it: it failed for
+  a list of files under a name that has none.
+  That a package is not installed is said on standard error, `slxbps:
+  NAME is not installed`, and no longer by `xbps-pkgdb` on standard
+  output, `Package NAME is not installed.`
+- `slxbps -r ""` is a usage error. An empty root directory, what
+  `-r "$ROOT"` of a script gives when the variable is not set, was the
+  running system, as it is to the tools of xbps, and stays so for those.
+  So are `-C ""` and `-c ""`, which were the usual directories.
 
 ### Fixed
 
@@ -672,14 +684,6 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps list-newest --since` finds what was noticed since then also
   where the clock was put back in between: it stopped at the first
   earlier time.
-- `slxbps check PACKAGE` of a package that is not installed ends with
-  status 2, with the names it is close to, as the documentation says; it
-  ended with 0. The other packages named are checked all the same. A
-  virtual package is checked as the one that provides it: it failed for
-  a list of files under a name that has none.
-  That a package is not installed is said on standard error, `slxbps:
-  NAME is not installed`, and no longer by `xbps-pkgdb` on standard
-  output, `Package NAME is not installed.`
 - `slxbps check` of a pkgver or a pattern (`check bash-5.3_1`,
   `check 'bash>=5'`) checks the package it stands for; it failed, "cannot
   read .bash-5.3_1-files.plist".
@@ -774,11 +778,6 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps index --signed-by` refuses a name with a control character:
   `xbps-rindex` signs with it, and no `xbps-install` of slxbps would
   import the key of that repository.
-- `slxbps -r ""` is a usage error. An empty root directory, what
-  `-r "$ROOT"` of a script gives when the variable is not set, was the
-  running system, as it is to the tools of xbps, and stays so for those.
-  So are `-C ""` and `-c ""`, which were the usual directories.
-
 - A package whose signature XBPS calls not valid because the key of its
   repository was never accepted (`--yes` does not accept one) was
   explained as an old copy in the cache, with the advice to clear that.
@@ -864,10 +863,9 @@ All notable changes to slxbps are documented here. Format follows
   tool runs in. Back-references are the exception: see
   doc/divergences.md.
 - The files of `xbps.d`, and what `include=` and `preserve=` name, are
-  those glob(3) finds, as in xbps. A hidden file (`.old.conf`, what an
-  editor leaves) was read as configuration, by the tools and by `slxbps
-  repo`; a pattern with a `[` that is not closed named nothing instead of
-  the file of that name, so `preserve=` of it was lost.
+  those glob(3) finds, as in xbps. Hidden files are not among them (see
+  "Changed"), and a pattern with a `[` that is not closed named nothing
+  instead of the file of that name, so `preserve=` of it was lost.
 - A path with `..` behind a symbolic link names the directory above what
   the link points to, as realpath(3) has it, and not the one the link is
   in: for the destination directory of xbps-create, where the target of a
