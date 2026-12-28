@@ -398,3 +398,35 @@ func TestFetchTLSRefusedCert(t *testing.T) {
 		})
 	}
 }
+
+// A certificate that is trusted and not signed by itself ends no
+// chain: OpenSSL looks for its issuer, as libfetch sets it up.
+func TestFetchTLSChainEnd(t *testing.T) {
+	root := testCert(t, "root", nil, nil, isCA)
+	inter := testCert(t, "inter", root, nil, isCA)
+	leaf := testCert(t, "leaf", inter, nil, nil)
+	alone := testCert(t, "alone", nil, nil, nil)
+	const failed = "\nSSL_connect returned 1\n"
+	for _, c := range []struct {
+		name          string
+		sent, trusted []*testCA
+		want          string
+	}{
+		{"the root", []*testCA{leaf, inter}, []*testCA{root}, ""},
+		{"the root, sent too", []*testCA{leaf, inter, root}, []*testCA{root}, ""},
+		{"the root and more", []*testCA{leaf}, []*testCA{inter, root}, ""},
+		{"its own, signed by itself", []*testCA{alone}, []*testCA{alone}, ""},
+		{"the intermediate only", []*testCA{leaf, inter}, []*testCA{inter}, "Certificate verification failed for /CN=inter" + failed},
+		{"its own, and the root of those it sent", []*testCA{leaf, inter}, []*testCA{leaf, root}, ""},
+		{"the intermediate only, not sent", []*testCA{leaf}, []*testCA{inter}, "Certificate verification failed for /CN=inter" + failed},
+		{"the intermediate only, the root sent", []*testCA{leaf, inter, root}, []*testCA{inter}, "Certificate verification failed for /CN=inter" + failed},
+		{"its own only", []*testCA{leaf, inter}, []*testCA{leaf}, "Certificate verification failed for /CN=inter" + failed},
+		{"its own only, and nothing sent", []*testCA{leaf}, []*testCA{leaf}, "Certificate verification failed for /CN=leaf" + failed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := tlsFailure(t, c.sent, c.trusted); got != c.want {
+				t.Errorf("said %q, want %q", got, c.want)
+			}
+		})
+	}
+}

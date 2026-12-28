@@ -247,6 +247,12 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- A certificate in `SSL_CA_CERT_FILE` or `SSL_CA_CERT_PATH` that is not
+  signed by itself, an intermediate authority or the certificate of
+  the server, no longer ends a chain: its issuer has to be trusted as
+  well, up to one that is signed by itself, as in xbps 0.60.7. With
+  only the intermediate in the file the connection was made here and
+  is "Certificate verification failed for .." there.
 - The certificate named in "Certificate verification failed for .." is
   the one xbps 0.60.7 names in three more cases: the certificate that
   signed the next one without being one of an authority, the one with

@@ -363,26 +363,9 @@ func tlsFailureLines(err error, host string, roots *x509.CertPool) []string {
 // the last of those the server sent that follow from its own, whether
 // that one may sign or not.
 func refusedCert(cve *tls.CertificateVerificationError) *x509.Certificate {
-	sent := cve.UnverifiedCertificates
-	if len(sent) == 0 {
+	chain := sentChain(cve.UnverifiedCertificates)
+	if chain == nil {
 		return nil
-	}
-	// From the server's own certificate up, by the signatures.
-	chain := []*x509.Certificate{sent[0]}
-	for range sent {
-		top := chain[len(chain)-1]
-		var next *x509.Certificate
-		for _, c := range sent[1:] {
-			if !slices.Contains(chain, c) && bytes.Equal(c.RawSubject, top.RawIssuer) &&
-				c.CheckSignature(top.SignatureAlgorithm, top.RawTBSCertificate, top.Signature) == nil {
-				next = c
-				break
-			}
-		}
-		if next == nil {
-			break
-		}
-		chain = append(chain, next)
 	}
 	var inv x509.CertificateInvalidError
 	switch {
@@ -404,6 +387,141 @@ func refusedCert(cve *tls.CertificateVerificationError) *x509.Certificate {
 		return inv.Cert
 	}
 	return chain[len(chain)-1]
+}
+
+// sentChain is, of the certificates a server sent, its own and those
+// that follow from it by their signatures, one after the other.
+func sentChain(sent []*x509.Certificate) []*x509.Certificate {
+	if len(sent) == 0 {
+		return nil
+	}
+	chain := []*x509.Certificate{sent[0]}
+	for range sent {
+		top := chain[len(chain)-1]
+		var next *x509.Certificate
+		for _, c := range sent[1:] {
+			if !slices.Contains(chain, c) && bytes.Equal(c.RawSubject, top.RawIssuer) &&
+				c.CheckSignature(top.SignatureAlgorithm, top.RawTBSCertificate, top.Signature) == nil {
+				next = c
+				break
+			}
+		}
+		if next == nil {
+			break
+		}
+		chain = append(chain, next)
+	}
+	return chain
+}
+
+// trustStore is what fetchRootCAs() put in its pool, which cannot be
+// asked what it has: the certificates of SSL_CA_CERT_FILE and of the
+// directories of SSL_CA_CERT_PATH, and whether those of the system
+// count as well.
+type trustStore struct {
+	named  []*x509.Certificate
+	system bool
+}
+
+// fetchTrustStore reads what fetchRootCAs() reads, the same way.
+func fetchTrustStore(caFile string, hasFile bool, caPath string, hasPath bool) *trustStore {
+	if !hasFile && !hasPath {
+		return &trustStore{system: true}
+	}
+	store := &trustStore{system: !hasPath}
+	if hasFile {
+		b, err := os.ReadFile(caFile)
+		if err != nil || !x509.NewCertPool().AppendCertsFromPEM(b) {
+			return &trustStore{}
+		}
+		for {
+			var block *pem.Block
+			if block, b = pem.Decode(b); block == nil {
+				break
+			}
+			if c, err := x509.ParseCertificate(block.Bytes); err == nil && block.Type == "CERTIFICATE" {
+				store.named = append(store.named, c)
+			}
+		}
+	}
+	for _, dir := range filepath.SplitList(caPath) {
+		store.named = append(store.named, readCADir(dir)...)
+	}
+	return store
+}
+
+// checkChainEnd refuses a chain that does not end at a certificate
+// signed by itself. To crypto/x509 every certificate that is trusted
+// ends a chain, an intermediate one or the server's own too; OpenSSL,
+// which libfetch does not ask for X509_V_FLAG_PARTIAL_CHAIN, goes on
+// to look for the issuer, and fails when there is none. The
+// certificate it has at hand then is the last it found.
+func checkChainEnd(cs tls.ConnectionState, store *trustStore) error {
+	var last *x509.Certificate
+	for _, chain := range cs.VerifiedChains {
+		// A chain of one is the server's own certificate, trusted as
+		// it is: those it sent may still lead from it to a root.
+		ok, at := store.walk(chain[len(chain)-1], cs.PeerCertificates, len(chain) > 1, 10)
+		if ok {
+			return nil
+		}
+		if last == nil {
+			last = at
+		}
+	}
+	if last == nil {
+		return errors.New("no certificate of the server")
+	}
+	return &certError{last, errors.New("no chain ends at a certificate signed by itself")}
+}
+
+// walk goes up from c, by at most that many issuers, to a trusted
+// certificate that is signed by itself, and tells whether there is
+// one and where it stopped. An issuer is looked for among the trusted
+// ones first and then, unless trustedOnly, among those the server
+// sent; above a trusted one only trusted ones count, as OpenSSL has it.
+func (s *trustStore) walk(c *x509.Certificate, sent []*x509.Certificate, trustedOnly bool, most int) (bool, *x509.Certificate) {
+	signed := func(c, by *x509.Certificate) bool {
+		return bytes.Equal(c.RawIssuer, by.RawSubject) && by.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil
+	}
+	now := time.Now()
+	issuer := func(by *x509.Certificate) bool {
+		return !by.Equal(c) && by.IsCA && !now.Before(by.NotBefore) && !now.After(by.NotAfter) && signed(c, by)
+	}
+	if signed(c, c) {
+		trusted := slices.ContainsFunc(s.named, c.Equal)
+		if !trusted && s.system {
+			_, err := c.Verify(x509.VerifyOptions{KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}})
+			trusted = err == nil
+		}
+		return trusted, c
+	}
+	if most == 0 {
+		return false, c
+	}
+	for _, by := range s.named {
+		if issuer(by) {
+			return s.walk(by, sent, true, most-1)
+		}
+	}
+	if s.system {
+		// With no Roots these are the system's. A certificate that is
+		// one of them itself gets no chain longer than itself.
+		chains, _ := c.Verify(x509.VerifyOptions{KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}})
+		for _, chain := range chains {
+			if end := chain[len(chain)-1]; len(chain) > 1 && signed(end, end) {
+				return true, end
+			}
+		}
+	}
+	if !trustedOnly {
+		for _, by := range sent {
+			if issuer(by) {
+				return s.walk(by, sent, false, most-1)
+			}
+		}
+	}
+	return false, c
 }
 
 // x509NameOneline is X509_NAME_oneline() for the subject of c: "/" and

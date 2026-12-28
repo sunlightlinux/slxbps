@@ -814,17 +814,31 @@ func fetchTLSConfig() *tls.Config {
 	if hasFile || hasPath {
 		cfg.RootCAs = fetchRootCAs(caFile, hasFile, caPath, hasPath)
 	}
+	// What is looked at once crypto/x509 has found its chains, in the
+	// order of OpenSSL.
+	store := fetchTrustStore(caFile, hasFile, caPath, hasPath)
+	checks := []func(tls.ConnectionState) error{
+		func(cs tls.ConnectionState) error { return checkChainEnd(cs, store) },
+	}
 	if file, ok := os.LookupEnv("SSL_CRL_FILE"); ok {
 		crls, err := loadCRLs(file)
 		if err != nil {
 			err = &tlsSetupError{"Could not load CRL file " + file, err}
 		}
-		cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		checks = append(checks, func(cs tls.ConnectionState) error {
 			if err != nil {
 				return err
 			}
 			return checkRevocation(cs.VerifiedChains, crls, time.Now())
+		})
+	}
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		for _, check := range checks {
+			if err := check(cs); err != nil {
+				return err
+			}
 		}
+		return nil
 	}
 	certFile, ok := os.LookupEnv("SSL_CLIENT_CERT_FILE")
 	if !ok {
