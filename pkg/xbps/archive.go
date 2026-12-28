@@ -195,6 +195,10 @@ func newHTTPClient() *http.Client {
 	return &http.Client{
 		Transport: &http.Transport{
 			Proxy: fetchProxy,
+			// A CONNECT of libfetch has no User-Agent, the one of
+			// HTTP_USER_AGENT neither: the transport would give its
+			// own, "Go-http-client/1.1", when the header is not there.
+			ProxyConnectHeader: http.Header{"User-Agent": {""}},
 			// A proxy that refuses a CONNECT is told by its status, as a
 			// server is.
 			OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, resp *http.Response) error {

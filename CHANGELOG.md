@@ -247,6 +247,10 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- The `CONNECT` that a proxy gets for an `https://` URL no longer has
+  `User-Agent: Go-http-client/1.1`. xbps 0.60.7 sends no `User-Agent`
+  there, so a proxy could tell the two apart, and one that lets only
+  known clients through had a name to refuse.
 - An `https://` connection that cannot be made is reported as xbps
   0.60.7 reports it. The reason is "Operation not permitted" for every
   tool, and the exit status of `xbps-install` the one of a failed

@@ -1017,6 +1017,10 @@ beside a good one.
   value"); libfetch writes it into the request as it is, a newline and
   the header line it starts included. Blanks at either end of such a
   value are not sent; libfetch sends them.
+- The `CONNECT` a proxy gets for an `https://` URL has a `Host` header
+  with the same host and port as its first line; libfetch sends the
+  line and, when there is one, `Proxy-Authorization`, and no `Host`,
+  which HTTP/1.1 asks for.
 - An answer that ends in the middle of a chunk, or after its status
   line, is an error. libfetch takes the first for the end of the file
   and the second for an empty file, and the tool reports success with
@@ -1042,7 +1046,7 @@ in Go, since a client and a proxy that read such a header differently
 can be played against each other; and a file that stops in the middle
 of a chunk is not the file. One case there with such answers, and one
 with a user of the URL that is not ASCII and a `HTTP_USER_AGENT` of two
-lines.
+lines, and one with the headers of a `CONNECT`.
 
 ## A closed standard descriptor reads and writes as `/dev/null`
 

@@ -1516,3 +1516,32 @@ func TestFetchProxyHost(t *testing.T) {
 		}
 	}
 }
+
+// The CONNECT a proxy gets for an https URL says who asks no more
+// than libfetch does: no User-Agent, not the one of the Go library and
+// not the one of HTTP_USER_AGENT.
+func TestFetchConnectHeaders(t *testing.T) {
+	var got http.Header
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			got = r.Header.Clone()
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer proxy.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	for _, agent := range []string{"", "mine/1"} {
+		if agent != "" {
+			t.Setenv("HTTP_USER_AGENT", agent)
+		}
+		got = nil
+		(&Handle{}).FetchFileDest("https://h.invalid/f", filepath.Join(t.TempDir(), "f"))
+		if got == nil {
+			t.Fatal("no CONNECT")
+		}
+		if ua, ok := got["User-Agent"]; ok {
+			t.Errorf("HTTP_USER_AGENT=%q: the CONNECT has User-Agent %q", agent, ua)
+		}
+	}
+}
