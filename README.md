@@ -70,8 +70,9 @@ scripts parse it, and the slxbps revision in the `GIT:` field:
 `go build -ldflags "-X github.com/sunlightlinux/slxbps/pkg/xbps.Revision=<rev>" ...`.
 
 Shell completions are in [completions/](completions), configuration and
-the repository key in [data/](data), manual pages in [doc/man/](doc/man);
-all three are upstream's files, unmodified.
+the repository key in [data/](data), manual pages of the tools in
+[doc/man/](doc/man); these are upstream's files, apart from the
+completions and the manual page of `slxbps`, which are its own.
 
 | Binary | State |
 |---|---|
@@ -205,7 +206,7 @@ internal/         what the tools share and libxbps does not have: getopt_long,
                   record of operations (history), the repository files
                   (repoconf), what came new to the repositories (reponews)
                   and its settings file (settings)
-completions/      bash and zsh completions (upstream's)
+completions/      bash and zsh completions (upstream's for the tools, and slxbps's)
 data/             xbps.conf, repository configuration and key (upstream's)
 shell/            for slxbps: the command-not-found hook of bash and zsh
 doc/man/          18 man pages (upstream's)
@@ -233,8 +234,8 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 465 test functions, upstream's ATF cases among them
-./tests/container/run.sh                  # 1983 cases, each run with the C xbps and with slxbps
+go test ./...                             # 606 test functions, upstream's ATF cases among them
+./tests/container/run.sh                  # 2070 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools
 ./tests/frontend/run.sh                   # the slxbps command, over the Go tools and over the C tools

@@ -130,9 +130,10 @@ gates.
   `csyslog`, `cproc` (execvp, signals), `cpath`, `ccrash`, `fetchcb`
   (the download progress lines), `txn` (what xbps-install and
   xbps-remove share); for the `slxbps` command, `history`, `repoconf`,
-  `reponews` and `settings`
+  `reponews`, `settings` and `statefile`
 - `completions/`, `data/`, `doc/man/` - what the package installs
-  besides binaries; upstream's files, unmodified
+  besides binaries; upstream's files, unmodified, but for
+  `completions/slxbps.*`, which are slxbps's own
 - `doc/` - [roadmap](doc/roadmap.md), [divergences](doc/divergences.md),
   the `slxbps` command's [guide](doc/slxbps.md) and
   [manual page](doc/slxbps.1)
