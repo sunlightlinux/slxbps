@@ -586,7 +586,7 @@ func TestProgramsFromPathForRoot(t *testing.T) {
 	os.Chmod(open, 0o777)
 	marker := filepath.Join(t.TempDir(), "ran")
 	for _, name := range []string{"diff", "slinitctl"} {
-		os.WriteFile(filepath.Join(open, name), []byte("#!/bin/sh\necho $0 >> "+marker+"\necho svc\nexit 1\n"), 0o755)
+		os.WriteFile(filepath.Join(open, name), []byte("#!/bin/sh\necho $0 >> '"+marker+"'\necho svc\nexit 1\n"), 0o755)
 	}
 	t.Setenv("PATH", open+":/usr/bin:/bin")
 	stdout, stderr, rv := slx(t, &fake{}, "-r", r, "merge-conf", "/etc/ssh/moduli")

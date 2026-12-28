@@ -173,14 +173,14 @@ func TestSignalAfterAChange(t *testing.T) {
 		os.Exit(0)
 	}
 	install := func(rv int) string {
-		return "#!/bin/sh\necho \"install $*\" >>$R/calls\ncase \" $* \" in *' -n '*) exit 0;; esac\n" +
-			"cp $R/after $R/var/db/xbps/pkgdb-0.38.plist; : >$R/changed; exit " + fmt.Sprint(rv) + "\n"
+		return "#!/bin/sh\necho \"install $*\" >>\"$R\"/calls\ncase \" $* \" in *' -n '*) exit 0;; esac\n" +
+			"cp \"$R\"/after \"$R\"/var/db/xbps/pkgdb-0.38.plist; : >\"$R\"/changed; exit " + fmt.Sprint(rv) + "\n"
 	}
 	// The relay reaches a tool that will not end by it any more, and one
 	// that puts the hold back, with a signal of its own group.
 	const outlives = "#!/bin/sh\ntrap '' $NR\ncase \" $* \" in *' -n '*) ;; *) kill -$NR $PPID; sleep 0.3;; esac\n"
-	const again = "#!/bin/sh\ncase \" $* \" in *' unhold '*) [ $(cut -d' ' -f5 /proc/$$/stat) = $$ ] && kill -1 $PPID && kill -15 $PPID && sleep 0.3 && echo own group >>$R/calls;; esac\n"
-	pkgdb := "#!/bin/sh\necho \"pkgdb $*\" >>$R/calls\nexit 0\n"
+	const again = "#!/bin/sh\ncase \" $* \" in *' unhold '*) [ $(cut -d' ' -f5 /proc/$$/stat) = $$ ] && kill -1 $PPID && kill -15 $PPID && sleep 0.3 && echo own group >>\"$R\"/calls;; esac\n"
+	pkgdb := "#!/bin/sh\necho \"pkgdb $*\" >>\"$R\"/calls\nexit 0\n"
 	for _, c := range []struct {
 		how    string
 		rv     int
@@ -275,7 +275,7 @@ func TestSignalThatAToolAnswers(t *testing.T) {
 		dir, tools := t.TempDir(), t.TempDir()
 		binpkg(t, filepath.Join(dir, "a-1.0_1.x86_64.xbps"), "a-1.0_1", "x86_64")
 		calls := filepath.Join(tools, "calls")
-		os.WriteFile(filepath.Join(tools, "xbps-rindex"), []byte("#!/bin/sh\necho \"$*\" >>"+calls+"\n"+
+		os.WriteFile(filepath.Join(tools, "xbps-rindex"), []byte("#!/bin/sh\necho \"$*\" >>'"+calls+"'\n"+
 			fmt.Sprintf("trap : %d\nkill -%d $PPID\nsleep 1\nexit 0\n", sig, sig)), 0o755)
 		t.Setenv("SLXBPS_TOOLS", tools)
 		var out bytes.Buffer

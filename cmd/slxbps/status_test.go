@@ -384,7 +384,7 @@ func TestStatusInterrupted(t *testing.T) {
 	r := root(t, "a-1.0_1")
 	dir := t.TempDir()
 	started := filepath.Join(dir, "started")
-	script := "#!/bin/sh\necho \"ERROR: the tool's\" >&2\n: >" + started + "\nexec sleep 10\n"
+	script := "#!/bin/sh\necho \"ERROR: the tool's\" >&2\n: >'" + started + "'\nexec sleep 10\n"
 	if err := os.WriteFile(filepath.Join(dir, "xbps-install"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +428,7 @@ func TestStatusDiesByTheSignal(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP} {
 		r, dir := root(t, "a-1.0_1"), t.TempDir()
 		started := filepath.Join(dir, "started")
-		os.WriteFile(filepath.Join(dir, "xbps-install"), []byte("#!/bin/sh\necho \"ERROR: the tool's\" >&2\n: >"+started+"\nexec sleep 10\n"), 0o755)
+		os.WriteFile(filepath.Join(dir, "xbps-install"), []byte("#!/bin/sh\necho \"ERROR: the tool's\" >&2\n: >'"+started+"'\nexec sleep 10\n"), 0o755)
 		cmd := exec.Command(os.Args[0], "-test.run=^TestStatusDiesByTheSignal$")
 		cmd.Env = append(os.Environ(), name+"="+r, "SLXBPS_TOOLS="+dir)
 		var said bytes.Buffer

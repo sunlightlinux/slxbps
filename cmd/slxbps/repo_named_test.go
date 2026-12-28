@@ -81,7 +81,7 @@ func TestUpgradeFrom(t *testing.T) {
 // version is installed and another repository is asked first.
 func TestInfoFrom(t *testing.T) {
 	r := root(t, "foo-1.0_1")
-	first, second := filepath.Join(t.TempDir(), "first"), filepath.Join(t.TempDir(), "second")
+	first, second := filepath.Join(wordDir(t), "first"), filepath.Join(wordDir(t), "second")
 	writeRepo(t, first, "foo-1.2_1", "bar-1_1")
 	writeRepo(t, second, "foo-1.1_1")
 	slx(t, &fake{}, "-r", r, "add-repo", "-p", "10", "first", first)
@@ -193,7 +193,7 @@ func TestRootdirIsNoRepositoryName(t *testing.T) {
 // other's, in every form it has.
 func TestListAvailableNamed(t *testing.T) {
 	r := root(t)
-	dir := t.TempDir()
+	dir := wordDir(t)
 	for name, pkg := range map[string]string{"main": "a-1_1", "extra": "b-1_1", "other": "c-1_1"} {
 		writeRepo(t, filepath.Join(dir, name), pkg)
 		slx(t, &fake{}, "-r", r, "add-repo", name, filepath.Join(dir, name))
@@ -240,7 +240,7 @@ func TestFromSeveral(t *testing.T) {
 			t.Errorf("%s: status %d, ran %q, %q", line, rv, f.calls, stderr)
 		}
 	}
-	dir := t.TempDir()
+	dir := wordDir(t)
 	first, second := filepath.Join(dir, "first"), filepath.Join(dir, "second")
 	writeRepo(t, first, "foo-1.2_1")
 	writeRepo(t, second, "bar-1_1")

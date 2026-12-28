@@ -185,7 +185,7 @@ func TestScriptThatAsks(t *testing.T) {
 
 	// The reader goes when it has seen the question.
 	left := filepath.Join(t.TempDir(), "left")
-	fakeTool(t, "printf 'Do you want to continue? [Y/n] ' >&2; while [ ! -e "+left+" ]; do sleep 0.02; done; "+asks+"; exit 5\n")
+	fakeTool(t, "printf 'Do you want to continue? [Y/n] ' >&2; while [ ! -e '"+left+"' ]; do sleep 0.02; done; "+asks+"; exit 5\n")
 	here, ours, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +254,7 @@ func TestToolOutlivesSlxbps(t *testing.T) {
 		for _, terminal := range []bool{true, false} {
 			dir := t.TempDir()
 			// More than a pipe holds, too, on both.
-			fakeTool(t, "set -e; echo pid; : >"+dir+"/pid; i=0; while [ $i -lt 40 ]; do sleep 0.02; printf '%04000d\\n' 1; printf '%04000d\\n' 2 >&2; i=$((i+1)); done; echo end >&2; : >"+dir+"/done\n")
+			fakeTool(t, "set -e; echo pid; : >'"+dir+"/pid'; i=0; while [ $i -lt 40 ]; do sleep 0.02; printf '%04000d\\n' 1; printf '%04000d\\n' 2 >&2; i=$((i+1)); done; echo end >&2; : >'"+dir+"/done'\n")
 			got := shownIn(t, terminal, func() {
 				cmd := exec.Command(os.Args[0], "-test.run=TestToolOutlivesSlxbps")
 				cmd.Env = append(os.Environ(), "SLXBPS_TEST_KILLED="+mode)

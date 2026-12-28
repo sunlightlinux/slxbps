@@ -24,8 +24,8 @@ func TestSignalWhileAToolRuns(t *testing.T) {
 	dir := t.TempDir()
 	got := filepath.Join(dir, "got")
 	done := filepath.Join(dir, "done")
-	script := "#!/bin/sh\ntrap 'echo term >" + got + "' TERM\n: >" + filepath.Join(dir, "started") + "\n" +
-		"i=0; while [ $i -lt 100 ] && ! [ -s " + got + " ]; do sleep 0.05; i=$((i+1)); done\nsleep 1\n: >" + done + "\nexit 7\n"
+	script := "#!/bin/sh\ngot='" + got + "'\ntrap 'echo term >\"$got\"' TERM\n: >'" + filepath.Join(dir, "started") + "'\n" +
+		"i=0; while [ $i -lt 100 ] && ! [ -s \"$got\" ]; do sleep 0.05; i=$((i+1)); done\nsleep 1\n: >'" + done + "'\nexit 7\n"
 	if err := os.WriteFile(filepath.Join(dir, "xbps-install"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestIgnoredSignalStaysIgnoredInTools(t *testing.T) {
 	})
 	dir := t.TempDir()
 	seen := filepath.Join(dir, "seen")
-	script := "#!/bin/sh\ngrep '^SigIgn:' /proc/self/status >" + seen + "\n"
+	script := "#!/bin/sh\ngrep '^SigIgn:' /proc/self/status >'" + seen + "'\n"
 	if err := os.WriteFile(filepath.Join(dir, "xbps-install"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestPassphraseOnlyToSigning(t *testing.T) {
 	dir := t.TempDir()
 	seen := filepath.Join(dir, "seen")
 	for _, tool := range []string{"xbps-install", "xbps-reconfigure", "xbps-rindex"} {
-		script := "#!/bin/sh\necho \"${0##*/} ${XBPS_PASSPHRASE-none} $HOME\" >>" + seen + "\n"
+		script := "#!/bin/sh\necho \"${0##*/} ${XBPS_PASSPHRASE-none} $HOME\" >>'" + seen + "'\n"
 		if err := os.WriteFile(filepath.Join(dir, tool), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -138,7 +138,7 @@ func TestSizeOfTheToolsTerminal(t *testing.T) {
 	defer func() { os.Stdout = stdout }()
 	dir := t.TempDir()
 	started := filepath.Join(dir, "started")
-	script := "#!/bin/sh\ntrap 'stty size <&1; exit 5' WINCH\nstty size <&1\n: >" + started + "\n" +
+	script := "#!/bin/sh\ntrap 'stty size <&1; exit 5' WINCH\nstty size <&1\n: >'" + started + "'\n" +
 		"i=0; while [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done\n"
 	if err := os.WriteFile(filepath.Join(dir, "xbps-query"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -235,7 +235,7 @@ func shownIn(t *testing.T, terminal bool, run func()) string {
 // when slxbps is killed. (Its standard error is passed on, to be read.)
 func TestToolHasOurOutput(t *testing.T) {
 	seen := filepath.Join(t.TempDir(), "seen")
-	fakeTool(t, "exec 3>&1; stat -Lc %d:%i /proc/self/fd/3 >"+seen+"\n")
+	fakeTool(t, "exec 3>&1; stat -Lc %d:%i /proc/self/fd/3 >'"+seen+"'\n")
 	for _, terminal := range []bool{true, false} {
 		for _, out := range []io.Writer{nil, &teeErr{}} {
 			var want string
@@ -281,8 +281,8 @@ func TestDaemonIsNotWaitedFor(t *testing.T) {
 	alive, back := filepath.Join(dir, "alive"), filepath.Join(dir, "back")
 	// The daemon goes on when runFiltered is back, or after ten seconds:
 	// it is not the clock that tells whether it was waited for.
-	fakeTool(t, "(i=0; while [ ! -e "+back+" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done\n"+
-		"echo late; echo later >&2; echo end >&2; echo yes >"+alive+") &\necho done; echo last >&2; exit 5\n")
+	fakeTool(t, "(i=0; while [ ! -e '"+back+"' ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done\n"+
+		"echo late; echo later >&2; echo end >&2; echo yes >'"+alive+"') &\necho done; echo last >&2; exit 5\n")
 	same := func(w io.Writer) (io.Writer, func()) { return w, func() {} }
 	for _, f := range []filter{nil, same} {
 		for _, terminal := range []bool{true, false} {

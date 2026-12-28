@@ -12,7 +12,7 @@ import (
 // index is not there.
 func TestListInstalledFrom(t *testing.T) {
 	r := t.TempDir()
-	base := t.TempDir()
+	base := wordDir(t)
 	one, two := filepath.Join(base, "one"), filepath.Join(base, "two")
 	const gone = "https://u:secret@old.example.org/r"
 	writeRepo(t, one, "a-1.0_1", "b-9.0_1")

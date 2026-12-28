@@ -23,6 +23,23 @@ import (
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
+// wordDir is a temporary directory for a repository that is named on a
+// command line of a test or given to add-repo, which refuses a space in
+// a URL: in /tmp when TMPDIR has one.
+func wordDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if !strings.ContainsAny(dir, " \t") {
+		return dir
+	}
+	dir, err := os.MkdirTemp("/tmp", "slxbps-test-")
+	if err != nil {
+		t.Skipf("TMPDIR has a space, and no other place: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
 // writeRepo makes dir a local repository with these packages in its
 // index, unsigned, as xbps-rindex lays one out.
 func writeRepo(t *testing.T, dir string, pkgvers ...string) {
@@ -280,7 +297,7 @@ func TestListNewest(t *testing.T) {
 // of them had something.
 func TestListNewestOf(t *testing.T) {
 	r := root(t)
-	dir := t.TempDir()
+	dir := wordDir(t)
 	one, two := filepath.Join(dir, "one"), filepath.Join(dir, "two")
 	writeRepo(t, one, "a-1_1")
 	writeRepo(t, two, "b-1_1")

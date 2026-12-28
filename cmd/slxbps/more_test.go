@@ -46,11 +46,11 @@ func TestMoreCommandsRun(t *testing.T) {
 		{"cat -C /c -- foo -odd", []string{"xbps-query -C /c --cat=-odd -- foo"}},
 		{"--no-history mark auto foo bar", []string{"xbps-pkgdb -m auto -- foo bar"}},
 		{"--no-history mark manual foo", []string{"xbps-pkgdb -m manual -- foo"}},
-		{"-r " + root + " mark manual foo", []string{"xbps-pkgdb -r " + root + " -m manual -- foo"}},
+		{"-r ROOT mark manual foo", []string{"xbps-pkgdb -r ROOT -m manual -- foo"}},
 		{"--no-history repolock foo bar", []string{"xbps-pkgdb -m repolock -- foo bar"}},
 		{"--no-history repounlock foo", []string{"xbps-pkgdb -m repounlock -- foo"}},
-		{"-r " + root + " -R /repo -y -v repolock foo", []string{"xbps-pkgdb -r " + root + " -v -m repolock -- foo"}},
-		{"-r " + root + " repounlock foo", []string{"xbps-pkgdb -r " + root + " -m repounlock -- foo"}},
+		{"-r ROOT -R /repo -y -v repolock foo", []string{"xbps-pkgdb -r ROOT -v -m repolock -- foo"}},
+		{"-r ROOT repounlock foo", []string{"xbps-pkgdb -r ROOT -m repounlock -- foo"}},
 		{"alternatives", []string{"xbps-alternatives -l"}},
 		{"alt vi", []string{"xbps-alternatives -l -g vi"}},
 		// Of the common options xbps-alternatives is given these four.
@@ -60,7 +60,14 @@ func TestMoreCommandsRun(t *testing.T) {
 		{"alt --group=vi --set=nvi -r /mnt", []string{"xbps-alternatives -r /mnt -s nvi -g vi"}},
 	} {
 		f := &fake{}
-		_, stderr, rv := slx(t, f, strings.Fields(c.line)...)
+		args := strings.Fields(c.line)
+		for i, a := range args {
+			args[i] = strings.Replace(a, "ROOT", root, 1)
+		}
+		_, stderr, rv := slx(t, f, args...)
+		for i, call := range f.calls {
+			f.calls[i] = strings.Replace(call, root, "ROOT", 1)
+		}
 		if rv != 0 || stderr != "" || !reflect.DeepEqual(f.calls, c.want) {
 			t.Errorf("slxbps %s\n ran %q\nwant %q\n(status %d, stderr %q)", c.line, f.calls, c.want, rv, stderr)
 		}

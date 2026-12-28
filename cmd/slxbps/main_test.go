@@ -169,13 +169,16 @@ func TestCommandsRun(t *testing.T) {
 		// tests may have packages, and no right to write there.
 		root := t.TempDir()
 		paths := strings.NewReplacer("ROOT", root, "CACHE", cache)
-		line := paths.Replace(c.line)
+		args := strings.Fields(c.line)
+		for i, a := range args {
+			args[i] = paths.Replace(a)
+		}
 		want := make([]string, len(c.want))
 		for i, w := range c.want {
 			want[i] = paths.Replace(w)
 		}
 		f := &fake{}
-		_, stderr, rv := slx(t, f, strings.Fields(line)...)
+		_, stderr, rv := slx(t, f, args...)
 		if rv != 0 || stderr != "" || !reflect.DeepEqual(f.calls, want) {
 			t.Errorf("slxbps %s\n ran %q\nwant %q\n(status %d, stderr %q)", c.line, f.calls, c.want, rv, stderr)
 		}
