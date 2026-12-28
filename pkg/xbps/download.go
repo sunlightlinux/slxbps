@@ -736,11 +736,13 @@ func (e *outputError) Error() string { return e.err.Error() }
 func (e *outputError) Unwrap() error { return e.err }
 
 // openFileURL opens what a file: URL, or a bare absolute path, names,
-// as libfetch reads one: "file:" must be followed by three slashes,
-// %XX in the path is decoded, and a '?' ends it.
+// as libfetch reads one: "file:" must be followed by three slashes and
+// %XX in its path is decoded; in a bare path it is not; and a '?' ends
+// either.
 func openFileURL(uri string) (*os.File, os.FileInfo, error) {
 	doc := uri
-	if rest, ok := strings.CutPrefix(uri, "file:"); ok {
+	rest, quoted := strings.CutPrefix(uri, "file:")
+	if quoted {
 		if !strings.HasPrefix(rest, "///") {
 			return nil, nil, errMalformedURL
 		}
@@ -748,7 +750,8 @@ func openFileURL(uri string) (*os.File, os.FileInfo, error) {
 	}
 	var path []byte
 	for i := 0; i < len(doc) && doc[i] != '?'; i++ {
-		if doc[i] == '%' && i+2 < len(doc) && isXdigit(doc[i+1]) && isXdigit(doc[i+2]) {
+		// A bare path is taken not to be quoted: its "%" is one.
+		if quoted && doc[i] == '%' && i+2 < len(doc) && isXdigit(doc[i+1]) && isXdigit(doc[i+2]) {
 			v, _ := strconv.ParseUint(doc[i+1:i+3], 16, 8)
 			path = append(path, byte(v))
 			i += 2

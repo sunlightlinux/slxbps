@@ -221,6 +221,9 @@ All notable changes to slxbps are documented here. Format follows
 - A URL without a host (`http:///x`) is asked of the proxy when one is
   set, as xbps 0.60.7 asks it, and the proxy's answer is what is
   reported.
+- `xbps-fetch /path/to/file` and `xbps-uhelper fetch /path/to/file` take
+  a `%` of the path for the character it is, as xbps 0.60.7 does: only
+  after `file://` is `%41` an "A". The file named `a%41b` was not found.
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by

@@ -1148,3 +1148,29 @@ func TestFetchNoHostThroughProxy(t *testing.T) {
 		t.Errorf("without the proxy: %q", got)
 	}
 }
+
+// A path without "file:" before it is not a quoted one: "%41" in it is
+// those three characters.
+func TestFetchBarePath(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "a%41b"), []byte("percent\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "aAb"), []byte("letter\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "x#y"), []byte("hash\n"), 0o644)
+	for uri, want := range map[string]string{
+		dir + "/a%41b":             "percent\n",
+		"file://" + dir + "/a%41b": "letter\n",
+		dir + "/a%41b?q":           "percent\n",
+		dir + "/x#y":               "hash\n",
+		"file://" + dir + "/x#y":   "hash\n",
+		"file://" + dir + "/x%23y": "hash\n",
+	} {
+		out := filepath.Join(t.TempDir(), "out")
+		rv, err := (&Handle{}).FetchFileDest(uri, out)
+		if b, _ := os.ReadFile(out); rv != FetchDone || string(b) != want {
+			t.Errorf("%s: rv %d, %v, %q, want %q", uri, rv, err, b, want)
+		}
+	}
+	if _, err := (&Handle{}).FetchFileDest(dir+"/x%23y", filepath.Join(t.TempDir(), "out")); FetchErrorString(err) != "No such file or directory" {
+		t.Errorf("x%%23y as a bare path: %v", err)
+	}
+}
