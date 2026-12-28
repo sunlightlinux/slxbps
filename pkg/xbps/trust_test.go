@@ -61,6 +61,7 @@ func repodata(t *testing.T, s signer, signedBy string) []byte {
 // internally consistent. Nothing they serve verifies unless the user is
 // asked about the new fingerprint and says yes.
 func TestTrustChainOverHTTP(t *testing.T) {
+	needLoopback(t)
 	owner, attacker := newSigner(t), newSigner(t)
 	pkgBody := []byte("the package")
 

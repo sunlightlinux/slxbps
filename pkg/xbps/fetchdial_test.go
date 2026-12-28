@@ -14,6 +14,23 @@ import (
 	"time"
 )
 
+// needLoopback skips a test that connects to 127.0.0.1 where there is
+// no such address to connect to: in a network namespace of its own, as
+// a build without network has it, whose lo nobody has brought up.
+func needLoopback(t *testing.T) {
+	t.Helper()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("no loopback interface: %v", err)
+	}
+	defer l.Close()
+	c, err := net.Dial("tcp4", l.Addr().String())
+	if err != nil {
+		t.Skipf("the loopback interface is down: %v", err)
+	}
+	c.Close()
+}
+
 // deafPort is a port of the loopback where a connection is neither made
 // nor refused: the queue of its listener is full, and nobody accepts.
 func deafPort(t *testing.T) int {
@@ -48,6 +65,7 @@ func deafPort(t *testing.T) int {
 // CONNECTION_TIMEOUT bounds the connecting, and not the wait for a
 // server that is connected.
 func TestFetchConnectionTimeout(t *testing.T) {
+	needLoopback(t)
 	t.Setenv("CONNECTION_TIMEOUT", "300")
 	start := time.Now()
 	_, err := (&Handle{}).FetchFileDest(fmt.Sprintf("http://127.0.0.1:%d/f", deafPort(t)), filepath.Join(t.TempDir(), "f"))
@@ -88,6 +106,7 @@ func TestFetchConnectionTimeout(t *testing.T) {
 
 // What stands in the way of a connection has libfetch's text and code.
 func TestFetchConnectErrors(t *testing.T) {
+	needLoopback(t)
 	for uri, want := range map[string]struct {
 		text string
 		code int
@@ -105,6 +124,7 @@ func TestFetchConnectErrors(t *testing.T) {
 // FETCH_BIND_ADDRESS is where a connection comes from, FORCE_IPV4 and
 // FORCE_IPV6 the family it is made with.
 func TestFetchBindForce(t *testing.T) {
+	needLoopback(t)
 	var from string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		from, _, _ = net.SplitHostPort(r.RemoteAddr)
@@ -203,6 +223,7 @@ func socksServer(t *testing.T, target string, auth bool, status byte, log chan<-
 // With SOCKS_PROXY no connection is made but to it, for a server and
 // for the proxy of HTTP_PROXY, and it is it that looks the name up.
 func TestFetchSocksProxy(t *testing.T) {
+	needLoopback(t)
 	srv := fileServer(t, nil)
 	target := strings.TrimPrefix(srv.URL, "http://")
 	log := make(chan string, 10)
@@ -276,6 +297,7 @@ func TestFetchSocksProxy(t *testing.T) {
 // CONNECTION_TIMEOUT is for what the SOCKS proxy says too, and for
 // nothing after it.
 func TestFetchSocksTimeout(t *testing.T) {
+	needLoopback(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0") // connects, and says nothing
 	if err != nil {
 		t.Fatal(err)

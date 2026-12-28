@@ -20,6 +20,23 @@ import (
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
+// needLoopback skips a test that connects to 127.0.0.1 where there is
+// no such address to connect to: in a network namespace of its own, as
+// a build without network has it, whose lo nobody has brought up.
+func needLoopback(t *testing.T) {
+	t.Helper()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("no loopback interface: %v", err)
+	}
+	defer l.Close()
+	c, err := net.Dial("tcp4", l.Addr().String())
+	if err != nil {
+		t.Skipf("the loopback interface is down: %v", err)
+	}
+	c.Close()
+}
+
 // testRelay is a relay whose connections to servers are plain ones, and
 // a way to connect through it as the tools do: libfetch's SOCKS 5, which
 // takes the proxy from the environment.
@@ -74,6 +91,7 @@ func server(t *testing.T, data []byte) string {
 // What comes through the relay is what the server sent, and all the
 // connections together get no more than the limit.
 func TestRelayLimits(t *testing.T) {
+	needLoopback(t)
 	data := bytes.Repeat([]byte("0123456789abcdef"), 2<<10) // 32 KB
 	addr := server(t, data)
 	_, dial := testRelay(t, 128<<10)
@@ -106,6 +124,7 @@ func TestRelayLimits(t *testing.T) {
 // Only the tools of this command are served: another process of the
 // system does not have the password.
 func TestRelayAsksForThePassword(t *testing.T) {
+	needLoopback(t)
 	addr := server(t, []byte("x"))
 	r, _ := testRelay(t, 1<<20)
 	proxy := r.ln.Addr().String()
@@ -126,6 +145,7 @@ func TestRelayAsksForThePassword(t *testing.T) {
 // many connections, and not for long; a connection that is served has no
 // place among them.
 func TestRelayHoldsFewStrangers(t *testing.T) {
+	needLoopback(t)
 	addr := server(t, []byte("x"))
 	r, dial := testRelay(t, 1<<20)
 	const more = 40
@@ -164,6 +184,7 @@ func TestRelayHoldsFewStrangers(t *testing.T) {
 // it is closed, do not keep a tool out: not where the kernel says whose a
 // connection is, nor where it does not.
 func TestRelayServesToolsBesideStrangers(t *testing.T) {
+	needLoopback(t)
 	addr := server(t, []byte("x"))
 	for _, known := range []bool{true, false} {
 		r, dial := testRelay(t, 1<<20, func(r *bandwidthRelay) {
@@ -219,6 +240,7 @@ func TestRelayServesToolsBesideStrangers(t *testing.T) {
 // The user of a socket is what the kernel says, and nothing when it is
 // closed or was never there.
 func TestSocketUID(t *testing.T) {
+	needLoopback(t)
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -254,6 +276,7 @@ func TestSocketUID(t *testing.T) {
 // A server that cannot be reached is the same failure through the relay,
 // and a name nobody has is said, which SOCKS cannot.
 func TestRelayFailures(t *testing.T) {
+	needLoopback(t)
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -312,6 +335,7 @@ func TestRelaySaysItOnce(t *testing.T) {
 
 // The end of the command ends what is under way.
 func TestRelayCloses(t *testing.T) {
+	needLoopback(t)
 	addr := server(t, make([]byte, 64<<10))
 	r, dial := testRelay(t, 1<<10)
 	c, err := dial(addr)

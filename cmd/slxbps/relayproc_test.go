@@ -26,6 +26,7 @@ import (
 // port is nobody else's as long as the tool runs, and closed after. The
 // test runs itself, as the slxbps to be killed and as the tool.
 func TestRelayOutlivesSlxbps(t *testing.T) {
+	needLoopback(t)
 	const rate, size = 32 << 10, 48 << 10
 	dir := os.Getenv("SLXBPS_TEST_RELAY")
 	file := func(name string) string { return filepath.Join(dir, name) }
@@ -109,6 +110,7 @@ func TestRelayOutlivesSlxbps(t *testing.T) {
 // before the tool has its answer; the end of the command ends it. What
 // its process is started with does not have the password.
 func TestRelayApart(t *testing.T) {
+	needLoopback(t)
 	var said []string
 	r := newRelay(1<<20, func(host, why string) { said = append(said, host+": "+why) })
 	t.Setenv("SOCKS_PROXY", "")
@@ -151,6 +153,7 @@ func TestRelayApart(t *testing.T) {
 
 // Where it cannot have a process the relay serves from this one.
 func TestRelayWithoutAProcess(t *testing.T) {
+	needLoopback(t)
 	was := relayProgram
 	defer func() { relayProgram = was }()
 	for _, relayProgram = range []string{"/nonexistent", "/bin/true"} {
@@ -269,6 +272,7 @@ func TestRelayEndsAfterASignal(t *testing.T) {
 		}
 		os.Exit(rv)
 	}
+	needLoopback(t)
 	for _, c := range []struct {
 		how, tool string
 		rv        int // -1 for the signal

@@ -55,6 +55,7 @@ func TestNameHash(t *testing.T) {
 // authority's own too, has to have a list of its issuer that is in
 // force and does not name it.
 func TestFetchCRL(t *testing.T) {
+	needLoopback(t)
 	type ca struct {
 		cert *x509.Certificate
 		key  *ecdsa.PrivateKey

@@ -16,6 +16,7 @@ import (
 // address: slxbps says why, once, in the words of the tool without a
 // limit.
 func TestLimitSaysTheReason(t *testing.T) {
+	needLoopback(t)
 	t.Setenv("SOCKS_PROXY", "")
 	r := root(t, "a-1.0_1")
 	var errb bytes.Buffer

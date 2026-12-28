@@ -65,6 +65,7 @@ func checkFetched(t *testing.T, dest string, digest *[sha256.Size]byte) {
 }
 
 func TestFetchWholeFile(t *testing.T) {
+	needLoopback(t)
 	srv := fileServer(t, nil)
 	dest := filepath.Join(t.TempDir(), "f")
 	var events []FetchCbData
@@ -84,6 +85,7 @@ func TestFetchWholeFile(t *testing.T) {
 }
 
 func TestFetchUnchanged(t *testing.T) {
+	needLoopback(t)
 	var seen http.Header
 	srv := fileServer(t, &seen)
 	dest := filepath.Join(t.TempDir(), "f")
@@ -127,6 +129,7 @@ func TestFetchUnchanged(t *testing.T) {
 }
 
 func TestFetchResume(t *testing.T) {
+	needLoopback(t)
 	var seen http.Header
 	srv := fileServer(t, &seen)
 	dest := filepath.Join(t.TempDir(), "f")
@@ -155,6 +158,7 @@ func TestFetchResume(t *testing.T) {
 // The .part already holds everything: the server answers 416 and the
 // file is moved into place.
 func TestFetchResumeComplete(t *testing.T) {
+	needLoopback(t)
 	srv := fileServer(t, nil)
 	dest := filepath.Join(t.TempDir(), "f")
 	os.WriteFile(dest+".part", fetchContent, 0o644)
@@ -185,6 +189,7 @@ func TestFetchPartLongerThanRemote(t *testing.T) {
 // that to the .part, as upstream does, yields a file that is not the
 // remote one; the transfer restarts instead (doc/divergences.md).
 func TestFetchServerIgnoresRange(t *testing.T) {
+	needLoopback(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Last-Modified", fetchMtime.Format(http.TimeFormat))
 		w.Write(fetchContent)
@@ -201,6 +206,7 @@ func TestFetchServerIgnoresRange(t *testing.T) {
 }
 
 func TestFetchFailures(t *testing.T) {
+	needLoopback(t)
 	for name, handler := range map[string]http.HandlerFunc{
 		"not found": http.NotFound,
 		"truncated body": func(w http.ResponseWriter, r *http.Request) {
@@ -245,6 +251,7 @@ func TestFetchFailures(t *testing.T) {
 }
 
 func TestFetchErrorString(t *testing.T) {
+	needLoopback(t)
 	fetch := func(uri string) error {
 		_, err := (&Handle{}).FetchFileDest(uri, filepath.Join(t.TempDir(), "f"))
 		return err
@@ -389,6 +396,7 @@ func TestFetchFileEpoch(t *testing.T) {
 // fetchParseURL() takes them to be: all before an "@" that comes
 // before the first "/", a "?" or a "#" in it or not, and they are sent.
 func TestFetchUserinfo(t *testing.T) {
+	needLoopback(t)
 	var seen http.Header
 	srv := fileServer(t, &seen)
 	host := strings.TrimPrefix(srv.URL, "http://")
@@ -442,6 +450,7 @@ func TestFetchUserinfo(t *testing.T) {
 // HTTP_AUTH is sent to a server that asks for credentials with 401,
 // when the URL has none, and only then.
 func TestFetchHTTPAuth(t *testing.T) {
+	needLoopback(t)
 	var sent []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
@@ -564,6 +573,7 @@ func TestFetchProxy(t *testing.T) {
 // A server that is asked through the proxy: the request names it, and
 // what it redirects to goes the way of the URL asked for.
 func TestFetchThroughProxy(t *testing.T) {
+	needLoopback(t)
 	var sent []string
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sent = append(sent, r.URL.String())
@@ -588,6 +598,7 @@ func TestFetchThroughProxy(t *testing.T) {
 // A user or a password of more than 256 bytes, once decoded, is
 // refused before anything is asked, and libfetch has no text for it.
 func TestFetchUserinfoLength(t *testing.T) {
+	needLoopback(t)
 	var seen http.Header
 	srv := fileServer(t, &seen)
 	host := strings.TrimPrefix(srv.URL, "http://")
@@ -623,6 +634,7 @@ func TestFetchUserinfoLength(t *testing.T) {
 // HTTP_PROXY_AUTH is for a proxy whose URL has no user and password,
 // and for the proxy only: of an https URL it is in the CONNECT.
 func TestFetchProxyAuth(t *testing.T) {
+	needLoopback(t)
 	var sent []string
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sent = append(sent, r.Method+" "+r.Header.Get("Proxy-Authorization")+r.Header.Get("Authorization"))
@@ -656,6 +668,7 @@ func TestFetchProxyAuth(t *testing.T) {
 // is verified against. What cannot be used trusts nobody, and the
 // variables of libfetch that turn the verification off do not.
 func TestFetchCACert(t *testing.T) {
+	needLoopback(t)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
 	srv.StartTLS()
@@ -733,6 +746,7 @@ func TestFetchCACert(t *testing.T) {
 // gets, its key in SSL_CLIENT_KEY_FILE or in the same file. One that
 // cannot be read stops the connection.
 func TestFetchClientCert(t *testing.T) {
+	needLoopback(t)
 	var got []string
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = append(got, r.TLS.PeerCertificates[0].Subject.CommonName)
@@ -824,6 +838,7 @@ func selfSigned(t *testing.T, name string) []byte {
 // the pieces are in which the server sends the file; and a body that
 // ends too early is an error, with a length or in chunks.
 func TestFetchProgressBuffers(t *testing.T) {
+	needLoopback(t)
 	for _, c := range []struct {
 		name         string
 		chunked, cut bool

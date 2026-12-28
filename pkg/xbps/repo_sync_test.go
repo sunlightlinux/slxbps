@@ -277,6 +277,7 @@ func TestKeyImportRefusesIncompleteMeta(t *testing.T) {
 }
 
 func TestRepoSync(t *testing.T) {
+	needLoopback(t)
 	keepCwd(t)
 	served := []byte("not really repodata, sync does not look inside")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -338,6 +339,7 @@ func TestRepoSync(t *testing.T) {
 }
 
 func TestRpoolSync(t *testing.T) {
+	needLoopback(t)
 	keepCwd(t)
 	var hits []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
