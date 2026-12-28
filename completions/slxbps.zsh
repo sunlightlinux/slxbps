@@ -78,7 +78,7 @@ _slxbps() {
 		'*'{-R,--repository}'[use this repository before the configured ones]:repository URL:'
 		'--ignore-conf-repos[use the repositories given with --repository only]'
 		'--memory-sync[fetch the indexes of remote repositories into memory, and write none]'
-		'(-y --yes)'{-y,--yes}'[assume yes for every question]'
+		'(-y --yes)'{-y,--yes}'[assume yes, but not to the import of a repository key]'
 		'(-n --dry-run)'{-n,--dry-run}'[show what would be done and do nothing]'
 		'--no-history[do not record this operation in the history]'
 		'--retry[when a download fails, try the run again up to N times]:times (0 to 10):'

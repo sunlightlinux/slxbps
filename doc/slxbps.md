@@ -36,7 +36,9 @@ ones, `--ignore-conf-repos` leaves the configured ones out (the tools'
 and writes none (the tools' `-M`: `slxbps --memory-sync search foo`
 asks what the repositories have now, as any user; `update-repo` and
 `--sync` are refused with it and `upgrade` fetches no index, since the
-tools write what they are told to fetch), `-y` answers yes, `-n` shows what would be done (a command that
+tools write what they are told to fetch), `-y` answers yes (not to
+the import of a repository key, which the tools ask about all the same),
+`-n` shows what would be done (a command that
 changes something and cannot show it first refuses `-n`), `--no-history`
 keeps the operation out of the record, `--retry N` tries a run that a
 download stopped again, `-L KB` (`--bandwidth-limit`, as eopkg's) keeps

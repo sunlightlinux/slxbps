@@ -41,7 +41,7 @@ var globalFlags = []flag{
 	{"repository", 'R', "URL", "Use this repository before the configured ones; may be repeated"},
 	{"ignore-conf-repos", 0, "", "Use the repositories given with --repository only, not the configured ones"},
 	{"memory-sync", 0, "", "Fetch the indexes of remote repositories into memory, and write none"},
-	{"yes", 'y', "", "Assume yes for every question"},
+	{"yes", 'y', "", "Assume yes, but not to the import of a repository key"},
 	{"dry-run", 'n', "", "Show what would be done and do nothing; refused where that cannot be"},
 	{"no-history", 0, "", "Do not record this operation in the history"},
 	{"retry", 0, "N", "When a download fails, try the run again up to N times (0 to 10)"},
