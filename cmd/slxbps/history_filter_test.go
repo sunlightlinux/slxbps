@@ -152,8 +152,12 @@ func (h *heapAt) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// heapInUse collects twice: what the tests before this one left in a
+// sync.Pool outlives one collection, and would be taken for held at the
+// start and gone when it is looked at again.
 func heapInUse() uint64 {
 	var m runtime.MemStats
+	runtime.GC()
 	runtime.GC()
 	runtime.ReadMemStats(&m)
 	return m.HeapAlloc
