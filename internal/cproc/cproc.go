@@ -3,7 +3,10 @@
 // command: glibc's execvp(3), death by a signal with its default
 // action, and strerror(3) for every errno.
 //
-// The Go runtime is multithreaded from the start, so these tools cannot
+// The death by a signal is that of the other tools too, through ccrash,
+// and of slxbps.
+//
+// The Go runtime is multithreaded from the start, so those two cannot
 // fork without exec, nor unshare(2) a user namespace in the running
 // process. They re-execute themselves into the new namespaces instead;
 // see the comment at the top of each tool.

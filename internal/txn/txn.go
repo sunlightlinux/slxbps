@@ -1,7 +1,8 @@
 // Package txn is what xbps-install and xbps-remove share: showing a
 // transaction, asking, and running it. Port of
 // bin/xbps-install/transaction.c, util.c and question.c, which upstream
-// compiles into both tools.
+// compiles into both tools. The options of the two are here as well:
+// slxbps, which runs them, reads its command lines for them with these.
 package txn
 
 import (

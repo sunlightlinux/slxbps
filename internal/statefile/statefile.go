@@ -1,7 +1,8 @@
 // Package statefile reads the files that slxbps keeps under a root
-// directory, /var/db/slxbps, and has their names on the disk. The root
-// directory may be one that another user can write, a container's say:
-// what stands there under the name of such a file is not always one.
+// directory, those of /var/db/slxbps and etc/slxbps.conf, and has the
+// names of the first on the disk (SyncDir). The root directory may be one
+// that another user can write, a container's say: what stands there under
+// the name of such a file is not always one.
 package statefile
 
 import (

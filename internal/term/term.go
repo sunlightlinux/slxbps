@@ -1,4 +1,6 @@
-// Package term holds the terminal queries shared by the tools.
+// Package term has what the tools and slxbps ask of a terminal, whether
+// one is there and how wide it is, and the terminals that slxbps opens to
+// run a tool in.
 package term
 
 import (

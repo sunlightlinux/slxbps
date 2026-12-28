@@ -5,6 +5,9 @@
 //
 // A few paths of the C tools end like that on bad input, always in the
 // same way. A drop-in replacement keeps the status; see the callers.
+//
+// LikeC and Panics are for the start of a program: what the Go runtime
+// answers itself, a signal or a panic, ends it in that way too.
 package ccrash
 
 import (

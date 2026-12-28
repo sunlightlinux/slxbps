@@ -5,6 +5,9 @@
 // passes FNM_PATHNAME, so '*' must cross slashes), spells negation only
 // as '^', has no [:class:] and reports malformed patterns as errors
 // where fnmatch simply fails to match.
+//
+// Glob is glob(3) on top of it, for the files of xbps.d and the preserved
+// ones.
 package fnmatch
 
 // Flags for Match.
