@@ -313,7 +313,7 @@ func cStrerror(rv int) string {
 // listed, one package a line. The result is the tool's exit status.
 func Exec(h *xbps.Handle, maxcols int, yes, drun bool) int {
 	rv := h.TransactionPrepare()
-	if rv == 0 && !drun {
+	if rv == 0 {
 		rv = h.TransactionNeedsPkgdb()
 	}
 	transd := h.Transd()

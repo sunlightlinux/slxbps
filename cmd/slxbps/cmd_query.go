@@ -462,6 +462,13 @@ func init() {
 			if e.opts.has("conf-files") {
 				return checkConfFiles(e, pkgs)
 			}
+			// xbps-pkgdb 0.60.7 checks nothing over a package database
+			// that cannot be read, may write an empty one over it, and
+			// ends with 0.
+			if _, err := e.database(); err != nil {
+				e.errorf("%v", err)
+				return exitFailure
+			}
 			if e.opts.has("reinstall") {
 				if e.opts.has("json") {
 					e.errorf("check: --json gives what the check finds; not with --reinstall")

@@ -315,7 +315,7 @@ func runRemove(e *env, kind string, pkgs []string, more ...string) int {
 		// needs to work, and with --purge what else goes.
 		// A root without any such package (a new one, a
 		// container's) is not asked.
-		h, err := e.handle()
+		h, err := e.database()
 		if err != nil {
 			e.errorf("%v", err)
 			return exitFailure

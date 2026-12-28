@@ -128,6 +128,14 @@ func runDeleteCache(e *env, _ []string) int {
 			return exitFailure
 		}
 	}
+	if byTool {
+		// xbps-remove 0.60.7 takes a package database that cannot be
+		// read for an empty one, and with -OO removes all there is.
+		if _, err := e.database(); err != nil {
+			e.errorf("%v", err)
+			return exitFailure
+		}
+	}
 	if byTool && len(names) == 0 {
 		// The tool fails, and does not say why, without the directory.
 		e.printf("No packages are in the cache.\n")

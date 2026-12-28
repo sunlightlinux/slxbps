@@ -121,7 +121,10 @@ func hashAhead(h *xbps.Handle, window int, check func(*xbps.Handle, string) chec
 func checkAll(h *xbps.Handle, checks uint) int {
 	// Once: each call of a database that cannot be read says so.
 	if h.PkgdbInit() != 0 {
-		return 0
+		if h.PkgdbErrno() != 0 {
+			return -1
+		}
+		return 0 // there is none
 	}
 	next := func(string) checked { return nil }
 	if checks&checkFiles != 0 {
@@ -149,6 +152,10 @@ func checkPkg(h *xbps.Handle, pkgd *plist.Dict, pkgname string, checks uint, ahe
 	if pkgd == nil {
 		if pkgd = h.PkgdbGetPkg(pkgname); pkgd == nil {
 			if pkgd = h.PkgdbGetVirtualpkg(pkgname); pkgd == nil {
+				if rv := h.PkgdbErrno(); rv != 0 {
+					// That is not known, and it was said why.
+					return -int(rv)
+				}
 				cstdio.Printf("Package %s is not installed.\n", pkgname)
 				return 0
 			}

@@ -3614,6 +3614,37 @@ rold-1.0_1
 X
 done
 
+# A package database that cannot be read: nothing is checked, and neither
+# the database nor the cache is touched, which the C tools would do.
+W="slxbps -r $d/v10"
+mkdir -p v10/var/db/xbps v10/var/cache/xbps v10/etc/xbps.d
+echo "repository=$d/r4" >v10/etc/xbps.d/r.conf
+echo garbage >v10/var/db/xbps/pkgdb-0.38.plist
+cp r4/*.xbps v10/var/cache/xbps
+for c in check "check rapp" "check --only pkgdb rapp" "check --reinstall" "delete-cache --all" "delete-cache --all --uninstalled"; do
+    t 1 "\$W -y $c 2>&1 | grep -e slxbps: -e ^Removed; cat v10/var/db/xbps/pkgdb-0.38.plist; ls v10/var/cache/xbps | wc -l; \$W -y $c >/dev/null 2>&1"
+    is <<'X'
+slxbps: cannot read the package database: Invalid argument
+garbage
+8
+X
+done
+# Nor do the packages kept for going back go, with an empty cache.
+rm v10/var/cache/xbps/*; mkdir -p v10/var/db/slxbps/files; cp r4/rold-1.0_1.noarch.xbps v10/var/db/slxbps/files
+t 1 "\$W -y delete-cache --all 2>&1 | grep slxbps:; ls v10/var/db/slxbps/files | wc -l; \$W -y delete-cache --all >/dev/null 2>&1"
+is <<'X'
+slxbps: cannot read the package database: Invalid argument
+1
+X
+t 1 "\$W -n remove-orphans 2>&1 | grep slxbps:; \$W -n remove-orphans >/dev/null 2>&1"
+is <<'X'
+slxbps: cannot read the package database: Invalid argument
+X
+# A root without one is no error: there is nothing to check.
+rm v10/var/db/xbps/pkgdb-0.38.plist
+t 0 $W check
+t 0 $W check --only files
+
 if [ -n "${STEPS:-}" ] && [ "$steps" != "$STEPS" ]; then
     echo "FAIL [$tools] $steps steps ran, tools/stats counts $STEPS"
     fails=$((fails + 1))

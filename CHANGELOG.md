@@ -963,6 +963,14 @@ All notable changes to slxbps are documented here. Format follows
   0.60.7 does, with the errno as status. It went on, unpacked the
   packages, whose files then belonged to no package or replaced those of
   the version that was recorded, and failed when it was to record them.
+- Over a package database that cannot be read, `xbps-install -n` and
+  `-u`, `xbps-remove -o`, `-O` and `-OO` and `xbps-pkgdb -a` and
+  `xbps-pkgdb PKG` end with an error. They said what was wrong and ended
+  with 0, as if there were nothing to do. `xbps-remove -OO`, and so
+  `slxbps delete-cache --all --uninstalled`, removed every package of the
+  cache then: none was installed, by such a database. Over the tools of
+  xbps, `slxbps check` and `delete-cache --all` refuse by themselves:
+  `xbps-pkgdb` 0.60.7 can write an empty database over the damaged one.
 
 ### Tests
 

@@ -160,8 +160,14 @@ func cleaner(h *xbps.Handle, binpkg string, uninstalled, dry bool) {
 // cleanCachedir is clean_cachedir(). Upstream hands the files to
 // several threads; here they are taken one by one, in the order the
 // directory lists them.
+//
+// Nothing is removed over a package database that cannot be read: with
+// uninstalled every file would be of a package that is not installed.
 func cleanCachedir(h *xbps.Handle, uninstalled, drun bool) int {
 	h.PkgdbGetPkg("foo")
+	if h.PkgdbErrno() != 0 {
+		return -1
+	}
 	if err := os.Chdir(h.Cachedir); err != nil {
 		return -1
 	}

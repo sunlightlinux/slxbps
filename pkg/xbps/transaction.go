@@ -299,6 +299,10 @@ func (h *Handle) TransactionUpdatePackages() int {
 	case -1:
 		return int(syscall.EINVAL)
 	}
+	if h.pkgdb == nil {
+		// It cannot be read: that is not "everything is up to date".
+		return int(h.pkgdbRv)
+	}
 	newpkgFound := false
 	rv := 0
 	for _, key := range h.pkgdb.Keys() {
@@ -408,6 +412,10 @@ func (h *Handle) TransactionRemovePkg(pkgname string, recursive bool) int {
 // is no transaction.
 func (h *Handle) TransactionAutoremovePkgs() int {
 	orphans := h.FindPkgOrphans(nil)
+	if h.pkgdb == nil {
+		// It cannot be read: that is not "there are none".
+		return int(h.pkgdbRv)
+	}
 	if orphans.Len() == 0 {
 		return 0
 	}

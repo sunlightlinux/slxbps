@@ -33,7 +33,7 @@ and reading an `<integer>` clears it:
 - before the first `<integer>` of the database, C mostly takes it for a
   missing one, as above. `xbps-pkgdb -a` then writes an empty database
   over it, says nothing and exits 0. slxbps says what is wrong, leaves
-  the file as it is and exits 0 too.
+  the file as it is and exits 1.
 - behind one, C says "cannot access to pkgdb: Invalid argument" and ends
   with a failed assertion, status 134; slxbps says the same and goes on
   to its own error.
@@ -45,7 +45,20 @@ property list at all, that is up to the `errno` left behind: C exits 25,
 "Inappropriate ioctl for device", when its output is no terminal, and on
 a terminal installs the package and writes a database with only that one
 over the old one, status 0. slxbps exits 22, "Invalid argument", in both.
-A dry run of slxbps prints its plan after the error and exits 0.
+A dry run ends the same way in both, without a plan.
+
+What only reads such a database, or takes it for one without packages,
+fails too, where C goes on:
+
+- `xbps-pkgdb -a` and `xbps-pkgdb PKG` exit 1 and leave the file. C
+  exits 0, and writes an empty database over a file that it takes for a
+  missing one, as above; one it has no permission to read stays.
+- `xbps-remove -o` exits 1. C finds no orphan and exits 0.
+- `xbps-remove -O` and `-OO` exit 1 and remove nothing. To C no package
+  is installed, and `-OO` removes every file of the cache, those the
+  system could be repaired with among them, and exits 0.
+- `xbps-install -u` without a package exits 255, "Unexpected error:
+  Invalid argument". C ends with a segmentation fault.
 
 The index of a repository is read the same way. With such a `<data>`
 before its first `<integer>`, `xbps-rindex -a` of C says "failed to parse
@@ -53,8 +66,8 @@ index: No such file or directory" and writes an index with nothing but
 the packages of the command line in it, status 0. slxbps says "Invalid
 argument", changes nothing and exits 1, as C does behind an `<integer>`.
 
-Ten cases in `query.cases`, one each in `pkgdb.cases`,
-`rindex.cases` and `install.cases`.
+Ten cases in `query.cases`, two each in `pkgdb.cases`, `remove.cases`
+and `install.cases`, one in `rindex.cases`.
 
 Reason: on the write side, "no database" means "start a new one", which
 would replace a damaged database with an empty one.

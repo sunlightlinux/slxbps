@@ -95,7 +95,7 @@ func TestExecUnreadablePkgdb(t *testing.T) {
 		{"damaged", damaged, 0, false, int(syscall.EINVAL), false},
 		{"damaged, unpack only", damaged, xbps.FlagUnpackOnly, false, int(syscall.EINVAL), false},
 		{"a number too large", tooLarge, 0, false, int(syscall.ERANGE), false},
-		{"damaged, a dry run", damaged, 0, true, 0, false},
+		{"damaged, a dry run", damaged, 0, true, int(syscall.EINVAL), false},
 		{"missing", missing, 0, false, 0, true},
 		{"missing, unpack only", missing, xbps.FlagUnpackOnly, false, 0, true},
 	} {
