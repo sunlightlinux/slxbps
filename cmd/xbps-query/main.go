@@ -735,14 +735,16 @@ func showPkgRevdeps(h *xbps.Handle, pkg string, repoMode bool) int {
 		if revdeps, rv = h.RpoolGetPkgRevdeps(pkg); revdeps == nil {
 			return int(rv)
 		}
-	} else if revdeps = h.PkgdbGetPkgRevdeps(pkg); revdeps == nil {
+	} else {
 		// Not installed, or installed and required by nothing:
 		// upstream reports whatever errno was left behind, which
 		// is ENOENT in the first case.
-		if h.PkgdbGetPkg(pkg) == nil {
+		var found bool
+		if revdeps, found = h.PkgdbGetPkgRevdepsFound(pkg); !found {
 			return int(syscall.ENOENT)
+		} else if revdeps == nil {
+			return 0
 		}
-		return 0
 	}
 	for _, d := range revdeps.Strings() {
 		fmt.Fprintln(out, d)

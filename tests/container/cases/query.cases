@@ -77,6 +77,8 @@ xbps-query -X zlib
 xbps-query -X nosuchpkg
 xbps-query -X libcrypto.so.3
 xbps-query -X 'glibc>=2'
+xbps-query -X '*'
+xbps-query --fulldeptree -X '['
 # search
 xbps-query -s xbps
 xbps-query -s XBPS

@@ -180,6 +180,10 @@ All notable changes to slxbps are documented here. Format follows
 - `slxbps upgrade` and `list-upgrades` show a repository whose directory
   has a space in its name as it is, and count the sizes of its packages.
   They showed its name up to the space, and sizes of 0.
+- `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
+  pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
+  was looked up a second time to tell "not installed" from "required by
+  nothing".
 - `slxbps` with package files (`install FILE.xbps`, `info FILE.xbps`)
   removes the temporary repository (`slxbps-repo-*` in `$TMPDIR` or
   `/tmp`) that an earlier run left there when it was killed: one of the

@@ -340,16 +340,25 @@ func (h *Handle) generateFullRevdepsTree() {
 // PkgdbGetPkgRevdeps is xbps_pkgdb_get_pkg_revdeps(): the pkgvers of
 // the installed packages that depend on pkg, or nil.
 func (h *Handle) PkgdbGetPkgRevdeps(pkg string) *plist.Array {
+	revdeps, _ := h.PkgdbGetPkgRevdepsFound(pkg)
+	return revdeps
+}
+
+// PkgdbGetPkgRevdepsFound is PkgdbGetPkgRevdeps, and whether pkg is
+// installed: what upstream's callers read from errno when there is no
+// array. The package is looked up once, so that a pattern that is none
+// is reported once.
+func (h *Handle) PkgdbGetPkgRevdepsFound(pkg string) (*plist.Array, bool) {
 	pkgd := h.PkgdbGetPkg(pkg)
 	if pkgd == nil {
-		return nil
+		return nil, false
 	}
 	h.generateFullRevdepsTree()
 	name, ok := PkgName(pkgd.Str("pkgver"))
 	if !ok {
-		return nil
+		return nil, true
 	}
-	return h.pkgdbRevdeps.GetArray(name)
+	return h.pkgdbRevdeps.GetArray(name), true
 }
 
 // PkgdbGetPkgFiles is xbps_pkgdb_get_pkg_files(): the files dictionary
