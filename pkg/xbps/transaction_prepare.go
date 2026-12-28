@@ -225,6 +225,20 @@ func (h *Handle) TransactionPrepare() int {
 	return h.computeTransactionStats()
 }
 
+// TransactionNeedsPkgdb returns the errno of a package database that
+// exists and cannot be read, or 0: a transaction that is to change the
+// system is not run over one, as nothing would record what it unpacked.
+// xbps_transaction_prepare() ends with that errno where it looks for
+// conflicts; TransactionPrepare does not, a dry run shows its plan. As
+// there, a transaction that only downloads, or has no packages, is not
+// concerned.
+func (h *Handle) TransactionNeedsPkgdb() int {
+	if h.Flags&FlagDownloadOnly != 0 || h.transd.GetArray("packages").Len() == 0 || h.Pkgdb() != nil {
+		return 0
+	}
+	return int(h.pkgdbRv)
+}
+
 // transactionChecks runs the checks of xbps_transaction_prepare().
 func (h *Handle) transactionChecks(pkgs *plist.Array) int {
 	Dbgf("xbps_transaction_prepare: checking replaces\n")

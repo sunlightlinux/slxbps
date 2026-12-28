@@ -886,6 +886,11 @@ All notable changes to slxbps are documented here. Format follows
 - xbps-fbulk: packages that need each other, one of which needs a package
   that fails, fail once each. The tool went around the loop, writing to
   the log in `deps/`, until its stack had 1 GB, and died.
+- `xbps-install` with a package database that is there and cannot be read
+  (damaged, or no permission) stops before it changes anything, as xbps
+  0.60.7 does, with the errno as status. It went on, unpacked the
+  packages, whose files then belonged to no package, and failed when it
+  was to record them.
 
 ### Tests
 

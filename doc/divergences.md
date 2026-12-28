@@ -37,14 +37,22 @@ and reading an `<integer>` clears it:
   with a failed assertion, status 134; slxbps says the same and goes on
   to its own error.
 
+`xbps-install -y PKG` of both stops before it unpacks anything, with the
+`errno` as status, 34 for the number above. With wrong base64 before the
+first `<integer>` that is up to the `errno` left behind: C exits 25,
+"Inappropriate ioctl for device", when its output is no terminal, and on
+a terminal installs the package and writes a database with only that one
+over the old one, status 0. slxbps exits 22, "Invalid argument", in both.
+A dry run of slxbps prints its plan after the error.
+
 The index of a repository is read the same way. With such a `<data>`
 before its first `<integer>`, `xbps-rindex -a` of C says "failed to parse
 index: No such file or directory" and writes an index with nothing but
 the packages of the command line in it, status 0. slxbps says "Invalid
 argument", changes nothing and exits 1, as C does behind an `<integer>`.
 
-Ten cases in `query.cases`, one in `pkgdb.cases` and one in
-`rindex.cases`.
+Ten cases in `query.cases`, one each in `pkgdb.cases`,
+`rindex.cases` and `install.cases`.
 
 Reason: on the write side, "no database" means "start a new one", which
 would replace a damaged database with an empty one.
