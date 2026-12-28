@@ -221,12 +221,15 @@ func TestSignalAfterAChange(t *testing.T) {
 			start := time.Now()
 			said, _ := cmd.CombinedOutput()
 			what := fmt.Sprintf("%s, a tool that ends with %d, %v", c.how, c.rv, sig)
-			rv := c.rv
+			rv, ends := c.rv, []syscall.Signal{sig}
 			if c.how == "exclude, killed" {
-				rv, sig = 128+int(sig), syscall.SIGHUP
+				// The two that come later are sent one right after the
+				// other, and each may be given to another thread of
+				// slxbps: on a busy machine the second may be seen first.
+				rv, ends = 128+int(sig), []syscall.Signal{syscall.SIGHUP, syscall.SIGTERM}
 			}
-			if ws := cmd.ProcessState.Sys().(syscall.WaitStatus); !ws.Signaled() || ws.Signal() != sig {
-				t.Errorf("%s: signaled %v, status %d, said %q", what, ws.Signaled(), ws.ExitStatus(), said)
+			if ws := cmd.ProcessState.Sys().(syscall.WaitStatus); !ws.Signaled() || !slices.Contains(ends, ws.Signal()) {
+				t.Errorf("%s: %v, want an end by one of %v, said %q", what, cmd.ProcessState, ends, said)
 			}
 			if d := time.Since(start); d > 30*time.Second {
 				t.Errorf("%s: ended after %v", what, d)
