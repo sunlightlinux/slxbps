@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"syscall"
@@ -140,8 +141,21 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 	if rv != exitOK {
 		return rv
 	}
+	h, err := e.handle()
+	if err != nil {
+		e.errorf("%v", err)
+		return exitFailure
+	}
 	plan := history.MakePlan(cur, target)
+	gone := len(plan.Remove)
+	target, removeFirst, rv := e.keepOnTheWay(h, cur, target, plan)
+	if rv != exitOK {
+		return rv
+	}
 	if plan.Empty() {
+		if len(plan.Remove) < gone {
+			w.same = "There is nothing else to do."
+		}
 		e.sayf("%s\n", w.same)
 		return exitOK
 	}
@@ -155,11 +169,6 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 	}
 	e.sayf("%s\n\n%s\n\n", w.intro, strings.Join(lines, "\n"))
 
-	h, err := e.handle()
-	if err != nil {
-		e.errorf("%v", err)
-		return exitFailure
-	}
 	src := findSources(e, h, plan.Install, plan.Builds, true)
 	if rv := stoppedStatus(); rv != exitOK {
 		return rv
@@ -212,7 +221,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			}
 		}
 
-		steps, rv := orderOfSteps(e, plan, install, remove)
+		steps, rv := orderOfSteps(e, plan, install, remove, removeFirst)
 		if rv != exitOK {
 			return rv
 		}
@@ -321,6 +330,80 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 	})
 }
 
+// keepOnTheWay takes out of the plan of a way back from cur to target what
+// cannot be removed on it, says so, and gives the target with it. That is
+// a package that replaces one of the target: xbps-remove takes away what a
+// package replaces along with it, whoever needs that. It can go only ahead
+// of the installation of the other, when nothing needs it; removeFirst is
+// whether it does. And it is a half removed package that one which stays
+// needs, and what those that are left need themselves.
+func (e *env) keepOnTheWay(h *xbps.Handle, cur, target history.State, plan *history.Plan) (_ history.State, removeFirst bool, rv int) {
+	n := newNeeds(h, cur)
+	left := map[string]string{} // and why
+	for _, name := range plan.Remove {
+		replaced, there := n.replacedBy(name, target)
+		switch {
+		case replaced == "":
+		case there:
+			left[name] = fmt.Sprintf("replaces %s, which xbps-remove would remove with it", replaced)
+		default:
+			removeFirst = true
+		}
+	}
+	if removeFirst {
+		var out both
+		args := append(append([]string{"-n"}, e.toolArgs("xbps-remove", "--")...), plan.Remove...)
+		rv := e.run("xbps-remove", args, &out)
+		if unanswered(rv) {
+			return nil, false, cmp.Or(stoppedStatus(), rv)
+		}
+		if rv != 0 || len(left) > 0 {
+			removeFirst = false
+			for _, name := range plan.Remove {
+				if replaced, _ := n.replacedBy(name, target); replaced != "" && left[name] == "" {
+					left[name] = fmt.Sprintf("replaces %s, which xbps-remove would remove with it, and cannot be removed before", replaced)
+				}
+			}
+		}
+	}
+	for _, name := range plan.Remove {
+		if cur[name].State != "half-removed" || target[name].State != "half-removed" {
+			continue
+		}
+		stay := maps.Clone(target)
+		maps.DeleteFunc(stay, func(o string, p history.Pkg) bool { return p.State == "half-removed" })
+		if by := n.by(name, stay); len(by) > 0 && left[name] == "" {
+			left[name] = "is half removed, and needed by " + by[0]
+		}
+	}
+	if len(left) == 0 {
+		return target, removeFirst, exitOK
+	}
+	for again := true; again; {
+		again = false
+		stay := history.State{}
+		for name := range left {
+			stay[name] = cur[name]
+		}
+		for _, name := range plan.Remove {
+			if left[name] == "" {
+				if by := n.by(name, stay); len(by) > 0 {
+					left[name], again = "is needed by "+by[0], true
+				}
+			}
+		}
+	}
+	target = maps.Clone(target)
+	for _, name := range plan.Remove {
+		if why := left[name]; why != "" {
+			e.errorf("%s %s: left as it is", name, why)
+			target[name] = cur[name]
+		}
+	}
+	plan.Remove = slices.DeleteFunc(plan.Remove, func(name string) bool { return left[name] != "" })
+	return target, false, exitOK
+}
+
 // partOfTheWay is called when a tool of the way from cur to target ended
 // with rv, after an earlier one had done its part or not. The packages
 // that are at the version they were to have get the marks that go with
@@ -360,14 +443,20 @@ func (e *env) partOfTheWay(cur, target history.State, w wayTo, tool string, rv i
 	if !e.opts.has("no-history") {
 		recorded = "\nThe state as it is now is recorded; \"slxbps history\" shows it."
 	}
-	e.errorf("%s failed with %d: the packages are part of the way back.%s\n\"slxbps %s\" goes the rest of it.", tool, rv, recorded, w.rest)
+	when := ""
+	if !unanswered(rv) {
+		// The same would stop it again.
+		when = "When what " + tool + " says is put right, "
+	}
+	e.errorf("%s failed with %d: the packages are part of the way back.%s\n%s\"slxbps %s\" goes the rest of it.", tool, rv, recorded, when, w.rest)
 	return set
 }
 
 // orderOfSteps says which tool of a way back runs first, with what
 // install and remove have for them, and the status to end with when
-// neither can.
-func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]string, int) {
+// neither can. With removeFirst that has been asked of the removal, and it
+// goes first.
+func orderOfSteps(e *env, plan *history.Plan, install, remove []string, removeFirst bool) ([]string, int) {
 	// Which goes first depends on the packages. Installing first
 	// is refused when a package to be removed needs one of the
 	// newer versions; removing first, when one of the newer
@@ -387,7 +476,7 @@ func orderOfSteps(e *env, plan *history.Plan, install, remove []string) ([]strin
 	case unanswered(rv):
 		// Ended by a signal it has no answer: nothing was changed.
 		return nil, rv
-	case rv == 0:
+	case rv == 0 && !removeFirst:
 		return installFirst, exitOK
 	case rv == int(syscall.EBUSY):
 		// While the xbps package has an update, XBPS installs

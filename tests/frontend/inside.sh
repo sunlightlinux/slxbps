@@ -3497,6 +3497,37 @@ other-1.0_1
 revert +0
 X
 
+# rnew replaces rold: xbps-remove takes rold away with it, though rapp
+# needs it. What came for rapp is left when it cannot go first; one that
+# nothing needs goes first, and rold comes back after it.
+mk r1 rold-1.0_1; mk r1 rapp-1.0_1 -D "rold>=0"
+mk r2 rnew-1.0_1 -R "rold>=0"; mk r2 rapp-2.0_1 -D "rnew>=0"
+rway() { # root command...: installs, does the command with the new repository
+    mkdir -p $1/var/db/xbps; V="slxbps -r $d/$1 --ignore-conf-repos -R $d/r2 -R $d/r1"
+    slxbps -r $d/$1 --ignore-conf-repos -R $d/r1 -y install $2 && $V -y $3
+}
+for back in "--revert 2" "--takeback 1"; do
+    root=v4${back##* }
+    t 0 "rway $root rapp upgrade >/dev/null 2>&1; for n in -n '' ''; do \$V \$n -y history $back 2>&1 | grep -e '^slxbps: rnew' -e ' removed ' -e 'nothing else'; done; \$V li | awk '{print \$2}'; \$V check >/dev/null 2>&1; echo \$?"
+    is <<'X'
+slxbps: rnew replaces rold, which xbps-remove would remove with it, and cannot be removed before: left as it is
+slxbps: rnew replaces rold, which xbps-remove would remove with it, and cannot be removed before: left as it is
+slxbps: rnew replaces rold, which xbps-remove would remove with it: left as it is
+There is nothing else to do.
+rapp-1.0_1
+rnew-1.0_1
+rold-1.0_1
+0
+X
+done
+t 0 "rway v5 rold 'install rnew' >/dev/null 2>&1; \$V -y history --revert 2 2>&1 | grep -e slxbps: -e ' removed ' -e ' successfully'; \$V li | awk '{print \$2}'"
+is <<'X'
+  removed    rnew-1.0_1
+Removed `rnew-1.0_1' successfully.
+rold-1.0_1: installed successfully.
+rold-1.0_1
+X
+
 if [ -n "${STEPS:-}" ] && [ "$steps" != "$STEPS" ]; then
     echo "FAIL [$tools] $steps steps ran, tools/stats counts $STEPS"
     fails=$((fails + 1))

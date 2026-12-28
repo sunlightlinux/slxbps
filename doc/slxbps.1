@@ -3029,6 +3029,10 @@ brings the packages to what they were after operation
 packages installed since are removed, packages removed since are installed,
 and the others return to the version they had, with their marks.
 It is a new operation in the record.
+A package that replaces one that is to be there again is removed first, or
+left, and that is said, when something installed needs it:
+.Xr xbps-remove 1
+takes away what a package replaces along with it.
 .Pp
 XBPS repositories keep one version of a package.
 The old versions are taken from:

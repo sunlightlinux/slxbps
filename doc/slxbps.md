@@ -977,6 +977,13 @@ removed is installed, the rest returns to its version, and the marks
 are set as they were. It is a new operation in the record, so it can be
 taken back too.
 
+A package that replaces one that is to be there again (`replaces` in its
+template) is removed ahead of the installation of that one. When it cannot
+be, as something that is installed needs it, it is left, and said: once
+both are there `xbps-remove` takes the replaced one away with it. The same
+goes for `--undo` and `--revert`. A half removed package that another one
+needs is left, and said, too.
+
 `slxbps history --revert N` takes back what operation N did and
 nothing else, as `dnf history undo N`: the entry before N and N's own
 say what it changed, and that is undone on the packages as they are

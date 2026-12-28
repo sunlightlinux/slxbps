@@ -345,6 +345,16 @@ All notable changes to slxbps are documented here. Format follows
   One that a package which stays needs is left, and said, also when it is
   needed for a shared library alone, or for a virtual package that nothing
   else provides any more; `xbps-remove` is asked before the first step.
+- `slxbps history --takeback`, `--undo` and `--revert` keep a package that
+  another one replaces and that is to be there again. `xbps-remove` removes
+  what a package replaces along with it, also when an installed package
+  needs it, and the way back installed the one and then removed the other.
+  The one that replaces it now goes first or, when something needs it, is
+  left, and that is said.
+- `slxbps`: a way back leaves a half removed package that another needs,
+  and says so. It failed, with the advice to give the command again. When a
+  tool fails on the way, the message says that what the tool said is to be
+  put right first.
 - `slxbps history` and the plan of a way back say `configured` of a package
   that was left unpacked and whose installation is finished, its `INSTALL`
   script run. They said `marked`. With `--json` such packages are in a list

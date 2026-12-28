@@ -561,7 +561,7 @@ func TestTakebackInTwoGoes(t *testing.T) {
 	if rv != 143 || !reflect.DeepEqual(calls, want) {
 		t.Errorf("stopped: status %d, ran\n%q\nwant\n%q", rv, calls, want)
 	}
-	if said := errb.String(); !strings.Contains(said, "part of the way back") || !strings.Contains(said, `"slxbps history --takeback 1" goes the rest of it.`) {
+	if said := errb.String(); !strings.Contains(said, "part of the way back") || !strings.Contains(said, "\nWhen what "+`xbps-install says is put right, "slxbps history --takeback 1" goes the rest of it.`) {
 		t.Errorf("stopped: said %q", said)
 	}
 	// (The mark is not in the database: the fake tool wrote none.)
@@ -643,6 +643,76 @@ func TestWayBackOfAHalfRemoved(t *testing.T) {
 		}
 		if ran := slices.Contains(f.calls, "xbps-remove -r "+r+" -y -- c"); ran != (dry == "-y") {
 			t.Errorf("%s: ran %q", dry, f.calls)
+		}
+	}
+}
+
+// What replaces a package of the target is not removed after that is
+// there, for xbps-remove takes it along: it goes first, or is left. A half
+// removed package that another needs is left too, and what is done and
+// said is the same in a dry run.
+func TestWayBackAndWhatReplaces(t *testing.T) {
+	t.Setenv("XBPS_ARCH", "x86_64")
+	pkg := func(pkgver, state, more string) string {
+		name := pkgver[:strings.LastIndexByte(pkgver, '-')]
+		return "<key>" + name + "</key><dict><key>pkgver</key><string>" + pkgver + "</string><key>state</key><string>" + state + "</string>" + more + "</dict>"
+	}
+	list := func(key, v string) string {
+		return "<key>" + key + "</key><array><string>" + v + "</string></array>"
+	}
+	const in = "installed"
+	rold := pkg("rold-1.0_1", in, "")
+	rnew := pkg("rnew-1.0_1", in, list("replaces", "rold&gt;=0"))
+	dep := pkg("dep-1.0_1", in, "")
+	rnewDep := pkg("rnew-1.0_1", in, list("replaces", "rold&gt;=0")+list("run_depends", "dep&gt;=0"))
+	user := pkg("user-1.0_1", in, list("run_depends", "half&gt;=0"))
+	half := pkg("half-1.0_1", "half-removed", "")
+	held := "<key>hold</key><true/>"
+	for _, c := range []struct {
+		what, before, now string
+		refuse            bool     // xbps-remove does, now
+		left              string   // what is said to be left
+		ran               []string // the changes, by tool and names
+	}{
+		{"nothing needs it", rold, rnew, false, "", []string{"xbps-remove rnew", "xbps-install rold-1.0_1"}},
+		{"it is needed now", rold, rnew, true, "rnew replaces rold, which xbps-remove would remove with it, and cannot be removed before", []string{"xbps-install rold-1.0_1"}},
+		{"both are there", rold, rold + rnew, false, "rnew replaces rold, which xbps-remove would remove with it", nil},
+		{"and what it needs", rold, rold + rnewDep + dep, false, "dep is needed by rnew", nil},
+		{"the other is on hold", pkg("rold-1.0_1", in, held), pkg("rold-1.0_1", in, held) + rnew, false, "", []string{"xbps-remove rnew"}},
+		{"a half removed one", user + half, pkg("user-1.0_1", in, held+list("run_depends", "half&gt;=0")) + half, false, "half is half removed, and needed by user", []string{"xbps-pkgdb user"}},
+	} {
+		r, repo := root(t), filepath.Join(t.TempDir(), "repo")
+		os.Mkdir(repo, 0o755)
+		indexDir(t, repo, "rold-1.0_1")
+		writeDB(t, r, c.before)
+		if _, stderr, rv := slx(t, &fake{}, "-r", r, "history", "-s"); rv != 0 {
+			t.Fatal(stderr)
+		}
+		writeDB(t, r, c.now)
+		for _, dry := range []string{"-n", "-y"} {
+			f := &tools{}
+			var out, errb strings.Builder
+			e := &env{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, run: func(tool string, args []string, w io.Writer) int {
+				rv := f.run(tool, args, w)
+				if tool == "xbps-remove" && c.refuse {
+					return 19
+				}
+				return rv
+			}}
+			rv := dispatch(e, []string{"-r", r, "-R", repo, dry, "--no-history", "history", "--takeback", "1"})
+			var ran []string
+			for _, call := range f.calls {
+				if tool, names, ok := strings.Cut(call, " -- "); ok && !strings.Contains(call, " -n ") && !strings.HasPrefix(call, "xbps-query") {
+					ran = append(ran, strings.Fields(tool)[0]+" "+names)
+				}
+			}
+			want := c.ran
+			if dry == "-n" {
+				want = nil
+			}
+			if rv != 0 || !slices.Equal(ran, want) || (c.left == "") != (errb.String() == "") || !strings.Contains(errb.String(), c.left) {
+				t.Errorf("%s, %s: status %d, ran %q, want %q\n%s%s", c.what, dry, rv, ran, want, out.String(), errb.String())
+			}
 		}
 	}
 }

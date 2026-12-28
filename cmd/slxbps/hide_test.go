@@ -289,7 +289,7 @@ func TestReadOnTheWayHidesPasswords(t *testing.T) {
 		seen("indexFiles", err.Error())
 	}
 	errb.Reset()
-	if _, rv := orderOfSteps(e, &history.Plan{Install: []string{"a-0.9_1"}, Remove: []string{"b"}}, nil, nil); rv != exitFailure {
+	if _, rv := orderOfSteps(e, &history.Plan{Install: []string{"a-0.9_1"}, Remove: []string{"b"}}, nil, nil, false); rv != exitFailure {
 		t.Errorf("orderOfSteps: status %d", rv)
 	}
 	seen("going back", errb.String())

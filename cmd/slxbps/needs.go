@@ -153,6 +153,43 @@ func (n *needs) linksTo(r *plist.Dict, name string, d *plist.Dict, target histor
 	return false
 }
 
+// replacedBy is the first package of target that the installed package name
+// replaces, "" for none, and whether one that it replaces is installed now,
+// and would go now. As XBPS does, one on hold is passed by where it is and
+// stays as it is.
+func (n *needs) replacedBy(name string, target history.State) (replaced string, there bool) {
+	d := n.h.PkgdbGetPkg(name)
+	if d == nil || d.GetArray("replaces").Len() == 0 {
+		return "", false
+	}
+	matches := func(o *plist.Dict) bool {
+		pkgver := o.Str("pkgver")
+		oname, _ := xbps.PkgName(pkgver)
+		return slices.ContainsFunc(d.GetArray("replaces").Strings(), func(pattern string) bool {
+			return pattern == oname || xbps.PkgPatternMatch(pkgver, pattern) != 0 || xbps.MatchVirtualPkgInDict(o, pattern)
+		})
+	}
+	for _, o := range slices.Sorted(maps.Keys(target)) {
+		p := target[o]
+		if o == name || p.State == "half-removed" {
+			continue
+		}
+		ds := n.properties(o, p)
+		if n.same[o] && n.cur[o].Hold {
+			continue
+		}
+		inst := n.h.PkgdbGetPkg(o)
+		now := inst != nil && matches(inst)
+		if now || slices.ContainsFunc(ds, matches) {
+			if replaced == "" || now && !there {
+				replaced = o
+			}
+			there = there || now
+		}
+	}
+	return replaced, there
+}
+
 // ask runs xbps-remove dry for what target removes, and notes who it says
 // would be broken and stays as it is: the removal would be refused after
 // the rest of the way was gone. What it says of a package that goes back
