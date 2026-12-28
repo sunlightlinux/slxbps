@@ -2954,7 +2954,7 @@ X
 # the run is tried again, once here, after 2 s; it changed nothing.
 # With the file back, it goes.
 mv repo/B-1.0_1.noarch.xbps repo/B.away
-t 0 "$S --retry 1 -y install B >rt.out 2>&1; echo rv=\$?; grep -e 'failed to download' -e 'trying again' rt.out | sed '/^ERROR/s/: [^:]*\$//'; $S li | awk '{print \$2}'"
+t 0 "$S --retry 1 -y install B >rt.out 2>rt.err; echo rv=\$?; grep -e 'failed to download' -e 'trying again' rt.err | sed '/^ERROR/s/: [^:]*\$//'; $S li | awk '{print \$2}'"
 is <<'X'
 rv=16
 ERROR: [trans] failed to download `B-1.0_1' package from `URL/repo'
