@@ -720,14 +720,23 @@ func fetchProxy(req *http.Request) (*url.URL, error) {
 		p = os.Getenv("http_proxy")
 	}
 	user, pwd, rest, ok := fetchUserinfo(p)
-	u, err := url.Parse(rest)
-	if !ok || err != nil || !strings.HasPrefix(p, "http://") {
+	if !ok || !strings.HasPrefix(rest, "http://") {
 		return nil, nil
 	}
-	proxy := &url.URL{Scheme: "http", Host: u.Host}
-	if u.Port() == "" {
-		proxy.Host = net.JoinHostPort(u.Hostname(), "3128")
+	// The host is what fetchParseURL() takes for one, a second "@"
+	// and what is before it included.
+	host, port, _, err := fetchHostDoc(strings.TrimPrefix(rest, "http://"))
+	if err != nil {
+		return nil, nil
 	}
+	if host == "" {
+		// To Dial() that is this machine, to getaddrinfo(3) no name.
+		return nil, &net.DNSError{Err: "the proxy has no host", IsNotFound: true}
+	}
+	if port == 0 {
+		port = 3128
+	}
+	proxy := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port&0xffff))}
 	if user != "" || pwd != "" {
 		proxy.User = url.UserPassword(user, pwd)
 	} else if user, pwd, ok := fetchAuthorize(os.Getenv("HTTP_PROXY_AUTH")); ok {

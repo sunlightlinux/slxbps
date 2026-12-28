@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -1472,3 +1473,46 @@ func TestFetchMoreThanAnnounced(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+// The host of HTTP_PROXY is the one fetchParseURL() finds: what
+// follows the first "@", a second one included, and none at all is no
+// name of this machine.
+func TestFetchProxyHost(t *testing.T) {
+	var asked atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		io.WriteString(w, "data")
+	}))
+	defer proxy.Close()
+	at := strings.TrimPrefix(proxy.URL, "http://")
+	_, port, _ := net.SplitHostPort(at)
+	for _, c := range []struct {
+		proxy string
+		asked int32
+		want  string
+	}{
+		{"http://" + at, 1, ""},
+		{"http://u:p@" + at, 1, ""},
+		{"http://u:p@x@" + at, 0, "No address record"},
+		{"http://x@y@" + at, 0, "No address record"},
+		{"http://", 0, "No address record"},
+		{"http://:" + port, 0, "No address record"},
+		{"http://u:p@:" + port, 0, "No address record"},
+	} {
+		t.Setenv("HTTP_PROXY", c.proxy)
+		t.Setenv("NO_PROXY", "")
+		asked.Store(0)
+		dest := filepath.Join(t.TempDir(), "f")
+		_, err := (&Handle{}).FetchFileDest("http://host.invalid/f", dest)
+		if got := asked.Load(); got != c.asked {
+			t.Errorf("HTTP_PROXY=%s: the proxy was asked %d times, want %d", c.proxy, got, c.asked)
+		}
+		got := ""
+		if err != nil {
+			got = FetchErrorString(err)
+		}
+		if got != c.want {
+			t.Errorf("HTTP_PROXY=%s: %q, want %q", c.proxy, got, c.want)
+		}
+	}
+}

@@ -247,6 +247,14 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- The host of `HTTP_PROXY` is the one xbps 0.60.7 finds in it. With
+  two `@` (`http://user:password@x@proxy:3128`) the host is `x@proxy`,
+  a name nobody has, and the transfer fails with "No address record";
+  here what stood before the second `@` was dropped and the proxy
+  asked, with the password. And `HTTP_PROXY=http://` or
+  `http://:3128`, a proxy without a host, fails the same way: here it
+  was this machine, so whatever listened on that port of it got the
+  requests.
 - A server that sends more than its `Content-Length` says no longer
   puts a line of the Go library on the standard error of the tool
   ("Unsolicited response received on idle HTTP channel ..."), with a
