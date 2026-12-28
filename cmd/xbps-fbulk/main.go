@@ -15,12 +15,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/ccrash"
+	"github.com/sunlightlinux/slxbps/internal/cpath"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -455,18 +455,6 @@ func nprocs() int {
 	return n
 }
 
-// realpath is realpath(3).
-func realpath(p string) (string, error) {
-	if p == "" {
-		return "", syscall.ENOENT
-	}
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
-}
-
 // strerror is strerror() of what the package database walk returns: an
 // errno, or a negated one.
 func strerror(rv int) string {
@@ -526,7 +514,7 @@ func main() {
 	}
 
 	// Check masterdir is properly initialized.
-	bpath, err := realpath(args[0])
+	bpath, err := cpath.Realpath(args[0])
 	if err != nil {
 		xbps.Errorf("failed to initialize masterdir: %s\n", xbps.Strerror(xbps.Errno(err)))
 		cstdio.Exit(1)
@@ -551,7 +539,7 @@ func main() {
 		xbps.Errorf("failed to create %s logdir: %s\n", tmp, xbps.Strerror(rv))
 		cstdio.Exit(1)
 	}
-	logDir, _ = realpath(tmp)
+	logDir, _ = cpath.Realpath(tmp)
 	for _, d := range []string{"good", "bad", "run", "deps", "skipped"} {
 		tmp = logDir + "/" + d
 		if rv := xbps.Mkpath(tmp, 0o755); rv != 0 {

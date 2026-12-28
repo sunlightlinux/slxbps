@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"syscall"
@@ -245,14 +244,6 @@ func entryIsConfFile(file string) bool {
 	return false
 }
 
-func realpath(p string) (string, error) {
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
-}
-
 // ftwCb is ftw_cb(). The working directory is destdir.
 func ftwCb(fpath string, sb *unix.Stat_t) {
 	switch fpath {
@@ -280,7 +271,7 @@ func ftwCb(fpath string, sb *unix.Stat_t) {
 		xe.hasTarget = true
 		switch {
 		case strings.Contains(buf, "./"):
-			p, err := realpath(fpath)
+			p, err := cpath.Realpath(fpath)
 			if err != nil {
 				// Points to a file that is not here, which might
 				// be provided by another package: keep the target.
@@ -290,7 +281,7 @@ func ftwCb(fpath string, sb *unix.Stat_t) {
 			// Upstream resolves destdir from inside destdir, so
 			// a relative one is not found (or names something
 			// else).
-			p2, err := realpath(destdir)
+			p2, err := cpath.Realpath(destdir)
 			if err != nil {
 				die(err, "failed to sanitize destdir %s: %s", destdir, xbps.Strerror(xbps.Errno(err)))
 			}

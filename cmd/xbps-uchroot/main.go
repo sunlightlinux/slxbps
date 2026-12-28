@@ -41,6 +41,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/sunlightlinux/slxbps/internal/ccrash"
+	paths "github.com/sunlightlinux/slxbps/internal/cpath"
 	"github.com/sunlightlinux/slxbps/internal/cproc"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
@@ -414,7 +415,7 @@ func main() {
 	}
 
 	// Make chrootdir absolute
-	chrootdir, errno, e := realpath(args[0])
+	chrootdir, errno, e := paths.RealpathErrno(args[0])
 	if e != 0 {
 		die(e, "realpath rootdir")
 	}

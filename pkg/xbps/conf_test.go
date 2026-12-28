@@ -328,3 +328,26 @@ func TestConfFilesAsGlob(t *testing.T) {
 		t.Errorf("preserved files %q, want %q", got, want)
 	}
 }
+
+// A relative repository is resolved as realpath(3) does it: ".." behind
+// a link is the directory above what the link names.
+func TestRepoStoreBehindALink(t *testing.T) {
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"far/sub", "far/repo", "repo"} {
+		if err := os.MkdirAll(d+"/"+p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("far/sub", d+"/l"); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(d)
+	h := &Handle{}
+	h.RepoStore("l/../repo")
+	if got, want := strings.Join(h.Repositories, " "), d+"/far/repo"; got != want {
+		t.Errorf("repository %q, want %q", got, want)
+	}
+}

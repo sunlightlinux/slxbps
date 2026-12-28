@@ -1,6 +1,8 @@
 // Package cpath has the path functions of the alternatives code as the
-// C xbps wrote them. Their results end up in symlinks and in messages,
-// and they are not what path.Clean, path.Dir or filepath.Rel return.
+// C xbps wrote them, and realpath(3) and dirname(3) as glibc has them.
+// Their results end up in symlinks, in packages and in messages, and
+// they are not what path.Clean, path.Dir, filepath.Rel or filepath.Abs
+// return.
 package cpath
 
 import "strings"

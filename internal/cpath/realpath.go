@@ -1,24 +1,42 @@
-package main
+package cpath
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/sunlightlinux/slxbps/internal/cproc"
 )
 
 // eloopThreshold is __eloop_threshold() of glibc.
 const eloopThreshold = 40
 
-// realpath is realpath(3) of glibc (stdlib/canonicalize.c). Besides the
+// Realpath is realpath(3) of glibc. filepath.Abs with EvalSymlinks is
+// not: Abs takes "link/.." out of a relative path before the link is
+// followed, which names another directory.
+func Realpath(name string) (string, error) {
+	p, _, err := RealpathErrno(name)
+	if err != 0 {
+		return "", err
+	}
+	return p, nil
+}
+
+func errnoOf(err error) syscall.Errno {
+	var e syscall.Errno
+	if errors.As(err, &e) {
+		return e
+	}
+	return syscall.EINVAL
+}
+
+// RealpathErrno is realpath(3) of glibc (stdlib/canonicalize.c). Besides the
 // path it returns what errno holds afterwards on success: glibc calls
 // readlink(2) on every component and a component that is not a symbolic
 // link leaves EINVAL behind, which the "/ is not allowed" message
 // prints ("/" says "Success", "/tmp/.." "Invalid argument").
-func realpath(name string) (string, syscall.Errno, syscall.Errno) {
+func RealpathErrno(name string) (string, syscall.Errno, syscall.Errno) {
 	if name == "" {
 		return "", 0, syscall.ENOENT
 	}
@@ -28,7 +46,7 @@ func realpath(name string) (string, syscall.Errno, syscall.Errno) {
 		buf := make([]byte, 1<<16)
 		n, err := unix.Getcwd(buf)
 		if err != nil {
-			return "", 0, cproc.Errno(err)
+			return "", 0, errnoOf(err)
 		}
 		rname = string(buf[:n-1])
 	}
@@ -70,11 +88,11 @@ func realpath(name string) (string, syscall.Errno, syscall.Errno) {
 			}
 			continue
 		}
-		errno = cproc.Errno(err)
+		errno = errnoOf(err)
 		if suffixRequiresDirCheck(name[end:]) {
 			// dir_check()
 			if err := unix.Faccessat(unix.AT_FDCWD, rname+"/", unix.F_OK, unix.AT_EACCESS); err != nil {
-				return "", 0, cproc.Errno(err)
+				return "", 0, errnoOf(err)
 			}
 		} else if errno != syscall.EINVAL {
 			return "", 0, errno

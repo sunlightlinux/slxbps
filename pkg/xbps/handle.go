@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sunlightlinux/slxbps/internal/cpath"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
 )
 
@@ -297,7 +298,7 @@ func (h *Handle) End() {
 // listed. A relative local path is made absolute.
 func (h *Handle) RepoStore(repo string) bool {
 	if !IsRemote(repo) && repo != "" && repo[0] != '/' {
-		if abs, err := realpath(repo); err == nil {
+		if abs, err := cpath.Realpath(repo); err == nil {
 			repo = abs
 		} else {
 			Dbgf("[repo] %s: realpath %s\n", "xbps_repo_store", repo)

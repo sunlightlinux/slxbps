@@ -11,11 +11,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 
 	"github.com/sunlightlinux/slxbps/internal/ccrash"
+	"github.com/sunlightlinux/slxbps/internal/cpath"
 	"github.com/sunlightlinux/slxbps/internal/cstdio"
 	"github.com/sunlightlinux/slxbps/internal/getopt"
 	"github.com/sunlightlinux/slxbps/pkg/plist"
@@ -419,7 +419,7 @@ func main() {
 		distdir = home + "/void-packages"
 	}
 	var err error
-	if r.distdir, err = realpath(distdir); err != nil {
+	if r.distdir, err = cpath.Realpath(distdir); err != nil {
 		xbps.Errorf("realpath(%s): %s\n", distdir, xbps.Strerror(xbps.Errno(err)))
 		cstdio.Exit(1)
 	}
@@ -482,16 +482,4 @@ func main() {
 	plist.WriteFile(r.cachefile, r.cache)
 	r.h.End()
 	cstdio.Exit(0)
-}
-
-// realpath is realpath(3).
-func realpath(p string) (string, error) {
-	if p == "" {
-		return "", syscall.ENOENT
-	}
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
 }

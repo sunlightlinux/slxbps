@@ -516,6 +516,11 @@ All notable changes to slxbps are documented here. Format follows
   editor leaves) was read as configuration, by the tools and by `slxbps
   repo`; a pattern with a `[` that is not closed named nothing instead of
   the file of that name, so `preserve=` of it was lost.
+- A path with `..` behind a symbolic link names the directory above what
+  the link points to, as realpath(3) has it, and not the one the link is
+  in: for the destination directory of xbps-create, where the target of a
+  link with `./` in it was written wrong into the package, for `-D` of
+  xbps-checkvers, the arguments of xbps-fbulk, and a relative repository.
 
 ### Tests
 

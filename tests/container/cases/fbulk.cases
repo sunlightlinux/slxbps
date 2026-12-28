@@ -132,3 +132,5 @@ d=$(sh /ct/fixtures/fbulk-tree.sh c1 c2 c3) && echo c2 > $d/deps/c1 && echo c3 >
 d=$(sh /ct/fixtures/fbulk-tree.sh l1 l2 l3 x) && echo l2 > $d/deps/l1 && echo l3 > $d/deps/l2 && echo l1 > $d/deps/l3 && echo l1 > $d/deps/x && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; echo $?; (cd $d/log; ls *)
 d=$(sh /ct/fixtures/fbulk-tree.sh a b) && printf "nosuch\nb\nb\nnosuch\n" > $d/deps/a && echo 2 > $d/rc/b && xbps-fbulk -v -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *; cat deps/*)
 d=$(sh /ct/fixtures/fbulk-tree.sh d) && xbps-fbulk -l $d/log $d >/dev/null && echo 1 > $d/rc/d && xbps-fbulk -l $d/log $d | sed "s/PID: [1-9][0-9]*/PID: N/"; (cd $d/log; ls *); echo 0 > $d/rc/d; xbps-fbulk -l $d/log $d >/dev/null; (cd $d/log; ls *)
+# ".." behind a link is the directory above what the link names
+d=$(sh /ct/fixtures/fbulk-tree.sh a b) && w=$(mktemp -d) && cd $w && mkdir -p up/sub o && mv $d up/vp && ln -s ../up/sub o/l && xbps-fbulk -v -l o/l/../log o/l/../vp | sed "s/PID: [1-9][0-9]*/PID: N/"; echo $?; ls up up/log/*

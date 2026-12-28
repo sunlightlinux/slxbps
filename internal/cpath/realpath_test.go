@@ -1,4 +1,4 @@
-package main
+package cpath
 
 import (
 	"os"
@@ -20,6 +20,8 @@ func TestRealpath(t *testing.T) {
 	os.Symlink("lp2", d+"/lp1")
 	os.Symlink("lp1", d+"/lp2")
 	os.Symlink("nonexistent", d+"/dangling")
+	os.MkdirAll(d+"/other/sub", 0755)
+	os.Symlink("other/sub", d+"/far")
 	t.Chdir(d)
 	for _, c := range []struct {
 		in    string
@@ -28,6 +30,7 @@ func TestRealpath(t *testing.T) {
 		err   syscall.Errno
 	}{
 		{"", "", 0, syscall.ENOENT},
+		{"far/..", d + "/other", syscall.EINVAL, 0},
 		{"/", "/", 0, 0},
 		{"//", "/", 0, 0},
 		{"/.", "/", 0, 0},
@@ -47,7 +50,7 @@ func TestRealpath(t *testing.T) {
 		{"lp1", "", 0, syscall.ELOOP},
 		{"dangling", "", 0, syscall.ENOENT},
 	} {
-		out, errno, err := realpath(c.in)
+		out, errno, err := RealpathErrno(c.in)
 		if out != c.out || errno != c.errno || err != c.err {
 			t.Errorf("realpath(%q) = %q, %v, %v; want %q, %v, %v",
 				c.in, out, errno, err, c.out, c.errno, c.err)
