@@ -69,6 +69,14 @@ func (h *Handle) FetchFileDest(uri, filename string) (int, error) {
 func (h *Handle) FetchFileDestSHA256(uri, filename string, digest *[sha256.Size]byte) (int, error) {
 	isFile := strings.HasPrefix(uri, "file:") || strings.HasPrefix(uri, "/")
 	if !isFile && !strings.HasPrefix(uri, "http://") && !strings.HasPrefix(uri, "https://") {
+		// A scheme fetchParseURL() knows, without the "//" it wants
+		// after it, is a URL it cannot read; any other is not one of
+		// its schemes.
+		for _, scheme := range []string{"http:", "https:", "ftp:", "socks5:"} {
+			if strings.HasPrefix(uri, scheme) && !strings.HasPrefix(uri[len(scheme):], "//") {
+				return FetchFailed, errMalformedURL
+			}
+		}
 		return FetchFailed, syscall.EPROTONOSUPPORT
 	}
 	// The URL is read before the file is looked for, and what is wrong

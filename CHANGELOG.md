@@ -333,6 +333,10 @@ All notable changes to slxbps are documented here. Format follows
   Nobody is asked and nothing is written, as before; xbps makes the
   transfer and leaves a file named `.part` in the current directory
   (`doc/divergences.md`).
+- A URL with a scheme libfetch knows and no `//` after it (`http:/x`,
+  `https:x`, `ftp:x`, `socks5:x`) is "Malformed URL" for `xbps-fetch`
+  and `xbps-uhelper fetch`, as with xbps 0.60.7; it was "Invalid URL
+  scheme", which is what any other scheme is (`foo:x`, `Http:x`).
 - An `http://` or `https://` URL is taken apart as xbps 0.60.7 takes it
   apart, and the server is asked for the same document. All that
   follows the host and the port is the document, a `#` and what follows

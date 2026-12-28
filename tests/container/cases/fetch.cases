@@ -89,6 +89,8 @@ d=$(sh /ct/fixtures/http-answers.sh) && cd $d && u=$(cat url) && for p in short 
 ! d=$(sh /ct/fixtures/http-headers.sh) && cd $d && mkdir sub w && echo inside > sub/index.html && cd w && (xbps-fetch $(cat ../url)/none/ $(cat ../url)/sub/; echo $?; cat .part; rm .part; xbps-uhelper fetch $(cat ../url)/sub/ 2>/dev/null; echo $?) 2>&1 | sed -E "s#127.0.0.1:[0-9]+#HOST#; s#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g"; ls -A; cat .part; grep GET ../log
 # and what is wrong with the URL is said first, by both
 cd $(mktemp -d) && (xbps-fetch -o "" foo://bar/x file:x/y http://127.0.0.1:1x/y; echo $?; xbps-uhelper fetch "foo://bar>"; echo $?) 2>&1; ls -A
+# a scheme of libfetch with no "//" after it is a URL that cannot be read; any other is no scheme of its
+cd $(mktemp -d) && for u in http: http:/ http:/x http:x https: https:/x ftp:x socks5:x "http:\\\\h/x" Http:x foo:x foo: :x; do xbps-fetch "$u"; echo $?; xbps-fetch -o out "$u"; echo $?; xbps-fetch -o "" "$u"; echo $?; xbps-uhelper fetch "$u" "$u>out"; echo $?; done 2>&1; ls -A
 # a URL with no host, or with a host that is no name, is one of these: "No address record", with a name to write to and without
 cd $(mktemp -d) && for u in http:// http:/// https:// https:///x "http://a@b@c/" "http://a@@b/" http://:80/ http://:/ http://@/ http://u:p@/ "http://[]/" "http://[/" "http://?q" "http://%41/"; do xbps-fetch "$u"; echo $?; xbps-fetch -o "" "$u"; echo $?; xbps-fetch -o out "$u"; echo $?; xbps-uhelper fetch "$u" "$u>" "$u>out" 2>&1 | grep ERROR; done 2>&1; ls -A
 cd $(mktemp -d) && echo x > src && xbps-uhelper fetch file://$PWD/src 2>&1 | sed "s#/tmp/tmp\.[A-Za-z0-9]*#DIR#g" | sed -E 's#[0-9.]+[KMG]?B/s|-- stalled --#RATE#g'; ls -A

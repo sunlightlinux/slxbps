@@ -1002,6 +1002,16 @@ func TestFetchEmptyName(t *testing.T) {
 		"http://%41/":   "No address record",
 		"http://?q":     "No address record",
 		"http://:x/":    "Invalid server port",
+		// A scheme of libfetch without its "//".
+		"http:":       "Malformed URL",
+		"http:/":      "Malformed URL",
+		"https:/x":    "Malformed URL",
+		"http:\\\\h/": "Malformed URL",
+		"ftp:x":       "Malformed URL",
+		"socks5:x":    "Malformed URL",
+		"ftp://h/":    "Invalid URL scheme",
+		"Http:x":      "Invalid URL scheme",
+		"foo:":        "Invalid URL scheme",
 	} {
 		rv, err := (&Handle{}).FetchFileDest(uri, "")
 		if rv != FetchFailed {
@@ -1009,6 +1019,22 @@ func TestFetchEmptyName(t *testing.T) {
 		}
 		if got := FetchErrorString(err); got != want {
 			t.Errorf("%s: %q, want %q", uri, got, want)
+		}
+	}
+	// With a name to write to the scheme is read the same way.
+	for uri, want := range map[string]string{
+		"http:":    "Malformed URL",
+		"http:/x":  "Malformed URL",
+		"https:x":  "Malformed URL",
+		"ftp:x":    "Malformed URL",
+		"socks5:":  "Malformed URL",
+		"Http:x":   "Invalid URL scheme",
+		"foo:x":    "Invalid URL scheme",
+		"ftp://h/": "Invalid URL scheme",
+	} {
+		_, err := (&Handle{}).FetchFileDest(uri, "out")
+		if got := FetchErrorString(err); got != want {
+			t.Errorf("%s to a file: %q, want %q", uri, got, want)
 		}
 	}
 	if asked != 0 {
