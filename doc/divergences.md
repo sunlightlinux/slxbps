@@ -500,7 +500,7 @@ properties of an entry (`short_desc`, `homepage`, `license`,
 `installed_size`, `install-msg` and the rest) are not compared, and
 are still stored in the package database as the index has them: 768
 entries of Void's index have a `build-date` that their packages have
-not. Ten cases in `install.cases`, and one that an honest index is
+not. Nine cases in `install.cases`, and one that an honest index is
 used as before.
 
 ## A key of less than 1024 bits verifies nothing
