@@ -32,6 +32,14 @@ All notable changes to slxbps are documented here. Format follows
   directory the link pointed to, and `chown()` followed such a link to
   give the caller what it pointed to. See doc/divergences.md.
 
+### Fixed
+
+- `xbps-remove -O` removes nothing, names the repository and exits 1
+  when a remote repository was never synced, or when an index that is
+  there cannot be read. All that repository has was removed from the
+  cache, as with xbps 0.60.7. A local repository without an index is an
+  empty one, as before. See doc/divergences.md.
+
 ## [1.56.1] - 2026-12-28
 
 `slxbps upgrade` and `slxbps install` do their work when the `slxbps`

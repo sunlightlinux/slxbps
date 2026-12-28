@@ -151,6 +151,27 @@ that changes from run to run. slxbps takes the files one after another,
 in the order the directory lists them. The lines and what is removed
 are the same. The container cases for `-O` sort the output.
 
+## `xbps-remove -O` needs to know what every repository has
+
+A cached package goes when no repository has it. The C library drops a
+repository whose index it cannot open from its list, and all that this
+repository has is then of none. With a remote repository that was never
+synced, or an index that is damaged or may not be read, `xbps-remove -O`
+removes from the cache what that repository has, and exits 0; or two of
+its threads drop the repository at once, which takes another one off the
+list as well or fails an assertion (`prop_array_remove`).
+
+slxbps opens every index first. When it does not know what one of these
+has, it says `ERROR: URL: the index of this repository is missing or
+cannot be read, not cleaning the cache`, removes nothing and exits 1,
+with `-n` and with `-Oo` too.
+
+A local repository whose directory or index does not exist is an empty
+one, as in C when the threads do not meet: xbps-src configures
+directories that are made with the first package built into them. `-OO`
+asks the package database and no repository, and a cache without packages
+needs no index. The cases are at the end of `remove.cases`.
+
 ## Conflicts are reported in the database's order
 
 The C library looks for conflicts between the transaction and the

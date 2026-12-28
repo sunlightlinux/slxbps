@@ -175,9 +175,10 @@ func cleanCachedir(h *xbps.Handle, uninstalled, drun bool) int {
 	if err != nil {
 		return 0
 	}
-	names, _ := dir.Readdirnames(-1)
+	entries, _ := dir.Readdirnames(-1)
 	dir.Close()
-	for _, name := range names {
+	var names []string
+	for _, name := range entries {
 		dot := strings.LastIndexByte(name, '.')
 		if dot < 0 {
 			continue
@@ -186,9 +187,40 @@ func cleanCachedir(h *xbps.Handle, uninstalled, drun bool) int {
 			xbps.Dbgf("ignoring unknown file: %s\n", name)
 			continue
 		}
+		names = append(names, name)
+	}
+	if len(names) > 0 && !uninstalled && !indexesKnown(h) {
+		return -1
+	}
+	for _, name := range names {
 		cleaner(h, name, uninstalled, drun)
 	}
 	return 0
+}
+
+// indexesKnown says whether it is known what every repository has, and
+// names those of which it is not: a remote one that was never synced,
+// and any whose index is there and cannot be read. The pool drops them
+// from its list, and the cached packages they have would be of none. A
+// local repository without an index is an empty one, as upstream: the
+// configuration can name directories that are built into later.
+func indexesKnown(h *xbps.Handle) bool {
+	uris := append([]string{}, h.Repositories...)
+	h.RpoolForeach(func(*xbps.Repo, *bool) int { return 0 })
+	known := true
+	for _, uri := range uris {
+		if h.RpoolGetRepo(uri) != nil {
+			continue
+		}
+		if !xbps.IsRemote(uri) {
+			if _, err := os.Stat(uri + "/" + h.Arch() + "-repodata"); os.IsNotExist(err) {
+				continue
+			}
+		}
+		xbps.Errorf("%s: the index of this repository is missing or cannot be read, not cleaning the cache\n", uri)
+		known = false
+	}
+	return known
 }
 
 func main() {
