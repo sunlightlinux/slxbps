@@ -84,6 +84,11 @@ All notable changes to slxbps are documented here. Format follows
   run, unless it names the package. `list-upgrades`, `status` and dry
   runs leave them out too, and `status` shows the setting
   (`settings.exclude` in its JSON).
+- An upgrade that cannot be, because it needs a newer version of a
+  package that `exclude=`, `--exclude` or `--exclude-from` leaves out of
+  it, says so, with the package and what leaves it out; `MISSING:
+  a>=1.1_1` was all there was. `--json list-upgrades` gives an object
+  then, with the `error` and the packages (`excluded`).
 - `slxbps --json status` has `key_state` for a signed repository, the
   `state` that `list-keys` gives its key: a key that is too short to
   verify anything is not to be mistaken for one that was not accepted.

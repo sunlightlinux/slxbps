@@ -2055,6 +2055,34 @@ t 1 $X -y upgrade
 is <<'X'
 slxbps: DIR/xroot/etc/slxbps.conf: line 1: exclude: "[P" is not a pattern
 X
+# One that another upgrade needs: nothing is upgraded, and what is in the
+# way is said.
+mkdir -p $d/x4 $d/x4root/etc $d/x4app/usr/share/app && echo app >$d/x4app/usr/share/app/app
+(cd x4 && for v in 1.0_1 1.1_1; do
+	/ref/xbps-create -q -A noarch -n LIB-$v -s lib ../p && /ref/xbps-create -q -A noarch -n APP-$v -s app -D "LIB>=$v" ../x4app || exit
+	/ref/xbps-rindex -a "$d"/x4/*-$v.noarch.xbps >/dev/null 2>&1
+	[ $v = 1.1_1 ] || slxbps -r $d/x4root -R $d/x4 --ignore-conf-repos -y install APP LIB >/dev/null 2>&1
+done)
+echo 'exclude=nothere L*' >$d/x4root/etc/slxbps.conf
+X="slxbps -r $d/x4root -R $d/x4 --ignore-conf-repos"
+t 19 "$X list-upgrades"
+is <<'X'
+MISSING: LIB>=1.1_1
+ERROR: Transaction aborted due to unresolved dependencies.
+slxbps: LIB>=1.1_1 is needed for the upgrade, and LIB is left out of it by exclude=L* in DIR/x4root/etc/slxbps.conf
+X
+t 0 "$X --json list-upgrades 2>/dev/null | grep -e needed -e '\"by\"'"
+is <<'X'
+  "needed": "LIB>=1.1_1",
+  "by": "exclude=L* in DIR/x4root/etc/slxbps.conf"
+X
+t 19 "$X -y upgrade --no-sync"
+has "LIB is left out of it by exclude=L* in"
+t 0 "$X -y upgrade LIB >/dev/null 2>&1; $X -y upgrade >/dev/null 2>&1; $X list-installed | cut -d' ' -f2"
+is <<'X'
+APP-1.1_1
+LIB-1.1_1
+X
 # list-newest: a repository is seen, then has a package more, which
 # an update-repo writes down and the list shows.
 cp -r $d/r3 $d/n3

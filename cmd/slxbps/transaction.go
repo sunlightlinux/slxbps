@@ -192,6 +192,7 @@ func runTransaction(e *env, tool string, args []string) int {
 	if rv == 0 {
 		return rv
 	}
+	e.saysNeeded(w.String())
 	var bad []string
 	for _, l := range toolErrors(w.String()) {
 		if pkgver, ok := strings.CutSuffix(l, ": the RSA signature is not valid!"); ok {

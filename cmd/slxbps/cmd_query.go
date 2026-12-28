@@ -16,13 +16,6 @@ import (
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
 
-// capture runs a tool and returns what it wrote to standard output.
-func (e *env) capture(tool string, args []string) (string, int) {
-	var b bytes.Buffer
-	rv := e.run(tool, args, &b)
-	return b.String(), rv
-}
-
 func init() {
 	register(&command{
 		name: "search", alias: "sr", group: "Queries", operand: "PATTERN...",
@@ -289,6 +282,9 @@ func init() {
 			}
 			lines, rv := upgrades(e)
 			if rv != 0 {
+				if len(e.needed) > 0 && e.opts.has("json") {
+					e.jsonOut(jsonLeftOut{"the upgrade needs packages that are left out of it", e.needed})
+				}
 				return rv
 			}
 			if len(lines) == 0 && !e.opts.has("json") {

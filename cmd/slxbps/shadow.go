@@ -183,18 +183,21 @@ func (e *env) excluded(pkgs []string) (names []string, rv int) {
 	if len(names)+len(patterns)+len(set.Exclude) == 0 {
 		return nil, exitOK
 	}
-	cur, _, err := e.snapshot()
+	cur, rootdir, err := e.snapshot()
 	if err != nil {
 		e.errorf("%v", err)
 		return nil, exitFailure
 	}
+	named := names
 	for _, n := range names {
 		if _, ok := cur[n]; !ok {
 			return nil, e.excludesNoPackage(n)
 		}
 	}
 	names = append(names, matching(cur, patterns, names)...)
-	return append(names, matching(cur, set.Exclude, append(namesIn(pkgs), names...))...), exitOK
+	names = append(names, matching(cur, set.Exclude, append(namesIn(pkgs), names...))...)
+	e.leavesOut(rootdir, named, patterns, set.Exclude, names)
+	return names, exitOK
 }
 
 // namesIn are the names of the packages that arguments of upgrade ask

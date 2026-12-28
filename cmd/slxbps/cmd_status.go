@@ -162,6 +162,10 @@ func upgradesBeside(e *env) func() ([][]string, int, int) {
 	beside := *e
 	beside.stderr = &said
 	beside.run = func(tool string, args []string, out io.Writer) int {
+		// (One that is so already has what this one says as its end.)
+		if a, ok := out.(*apart); ok {
+			return e.run(tool, args, a)
+		}
 		return e.run(tool, args, &apart{out, &said})
 	}
 	release := keepStops()

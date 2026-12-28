@@ -76,6 +76,10 @@ type env struct {
 	// is the repository made of them for the run.
 	fromFile map[string]string
 	fileRepo string
+	// leftOut are the packages that the upgrade leaves out, with what
+	// has it do so, and needed those of them it cannot do without.
+	leftOut map[string]string
+	needed  []jsonExcluded
 	// repos asks the repositories: see repositories.
 	repos *xbps.Handle
 	// recordFirst writes down the operation that recorded runs, before
