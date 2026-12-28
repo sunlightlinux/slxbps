@@ -32,7 +32,8 @@ and reading an `<integer>` clears it:
 
 - before the first `<integer>` of the database, C mostly takes it for a
   missing one, as above. `xbps-pkgdb -a` then writes an empty database
-  over it, says nothing and exits 0. slxbps leaves the file as it is.
+  over it, says nothing and exits 0. slxbps says what is
+  wrong, leaves the file as it is and exits 0 too.
 - behind one, C says "cannot access to pkgdb: Invalid argument" and ends
   with a failed assertion, status 134; slxbps says the same and goes on
   to its own error.
@@ -1051,7 +1052,8 @@ whatever directory the tool was started in. Two cases in `fetch.cases`.
   written to the file. Without a proxy the same URLs are "No address
   record".
 - slxbps: "No address record" with a proxy too, status 1; the proxy is
-  not asked and nothing is written.
+  not asked and nothing is written. So it is when a server redirects to
+  such a URL.
 
 Reason: there is no host the proxy could ask, so nobody is meant by
 the request, and RFC 9110 (4.2.1) forbids a sender to make an `http`

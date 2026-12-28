@@ -220,7 +220,9 @@ All notable changes to slxbps are documented here. Format follows
   digits, `-` and `_` joined by dots (`system.base`,
   `desktop.kde.core`), when nothing of that name is there. Any other
   name is the cache as before, a new directory included
-  (`-c pkgcache`); for one of that form write `-c ./NAME`.
+  (`-c pkgcache`); for one of that form write `-c ./NAME`. That holds
+  for a `-c` among other letters and with its value joined to it as well
+  (`-yc system.base`, `-csystem.base`).
 - Unpacking and hashing files takes less: one buffer serves for all of
   them, where each file, however small, had 32 KiB of its own, and a
   file that comes in pieces is written at once. An install of 784
@@ -263,7 +265,8 @@ All notable changes to slxbps are documented here. Format follows
   a list of files under a name that has none.
   That a package is not installed is said on standard error, `slxbps:
   NAME is not installed`, and no longer by `xbps-pkgdb` on standard
-  output, `Package NAME is not installed.`
+  output, `Package NAME is not installed.` So it is on a root without a
+  package database, and none is made there.
 - `slxbps -r ""` is a usage error. An empty root directory, what
   `-r "$ROOT"` of a script gives when the variable is not set, was the
   running system, as it is to the tools of xbps, and stays so for those.
@@ -271,15 +274,14 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
-- `slxbps`: eopkg's `-c COMPONENT` is refused in `-yc system.base` and
-  `-csystem.base` too. Only a `-c` standing alone was looked at, and
-  these upgraded everything with a new cache directory of that name.
 - `slxbps --json` writes DEL and the C1 control characters of a name as
   `\u007f` to `\u009f`: raw, a terminal could take them for commands.
-- `slxbps`: the patterns of `exclude=` and of `--exclude-from` are read
-  as the shell reads them. `[!2]` was "2 or !", so `python[!2]` kept
-  python2 at its version and let python3 be upgraded, and a class as
-  `[[:digit:]]` matched nothing.
+- `slxbps`: the patterns of `--exclude-from` are read as the shell reads
+  them. `[!2]` was "2 or !", so `python[!2]` kept python2 at its version
+  and let python3 be upgraded, and a class as `[[:digit:]]` matched
+  nothing. `gtk[+-]` was refused; a class that there is not
+  (`[[:foo:]]`) and a bracket that is not closed behind one are refused
+  now, where they matched nothing and all was upgraded.
 - `slxbps -n upgrade` with something left out of it (`--exclude`, or
   `exclude=` in the settings) whose output nobody reads to the end
   (`| head`) removes its directory `slxbps-dry-run-*` from `var/tmp` or
