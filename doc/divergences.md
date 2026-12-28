@@ -1070,6 +1070,10 @@ certificate with a common name only.
   is "No address record", which is what xbps says of them too when the
   resolver is asked; but there a proxy, or a SOCKS proxy, is given
   such a host as it stands, and the server gets it in `Host`.
+- The zone of an IPv6 address in a URL (`http://[fe80::1%eth0]/`) is
+  for this machine, which connects by it, and is not sent on: a proxy
+  is asked for the address without it, and so is the `Host` header
+  written. libfetch sends the zone in both.
 - A redirection to an `ftp://` URL is refused as an invalid scheme;
   libfetch goes on as an FTP client.
 - Three things of a redirection are better than libfetch has them,
@@ -1083,8 +1087,9 @@ certificate with a common name only.
   gets no password of this one when it is another host, where
   libfetch asks this host for that path. The scheme of a `Location` may be in capitals
   (`HTTP://host/x`), which libfetch refuses; what follows a `#` in it
-  is left out and a blank is sent as `%20`, where libfetch puts both
-  into the request as they came. And the
+  is left out, and a blank, a control character or a byte that is not
+  ASCII (`/ü`) is sent as `%` and two digits, where libfetch puts all
+  of these into the request as they came. And the
   `If-Modified-Since` of the first request goes with the one that
   follows, so a file that has not changed is not transferred; libfetch
   drops it and transfers the file again at every run.

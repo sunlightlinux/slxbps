@@ -760,11 +760,11 @@ func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.
 	var next *http.Request
 	var err error
 	// What follows a "#" is for whoever shows the document, and a
-	// blank cannot stand in the line of a request: the one is left
-	// out and the other quoted, where libfetch sends both as they
-	// came (doc/divergences.md).
+	// blank or a byte that is not ASCII cannot stand in the line of
+	// a request: the one is left out and the others quoted, where
+	// libfetch sends all as they came (doc/divergences.md).
 	where, _, _ = strings.Cut(where, "#")
-	where = strings.ReplaceAll(where, " ", "%20")
+	where = fetchQuoteRaw(where)
 	scheme, rest, colon := fetchCutScheme(where)
 	if colon {
 		where = scheme + ":" + rest
@@ -825,6 +825,24 @@ func fetchRedirect(req *http.Request, where string, first *http.Request) (*http.
 		next.Header.Set("Authorization", auth)
 	}
 	return next, nil
+}
+
+// fetchQuoteRaw writes the bytes of a reference that a URL cannot
+// have as they are, a blank, a control character and whatever is not
+// ASCII, as "%" and two digits. What is quoted already stays.
+func fetchQuoteRaw(ref string) string {
+	const digits = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := 0; i < len(ref); i++ {
+		if c := ref[i]; c <= ' ' || c >= 0x7f {
+			b.WriteByte('%')
+			b.WriteByte(digits[c>>4])
+			b.WriteByte(digits[c&15])
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 // fetchCutScheme takes the scheme off a reference, in small letters:

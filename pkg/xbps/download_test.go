@@ -1337,6 +1337,8 @@ func TestFetchRedirect(t *testing.T) {
 		{srv.URL + "/to/302/" + q(strings.Replace(srv.URL, "http", "HTTP", 1)+"/file"), "", []string{"H /to/302/HTTP:%2F%2FH%2Ffile Range If-Modified-Since", "H /file Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q(strings.Replace(srv.URL, "http", "Http", 1)+"/file#frag"), "", []string{"H /to/302/Http:%2F%2FH%2Ffile%23frag Range If-Modified-Since", "H /file Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("/a b"), "", []string{"H /to/302/%2Fa%20b Range If-Modified-Since", "H /a%20b Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("/\u00fc\tx"), "", []string{"H /to/302/%2F%C3%BC%09x Range If-Modified-Since", "H /%C3%BC%09x Range If-Modified-Since"}},
+		{srv.URL + "/to/302/" + q("../d/\u00fc?stop=\u00e9"), "", []string{"H /to/302/..%2Fd%2F%C3%BC%3Fstop=%C3%A9 Range If-Modified-Since", "H /to/d/%C3%BC?stop=%C3%A9 Range If-Modified-Since"}},
 		{srv.URL + "/to/302/" + q("./a:b?stop"), "", []string{"H /to/302/.%2Fa:b%3Fstop Range If-Modified-Since", "H /to/302/a:b?stop Range If-Modified-Since"}},
 		// No scheme and no path either: a first part with a colon.
 		{srv.URL + "/to/302/" + q("1x:/y"), "Invalid URL scheme", []string{"H /to/302/1x:%2Fy Range If-Modified-Since"}},
