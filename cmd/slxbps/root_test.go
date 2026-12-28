@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -16,11 +17,15 @@ import (
 // The directories of the tests are named as slxbps names them, whatever
 // TMPDIR is: without a ".." or a link on the way, which it takes out of
 // some of the paths it is given and shows.
+//
+// The umask is root's own: under 002, a CI agent's, what the tests make
+// is the group's to change, and slxbps runs no such tool as root.
 func TestMain(m *testing.M) {
 	relayMain()
 	if dir, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
 		os.Setenv("TMPDIR", dir)
 	}
+	syscall.Umask(0o022)
 	mayWrite = func(string) error { return nil }
 	modeSet = func(*env, string, []string) int { return 0 }
 	os.Exit(m.Run())

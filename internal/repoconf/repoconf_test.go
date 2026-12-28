@@ -551,6 +551,7 @@ func TestRewriteKeepsTheGroup(t *testing.T) {
 	if err := os.Chown(file, -1, gid); err != nil {
 		t.Skip(err)
 	}
+	os.Chmod(file, 0o640) // whatever the umask is
 	if _, err := c.SetEnabled(false, "g"); err != nil {
 		t.Fatal(err)
 	}
