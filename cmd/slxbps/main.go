@@ -291,6 +291,10 @@ func dispatch(e *env, args []string) int {
 			return exitUsage
 		}
 	}
+	if err := eopkgComponent(c.name, rest[1:]); err != nil {
+		e.errorf("%s: %v", c.name, err)
+		return exitUsage
+	}
 	flags := append(append([]flag{}, globalFlags...), c.flags...)
 	operands, _, err := parse(rest[1:], flags, e.opts, false)
 	if err != nil {

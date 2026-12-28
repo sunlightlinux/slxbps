@@ -3136,6 +3136,15 @@ is <<'X'
 slxbps: upgrade: --rootdir up2: that is the name of a repository, and the option, -r for short, takes the root directory of a system
 "slxbps upgrade --from up2" asks that repository alone; a new root directory of that name is --rootdir ./up2
 X
+# Nor -c a component, nor -R the tries: the upgrade was of everything.
+t 64 "(cd nodir && $F -y upgrade -c system.base)"
+is <<'X'
+slxbps: upgrade: -c system.base: the option is --cachedir here, and there is no such directory
+-c is --component in eopkg: XBPS has no components; the meta packages (base-system, ...) group packages, and "slxbps depends" lists what one brings
+A new cache directory of that name is -c ./system.base.
+X
+t 64 "$F -R 5 -y upgrade"
+has '-R is --retry-attempts in eopkg; here it is "--retry 5"'
 t 64 "$F -r '' -y remove nosuch"
 is <<'X'
 slxbps: remove: --rootdir is empty: the running system is --rootdir /, or no such option

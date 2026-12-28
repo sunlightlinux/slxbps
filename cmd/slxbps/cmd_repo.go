@@ -130,7 +130,8 @@ func (e *env) repositoryURL(nameOrURL string) (string, int) {
 // repositoryIsNoName refuses a --repository that is the name of a
 // repository in list-repo, as eopkg's takes, and neither a URL nor
 // something that is there: XBPS would take it for a directory, find
-// none, and go on with the configured repositories.
+// none, and go on with the configured repositories. A number is what
+// eopkg's -R, --retry-attempts, takes.
 func (e *env) repositoryIsNoName(c *command) int {
 	for _, repo := range e.opts["repository"] {
 		if xbps.IsRemote(repo) || strings.Contains(repo, "/") {
@@ -140,6 +141,10 @@ func (e *env) repositoryIsNoName(c *command) int {
 			continue
 		}
 		if !e.namesRepository(repo) {
+			if repo != "" && strings.Trim(repo, "0123456789") == "" {
+				e.errorf("%s: --repository %s: the option, -R for short, takes a URL or a directory, and there is none of that name\n-R is --retry-attempts in eopkg; here it is \"--retry %s\"", c.name, repo, repo)
+				return exitUsage
+			}
 			continue
 		}
 		e.errorf("%s: --repository %s: that is the name of a repository, and the option takes a URL or a directory, to be asked before the configured ones\n%s", c.name, repo, thatRepository(c, repo))

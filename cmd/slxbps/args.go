@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -252,6 +254,39 @@ func eopkgCheckConfig(args []string) error {
 		}
 		return fmt.Errorf("--config is the configuration directory here, and is given no path\n" +
 			"eopkg's \"check --config\" is \"slxbps check --conf-files\"; a directory is --config=DIR")
+	}
+	return nil
+}
+
+// eopkgHasComponent are the commands whose -c is eopkg's --component.
+var eopkgHasComponent = []string{"check", "info", "install", "list-available", "list-installed", "list-upgrades", "remove", "upgrade"}
+
+// eopkgComponent looks at the arguments of such a command for a -c with
+// a word that is no path and no directory that is there. Here -c is the
+// global --cachedir: "upgrade -c system.base" would upgrade every
+// package, "check -c system.base" check them all, and the first make a
+// cache in a new directory of that name.
+func eopkgComponent(command string, args []string) error {
+	if !slices.Contains(eopkgHasComponent, command) {
+		return nil
+	}
+	for i, a := range args {
+		if a == "--" {
+			return nil
+		}
+		if a != "-c" || i+1 == len(args) {
+			continue
+		}
+		dir := args[i+1]
+		if dir == "" || strings.Contains(dir, "/") {
+			continue
+		}
+		if fi, err := os.Stat(dir); err == nil && fi.IsDir() {
+			continue
+		}
+		return fmt.Errorf("-c %s: the option is --cachedir here, and there is no such directory\n"+
+			"-c is --component in eopkg: %s\n"+
+			"A new cache directory of that name is -c ./%s.", dir, eopkgOnlyOptions["component"], dir)
 	}
 	return nil
 }

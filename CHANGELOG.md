@@ -227,6 +227,13 @@ All notable changes to slxbps are documented here. Format follows
 
 ### Fixed
 
+- `slxbps upgrade -c system.base`, and `-c` with a word after the other
+  commands that have it in eopkg, where it is a component, is refused
+  with why. It was taken for the directory of the cache, and the upgrade,
+  or the check, was of every package. A directory that is there, a path
+  (`-c ./NAME`) and `--cachedir` are the cache as before. `-R 5`, eopkg's
+  `--retry-attempts`, is answered with `--retry 5`; it was a repository
+  that is not there.
 - `slxbps`, as root, says of a tool that is not in the directory
   `SLXBPS_TOOLS` names that it cannot run it, with status 126, as for any
   user. It said that the tool "was found and is refused", with 127.

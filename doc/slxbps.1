@@ -88,6 +88,17 @@ An empty one is refused.
 Package cache instead of
 .Pa <rootdir>/var/cache/xbps .
 An empty one is refused.
+In eopkg
+.Fl c
+of
+.Cm upgrade ,
+.Cm install ,
+.Cm remove ,
+.Cm check ,
+.Cm info
+and the lists is a component, which XBPS has not: after the name of one of
+these, a word that is no path and no directory that is there is refused
+with status 64.
 .It Fl R , Fl -repository Ar URL
 Use this repository before the configured ones.
 It may be repeated.
@@ -96,6 +107,9 @@ It is a URL or a directory: the name a repository has in
 which eopkg's option takes, is refused with status 64 and the way to ask
 that one alone, as
 .Cm upgrade Fl -from .
+So is a number, eopkg's
+.Fl -retry-attempts ,
+unless there is a directory of that name.
 .It Fl -ignore-conf-repos
 Use the repositories given with
 .Fl -repository
