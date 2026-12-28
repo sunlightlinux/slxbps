@@ -175,7 +175,11 @@ func TestSizeOfTheToolsTerminal(t *testing.T) {
 	defer func() { os.Stdout = stdout }()
 	dir := t.TempDir()
 	started := filepath.Join(dir, "started")
-	script := "#!/bin/sh\ntrap 'stty size <&1; exit 5' WINCH\nstty size <&1\n: >'" + started + "'\n" +
+	// The tool is told once at its start as well, for a change that came
+	// before it could be: with the same size, that is not the one waited
+	// for.
+	script := "#!/bin/sh\nexec 3<&1\nfirst=$(stty size <&3); echo \"$first\"\n" +
+		"trap 'now=$(stty size <&3); [ \"$now\" = \"$first\" ] || { echo \"$now\"; exit 5; }' WINCH\n: >'" + started + "'\n" +
 		"i=0; while [ $i -lt 100 ]; do sleep 0.05; i=$((i+1)); done\n"
 	if err := os.WriteFile(filepath.Join(dir, "xbps-query"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
