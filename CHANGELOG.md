@@ -197,6 +197,18 @@ All notable changes to slxbps are documented here. Format follows
   is in `.part` of the current directory and the run fails with
   `(null)`. They refused such a name before anything else, with
   "invalid argument".
+- An `http://` or `https://` URL is taken apart as xbps 0.60.7 takes it
+  apart, and the server is asked for the same document. All that
+  follows the host and the port is the document, a `#` and what follows
+  it included (it was left out), and a `?`; a space in what follows a
+  `?` is sent as `%20` (it was sent as a space, which ends the
+  document for the server); `[`, `]` and the like are sent as `%5b`,
+  `%5d`, in small letters; and a `%` that no two digits follow is sent
+  as it is (the URL was refused). The port may have zeros before it
+  and may be left empty after the `:`, and brackets may be around a
+  host that is no IPv6 address. A URL with no host (`http://`,
+  `http://:8080/x`) is "No address record"; `http://:8080/x` reached
+  this machine. A port that is no number is "Invalid server port".
 - `xbps-query -X` with a pattern that is none (`-X '*'`) says "invalid
   pkgpattern" once, as xbps 0.60.7 does. It said it twice: the package
   was looked up a second time to tell "not installed" from "required by

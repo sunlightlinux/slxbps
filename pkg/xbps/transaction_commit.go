@@ -70,7 +70,7 @@ func libfetchCode(err error) int {
 			return fetchErrMoved
 		}
 		return fetchErrProto
-	case errors.Is(err, errMalformedURL), errors.Is(err, syscall.EPROTONOSUPPORT):
+	case errors.Is(err, errMalformedURL), errors.Is(err, errInvalidPort), errors.Is(err, syscall.EPROTONOSUPPORT):
 		return fetchErrURL
 	case errors.As(err, &dns), errors.Is(err, errNoAddress):
 		return fetchErrResolv

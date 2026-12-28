@@ -219,7 +219,7 @@ const libfetchVer = "xbps/2.0"
 func setRequestHeaders(req *http.Request) {
 	if p := os.Getenv("HTTP_REFERER"); p != "" {
 		if strings.EqualFold(p, "auto") {
-			p = req.URL.Scheme + "://" + req.URL.Host + req.URL.RequestURI()
+			p = req.URL.Scheme + "://" + req.Host + requestDocument(req)
 		}
 		req.Header.Set("Referer", p)
 	}

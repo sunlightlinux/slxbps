@@ -1,6 +1,7 @@
 package xbps
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -13,12 +14,14 @@ import (
 	"io"
 	"log"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -972,6 +975,128 @@ func TestFetchEmptyName(t *testing.T) {
 		_, err := (&Handle{}).FetchFileDest(uri, "")
 		if got := FetchErrorString(err); got != want {
 			t.Errorf("%s: %q, want %q", uri, got, want)
+		}
+	}
+}
+
+// The server is asked for the document as libfetch writes it: all that
+// follows the host, with what fetch_urlpath_safe() does not know as
+// %xx in small letters, and a "%" as it came.
+func TestFetchRequestLine(t *testing.T) {
+	// Not net/http's server, which answers a document it cannot read
+	// before anybody sees it.
+	var mu sync.Mutex
+	var line, host string
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			r := bufio.NewReader(c)
+			mu.Lock()
+			first, _ := r.ReadString('\n')
+			if f := strings.Fields(first); len(f) == 3 {
+				line = f[1]
+			}
+			for {
+				h, err := r.ReadString('\n')
+				if err != nil || h == "\r\n" {
+					break
+				}
+				if v, ok := strings.CutPrefix(h, "Host: "); ok {
+					host = strings.TrimSpace(v)
+				}
+			}
+			mu.Unlock()
+			io.WriteString(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+			c.Close()
+		}
+	}()
+	addr := ln.Addr().String()
+	_, port, _ := strings.Cut(addr, ":")
+	for _, tc := range []struct{ rest, line, host string }{
+		{addr + "/x#frag", "/x%23frag", addr},
+		{addr + "/a?b#c?d", "/a?b%23c?d", addr},
+		{addr + "/sp ace?b c", "/sp%20ace?b%20c", addr},
+		{addr + "/a%41b/%2F%2e", "/a%41b/%2F%2e", addr},
+		{addr + "/\xc3\xbc\"<>\\^`{|}[]", "/%c3%bc%22%3c%3e%5c%5e%60%7b%7c%7d%5b%5d", addr},
+		{addr + "/a'b(c)*!$&+,=~;@:", "/a'b(c)*!$&+,=~;@:", addr},
+		{addr + "/a%zz", "/a%zz", addr},
+		{addr + "/a%?q%", "/a%?q%", addr},
+		{addr + "/a?", "/a?", addr},
+		{addr + "//d//e", "//d//e", addr},
+		{addr, "/", addr},
+		{"[127.0.0.1]:" + port + "/x", "/x", addr},
+		{"127.0.0.1:0" + port + "/x", "/x", addr},
+		{"LocalHost:" + port + "/x", "/x", "LocalHost:" + port},
+	} {
+		mu.Lock()
+		line, host = "", ""
+		mu.Unlock()
+		(&Handle{}).FetchFileDest("http://"+tc.rest, filepath.Join(t.TempDir(), "f"))
+		mu.Lock()
+		if line != tc.line || host != tc.host {
+			t.Errorf("%s: asked %q for %q, want %q for %q", tc.rest, host, line, tc.host, tc.line)
+		}
+		mu.Unlock()
+	}
+	// What libfetch does not take for a host and a port.
+	for uri, want := range map[string]string{
+		"http://":                  "No address record",
+		"https://":                 "No address record",
+		"http:///x":                "No address record",
+		"http://:1/x":              "No address record",
+		"http://u:p@:1/x":          "No address record",
+		"http://a b/x":             "No address record",
+		"http://[]:1/x":            "No address record",
+		"http://127.0.0.1:1x/x":    "Invalid server port",
+		"http://127.0.0.1:1?q":     "Invalid server port",
+		"http://[::1/x":            "Invalid server port",
+		"http://127.0.0.1:/x":      "Connection refused", // port 80, where nobody listens for the tests
+		"http://127.0.0.1:65537/x": "Connection refused", // port 1
+	} {
+		_, err := (&Handle{}).FetchFileDest(uri, filepath.Join(t.TempDir(), "f"))
+		if got := FetchErrorString(err); got != want {
+			t.Errorf("%s: %q, want %q", uri, got, want)
+		}
+	}
+}
+
+func TestFetchHostDoc(t *testing.T) {
+	for _, tc := range []struct {
+		rest, host string
+		port       int
+		doc        string
+	}{
+		{"host", "host", 0, "/"},
+		{"host/", "host", 0, "/"},
+		{"host:8080", "host", 8080, "/"},
+		{"host:/x", "host", 0, "/x"},
+		{"host:0080/x y", "host", 80, "/x%20y"},
+		{"[::1]:8080/x", "::1", 8080, "/x"},
+		{"[::1]", "::1", 0, "/"},
+		{"[::1]x/y", "[", 0, "/y"}, // the brackets are no address: up to the first ":"
+		{"host?q", "host?q", 0, "/"},
+		{"host#f/x", "host#f", 0, "/x"},
+		{strings.Repeat("h", 300) + "/x", strings.Repeat("h", 255), 0, "/x"},
+		{"", "", 0, "/"},
+	} {
+		host, port, doc, err := fetchHostDoc(tc.rest)
+		if tc.rest == "[::1]x/y" {
+			// ":" ends the host and what follows is no port.
+			if err != errInvalidPort {
+				t.Errorf("%s: %v", tc.rest, err)
+			}
+			continue
+		}
+		if err != nil || host != tc.host || port != tc.port || doc != tc.doc {
+			t.Errorf("%s: %q, %d, %q, %v", tc.rest, host, port, doc, err)
 		}
 	}
 }

@@ -316,14 +316,126 @@ func fetchRequest(uri string) (*http.Request, error) {
 	if !ok {
 		return nil, errUserinfoLength
 	}
-	req, err := http.NewRequest(http.MethodGet, rest, nil)
+	scheme, rest, _ := strings.Cut(rest, "://")
+	host, port, doc, err := fetchHostDoc(rest)
 	if err != nil {
 		return nil, err
+	}
+	if host == "" {
+		// To Dial() that is this machine, to getaddrinfo(3) no name.
+		return nil, &net.DNSError{Err: "the URL has no host", IsNotFound: true}
+	}
+	std := 80
+	if scheme == "https" {
+		std = 443
+	}
+	if port == 0 {
+		port = std
+	}
+	req, err := http.NewRequest(http.MethodGet, scheme+"://localhost/", nil)
+	if err != nil {
+		return nil, err
+	}
+	// The name the server is asked by, as http_request() writes it: the
+	// port is there when it is not the one of the scheme.
+	req.Host = host
+	if strings.Contains(host, ":") {
+		req.Host = "[" + host + "]"
+	}
+	if port != std {
+		req.Host += ":" + strconv.Itoa(port)
+	}
+	// getaddrinfo(3) takes of a port number what sixteen bits hold.
+	req.URL.Host = net.JoinHostPort(host, strconv.Itoa(port&0xffff))
+	// The document goes out as libfetch quoted it: RawPath is for
+	// that, and is taken when it is a way to write Path.
+	path, query, asked := strings.Cut(doc, "?")
+	req.URL.RawQuery, req.URL.ForceQuery = query, asked
+	if p, err := url.PathUnescape(path); err == nil {
+		req.URL.Path, req.URL.RawPath = p, path
+	} else {
+		// A "%" with no two digits after it is nobody's way to write a
+		// path; it goes out all the same, as an opaque URL. Path is
+		// what a relative redirection is resolved against.
+		req.URL.Path, req.URL.Opaque = path, path
+		if p, _ := fetchProxy(req); (p != nil && scheme == "http") || strings.HasPrefix(path, "//") {
+			// A proxy is asked for the whole URL, and net/http does
+			// not make that of an opaque one. Nor can an opaque one
+			// start with two slashes, which are where a host starts:
+			// the server is asked for the whole URL then, which is
+			// another way to ask for the same.
+			req.URL.Opaque = "//" + req.Host + path
+		}
 	}
 	if user != "" || pwd != "" {
 		req.SetBasicAuth(user, pwd)
 	}
 	return req, nil
+}
+
+// fetchHostDoc is the rest of fetchParseURL(), for what follows the
+// user and the password: the host, up to a "/" or a ":", or between
+// brackets; the port, which is digits up to the "/" (0 is none); and
+// the document, which is all the rest, "?" and "#" and what follows
+// them included, with every character that fetch_urlpath_safe() does
+// not know written as %xx. A "%" is left as it is: the URL is taken to
+// be quoted already.
+func fetchHostDoc(rest string) (host string, port int, doc string, err error) {
+	i := 0
+	if end := strings.IndexByte(rest, ']'); strings.HasPrefix(rest, "[") && end > 0 &&
+		(end+1 == len(rest) || rest[end+1] == '/' || rest[end+1] == ':') {
+		host, i = rest[1:end], end+1
+	} else {
+		for i < len(rest) && rest[i] != '/' && rest[i] != ':' {
+			i++
+		}
+		host = rest[:i]
+	}
+	if len(host) > fetchHostMax {
+		host = host[:fetchHostMax]
+	}
+	if i < len(rest) && rest[i] == ':' {
+		for i++; i < len(rest) && rest[i] != '/'; i++ {
+			if !isdigit(rest[i]) {
+				return "", 0, "", errInvalidPort
+			}
+			port = int(int32(port*10 + int(rest[i]-'0')))
+		}
+	}
+	if i == len(rest) {
+		return host, port, "/", nil
+	}
+	const hex = "0123456789abcdef"
+	var b strings.Builder
+	for _, c := range []byte(rest[i:]) {
+		if fetchURLPathSafe(c) {
+			b.WriteByte(c)
+		} else {
+			b.Write([]byte{'%', hex[c>>4], hex[c&15]})
+		}
+	}
+	return host, port, b.String(), nil
+}
+
+// fetchHostMax is URL_HOSTLEN of fetch.h.
+const fetchHostMax = 255
+
+// fetchURLPathSafe is fetch_urlpath_safe().
+func fetchURLPathSafe(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' ||
+		strings.IndexByte("$-_.+!*'(),?:@&=/;~%", c) >= 0
+}
+
+// requestDocument is the document of a request fetchRequest() made.
+func requestDocument(req *http.Request) string {
+	doc := req.URL.EscapedPath()
+	if req.URL.Opaque != "" {
+		doc = strings.TrimPrefix(req.URL.Opaque, "//"+req.Host)
+	}
+	if req.URL.ForceQuery || req.URL.RawQuery != "" {
+		doc += "?" + req.URL.RawQuery
+	}
+	return doc
 }
 
 // fetchDo sends req, and once more with the credentials of HTTP_AUTH
