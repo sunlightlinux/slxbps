@@ -82,7 +82,16 @@ func modeIs(d *plist.Dict, mode string) bool {
 // recordedMode is setMode as a command of its own. It changes the
 // package database, and is recorded as an operation of the kind given.
 func (e *env) recordedMode(kind, mode string, names []string) int {
-	return e.recorded(kind, func() int { return e.setMode(mode, names) })
+	return e.recorded(kind, func() int { return e.userMode(mode, names) })
+}
+
+// userMode is setMode for a mark the user asks for.
+func (e *env) userMode(mode string, names []string) int {
+	rv := e.setMode(mode, names)
+	if rv == exitOK {
+		e.markedByUser(mode, names)
+	}
+	return rv
 }
 
 // holdFor puts the installed packages named on hold, those that are
@@ -314,32 +323,163 @@ func (e *env) noteUnsettled(rootdir string) {
 // the last step, and a slxbps that is killed before leaves the note.
 const marksNotePath = statePath + "/marks-to-set"
 
-// noteMarks writes down the marks target has for those of pkgvers that
-// are not installed in that version in cur.
-func noteMarks(rootdir string, cur, target history.State, pkgvers []string) error {
-	var lines []string
-	for _, pkgver := range pkgvers {
-		name, _ := xbps.PkgName(pkgver)
-		if t, ok := target[name]; ok && cur[name].Pkgver != pkgver {
-			line := pkgver
-			for _, m := range []struct {
-				on   bool
-				word string
-			}{{t.Auto, "automatic"}, {t.Hold, "hold"}, {t.Repolock, "repolock"}} {
-				if m.on {
-					line += " " + m.word
-				}
-			}
-			lines = append(lines, line)
+// notedMarks is a line of that note.
+type notedMarks struct {
+	name, pkgver string
+	marks        []string
+}
+
+// marksIn reads the note.
+func marksIn(note string) []notedMarks {
+	data, _ := statefile.Read(note, maxNote)
+	var list []notedMarks
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || !plainName(f[0]) {
+			continue
+		}
+		if name, ok := xbps.PkgName(f[0]); ok {
+			list = append(list, notedMarks{name, f[0], f[1:]})
 		}
 	}
-	return writeNote(filepath.Join(rootdir, marksNotePath), lines)
+	return list
+}
+
+// writeMarks leaves list in the note, or no note when it is empty.
+func writeMarks(note string, list []notedMarks) error {
+	var lines []string
+	for _, l := range list {
+		lines = append(lines, strings.Join(append([]string{l.pkgver}, l.marks...), " "))
+	}
+	return writeNote(note, lines)
+}
+
+// noteMarks writes down the marks target has for those of pkgvers that
+// are not installed in that version in cur. What the note has of other
+// packages, which could not be set yet, stays.
+func noteMarks(rootdir string, cur, target history.State, pkgvers []string) error {
+	var list []notedMarks
+	names := map[string]bool{}
+	for _, pkgver := range pkgvers {
+		name, _ := xbps.PkgName(pkgver)
+		t, ok := target[name]
+		if !ok || cur[name].Pkgver == pkgver {
+			continue
+		}
+		l := notedMarks{name: name, pkgver: pkgver}
+		for _, m := range []struct {
+			on   bool
+			word string
+		}{{t.Auto, "automatic"}, {t.Hold, "hold"}, {t.Repolock, "repolock"}} {
+			if m.on {
+				l.marks = append(l.marks, m.word)
+			}
+		}
+		list, names[name] = append(list, l), true
+	}
+	note := filepath.Join(rootdir, marksNotePath)
+	left := slices.DeleteFunc(marksIn(note), func(l notedMarks) bool { return names[l.name] })
+	return writeMarks(note, append(left, list...))
+}
+
+// forgetMarks takes the packages that gone says out of the note.
+func (e *env) forgetMarks(rootdir string, gone func(name string) bool) {
+	note := filepath.Join(rootdir, marksNotePath)
+	if _, err := os.Lstat(note); err != nil {
+		return
+	}
+	if err := writeMarks(note, slices.DeleteFunc(marksIn(note), func(l notedMarks) bool { return gone(l.name) })); err != nil {
+		e.errorf("%v\nThe next operation will set the marks of the packages in %s again; remove the file to prevent it.", err, note)
+	}
+}
+
+// markedByUser has the notes agree with a mark that a command has set, or
+// taken off, for the user: what an interrupted slxbps left to be done and
+// could not be done yet is not to undo it later.
+func (e *env) markedByUser(mode string, names []string) {
+	h, err := e.handle()
+	if err != nil {
+		return
+	}
+	is := map[string]bool{}
+	for _, n := range names {
+		// As the tool finds it.
+		if d := h.PkgdbGetPkg(n); d != nil {
+			n, _ = xbps.PkgName(d.Str("pkgver"))
+		}
+		is[n] = true
+	}
+	var notes []string
+	word, on := "automatic", mode == "auto"
+	switch mode {
+	case "hold", "unhold":
+		notes, word, on = []string{heldNotePath, liftedNotes[0].path}, "hold", mode == "hold"
+	case "repolock", "repounlock":
+		notes, word, on = []string{liftedNotes[1].path}, "repolock", mode == "repolock"
+	}
+	for _, p := range notes {
+		note := filepath.Join(h.Rootdir, p)
+		noted := notedNames(note)
+		if left := slices.DeleteFunc(slices.Clone(noted), func(n string) bool { return is[n] }); len(left) < len(noted) {
+			e.settleNote(note, left)
+		}
+	}
+	note, changed := filepath.Join(h.Rootdir, marksNotePath), false
+	list := marksIn(note)
+	for i, l := range list {
+		if is[l.name] && slices.Contains(l.marks, word) != on {
+			l.marks = slices.DeleteFunc(l.marks, func(m string) bool { return m == word })
+			if on {
+				l.marks = append(l.marks, word)
+			}
+			list[i], changed = l, true
+		}
+	}
+	if changed {
+		if err := writeMarks(note, list); err != nil {
+			e.errorf("%v\nThe next operation will change the marks of the packages in %s again; remove the file to prevent it.", err, note)
+		}
+	}
+}
+
+// marksDue are the lines of the note whose package is there in the version
+// noted. Another was not got to, or was changed since.
+func marksDue(rootdir string, cur history.State) []notedMarks {
+	return slices.DeleteFunc(marksIn(filepath.Join(rootdir, marksNotePath)), func(l notedMarks) bool {
+		p, there := cur[l.name]
+		return !there || p.Pkgver != l.pkgver
+	})
+}
+
+// dropLifted takes out of the notes of the marks that were taken off those
+// that are not to be put back: the package is at the version it was to
+// have, and is to be without the mark there.
+func (e *env) dropLifted(rootdir string) {
+	if _, err := os.Lstat(filepath.Join(rootdir, marksNotePath)); err != nil {
+		return
+	}
+	cur, _, err := e.snapshot()
+	if err != nil {
+		return
+	}
+	due := marksDue(rootdir, cur)
+	for _, m := range liftedNotes {
+		note := filepath.Join(rootdir, m.path)
+		noted := notedNames(note)
+		left := slices.DeleteFunc(slices.Clone(noted), func(n string) bool {
+			return slices.ContainsFunc(due, func(l notedMarks) bool { return l.name == n && !slices.Contains(l.marks, m.mode) })
+		})
+		if len(left) < len(noted) {
+			e.settleNote(note, left)
+		}
+	}
 }
 
 // setNotedMarks gives the packages that an interrupted way back had
-// installed the marks they were to have. One that is not at the version
-// noted was not got to, or was changed since, and is left. The caller
-// holds the lock, so no such command is running.
+// installed the marks they were to have. A hold or a repository lock that
+// is there and not noted was set since, by somebody with xbps-pkgdb, and
+// stays: slxbps had taken off those there were. The caller holds the lock,
+// so no such command is running.
 func (e *env) setNotedMarks(rootdir string) {
 	note := filepath.Join(rootdir, marksNotePath)
 	if _, err := os.Lstat(note); err != nil {
@@ -349,21 +489,15 @@ func (e *env) setNotedMarks(rootdir string) {
 	if err != nil {
 		return
 	}
-	data, _ := statefile.Read(note, maxNote)
+	due := marksDue(rootdir, cur)
 	is, want := history.State{}, history.State{}
-	for _, line := range strings.Split(string(data), "\n") {
-		f := strings.Fields(line)
-		if len(f) == 0 || !plainName(f[0]) {
-			continue
-		}
-		name, ok := xbps.PkgName(f[0])
-		p, there := cur[name]
-		if !ok || !there || p.Pkgver != f[0] {
-			continue
-		}
-		is[name] = p
-		p.Auto, p.Hold, p.Repolock = slices.Contains(f, "automatic"), slices.Contains(f, "hold"), slices.Contains(f, "repolock")
-		want[name] = p
+	for _, l := range due {
+		p := cur[l.name]
+		is[l.name] = p
+		p.Auto = slices.Contains(l.marks, "automatic")
+		p.Hold = p.Hold || slices.Contains(l.marks, "hold")
+		p.Repolock = p.Repolock || slices.Contains(l.marks, "repolock")
+		want[l.name] = p
 	}
 	if c := history.Diff(is, want); len(c.Marked) > 0 {
 		var names []string
@@ -374,8 +508,8 @@ func (e *env) setNotedMarks(rootdir string) {
 		modes := history.MakePlan(is, want).Modes
 		for _, m := range modeOrder {
 			if rv := e.restoreMode(m, modes[m]); rv != 0 {
-				// The note stays for the next operation.
 				e.errorf("setting the marks failed with %d; the next operation tries again", rv)
+				e.forgetMarks(rootdir, func(name string) bool { _, ok := is[name]; return !ok })
 				return
 			}
 		}

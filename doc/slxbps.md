@@ -1182,8 +1182,11 @@ power), the next operation that changes packages puts the marks back
 on those still installed and says so, as it releases what an
 interrupted `upgrade --exclude` left on hold. The marks that the versions
 it installs are to have are in `/var/db/slxbps/marks-to-set` for the same
-reason, and the next operation sets them on those that got there. `downgrade` and
-`check --reinstall` take the marks off the same way.
+reason, and the next operation sets them on those that got there. A hold
+or repository lock that was set in between stays; one set to automatic or
+manual with `xbps-pkgdb` in between cannot be told apart, and gets the
+mark noted. `downgrade` and `check --reinstall` take the marks off the
+same way.
 
 An operation whose entry cannot be read is listed as `unreadable`, and
 cannot be gone back to; the others are not affected.

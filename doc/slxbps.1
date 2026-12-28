@@ -2601,6 +2601,10 @@ or
 installs, and the marks they are to have (automatic, hold, repolock), until
 those are set: when it is killed before that, the next operation that
 changes packages sets them and says so.
+A hold or repository lock set in between stays; automatic or manual, set in
+between with
+.Xr xbps-pkgdb 1 ,
+is set as noted.
 .It Pa /var/db/slxbps/files
 Copies of the package files that
 .Cm install

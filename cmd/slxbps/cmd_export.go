@@ -519,7 +519,7 @@ func runImport(e *env, args []string) int {
 					names[i] = real
 				}
 			}
-			if rv := e.setMode(m.mode, names); rv != 0 {
+			if rv := e.userMode(m.mode, names); rv != 0 {
 				return rv
 			}
 		}

@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -245,10 +244,19 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			e.errorf("%v; nothing was changed", err)
 			return exitFailure
 		}
-		marksNote := filepath.Join(h.Rootdir, marksNotePath)
+		// What this way back sets is no more to be set by the next
+		// operation. The marks of others, that an earlier one left to
+		// be set and that could not be yet, are.
+		settled := func() {
+			e.forgetMarks(h.Rootdir, func(name string) bool {
+				t, stays := target[name]
+				c, had := cur[name]
+				return !stays || !had || !history.State{name: t}.Equal(history.State{name: c})
+			})
+		}
 		putBack, marksSet, rv := liftMarks(e, h.Rootdir, held, locked)
 		if rv != 0 {
-			e.settleNote(marksNote, nil)
+			settled()
 			return rv
 		}
 		// What an operation that was interrupted left unpacked and has
@@ -269,7 +277,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 				e.beforeMarks(rv)
 				putBack()
 				if e.partOfTheWay(cur, target, w, tool, rv, i > 0) {
-					e.settleNote(marksNote, nil)
+					settled()
 				}
 				return rv
 			}
@@ -305,7 +313,7 @@ func goTo(e *env, cur, target history.State, w wayTo) int {
 			e.errorf("the versions are back; setting the marks failed with %d", failed)
 			return failed
 		}
-		e.settleNote(marksNote, nil)
+		settled()
 		if len(other) > 0 {
 			return sayOtherBuilds(e, h, plan, other, w.had)
 		}

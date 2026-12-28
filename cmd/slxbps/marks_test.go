@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/sunlightlinux/slxbps/internal/history"
 )
 
 // A note is replaced and not written over: on a full disk, or without
@@ -250,12 +252,12 @@ func TestMarksToSet(t *testing.T) {
 			t.Errorf("%s: ran %q, note %q", line, f.calls, note())
 		}
 	}
-	// One that cannot be set: the note stays.
+	// One that cannot be set: the note stays, of what is due.
 	f := &fake{answers: map[string]struct {
 		out string
 		rv  int
 	}{p + " -m hold -- a": {rv: 2}}}
-	if _, stderr, _ := slx(t, f, "-r", r, "--no-history", "repolock", "b"); note() != left || !strings.Contains(stderr, "setting the marks failed with 2") {
+	if _, stderr, _ := slx(t, f, "-r", r, "--no-history", "repolock", "b"); note() != "a-1.1_1 automatic hold\n" || !strings.Contains(stderr, "setting the marks failed with 2") {
 		t.Errorf("a mark that cannot be set: note %q, stderr %q", note(), stderr)
 	}
 	f = &fake{}
@@ -292,5 +294,109 @@ func TestUndoAfterMarksPutRight(t *testing.T) {
 	rv := dispatch(e, []string{"-r", r, "-y", "history", "--undo"})
 	if rv != 0 || !strings.Contains(out.String(), "after operation 1 ") || !strings.Contains(out.String(), "  removed    e-1.0_1\n") || exists(path) {
 		t.Errorf("status %d, ran %q\n%s%s", rv, f.calls, out.String(), errb.String())
+	}
+}
+
+// Marks that somebody set after a way back was killed stay: the note takes
+// off no hold and no repository lock but those that slxbps had taken off
+// itself and would put back.
+func TestNotedMarksTakeNoHoldOff(t *testing.T) {
+	r := root(t, "a-1.0_1", "c-1.0_1")
+	db := filepath.Join(r, "var/db/xbps/pkgdb-0.38.plist")
+	data, _ := os.ReadFile(db)
+	os.WriteFile(db, []byte(strings.Replace(string(data), "<key>pkgver</key><string>c-", "<key>hold</key><true/><key>repolock</key><true/><key>pkgver</key><string>c-", 1)), 0o644)
+	dir := filepath.Join(r, "var/db/slxbps")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "marks-to-set"), []byte("a-1.0_1 repolock\nc-1.0_1\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "hold-lifted"), []byte("a\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "repolock-lifted"), []byte("a\n"), 0o644)
+	f := &fake{}
+	slx(t, f, "-r", r, "--no-history", "mark", "auto", "a")
+	// The hold taken off a was not to come back, and its lock was.
+	p := "xbps-pkgdb -r " + r
+	if want := []string{p + " -m repolock -- a", p + " -m repolock -- a", p + " -m auto -- a"}; !slices.Equal(f.calls, want) {
+		t.Errorf("ran %q\nwant %q", f.calls, want)
+	}
+	for _, n := range []string{"marks-to-set", "hold-lifted", "repolock-lifted"} {
+		if exists(filepath.Join(dir, n)) {
+			t.Errorf("%s is there", n)
+		}
+	}
+}
+
+// What a command marks for the user is not undone by a note that could not
+// be acted on yet.
+func TestUserMarksGoIntoTheNotes(t *testing.T) {
+	r := root(t, "a-1.0_1", "b-1.0_1")
+	dir := filepath.Join(r, "var/db/slxbps")
+	os.MkdirAll(dir, 0o755)
+	const left = "a-1.0_1 automatic hold\nb-1.0_1 automatic\n"
+	fail := map[string]struct {
+		out string
+		rv  int
+	}{"xbps-pkgdb -r " + r + " -m auto -- a b": {rv: 2}}
+	read := func(n string) string {
+		data, _ := os.ReadFile(filepath.Join(dir, n))
+		return string(data)
+	}
+	for _, c := range []struct{ line, note string }{
+		{"mark manual a", "a-1.0_1 hold\nb-1.0_1 automatic\n"},
+		{"unhold a", "a-1.0_1 automatic\nb-1.0_1 automatic\n"},
+		{"hold b", "a-1.0_1 automatic hold\nb-1.0_1 automatic hold\n"},
+		{"repolock b", "a-1.0_1 automatic hold\nb-1.0_1 automatic repolock\n"},
+		{"mark auto a", left},
+	} {
+		os.WriteFile(filepath.Join(dir, "marks-to-set"), []byte(left), 0o644)
+		slx(t, &fake{answers: fail}, append([]string{"-r", r, "--no-history"}, strings.Fields(c.line)...)...)
+		if got := read("marks-to-set"); got != c.note {
+			t.Errorf("%s: the note has %q, want %q", c.line, got, c.note)
+		}
+	}
+	// The notes of what was held, or taken off, for a run too.
+	os.Remove(filepath.Join(dir, "marks-to-set"))
+	p := "xbps-pkgdb -r " + r
+	fail = map[string]struct {
+		out string
+		rv  int
+	}{p + " -m hold -- b": {rv: 2}, p + " -m unhold -- a": {rv: 2}}
+	os.WriteFile(filepath.Join(dir, "hold-lifted"), []byte("b\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "held-for-upgrade"), []byte("a\n"), 0o644)
+	slx(t, &fake{answers: fail}, "-r", r, "--no-history", "hold", "a")
+	slx(t, &fake{answers: fail}, "-r", r, "--no-history", "unhold", "b")
+	if h, l := read("held-for-upgrade"), read("hold-lifted"); h != "" || l != "" {
+		t.Errorf("held-for-upgrade has %q, hold-lifted %q", h, l)
+	}
+}
+
+// A way back that notes its marks, and ends, leaves what an earlier one
+// noted of other packages; of the same package the newer line counts.
+func TestNoteOfMarksIsMerged(t *testing.T) {
+	r := takebackRoot(t, "a-1.1_1", "b-1.1_1 a", "e-1.0_1")
+	path := filepath.Join(r, "var/db/slxbps/marks-to-set")
+	os.WriteFile(path, []byte("e-1.0_1 automatic\na-1.1_1 automatic\n"), 0o644)
+	st := history.State{}
+	for _, n := range []string{"a-1.1_1", "e-1.0_1"} {
+		name, _, _ := strings.Cut(n, "-")
+		st[name] = history.Pkg{Pkgver: n, State: "installed"}
+	}
+	target := history.State{"a": {Pkgver: "a-1.0_1", State: "installed", Hold: true}, "e": st["e"]}
+	if err := noteMarks(r, st, target, []string{"a-1.0_1"}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "e-1.0_1 automatic\na-1.0_1 hold\n" {
+		t.Errorf("the note has %q", data)
+	}
+
+	// A whole way back: the marks of e cannot be set at its start.
+	r = revertRoot(t)
+	setPkgdb(t, r, "a-1.1_1", "b-1.0_1 a", "c-1.0_1", "e-1.0_1")
+	path = filepath.Join(r, "var/db/slxbps/marks-to-set")
+	os.WriteFile(path, []byte("e-1.0_1 automatic\n"), 0o644)
+	f := &tools{fail: []string{"xbps-pkgdb"}}
+	e := &env{stdin: strings.NewReader(""), stdout: io.Discard, stderr: io.Discard, run: f.run}
+	rv := dispatch(e, []string{"-r", r, "-y", "--no-history", "history", "--revert", "4"})
+	data, _ := os.ReadFile(path)
+	if !strings.Contains(strings.Join(f.calls, "|"), "-f -- a-1.0_1") || string(data) != "e-1.0_1 automatic\n" {
+		t.Errorf("status %d, ran %q, the note has %q", rv, f.calls, data)
 	}
 }

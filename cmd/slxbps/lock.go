@@ -256,6 +256,7 @@ func (e *env) lockForChange() (unlock func(), rv int) {
 	if !had && e.locked {
 		e.noteUnsettled(h.Rootdir)
 		e.releaseLeftHeld(h.Rootdir)
+		e.dropLifted(h.Rootdir)
 		e.putBackLifted(h.Rootdir)
 		e.setNotedMarks(h.Rootdir)
 		// Only under the lock: a root directory shared with another

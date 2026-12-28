@@ -353,7 +353,9 @@ All notable changes to slxbps are documented here. Format follows
   are killed (SIGKILL, no memory, no power) after they installed the old
   versions leave a note of the marks these are to have, and the next
   operation sets them. They stayed without the automatic mark, and
-  `--revert N` again left them so, as installed since by somebody.
+  `--revert N` again left them so, as installed since by somebody. A hold
+  or a repository lock that somebody set in between stays, and so do marks
+  that `slxbps` set while the noted ones could not be.
 - `slxbps`: a way back that finishes the removal of a package left half
   removed by something else says so, in the dry run too. One that installs
   such a package again says `installed`, and so does the history; it was
