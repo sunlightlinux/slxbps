@@ -134,6 +134,9 @@ func TestFetchBindForce(t *testing.T) {
 	for _, tc := range []struct{ env, from, text string }{
 		{"FETCH_BIND_ADDRESS=127.0.0.5", "127.0.0.5", ""},
 		{"FETCH_BIND_ADDRESS=", "127.0.0.1", ""},
+		// As inet_aton(3) reads it, which getaddrinfo(3) asks first.
+		{"FETCH_BIND_ADDRESS=127.5", "127.0.0.5", ""},
+		{"FETCH_BIND_ADDRESS=0x7f000005", "127.0.0.5", ""},
 		{"FETCH_BIND_ADDRESS=192.0.2.1", "", none},
 		{"FETCH_BIND_ADDRESS=::1", "", none},
 		{"FORCE_IPV4=", "127.0.0.1", ""},

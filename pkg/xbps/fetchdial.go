@@ -158,7 +158,12 @@ func inetAton(host string) (string, bool) {
 // name or number from, of the family of network, that it can have. The
 // message is not one of the trace: it is always printed.
 func fetchBind(ctx context.Context, c syscall.RawConn, network, from string) error {
-	ips, _ := net.DefaultResolver.LookupNetIP(ctx, network, from)
+	// getaddrinfo(3) reads an address inet_aton(3) reads.
+	name := from
+	if ip, ok := inetAton(from); ok {
+		name = ip
+	}
+	ips, _ := net.DefaultResolver.LookupNetIP(ctx, network, name)
 	bound := false
 	c.Control(func(fd uintptr) {
 		for _, ip := range ips {

@@ -247,6 +247,9 @@ All notable changes to slxbps are documented here. Format follows
   A request refused with 401 is made once more also when `HTTP_AUTH`
   is not of the form that is read, or when the URL has a user, as
   there.
+- `FETCH_BIND_ADDRESS` takes an address as inet_aton(3) reads one
+  (`127.1`, `0x7f000001`, `0177.0.0.1`), as in xbps 0.60.7. It was
+  "failed to bind to '127.1'" and no transfer.
 - The host of `HTTP_PROXY` is the one xbps 0.60.7 finds in it. With
   two `@` (`http://user:password@x@proxy:3128`) the host is `x@proxy`,
   a name nobody has, and the transfer fails with "No address record";
