@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/sunlightlinux/slxbps/pkg/xbps"
 )
@@ -13,8 +15,9 @@ import (
 // runName has them.
 const confPrefix = "slxbps-conf-"
 
-// noDepsConf is the file of such a directory that says what is ignored.
-// XBPS reads the files that end in .conf, in the order of their names.
+// noDepsConf is the file of such a directory that says what is ignored,
+// or, where the configuration has one of that name, with a "z" before it.
+// XBPS reads the files that end in .conf.
 const noDepsConf = "zz-slxbps-no-deps.conf"
 
 // withoutDeps has the tools, until back is called, take what the
@@ -83,7 +86,8 @@ func directDeps(h *xbps.Handle, pkgs []string) []string {
 
 // confWith makes a configuration directory with all that confdir has
 // and one more file, and returns it when it was made, with an error or
-// none.
+// none. The others are links to the files of the system: the new one has
+// a name that none of them has, and is never written through one.
 func confWith(confdir, name, text string) (dir string, err error) {
 	if dir, err = tempDir(runName(confPrefix)); err != nil {
 		return "", err
@@ -102,5 +106,13 @@ func confWith(confdir, name, text string) (dir string, err error) {
 			return dir, err
 		}
 	}
-	return dir, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
+	for slices.ContainsFunc(ents, func(de os.DirEntry) bool { return de.Name() == name }) {
+		name = "z" + name
+	}
+	f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
+	if err != nil {
+		return dir, err
+	}
+	_, err = f.WriteString(text)
+	return dir, cmp.Or(err, f.Close())
 }
