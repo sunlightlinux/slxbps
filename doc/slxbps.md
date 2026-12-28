@@ -999,6 +999,10 @@ slxbps: a is at a-1.2_1 since operation 4 left it at a-1.1_1: left as it is
 slxbps: glibc, which operation 4 installed, is needed by jq: left as it is
 ```
 
+What keeps a package that N brought in is `slxbps mark manual NAME` or
+`slxbps hold NAME`. `slxbps install NAME` does not: of an installed
+package it says that it is there, and leaves it automatic.
+
 The versions are found as for `--takeback`, with its options, and the
 run is recorded as `revert`. Of the oldest entry left in the record
 (after `history --keep`, or a first that is a snapshot), what changed
