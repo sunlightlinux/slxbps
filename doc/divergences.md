@@ -2,9 +2,10 @@
 
 slxbps aims to be indistinguishable from the C implementation: same
 output, same diagnostics, same exit status. This file lists every place
-where it knowingly is not. Each entry has a case in `tests/container`
-marked with a leading `! `, so the suite fails if the divergence
-disappears as well as if a new one appears.
+where it knowingly is not. A divergence that a command line can show has
+a case in `tests/container` marked with a leading `! `, so the suite
+fails if it disappears as well as if a new one appears; an entry without
+such a case says why, or what else holds it.
 
 ## A corrupt package database is an error
 
@@ -26,6 +27,8 @@ and with the error alone here.
 
 Reason: on the write side, "no database" means "start a new one", which
 would replace a damaged database with an empty one.
+
+Two cases in `query.cases`.
 
 ## A server that ignores `Range` does not corrupt a resumed download
 
@@ -257,6 +260,9 @@ with the command's status or dies by the signal that killed it, passes
 on SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 and SIGALRM, and not SIGINT and
 SIGQUIT, which a terminal sends to the command as well. The command's
 process id is not the tool's.
+
+There is no `! ` case of its own: the cases of `uunshare.pcases` that
+signal the tool end the same with both.
 
 ## Nothing outside the root is touched before a member is extracted
 
@@ -710,7 +716,7 @@ argument": reading it could take that much memory.
 
 Reason: zstd does not write such a frame, as it makes the window no
 larger than a content whose size it knows; and what is refused does not
-depend on how the input came in pieces.
+depend on how the input came in pieces. One case in `query.cases`.
 
 ## An archive that ends inside a long pax attribute
 
@@ -1222,6 +1228,8 @@ Reason: no file of the tool's own, a database or an index it writes
 among them, can get one of the three numbers and receive its messages.
 Nothing tells such a descriptor from a `/dev/null` the caller passed, so
 the C error cannot be given without also giving it to them.
+
+Two cases in `digest.cases`, one in `rindex.cases`, one in `query.cases`.
 
 ## The search for orphans ends on a damaged database
 
