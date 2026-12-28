@@ -138,10 +138,23 @@ All notable changes to slxbps are documented here. Format follows
   - The text for a status is libfetch's: 302 is "Moved Temporarily"
     (was "Found"), 408 "Request Time-out", and 418, 429, 451 and 507
     are "Unknown HTTP error", for which `xbps-install` ends with 17
-    (was 11). A download that breaks off is "Input/output error" and
-    `xbps-install` ends with 5 (was 17). Match the status of the
-    tool, not its text, where a script has to tell.
-  - A proxy password with an `@` in it has to be written `%40`:
+    (was 11). For a download that breaks off `xbps-install` says
+    "Input/output error" and ends with 5 (was 17); `xbps-fetch` prints
+    `(null)` for the reason (was "fetching NAME: unexpected EOF"). A
+    write that fails has the status of its own error: with a `.part`
+    in the cache that is a directory `xbps-install` ends with 21 (was
+    16), and `xbps-fetch -o nodir/x` prints `(null)`. Match the status
+    of the tool, not its text, where a script has to tell.
+  - A path given to `xbps-fetch` or `xbps-uhelper fetch` without
+    `file://` is taken as it is written: `/dir/sp%20ace` is the file
+    with `%20` in its name and no longer `sp ace` ("No such file or
+    directory"), and where `aAb` and `a%41b` both exist, `/dir/a%41b`
+    copies the other one than before. Write the real name of the
+    file, or a `file://` URL, where `%` quotes.
+  - A password with an `@` in it has to be written `%40`, in the URL
+    of a repository or of a file too: `http://user:p@ss@host/f` asked
+    `host` and is "No address record" now, since the host is what
+    follows the first `@`, as for xbps. For a proxy:
     with `HTTP_PROXY=http://user:p@ss@proxy:3128` the host is now
     `ss@proxy`, as for xbps, and the transfer fails with "No address
     record". `HTTP_PROXY=http://:3128`, without a host, fails the same
