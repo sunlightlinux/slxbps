@@ -44,9 +44,12 @@ XBPS, and what it promises is that they stay the ones XBPS has.
   prints for people (tables, messages) is not an interface; the JSON
   it prints with `--json` is, and from the release that first has it
   its fields are not renamed or removed. Two things
-  about it are commitments: it changes the system only through the
-  `xbps-*` tools and through files of `xbps.d` that XBPS reads as
-  configuration, so the C tools go on working beside it; and the
+  about it are commitments: it installs, removes and configures
+  packages only through the `xbps-*` tools, and writes the
+  configuration of XBPS only as files of `xbps.d` that XBPS reads, so
+  the C tools go on working beside it (what else it changes it says:
+  `merge-conf` merges configuration files, `remove --purge` removes
+  those a removal leaves, `remove-key` takes a key away); and the
   history under `var/db/slxbps` is read by every later release.
 - **The Go packages under `pkg/` are not a public API.** Import them at
   your own risk; they change with the port.
