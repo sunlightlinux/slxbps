@@ -127,10 +127,19 @@ func answer(s os.Signal) {
 	if stopping.keep {
 		stopping.kept = cmp.Or(stopping.kept, s)
 	}
+	// (Ctrl-C ended the tool, and may be seen here a moment after that,
+	// when the marks are being put back already: it is the tool's, and
+	// the next one is for this command.)
+	late := s == stopping.last && stopping.lastMore > 0 && time.Since(stopping.lastAt) < sameSignal
 	if len(stopping.tools) > 0 {
 		// (One that puts marks back is looked for first: a map has no
 		// order, and the others would be told or not as it falls.)
 		for t := range stopping.tools {
+			if t.alone && late {
+				stopping.lastMore--
+				stopping.told = s
+				return
+			}
 			if t.alone {
 				// Who asks again does not wait for that tool, which
 				// goes on: only what is to be written down is done.
@@ -143,9 +152,7 @@ func answer(s os.Signal) {
 		}
 		return
 	}
-	// (Ctrl-C ended the tool, and may be seen here a moment after that:
-	// it is the tool's, and the next one is for this command.)
-	if s == stopping.last && stopping.lastMore > 0 && time.Since(stopping.lastAt) < sameSignal {
+	if late {
 		stopping.lastMore--
 		stopping.told = s
 		return

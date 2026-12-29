@@ -6,6 +6,13 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A Ctrl-C that ended a tool, and that `slxbps` sees only a moment later
+  while it puts holds back, no longer ends `slxbps` there and then: with
+  `--no-history` it was gone before the tool that puts them back was
+  done. It goes to its end now and exits with the status of the tool.
+
 ## [1.57.0] - 2026-12-29
 
 `slxbps rebuild-db` puts back a package database that is lost or

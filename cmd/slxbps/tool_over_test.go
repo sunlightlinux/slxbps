@@ -448,6 +448,8 @@ case " ${0##*/} $* " in
 	esac
 	exec sleep 20 ;;
 esac
+# The signal comes to slxbps while the marks are put back.
+case " $* " in *" -m unhold "*) sleep 0.3 ;; esac
 exit 0
 `
 	for _, c := range []struct {
