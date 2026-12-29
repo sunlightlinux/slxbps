@@ -6,6 +6,11 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.57.1] - 2026-12-29
+
+One correction over 1.57.0, of what `slxbps` does when Ctrl-C reaches it
+a moment after the tool it ran. The xbps-* tools are those of 1.57.0.
+
 ### Fixed
 
 - A Ctrl-C that ended a tool, and that `slxbps` sees only a moment later

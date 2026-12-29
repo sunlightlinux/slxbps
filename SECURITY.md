@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-The latest release, 1.57.0 at present. Fixes go to `main` and into the
+The latest release, 1.57.1 at present. Fixes go to `main` and into the
 next release.
 
 What a fix is allowed to change is a separate question, answered in
@@ -350,5 +350,5 @@ project: a test VM (slxbps installed over xbps on 2026-12-10; the VM was
 set up anew on 2026-12-27, with 1.55.0) and a laptop with 2291 packages
 (1.56.0 there on 2026-12-28). They
 have not yet installed a system that boots, and have not been reviewed
-by anybody outside the project. Release 1.57.0 does not say otherwise:
+by anybody outside the project. Release 1.57.1 does not say otherwise:
 use them on a root directory given with `-r`.
