@@ -11,7 +11,7 @@ files on disk.
 
 | Project | Details |
 |---|---|
-| **Latest release** | v1.57.1 (2026-12-29); the first, v1.49.0 (2026-12-08), has all 16 tools, and v1.50.0 the `slxbps` front end — [CHANGELOG.md](CHANGELOG.md) |
+| **Latest release** | v1.57.2 (2026-12-29); the first, v1.49.0 (2026-12-08), has all 16 tools, and v1.50.0 the `slxbps` front end — [CHANGELOG.md](CHANGELOG.md) |
 | **Progress** | all 7 phases done: the 16 tools are ported, upstream's shell tests end with them as with the C ones, real packages of Void install, update and remove to the same root with both, and `xbps-src` builds the same packages with them, on the host and inside the masterdir — see [doc/roadmap.md](doc/roadmap.md). Since v1.50.0: the `slxbps` front end ([doc/slxbps.md](doc/slxbps.md)) |
 | **Compatibility contract** | [STABILITY.md](STABILITY.md) — the interfaces are those of XBPS 0.60.7 (API 20250629); differences are listed in [doc/divergences.md](doc/divergences.md) |
 | **Requires** | Go 1.26+ to build; Linux to run |
@@ -235,7 +235,7 @@ tools/stats/      the counts quoted in the documentation
 ## Testing
 
 ```bash
-go test ./...                             # 744 test functions, upstream's ATF cases among them
+go test ./...                             # 745 test functions, upstream's ATF cases among them
 ./tests/container/run.sh                  # 2179 cases, each run with the C xbps and with slxbps
 ./tests/container/selftest.sh             # checks the suite can still report a difference
 ./tests/upstream/run.sh                   # upstream's 295 shell tests: same result as with the C tools

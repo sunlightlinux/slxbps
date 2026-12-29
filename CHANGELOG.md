@@ -6,6 +6,22 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.57.2] - 2026-12-29
+
+What `slxbps upgrade` says when it updates `slxbps` itself. The xbps-*
+tools are those of 1.57.1.
+
+### Fixed
+
+- `slxbps upgrade` goes to the update of the `slxbps` package at once.
+  It ran the upgrade first, which XBPS stops with "ERROR: The 'xbps'
+  package must be updated", though nothing had failed. The line is still
+  there with `--ignore-safety`, and on a system without a base meta
+  package, where no dry run is asked first.
+- The note after an operation, and `needs-restart`, no longer count the
+  `slxbps` that runs: after it had updated its own package it said that
+  1 process still ran files that were replaced, and that was itself.
+
 ## [1.57.1] - 2026-12-29
 
 One correction over 1.57.0, of what `slxbps` does when Ctrl-C reaches it
