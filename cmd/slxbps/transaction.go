@@ -24,11 +24,12 @@ func installWithSelfUpdate(e *env, args []string, before func(args []string)) in
 	if before == nil {
 		before = func([]string) {}
 	}
-	args, rv := safeToInstall(e, args)
+	args, lines, rv := safePlan(e, args)
 	// A dry run of it that ended so says the run would: the xbps
 	// package is then gone to straight, not after a run that says
-	// so and stops.
-	busy := rv == int(syscall.EBUSY)
+	// so and stops. That of an upgrade does not end so, but has the
+	// update in its plan.
+	busy := rv == int(syscall.EBUSY) || rv == exitOK && planUpdates(lines, e.manager())
 	if rv != exitOK && !busy {
 		return rv
 	}

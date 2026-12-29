@@ -49,6 +49,15 @@ func (e *env) managerUpdate(name string, args []string) (bool, int) {
 	return false, rv
 }
 
+// planUpdates says whether lines, the plan of a dry run, have an update
+// of the package of that name.
+func planUpdates(lines [][]string, name string) bool {
+	return name != "" && slices.ContainsFunc(lines, func(f []string) bool {
+		n, _ := xbps.PkgName(f[0])
+		return n == name && f[1] == "update"
+	})
+}
+
 // managerByName is pkgs, the packages an upgrade is asked for, with the
 // installed package manager in the place of "xbps" where it has another
 // name. Asked to update "xbps", XBPS installs the package of that name

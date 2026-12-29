@@ -57,6 +57,15 @@ func TestSelfUpdateUnderItsOwnName(t *testing.T) {
 	if !strings.Contains(out, "The slxbps package is updated first, then the rest.") {
 		t.Fatalf("said %q", out)
 	}
+	// The dry run of an upgrade ends well and has the update in its
+	// plan: it is gone to at once, not after a run that XBPS stops with
+	// an error.
+	const plan = "slxbps-1.1_1 update x86_64 /repo 1 2\n"
+	f = &fake{answers: map[string]answer{up: {rv: 16}, dry: {out: plan}, up + " -n xbps": {out: plan}, up + " xbps": {rv: 5}}}
+	_, _, rv := slx(t, f, "-r", r, "-R", "/repo", "-y", "upgrade")
+	if want := []string{sync, dry, up + " -n xbps", dry + " xbps", up + " xbps"}; !reflect.DeepEqual(f.calls, want) || rv != 5 {
+		t.Fatalf("planned: status %d, ran %q\nwant %q", rv, f.calls, want)
+	}
 	// That xbps would come in its place is no update of it: nothing is
 	// installed by that name.
 	f = &fake{answers: map[string]answer{up: {rv: 16}, dry: {rv: 16}, up + " -n xbps": {out: "slxbps-1.0_1 remove x86_64 /repo 1 2\nxbps-0.60.7_1 install x86_64 /repo 1 2\n"}}}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -71,6 +72,23 @@ func TestStaleProcs(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) || partial || elsewhere != 2 {
 		t.Errorf("partial %v, elsewhere %d\ngot  %+v\nwant %+v", partial, elsewhere, got, want)
+	}
+}
+
+// This command, whose own file an update of slxbps replaces, is not to be
+// restarted.
+func TestStaleProcsNotThisOne(t *testing.T) {
+	stale := []byte("7f00-7f01 r-xp 00000000 08:04 1 /usr/bin/slxbps (deleted)\n")
+	got, _, _ := staleProcs(fstest.MapFS{
+		"self":    {Mode: fs.ModeSymlink, Data: []byte("60")},
+		"60/maps": {Data: stale},
+		"61/maps": {Data: stale},
+	})
+	if len(got) != 1 || got[0].PID != 61 {
+		t.Errorf("got %+v, want process 61 alone", got)
+	}
+	if self, err := fs.ReadLink(os.DirFS("/proc"), "self"); err != nil || self != strconv.Itoa(os.Getpid()) {
+		t.Errorf("/proc/self is %q, %v; this is %d", self, err, os.Getpid())
 	}
 }
 

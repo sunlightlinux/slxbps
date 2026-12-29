@@ -250,31 +250,38 @@ func safeToGoBack(e *env, h *xbps.Handle, gone []string, target history.State) i
 // checked when it is updated and again after it: that status is
 // returned without a word, for the caller to go to that update.
 func safeToInstall(e *env, args []string) ([]string, int) {
+	args, _, rv := safePlan(e, args)
+	return args, rv
+}
+
+// safePlan is safeToInstall, with what the dry run planned, as planLines
+// has it: nothing when none was asked.
+func safePlan(e *env, args []string) ([]string, [][]string, int) {
 	if e.opts.has("ignore-safety") || e.opts.has("dry-run") {
-		return args, exitOK
+		return args, nil, exitOK
 	}
 	h, err := e.handle()
 	if err != nil {
 		e.errorf("%v", err)
-		return args, exitFailure
+		return args, nil, exitFailure
 	}
 	p := protected(e, h)
 	if len(p.why) == 0 {
-		return args, exitOK
+		return args, nil, exitOK
 	}
 	if rest := withoutSync(args); len(rest) != len(args) {
 		if rv := e.fetchIndexes(nil); rv != 0 {
-			return args, rv
+			return args, nil, rv
 		}
 		args = rest
 	}
 	out, rv := e.capture("xbps-install", append([]string{"-n"}, args...))
 	if rv == int(syscall.EBUSY) {
-		return args, rv
+		return args, nil, rv
 	}
 	if rv != 0 {
 		e.sayf("%s", e.hide(out))
-		return args, rv
+		return args, nil, rv
 	}
 	lines, _ := planLines(out)
 	var gone []string
@@ -287,7 +294,7 @@ func safeToInstall(e *env, args []string) ([]string, int) {
 		}
 	}
 	p.letManagerGo(func(name string) bool { return coming[name] })
-	return args, refuseProtected(e, p, gone)
+	return args, lines, refuseProtected(e, p, gone)
 }
 
 // refuseProtected refuses to remove any of gone (pkgvers or names) that

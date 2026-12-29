@@ -193,9 +193,12 @@ func staleProcs(proc fs.FS) (list []staleProc, partial bool, elsewhere int) {
 		return nil, true, 0
 	}
 	ourNS, _ := fs.ReadLink(proc, "self/ns/mnt")
+	// This command is none to restart: when it updated the package it
+	// is in, its own file is gone, and it ends now.
+	self, _ := fs.ReadLink(proc, "self")
 	for _, ent := range ents {
 		pid, err := strconv.Atoi(ent.Name())
-		if err != nil || !ent.IsDir() {
+		if err != nil || !ent.IsDir() || ent.Name() == self {
 			continue
 		}
 		maps, err := fs.ReadFile(proc, ent.Name()+"/maps")

@@ -2779,9 +2779,10 @@ t 16 "$S2 -y upgrade -x slxbps >up.out 2>&1; rv=\$?; grep -c 'slxbps unhold slxb
 is <<'X'
 1
 X
-t 0 "$S2 -y upgrade >up.out 2>&1; rv=\$?; grep -c 'The slxbps package is updated first' up.out; $S2 li | awk '{print \$2}'; (exit \$rv)"
+t 0 "$S2 -y upgrade >up.out 2>&1; rv=\$?; grep -c 'The slxbps package is updated first' up.out; grep -c 'must be updated' up.out; $S2 li | awk '{print \$2}'; (exit \$rv)"
 is <<'X'
 1
+0
 app-1.1_1
 base-system-1_1
 slxbps-1.1_1
