@@ -6,6 +6,21 @@ All notable changes to slxbps are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-29
+
+`slxbps rebuild-db` puts back a package database that is lost or
+damaged, from a copy that slxbps now keeps. `xbps-uchroot`, installed
+set-uid, no longer removes files outside its temporary directory when
+the caller puts a symbolic link in its place, and gives its command the
+environment the C tool gives it. `xbps-remove -O` removes nothing when
+it cannot know what a repository has.
+
+Where scripts clean the cache with `xbps-remove -O`: it exits 1 now
+when a remote repository was never synced or an index cannot be read.
+
+The copy is made by the first operation that changes packages after the
+update; `slxbps history --snapshot` makes it at once.
+
 ### Security
 
 - The process `xbps-uchroot` starts to make the mounts stops when it
